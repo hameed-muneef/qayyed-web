@@ -19,3 +19,6 @@ android/app/release.keystore
 test-results/
 playwright-report/
 smoke-out/
+
+# Scratch scripts used while developing (never part of the app)
+*.tmp.mjs
