@@ -1,0 +1,21 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.env.local
+.env.*.local
+
+# Capacitor Android build output and generated files
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/capacitor-cordova-android-plugins/
+android/app/src/main/assets/public/
+android/keystores/
+android/app/release.keystore
+
+# Test artifacts
+test-results/
+playwright-report/
+smoke-out/

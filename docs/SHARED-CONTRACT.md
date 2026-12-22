@@ -1,0 +1,131 @@
+# The shared contract
+
+Three people write this app in parallel tonight. This file is the agreement that keeps them from colliding.
+**If a file is listed here as shared, a feature worker does not edit it.** If it must change, that is a
+conversation, not a commit.
+
+## Who owns what
+
+| Worker                  | Owns                                                                         | Does not touch                           |
+| ----------------------- | ---------------------------------------------------------------------------- | ---------------------------------------- |
+| A: cashbook and entries | `src/features/cashbook/`, `src/features/ledger/`                             | everything shared, and the other folders |
+| B: budgets and debts    | `src/features/budgets/`, `src/features/debts/`                               | everything shared, and the other folders |
+| C: settings and backup  | `src/features/settings/`, `src/features/backup/`, `src/features/onboarding/` | everything shared, and the other folders |
+
+Each worker also owns `tests/e2e/<area>*.spec.ts` and the `*.test.ts` files inside their own folders.
+
+## The shared files (do not edit)
+
+**Build and configuration**
+
+- `package.json`, `package-lock.json`
+- `tsconfig.json`, `vite.config.ts`, `vitest.config.ts`, `playwright.config.ts`
+- `eslint.config.js`, `.prettierrc.json`, `.prettierignore`, `.gitignore`
+- `index.html`
+- `capacitor.config.ts`, `android/**`
+- `scripts/**`, `.github/workflows/**`
+
+**The shell**
+
+- `src/main.tsx`, `src/App.tsx`
+- `src/app/router.tsx`, `src/app/routes.ts`, `src/app/AppShell.tsx`, `src/app/shell.css`
+
+**The domain (pure)**
+
+- `src/domain/money.ts`, `src/domain/currencies.ts`, `src/domain/types.ts`, `src/domain/ledger.ts`
+
+**Platform and presentation**
+
+- `src/lib/storage.ts`, `src/lib/dates.ts`, `src/lib/ids.ts`, `src/lib/theme.ts`
+- `src/i18n/ar.ts`, `src/i18n/index.ts` (shell copy only; your own copy goes in your folder)
+- `src/styles/tokens.css`, `src/styles/base.css`
+- `src/components/**`
+- `docs/**`, `README.md`, `AGENTS.md`
+
+## The API you build on
+
+### Money — `src/domain/money.ts`
+
+```ts
+type Minor = number & { readonly __brand: 'Minor' };   // an integer count of the currency's minor unit
+
+minor(n: number): Minor                                  // wrap a whole number, throws if not an integer
+parseAmount(text: string, exponent: number): Minor | null
+parseAmountIn(currency: string, text: string): Minor | null
+formatAmount(amount: Minor, exponent: number): string     // "12,345.75"
+formatIn(currency: string, amount: Minor): string
+amountTextPlain(amount: Minor, exponent: number): string  // "12345.75", for CSV cells
+addAmounts(a, b): Minor      subtractAmounts(a, b): Minor
+negateAmount(a): Minor       absAmount(a): Minor
+sumAmounts(list: readonly Minor[]): Minor
+compareAmounts(a, b): -1 | 0 | 1
+hasFraction(amount, exponent): boolean
+scaleOf(exponent): number
+```
+
+Rules: never a float, never `+` on an amount outside this file, never assume two decimals. More decimals
+than the currency has is a refusal (`null`), never a rounding.
+
+### Currencies — `src/domain/currencies.ts`
+
+`CURRENCIES`, `isKnown(code)`, `currencyOf(code)`, `exponentOf(code)`, `DEFAULT_EXPONENT`, `MAX_EXPONENT`.
+
+### Entity types — `src/domain/types.ts`
+
+`Mode`, `Side`, `EntryType`, `EntryPurpose`, `Business`, `CurrencyRow`, `FxRate`, `Party`, `LedgerEntry`,
+`Allocation`, `CashKind`, `CashSource`, `CashEntry`, `CashItem`, `BudgetPeriod`, `BudgetLine`, `Budget`,
+`BudgetState`. Field names match the Kotlin app's tables.
+
+### Ledger arithmetic — `src/domain/ledger.ts`
+
+```ts
+accountKeyOf(entry): AccountKey          sameAccount(a, b): boolean
+indexEntries(entries): EntryIndex
+effectOf(entry, index): Minor             // DEBT +, PAYMENT -, REVERSAL mirrors its target
+balanceOf(entries, account): Minor
+balancesOf(entries): readonly AccountBalance[]
+reversedEntryIds(entries): ReadonlySet<string>
+liveEntries(entries): readonly LedgerEntry[]
+```
+
+`effectOf` throws when a reversal's target is missing or when a reversal reverses a reversal. Do not catch
+that to show a zero.
+
+### Storage — `src/lib/storage.ts`
+
+```ts
+defineStore<T>(key, {version, initial, migrate?, validate?}, backend?): Store<T>
+Store<T>: { key, get(), set(value), update(fn), subscribe(fn), clear() }
+```
+
+- Key: `qy.<your area>.<name>`. Nobody else reads your keys.
+- Bump `version` when the shape changes and add `migrate`. A newer payload is refused, not guessed at.
+- Pass `validate` for anything a person could hand-edit.
+
+### Dates — `src/lib/dates.ts`
+
+`isIsoDate`, `todayIso`, `addDays`, `daysBetween`, `weekdayOf`, `WEEK_START` (Saturday), `startOfWeek`,
+`monthPeriod`, `periodContains`, `isFuture`. Days are ISO strings; the book's week starts on Saturday.
+
+### Router — `src/app/router.tsx`, `src/app/routes.ts`
+
+`useRouter()` gives `{path, navigate}`; `Link` renders an anchor. The route table is fixed: five nav
+destinations plus `/settings/backup` and `/onboarding`. A sub-screen inside your area is your own component
+with your own local state, not a new route.
+
+### Copy — `src/i18n/ar.ts`
+
+Shell copy (`nav.*`, `common.*`) is shared and typed. **Your own copy goes in
+`src/features/<area>/strings.ts`** as a typed object, so two workers never edit one file.
+
+## Rules that hold for every worker
+
+1. Money is `Minor` integers, parsed and printed through `domain/money.ts`.
+2. Calendar days are ISO strings through `lib/dates.ts`.
+3. Every write validates and returns a refusal the merchant can act on. No silent default, no half-written
+   row.
+4. The ledger is append-only: a mistake is cancelled by a reversal, never edited or deleted.
+5. A screen that is not finished says so. It never shows a figure it did not compute.
+6. No new dependency without telling the group.
+7. Green before push: `typecheck`, `lint`, `format:check`, `test:unit`, `build`.
+8. Arabic, RTL, plain words, and never colour alone as a signal.

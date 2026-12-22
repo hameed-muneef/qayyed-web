@@ -1,0 +1,127 @@
+/* Qayyed design tokens. Ported from the shipped Compose palette (app/src/main/kotlin/app/qayyid/ui/Theme.kt
+   of the Kotlin app), not from the older draft in docs/design/DESIGN_SYSTEM.md: the code is what shipped.
+   Teal = money in / owed to me. Rust = money out / I owe. Amber = needs attention. Colour is never the only
+   signal: every state also carries an icon, a sign and a word.
+   Both sets are complete; nothing mixes light and dark values. */
+
+:root,
+:root[data-theme='light'] {
+  --qy-bg: #f2f5f4;
+  --qy-bg-end: #e9efed;
+  --qy-surface: #ffffff;
+  --qy-surface-2: #f6f8f7;
+  --qy-border: #d5dfdc;
+  --qy-text: #142028;
+  --qy-text-2: #4d5e6b;
+
+  --qy-primary: #1f6662;
+  --qy-on-primary: #ffffff;
+  --qy-teal: #1e6e5c;
+  --qy-teal-tint: #e4f3ee;
+  --qy-on-teal: #ffffff;
+  --qy-rust: #a84642;
+  --qy-rust-tint: #faeceb;
+  --qy-on-rust: #ffffff;
+  --qy-amber: #8c5f18;
+  --qy-amber-tint: #fbf3e0;
+  --qy-blue: #2d5f8b;
+  --qy-blue-tint: #e8f1f8;
+  --qy-lav: #4e6288;
+  --qy-lav-tint: #ecf0f6;
+  --qy-danger: #a84642;
+  --qy-focus: #1f6662;
+
+  --qy-bar: #1c2d3a;
+  --qy-bar-end: #233b48;
+  --qy-on-bar: #f6faf9;
+  --qy-on-bar-muted: #c2d2dc;
+  --qy-bar-accent: #9cd8d0;
+  --qy-bar-surface: rgba(255, 255, 255, 0.12);
+  --qy-bar-border: rgba(255, 255, 255, 0.19);
+  --qy-nav-bg: #1c2d3a;
+  --qy-nav-border: rgba(255, 255, 255, 0.15);
+  --qy-nav-active: #ffffff;
+  --qy-nav-inactive: #b1c4ce;
+  --qy-nav-indicator: rgba(95, 168, 161, 0.22);
+
+  --qy-shadow-1: 0 1px 2px rgba(20, 32, 40, 0.06);
+  --qy-shadow-2: 0 4px 12px rgba(20, 32, 40, 0.08);
+  --qy-shadow-3: 0 12px 28px rgba(20, 32, 40, 0.12);
+}
+
+:root[data-theme='dark'] {
+  --qy-bg: #111920;
+  --qy-bg-end: #0c1319;
+  --qy-surface: #19242d;
+  --qy-surface-2: #1e2b35;
+  --qy-border: #2b3b48;
+  --qy-text: #eff4f6;
+  --qy-text-2: #aabac6;
+
+  --qy-primary: #7bc4bc;
+  --qy-on-primary: #0e2322;
+  --qy-teal: #6ec5b0;
+  --qy-teal-tint: #173432;
+  --qy-on-teal: #0b2421;
+  --qy-rust: #e3948f;
+  --qy-rust-tint: #392325;
+  --qy-on-rust: #2d1211;
+  --qy-amber: #ebc579;
+  --qy-amber-tint: #3a301f;
+  --qy-blue: #8cb9e3;
+  --qy-blue-tint: #1d334a;
+  --qy-lav: #a6b9d9;
+  --qy-lav-tint: #243146;
+  --qy-danger: #e3948f;
+  --qy-focus: #7bc4bc;
+
+  --qy-bar: #15212b;
+  --qy-bar-end: #1b2c38;
+  --qy-on-bar: #eff4f6;
+  --qy-on-bar-muted: #a6b9c7;
+  --qy-bar-accent: #8ed3cb;
+  --qy-bar-surface: rgba(255, 255, 255, 0.09);
+  --qy-bar-border: rgba(142, 178, 198, 0.18);
+  --qy-nav-bg: #142029;
+  --qy-nav-border: rgba(142, 178, 198, 0.16);
+  --qy-nav-active: #eff8f7;
+  --qy-nav-inactive: #93a8b8;
+  --qy-nav-indicator: rgba(123, 196, 188, 0.2);
+
+  --qy-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --qy-shadow-2: 0 4px 12px rgba(0, 0, 0, 0.38);
+  --qy-shadow-3: 0 12px 28px rgba(0, 0, 0, 0.45);
+}
+
+:root {
+  /* 4pt grid */
+  --qy-s-1: 4px;
+  --qy-s-2: 8px;
+  --qy-s-3: 12px;
+  --qy-s-4: 16px;
+  --qy-s-5: 24px;
+  --qy-s-6: 32px;
+
+  --qy-r-card: 16px;
+  --qy-r-field: 14px;
+  --qy-r-sheet: 24px;
+  --qy-r-pill: 999px;
+
+  /* Touch targets: 48dp floor (Material), 56dp primary. */
+  --qy-tap: 48px;
+  --qy-tap-lg: 56px;
+
+  --qy-ease: cubic-bezier(0.2, 0, 0, 1);
+  --qy-dur: 160ms;
+
+  /* Tajawal (SIL OFL, bundled through @fontsource): geometric Arabic with Latin digits. */
+  --qy-font: Tajawal, 'Noto Sans Arabic', 'Segoe UI', system-ui, sans-serif;
+  --qy-fs-display: 2rem; /* 32 */
+  --qy-fs-number: 1.75rem; /* 28 */
+  --qy-fs-title: 1.5rem; /* 24 */
+  --qy-fs-section: 1.25rem; /* 20 */
+  --qy-fs-body: 1rem; /* 16 */
+  --qy-fs-label: 0.875rem; /* 14 */
+  --qy-fs-caption: 0.75rem; /* 12 */
+  --qy-lh-body: 1.6;
+}

@@ -1,0 +1,139 @@
+/**
+ * Amounts in integer minor units of their own currency.
+ *
+ * Ported from core/domain/.../Money.kt. No floating point anywhere: an amount is an integer count of the
+ * currency's smallest unit, and the same integer means different things in different currencies. Every
+ * conversion to or from text is told which exponent it is working with; nothing here assumes two decimals.
+ *
+ * Rules kept from the Kotlin app:
+ * - more decimals than the currency has is a refusal (null), never a silent rounding;
+ * - no sign and no grouping on input;
+ * - up to 15 whole digits;
+ * - output groups thousands and shows a fraction only when it is real.
+ */
+
+import { MAX_EXPONENT, exponentOf } from './currencies';
+
+declare const minorBrand: unique symbol;
+
+/** An integer count of a currency's minor unit. Construct it with minor() or parseAmount(). */
+export type Minor = number & { readonly [minorBrand]: 'Minor' };
+
+export const ZERO = 0 as Minor;
+
+function checkSafe(value: number): Minor {
+  if (!Number.isSafeInteger(value)) {
+    throw new RangeError('amount is outside the safe integer range: ' + String(value));
+  }
+  // -0 is 0: a negated zero must not reach storage or a comparison as a different value.
+  return (value === 0 ? 0 : value) as Minor;
+}
+
+/** Wrap a value you already know is a whole number of minor units. */
+export function minor(value: number): Minor {
+  return checkSafe(value);
+}
+
+/** 10^exponent, with the exponent clamped to what the app can carry. */
+export function scaleOf(exponent: number): number {
+  const e = clampExponent(exponent);
+  return 10 ** e;
+}
+
+function clampExponent(exponent: number): number {
+  if (!Number.isInteger(exponent)) throw new RangeError('exponent must be an integer');
+  return Math.min(Math.max(exponent, 0), MAX_EXPONENT);
+}
+
+/**
+ * "12.5" -> 1250 at exponent 2, "12.345" -> 12345 at exponent 3, "500" -> 500 at exponent 0.
+ * More decimals than the currency has, a sign, a grouping separator, or an empty string -> null.
+ */
+export function parseAmount(text: string, exponent: number): Minor | null {
+  const e = clampExponent(exponent);
+  const trimmed = text.trim();
+  const pattern = e === 0 ? /^(\d{1,15})$/ : new RegExp('^(\\d{1,15})(?:\\.(\\d{1,' + e + '}))?$');
+  const match = pattern.exec(trimmed);
+  if (!match) return null;
+  const wholeText = match[1];
+  if (wholeText === undefined) return null;
+  const whole = Number(wholeText);
+  const fracText = match[2] ?? '';
+  const frac = e === 0 ? 0 : Number(fracText.padEnd(e, '0'));
+  const value = whole * scaleOf(e) + frac;
+  if (!Number.isSafeInteger(value)) return null;
+  return value as Minor;
+}
+
+/** The amount rule, written once: grouped thousands, and a fraction only when it is real. */
+export function amountText(amount: number, exponent: number, grouped = true): string {
+  const e = clampExponent(exponent);
+  const scale = scaleOf(e);
+  if (!Number.isInteger(amount)) throw new RangeError('amount must be an integer: ' + String(amount));
+  const negative = amount < 0;
+  const whole = negative ? -(amount / scale) : amount / scale;
+  const frac = negative ? -(amount % scale) : amount % scale;
+  const body = grouped ? groupThousands(Math.trunc(whole)) : String(Math.trunc(whole));
+  const sign = negative ? '-' : '';
+  return sign + body + (frac === 0 ? '' : '.' + String(frac).padStart(e, '0'));
+}
+
+function groupThousands(value: number): string {
+  const digits = String(value);
+  let out = '';
+  for (let end = digits.length; end > 0; end -= 3) {
+    const start = Math.max(0, end - 3);
+    const part = digits.slice(start, end);
+    out = out === '' ? part : part + ',' + out;
+  }
+  return out;
+}
+
+export function formatAmount(amount: Minor, exponent: number): string {
+  return amountText(amount, exponent, true);
+}
+
+/** The machine shape for CSV cells and sheet values: no thousands separators. */
+export function amountTextPlain(amount: Minor, exponent: number): string {
+  return amountText(amount, exponent, false);
+}
+
+export function hasFraction(amount: number, exponent: number): boolean {
+  return amount % scaleOf(exponent) !== 0;
+}
+
+export function addAmounts(a: Minor, b: Minor): Minor {
+  return checkSafe(a + b);
+}
+
+export function subtractAmounts(a: Minor, b: Minor): Minor {
+  return checkSafe(a - b);
+}
+
+export function negateAmount(a: Minor): Minor {
+  return checkSafe(-a);
+}
+
+export function absAmount(a: Minor): Minor {
+  return checkSafe(Math.abs(a));
+}
+
+export function sumAmounts(amounts: readonly Minor[]): Minor {
+  let total = 0;
+  for (const amount of amounts) total = checkSafe(total + amount);
+  return total as Minor;
+}
+
+export function compareAmounts(a: Minor, b: Minor): number {
+  return a === b ? 0 : a < b ? -1 : 1;
+}
+
+/* Currency-aware helpers: the ones screens should call, so no caller has to remember an exponent. */
+
+export function parseAmountIn(currency: string, text: string): Minor | null {
+  return parseAmount(text, exponentOf(currency));
+}
+
+export function formatIn(currency: string, amount: Minor): string {
+  return formatAmount(amount, exponentOf(currency));
+}

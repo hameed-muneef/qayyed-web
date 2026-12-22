@@ -1,0 +1,17 @@
+import { chromium } from 'playwright';
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: 'ar-EG' });
+const base = 'http://localhost:4173';
+await page.goto(base + '/#/');
+await page.waitForSelector('[data-testid="module-placeholder"]');
+await page.screenshot({ path: '/downloads/shot-home-light.png' });
+await page.goto(base + '/#/settings');
+await page.waitForSelector('[data-testid="theme-card"]');
+await page.getByRole('button', { name: 'داكن' }).click();
+await page.waitForTimeout(300);
+await page.screenshot({ path: '/downloads/shot-settings-dark.png' });
+await page.goto(base + '/#/cashbook');
+await page.waitForSelector('[data-testid="module-placeholder"]');
+await page.screenshot({ path: '/downloads/shot-cashbook-dark.png' });
+await browser.close();
+console.log('shots done');
