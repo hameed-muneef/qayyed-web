@@ -26,18 +26,8 @@ import {
   type Outcome,
   type PartyInput,
 } from './rules';
-import {
-  debtRemaining,
-  liveAllocations,
-  paymentRemaining,
-} from './selectors';
-import {
-  allocationsStore,
-  auditStore,
-  countersStore,
-  entriesStore,
-  partiesStore,
-} from './store';
+import { debtRemaining, liveAllocations, paymentRemaining } from './selectors';
+import { allocationsStore, auditStore, countersStore, entriesStore, partiesStore } from './store';
 
 /** No accounts in this app yet: the book itself is the actor of every row. */
 export const ACTOR = 'local';
@@ -264,7 +254,9 @@ export async function reverseEntry(entryId: string, reason: string): Promise<Out
   if (touched.length > 0) {
     const touchedIds = new Set(touched.map((allocation) => allocation.id));
     allocationsStore.set(
-      allocations.map((allocation) => touchedIds.has(allocation.id) ? { ...allocation, voidedAt: at } : allocation),
+      allocations.map((allocation) =>
+        touchedIds.has(allocation.id) ? { ...allocation, voidedAt: at } : allocation,
+      ),
     );
   }
   commitLog(log);

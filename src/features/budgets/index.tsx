@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { amountTextPlain, formatIn } from '../../domain/money';
 import { CURRENCIES, exponentOf } from '../../domain/currencies';
@@ -6,7 +6,7 @@ import { monthPeriod, todayIso } from '../../lib/dates';
 import type { Budget, BudgetState } from '../../domain/types';
 import { budgetsStore } from './store';
 import { useStored } from './useStored';
-import { readSpending } from './spending';
+import { readSpending, subscribeSpending, type SpendingSource } from './spending';
 import { budgetProgress, type BudgetInput, type BudgetProgress } from './rules';
 import { saveBudget } from './write';
 import { REFUSALS, S, type BudgetRefusal } from './strings';
@@ -20,6 +20,11 @@ const STATE_LABEL: Record<BudgetState, string> = {
   OVER: S.stateOver,
   ENDED: S.stateEnded,
 };
+
+/** A calendar day in the page's own direction: an LTR isolate, so a range never reads backwards. */
+function Day({ iso }: { readonly iso: string }) {
+  return <span className="qy-budgets__date">{formatDay(iso)}</span>;
+}
 
 function stateClass(state: BudgetState | null): string {
   if (state === 'ON_PACE') return 'qy-budgets__tag qy-budgets__tag--ok';
@@ -35,6 +40,13 @@ interface DraftLine {
   readonly responsible: string;
 }
 
+/** The spending source, re-rendered when the cashbook (or a test) registers one. */
+function useSpending(): SpendingSource {
+  const [source, setSource] = useState<SpendingSource>(readSpending);
+  useEffect(() => subscribeSpending(setSource), []);
+  return source;
+}
+
 let draftSeq = 0;
 function newDraft(category = '', amountText = '', responsible = ''): DraftLine {
   draftSeq += 1;
@@ -47,11 +59,8 @@ export default function BudgetsScreen() {
   const [message, setMessage] = useState<string | null>(null);
 
   const today = todayIso();
-  const spending = readSpending();
-  const categories = useMemo(
-    () => [...new Set(spending.rows.map((row) => row.category))].sort(),
-    [spending],
-  );
+  const spending = useSpending();
+  const categories = useMemo(() => [...new Set(spending.rows.map((row) => row.category))].sort(), [spending]);
 
   const editingBudget = editing === null ? null : (books.find((budget) => budget.id === editing.id) ?? null);
 
@@ -127,7 +136,7 @@ function BudgetCard({
 
       <p className="qy-budgets__meta">
         <span>
-          {S.period}: {formatDay(budget.period.start)} — {formatDay(budget.period.end)}
+          {S.period}: {S.from} <Day iso={budget.period.start} /> {S.to} <Day iso={budget.period.end} />
         </span>
         <span>{currencyLabel(budget.currency)}</span>
         {progress.overLimit ? (
@@ -188,25 +197,27 @@ function BudgetCard({
               )}
             </div>
 
-            <div
-              className="qy-budgets__bar"
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={Math.min(row.percent, 100)}
-              aria-label={row.line.category}
-            >
-              <span
-                className={
-                  row.overLimit
-                    ? 'qy-budgets__fill qy-budgets__fill--over'
-                    : row.nearLimit
-                      ? 'qy-budgets__fill qy-budgets__fill--warn'
-                      : 'qy-budgets__fill'
-                }
-                style={{ inlineSize: Math.min(row.percent, 100) + '%' }}
-              />
-            </div>
+            {row.spent === null ? null : (
+              <div
+                className="qy-budgets__bar"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.min(row.percent, 100)}
+                aria-label={row.line.category}
+              >
+                <span
+                  className={
+                    row.overLimit
+                      ? 'qy-budgets__fill qy-budgets__fill--over'
+                      : row.nearLimit
+                        ? 'qy-budgets__fill qy-budgets__fill--warn'
+                        : 'qy-budgets__fill'
+                  }
+                  style={{ inlineSize: Math.min(row.percent, 100) + '%' }}
+                />
+              </div>
+            )}
 
             <div className="qy-budgets__meta">
               <span>
@@ -256,13 +267,17 @@ function BudgetEditor({
   readonly onSaved: (budget: Budget) => void;
 }) {
   const [name, setName] = useState(budget?.name ?? '');
-  const [currency, setCurrency] = useState(budget?.currency ?? (CURRENCIES[0]?.code ?? 'YER'));
+  const [currency, setCurrency] = useState(budget?.currency ?? CURRENCIES[0]?.code ?? 'YER');
   const [month, setMonth] = useState((budget?.period.start ?? todayIso()).slice(0, 7));
   const [drafts, setDrafts] = useState<readonly DraftLine[]>(() =>
     budget === null
       ? [newDraft()]
       : budget.lines.map((line) =>
-          newDraft(line.category, amountTextPlain(line.budgetedMinor, exponentOf(budget.currency)), line.responsible),
+          newDraft(
+            line.category,
+            amountTextPlain(line.budgetedMinor, exponentOf(budget.currency)),
+            line.responsible,
+          ),
         ),
   );
   const [refusal, setRefusal] = useState<BudgetRefusal | null>(null);
@@ -334,7 +349,7 @@ function BudgetEditor({
 
       {period === null ? null : (
         <p className="qy-caption">
-          {S.from} {formatDay(period.start)} {S.to} {formatDay(period.end)}
+          {S.from} <Day iso={period.start} /> {S.to} <Day iso={period.end} />
         </p>
       )}
 

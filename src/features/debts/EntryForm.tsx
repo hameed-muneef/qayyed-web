@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import type { Minor } from '../../domain/money';
 import { todayIso } from '../../lib/dates';
 import type { LedgerEntry, Party, Side } from '../../domain/types';
-import { CURRENCIES, exponentOf } from '../../domain/currencies';
+import { CURRENCIES } from '../../domain/currencies';
 import { REFUSALS, S, type RefusalCode } from './strings';
 import { addEntry } from './write';
 
@@ -46,8 +45,7 @@ export function EntryForm({ party, side, type, defaultCurrency, onSaved, onCance
     onSaved(result.value);
   };
 
-  const heading =
-    type === 'PAYMENT' ? S.formPayment : side === 'RECEIVABLE' ? S.formDebtYou : S.formDebtOn;
+  const heading = type === 'PAYMENT' ? S.formPayment : side === 'RECEIVABLE' ? S.formDebtYou : S.formDebtOn;
 
   return (
     <form
@@ -98,7 +96,11 @@ export function EntryForm({ party, side, type, defaultCurrency, onSaved, onCance
 
       <label className="qy-debts__field">
         <span className="qy-label">{S.description}</span>
-        <input value={description} onChange={(event) => setDescription(event.target.value)} autoComplete="off" />
+        <input
+          value={description}
+          onChange={(event) => setDescription(event.target.value)}
+          autoComplete="off"
+        />
       </label>
 
       {refusal === null ? null : (
@@ -117,22 +119,4 @@ export function EntryForm({ party, side, type, defaultCurrency, onSaved, onCance
       </div>
     </form>
   );
-}
-
-/** The currency a party's next entry starts in: the last one used, else the book's first. */
-export function defaultCurrencyFor(entries: readonly LedgerEntry[], partyId: string): string {
-  for (let index = entries.length - 1; index >= 0; index -= 1) {
-    const entry = entries[index];
-    if (entry !== undefined && entry.partyId === partyId) return entry.currency;
-  }
-  return CURRENCIES[0]?.code ?? 'YER';
-}
-
-/** Format an amount for an input: plain digits, no grouping, exactly the currency's places. */
-export function amountForInput(amount: Minor, currency: string): string {
-  const exponent = exponentOf(currency);
-  const scale = 10 ** exponent;
-  const whole = Math.trunc(amount / scale);
-  const fraction = amount % scale;
-  return exponent === 0 ? String(whole) : whole + '.' + String(fraction).padStart(exponent, '0');
 }

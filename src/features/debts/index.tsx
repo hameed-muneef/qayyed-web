@@ -45,19 +45,11 @@ export default function DebtsScreen() {
 
   if (view.kind === 'entry') {
     return (
-      <EntryScreen
-        entryId={view.entryId}
-        onBack={() => setView({ kind: 'party', partyId: view.partyId })}
-      />
+      <EntryScreen entryId={view.entryId} onBack={() => setView({ kind: 'party', partyId: view.partyId })} />
     );
   }
 
-  return (
-    <DebtsList
-      parties={parties}
-      onOpenParty={(partyId) => setView({ kind: 'party', partyId })}
-    />
-  );
+  return <DebtsList parties={parties} onOpenParty={(partyId) => setView({ kind: 'party', partyId })} />;
 }
 
 function DebtsList({
@@ -87,7 +79,9 @@ function DebtsList({
       if (filter === 'suppliers') return party.isSupplier;
       return true;
     });
-    return searchParties(byRole, query).slice().sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    return searchParties(byRole, query)
+      .slice()
+      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   }, [parties, filter, query]);
 
   return (
@@ -160,9 +154,7 @@ function DebtsList({
 
           <div className="qy-card">
             {visible.length === 0 ? (
-              <p className="qy-debts__empty">
-                {parties.length === 0 ? S.emptyParties : S.emptyFiltered}
-              </p>
+              <p className="qy-debts__empty">{parties.length === 0 ? S.emptyParties : S.emptyFiltered}</p>
             ) : (
               visible.map((party) => (
                 <button
@@ -257,7 +249,9 @@ function OpenDebtsView({
                       {S.dueOn} {formatDay(debt.entry.dueDate)}
                     </span>
                   )}
-                  {debt.overdue ? <span className="qy-debts__tag qy-debts__tag--warn">{S.overdue}</span> : null}
+                  {debt.overdue ? (
+                    <span className="qy-debts__tag qy-debts__tag--warn">{S.overdue}</span>
+                  ) : null}
                 </span>
               </span>
               <span className="qy-debts__money">

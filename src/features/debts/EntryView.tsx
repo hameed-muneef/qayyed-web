@@ -7,8 +7,7 @@ import { liveAllocations, paymentRemaining } from './selectors';
 import { allocatePayment, autoSplit, oldestOpenDebts, reverseEntry, voidAllocation } from './write';
 import { parsePositiveAmount } from './rules';
 import { REFUSALS, S, type RefusalCode } from './strings';
-import { currencyLabel, formatDay } from './format';
-import { amountForInput } from './EntryForm';
+import { amountForInput, currencyLabel, formatDay } from './format';
 
 interface Props {
   readonly entry: LedgerEntry;
@@ -33,15 +32,13 @@ export function EntryView({ entry, onBack }: Props) {
     (candidate) => candidate.type === 'REVERSAL' && candidate.reversesEntryId === entry.id,
   );
   const party = parties.find((candidate) => candidate.id === entry.partyId);
-  const remaining = entry.type === 'PAYMENT' ? paymentRemaining(entries, allocations, entry.id) : (0 as Minor);
+  const remaining =
+    entry.type === 'PAYMENT' ? paymentRemaining(entries, allocations, entry.id) : (0 as Minor);
   const openDebts =
-    entry.type === 'PAYMENT' && !reversed
-      ? oldestOpenDebts(entry.partyId, entry.side, entry.currency)
-      : [];
+    entry.type === 'PAYMENT' && !reversed ? oldestOpenDebts(entry.partyId, entry.side, entry.currency) : [];
 
   const mine = live.filter(
-    (allocation) =>
-      allocation.paymentEntryId === entry.id || allocation.debtEntryId === entry.id,
+    (allocation) => allocation.paymentEntryId === entry.id || allocation.debtEntryId === entry.id,
   );
 
   const doAutoSplit = (): void => {
@@ -160,7 +157,9 @@ export function EntryView({ entry, onBack }: Props) {
                   <span className="qy-amount">{formatIn(entry.currency, allocation.amountMinor)}</span>{' '}
                   {currencyLabel(entry.currency)}
                 </span>
-                <span className="qy-caption">{formatDay(new Date(allocation.createdAt).toISOString().slice(0, 10))}</span>
+                <span className="qy-caption">
+                  {formatDay(new Date(allocation.createdAt).toISOString().slice(0, 10))}
+                </span>
               </span>
               {allocation.voidedAt === null && !reversed ? (
                 <button
@@ -248,11 +247,7 @@ export function EntryView({ entry, onBack }: Props) {
               </div>
             </>
           ) : (
-            <button
-              type="button"
-              className="qy-btn qy-btn--tonal"
-              onClick={() => setConfirmReverse(true)}
-            >
+            <button type="button" className="qy-btn qy-btn--tonal" onClick={() => setConfirmReverse(true)}>
               {S.reverse}
             </button>
           )}

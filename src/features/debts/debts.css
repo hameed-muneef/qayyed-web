@@ -241,6 +241,10 @@
   color: var(--qy-text-2);
 }
 
+.qy-debts__date {
+  white-space: nowrap;
+}
+
 .qy-debts__linkish {
   background: none;
   border: 0;
@@ -250,7 +254,7 @@
   text-decoration: underline;
   cursor: pointer;
   text-align: start;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .qy-debts__log {

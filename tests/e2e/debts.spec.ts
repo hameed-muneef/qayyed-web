@@ -1,0 +1,132 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * The debts journeys, asserted on what the book actually stores, not on what the screen happens to show.
+ * Every test starts on a clean browser profile, so localStorage begins empty.
+ */
+
+async function stored(page: Page, key: string): Promise<unknown> {
+  return page.evaluate((name) => {
+    const raw = localStorage.getItem(name);
+    return raw === null ? null : JSON.parse(raw);
+  }, key);
+}
+
+async function addParty(page: Page, name: string, role: 'customer' | 'supplier'): Promise<void> {
+  await page.getByRole('button', { name: 'شخص جديد' }).click();
+  await page.getByLabel('الاسم').fill(name);
+  if (role === 'supplier') {
+    await page.getByLabel('عميل — دين لك').uncheck();
+    await page.getByLabel('مورّد — دين عليك').check();
+  }
+  await page.getByRole('button', { name: 'حفظ', exact: true }).click();
+  await expect(page.getByTestId('party-view')).toBeVisible();
+}
+
+test('a debt, a payment placed on it, and the balance the merchant reads', async ({ page }) => {
+  await page.goto('/#/debts');
+  await addParty(page, 'أحمد علي', 'customer');
+
+  await page.getByRole('button', { name: 'دين لك' }).click();
+  await page.getByLabel('المبلغ').fill('500.00');
+  await page.getByRole('button', { name: 'حفظ القيد' }).click();
+
+  await expect(page.getByTestId('entry-view')).toBeVisible();
+  await expect(page.getByText('D-000001')).toBeVisible();
+
+  await page.getByRole('button', { name: 'رجوع' }).click();
+  await page.getByRole('button', { name: 'سداد جديد' }).click();
+  await page.getByLabel('المبلغ').fill('200.00');
+  await page.getByRole('button', { name: 'حفظ القيد' }).click();
+
+  await expect(page.getByTestId('allocate-form')).toBeVisible();
+  await page.getByRole('button', { name: 'وزّع تلقائيًا على الأقدم' }).click();
+  await page.getByRole('button', { name: 'حفظ التوزيع' }).click();
+  await expect(page.getByTestId('payment-remaining')).toHaveText('0');
+
+  // What the book stores is the outcome: two entries, one allocation of 200.00.
+  const entries = (await stored(page, 'qy.debts.entries')) as {
+    data: { type: string; amountMinor: number; reference: string }[];
+  };
+  expect(entries.data).toHaveLength(2);
+  expect(entries.data.map((row) => row.reference)).toEqual(['D-000001', 'D-000002']);
+  expect(entries.data.map((row) => row.type)).toEqual(['DEBT', 'PAYMENT']);
+  expect(entries.data.map((row) => row.amountMinor)).toEqual([50000, 20000]);
+
+  const allocations = (await stored(page, 'qy.debts.allocations')) as {
+    data: { amountMinor: number; voidedAt: number | null }[];
+  };
+  expect(allocations.data).toHaveLength(1);
+  expect(allocations.data[0]?.amountMinor).toBe(20000);
+  expect(allocations.data[0]?.voidedAt).toBeNull();
+
+  // Back on the party: the balance is the debt minus the payment, computed by the ledger.
+  await page.getByRole('button', { name: 'رجوع' }).click();
+  await expect(page.getByTestId('party-total')).toContainText('300');
+});
+
+test('a refused amount writes nothing and says why', async ({ page }) => {
+  await page.goto('/#/debts');
+  await addParty(page, 'سامي', 'customer');
+
+  await page.getByRole('button', { name: 'دين لك' }).click();
+  await page.getByLabel('المبلغ').fill('0');
+  await page.getByRole('button', { name: 'حفظ القيد' }).click();
+  await expect(page.getByTestId('refusal')).toHaveText('المبلغ يجب أن يكون أكبر من صفر.');
+
+  const entries = await stored(page, 'qy.debts.entries');
+  expect(entries).toBeNull();
+});
+
+test('the customer and supplier lists, and archive then restore', async ({ page }) => {
+  await page.goto('/#/debts');
+  await addParty(page, 'أحمد', 'customer');
+  await page.getByRole('button', { name: 'رجوع' }).click();
+  await addParty(page, 'شركة اليمن', 'supplier');
+  await page.getByRole('button', { name: 'رجوع' }).click();
+
+  await page.getByRole('button', { name: 'العملاء', exact: true }).click();
+  await expect(page.getByTestId('party-row')).toHaveCount(1);
+  await expect(page.getByTestId('party-row').first()).toContainText('أحمد');
+
+  await page.getByRole('button', { name: 'الموردون', exact: true }).click();
+  await expect(page.getByTestId('party-row')).toHaveCount(1);
+  await expect(page.getByTestId('party-row').first()).toContainText('شركة اليمن');
+
+  await page.getByTestId('party-row').first().click();
+  await page.getByRole('button', { name: 'أرشفة' }).click();
+  await expect(page.getByText('هذا الشخص مؤرشف')).toBeVisible();
+
+  const archived = (await stored(page, 'qy.debts.parties')) as { data: { archivedAt: number | null }[] };
+  expect(archived.data.filter((row) => row.archivedAt !== null)).toHaveLength(1);
+
+  await page.getByRole('button', { name: 'رجوع' }).click();
+  await page.getByRole('button', { name: 'المؤرشفون', exact: true }).click();
+  await expect(page.getByTestId('party-row')).toHaveCount(1);
+
+  await page.getByTestId('party-row').first().click();
+  await page.getByRole('button', { name: 'استعادة' }).click();
+  const restored = (await stored(page, 'qy.debts.parties')) as { data: { archivedAt: number | null }[] };
+  expect(restored.data.every((row) => row.archivedAt === null)).toBe(true);
+});
+
+test('the debts screens read at font scale 2.0 without sideways scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/#/debts');
+  await addParty(page, 'عبد الرحمن محمد صالح', 'customer');
+  await page.getByRole('button', { name: 'دين لك' }).click();
+  await page.getByLabel('المبلغ').fill('1234.50');
+  await page.getByRole('button', { name: 'حفظ القيد' }).click();
+  await page.getByRole('button', { name: 'رجوع' }).click();
+
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '32px';
+  });
+
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(1);
+  await expect(page.getByTestId('party-total')).toBeVisible();
+  await page.screenshot({ path: '/downloads/debts-rtl-2x.png', fullPage: true });
+});

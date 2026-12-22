@@ -5,8 +5,8 @@ import { useStored } from './useStored';
 import { liveAllocations, partyBalances, statementOf } from './selectors';
 import { setPartyArchived } from './write';
 import { REFUSALS, S, type RefusalCode } from './strings';
-import { currencyLabel, formatDay } from './format';
-import { EntryForm, defaultCurrencyFor } from './EntryForm';
+import { currencyLabel, defaultCurrencyFor, formatDay } from './format';
+import { EntryForm } from './EntryForm';
 
 interface Props {
   readonly partyId: string;
@@ -81,9 +81,7 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
           <div className="qy-debts__grid">
             {balances.map((row) => (
               <div key={row.side + row.currency} className="qy-debts__money">
-                <span className="qy-caption">
-                  {row.side === 'RECEIVABLE' ? S.owedToYou : S.owedByYou}
-                </span>
+                <span className="qy-caption">{row.side === 'RECEIVABLE' ? S.owedToYou : S.owedByYou}</span>
                 <span
                   className={row.side === 'RECEIVABLE' ? 'qy-debts__money-in' : 'qy-debts__money-out'}
                   data-testid="party-total"
@@ -181,10 +179,17 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
               .map((row) => {
                 const entry = row.entry;
                 const label =
-                  entry.type === 'DEBT' ? S.typeDebt : entry.type === 'PAYMENT' ? S.typePayment : S.typeReversal;
+                  entry.type === 'DEBT'
+                    ? S.typeDebt
+                    : entry.type === 'PAYMENT'
+                      ? S.typePayment
+                      : S.typeReversal;
                 const allocated = live
                   .filter((allocation) => allocation.debtEntryId === entry.id)
-                  .reduce<Minor>((total, allocation) => (total + allocation.amountMinor) as Minor, 0 as Minor);
+                  .reduce<Minor>(
+                    (total, allocation) => (total + allocation.amountMinor) as Minor,
+                    0 as Minor,
+                  );
                 return (
                   <div key={entry.id} className="qy-debts__srow">
                     <div className="qy-debts__rowmain">
@@ -194,12 +199,11 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
                         onClick={() => onOpenEntry(entry.id)}
                         data-testid="statement-row"
                       >
-                        {label} · {formatDay(entry.entryDate)}
+                        <span>{label}</span>{' '}
+                        <span className="qy-debts__date">{formatDay(entry.entryDate)}</span>
                       </button>
                       <span className="qy-debts__smeta">
-                        <span>
-                          {entry.side === 'RECEIVABLE' ? S.owedToYou : S.owedByYou}
-                        </span>
+                        <span>{entry.side === 'RECEIVABLE' ? S.owedToYou : S.owedByYou}</span>
                         {entry.reference === '' ? null : <span dir="ltr">{entry.reference}</span>}
                         {entry.description === null ? null : <span>{entry.description}</span>}
                         {row.reversed ? (
@@ -207,7 +211,8 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
                         ) : null}
                         {allocated === 0 ? null : (
                           <span>
-                            {S.allocatedTo}: <span className="qy-amount">{formatIn(entry.currency, allocated)}</span>
+                            {S.allocatedTo}:{' '}
+                            <span className="qy-amount">{formatIn(entry.currency, allocated)}</span>
                           </span>
                         )}
                       </span>
@@ -215,7 +220,8 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
                     <div className="qy-debts__money">
                       <span className="qy-amount">{formatIn(entry.currency, entry.amountMinor)}</span>
                       <span className="qy-caption">
-                        {S.runningBalance}: <span className="qy-amount">{formatIn(entry.currency, row.balance)}</span>
+                        {S.runningBalance}:{' '}
+                        <span className="qy-amount">{formatIn(entry.currency, row.balance)}</span>
                       </span>
                     </div>
                   </div>

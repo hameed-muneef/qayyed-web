@@ -32,11 +32,23 @@ export const MAX_AMOUNT_MINOR = 10_000_000_000_000;
 export const MAX_NAME_LENGTH = 120;
 export const MAX_CATEGORY_LENGTH = 60;
 
-// Built from a string so the lint rule against control characters in a literal does not have to be muted;
-// what it matches is exactly the point: control characters and bidi overrides are refused in a name.
-const HIDDEN = new RegExp(
-  '[\\u0000-\\u001f\\u007f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff]',
-);
+/**
+ * Control characters and the bidi overrides that let a name read as something else. Written as code points
+ * rather than a regular expression: the ranges are the point, and a reader can see exactly what is refused.
+ */
+function hasHidden(text: string): boolean {
+  for (const char of text) {
+    const code = char.codePointAt(0) ?? 0;
+    const control = code <= 0x1f || code === 0x7f;
+    const bidi =
+      (code >= 0x200b && code <= 0x200f) ||
+      (code >= 0x202a && code <= 0x202e) ||
+      (code >= 0x2066 && code <= 0x2069) ||
+      code === 0xfeff;
+    if (control || bidi) return true;
+  }
+  return false;
+}
 
 /** Arabic-Indic, Persian and Latin digits, and the separators a merchant's keyboard produces. */
 export function normalizeNumberText(text: string): string {
@@ -87,7 +99,7 @@ export function validateBudget(
 ): Outcome<ValidBudget> {
   const name = input.name.trim().replace(/\s+/g, ' ');
   if (name === '') return refuse('nameEmpty');
-  if (HIDDEN.test(input.name)) return refuse('nameHidden');
+  if (hasHidden(input.name)) return refuse('nameHidden');
   if (name.length > MAX_NAME_LENGTH) return refuse('nameTooLong');
   const duplicate = existing.some(
     (budget) => budget.id !== ignoreBudgetId && textKey(budget.name) === textKey(name),
@@ -106,7 +118,7 @@ export function validateBudget(
   for (const draft of input.lines) {
     const category = draft.category.trim().replace(/\s+/g, ' ');
     if (category === '') return refuse('categoryEmpty');
-    if (HIDDEN.test(draft.category)) return refuse('categoryEmpty');
+    if (hasHidden(draft.category)) return refuse('categoryEmpty');
     if (category.length > MAX_CATEGORY_LENGTH) return refuse('categoryTooLong');
     const key = textKey(category);
     if (seen.has(key)) return refuse('categoryDuplicate');
@@ -211,7 +223,15 @@ export function lineProgress(
   today: string,
 ): LineProgress {
   if (rows === null) {
-    return { line, spent: null, remaining: null, state: null, percent: 0, nearLimit: false, overLimit: false };
+    return {
+      line,
+      spent: null,
+      remaining: null,
+      state: null,
+      percent: 0,
+      nearLimit: false,
+      overLimit: false,
+    };
   }
   const spent = spentFor(rows, currency, line.category, period);
   const remaining = subtractAmounts(line.budgetedMinor, spent);
@@ -251,9 +271,7 @@ export function budgetProgress(
   rows: readonly SpendingRow[] | null,
   today: string,
 ): BudgetProgress {
-  const lines = budget.lines.map((line) =>
-    lineProgress(line, rows, budget.currency, budget.period, today),
-  );
+  const lines = budget.lines.map((line) => lineProgress(line, rows, budget.currency, budget.period, today));
   let planned = 0 as Minor;
   let spent = 0 as Minor;
   let spentKnown = rows !== null;

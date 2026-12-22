@@ -25,7 +25,10 @@ export interface AccountBalanceRow {
 }
 
 /** Every account of one party that has a balance, receivable first, then payable, each by currency. */
-export function partyBalances(entries: readonly LedgerEntry[], partyId: string): readonly AccountBalanceRow[] {
+export function partyBalances(
+  entries: readonly LedgerEntry[],
+  partyId: string,
+): readonly AccountBalanceRow[] {
   const accounts = new Map<string, AccountKey>();
   for (const entry of entries) {
     if (entry.partyId !== partyId) continue;
@@ -40,7 +43,8 @@ export function partyBalances(entries: readonly LedgerEntry[], partyId: string):
   }
   const order: Record<Side, number> = { RECEIVABLE: 0, PAYABLE: 1 };
   return rows.sort(
-    (a, b) => order[a.side] - order[b.side] || (a.currency < b.currency ? -1 : a.currency > b.currency ? 1 : 0),
+    (a, b) =>
+      order[a.side] - order[b.side] || (a.currency < b.currency ? -1 : a.currency > b.currency ? 1 : 0),
   );
 }
 
@@ -66,7 +70,9 @@ export function statementOf(entries: readonly LedgerEntry[], partyId: string): r
   const mine = entries
     .filter((entry) => entry.partyId === partyId)
     .slice()
-    .sort((a, b) => (a.entryDate === b.entryDate ? a.createdAt - b.createdAt : a.entryDate < b.entryDate ? -1 : 1));
+    .sort((a, b) =>
+      a.entryDate === b.entryDate ? a.createdAt - b.createdAt : a.entryDate < b.entryDate ? -1 : 1,
+    );
   const reversed = reversedEntryIds(entries);
   const index = indexEntries(entries);
   const running = new Map<string, Minor>();
@@ -112,10 +118,16 @@ export function allocatedToDebt(allocations: readonly Allocation[], debtEntryId:
 }
 
 /** What one debt still owes: its amount minus the live allocations placed on it. */
-export function debtRemaining(entries: readonly LedgerEntry[], allocations: readonly Allocation[], debtEntryId: string): Minor {
+export function debtRemaining(
+  entries: readonly LedgerEntry[],
+  allocations: readonly Allocation[],
+  debtEntryId: string,
+): Minor {
   const debt = entries.find((entry) => entry.id === debtEntryId);
   if (debt === undefined || debt.type !== 'DEBT') return 0 as Minor;
-  const live = liveAllocations(entries, allocations).filter((allocation) => allocation.debtEntryId === debtEntryId);
+  const live = liveAllocations(entries, allocations).filter(
+    (allocation) => allocation.debtEntryId === debtEntryId,
+  );
   const remaining = subtractAmounts(debt.amountMinor, allocatedToDebt(live, debtEntryId));
   return compareAmounts(remaining, 0 as Minor) < 0 ? (0 as Minor) : remaining;
 }
@@ -171,7 +183,10 @@ export function openDebts(
 }
 
 /** The parties a merchant picks from: everyone not archived, customers or suppliers as asked. */
-export function selectableParties(parties: readonly Party[], role: 'customer' | 'supplier' | 'any'): readonly Party[] {
+export function selectableParties(
+  parties: readonly Party[],
+  role: 'customer' | 'supplier' | 'any',
+): readonly Party[] {
   return parties
     .filter((party) => party.archivedAt === null)
     .filter((party) => {
@@ -188,8 +203,7 @@ export function searchParties(parties: readonly Party[], text: string): readonly
   const query = text.trim().toLowerCase();
   if (query === '') return parties;
   return parties.filter(
-    (party) =>
-      party.name.toLowerCase().includes(query) || (party.phone ?? '').toLowerCase().includes(query),
+    (party) => party.name.toLowerCase().includes(query) || (party.phone ?? '').toLowerCase().includes(query),
   );
 }
 

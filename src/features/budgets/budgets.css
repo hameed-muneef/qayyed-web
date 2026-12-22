@@ -42,6 +42,12 @@
   font-size: var(--qy-fs-caption);
 }
 
+.qy-budgets__date {
+  direction: ltr;
+  unicode-bidi: isolate;
+  white-space: nowrap;
+}
+
 .qy-budgets__totals {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));

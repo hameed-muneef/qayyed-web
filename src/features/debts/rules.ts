@@ -16,6 +16,8 @@ import { parseAmount, type Minor } from '../../domain/money';
 import type { EntryType, LedgerEntry, Party, Side } from '../../domain/types';
 import type { RefusalCode } from './strings';
 
+export type { RefusalCode };
+
 export type Refusal = { readonly ok: false; readonly code: RefusalCode };
 export type Outcome<T> = { readonly ok: true; readonly value: T } | Refusal;
 
@@ -60,16 +62,28 @@ export function parsePositiveAmount(currency: string, text: string): Outcome<Min
 }
 
 /** Control characters and the bidi overrides that let a name read as something else. */
-// Built from a string so the lint rule against control characters in a literal does not have to be muted;
-// what it matches is exactly the point: control characters and bidi overrides are refused in a name.
-const HIDDEN = new RegExp(
-  '[\\u0000-\\u001f\\u007f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff]',
-);
+/**
+ * Control characters and the bidi overrides that let a name read as something else. Written as code points
+ * rather than a regular expression: the ranges are the point, and a reader can see exactly what is refused.
+ */
+function hasHidden(text: string): boolean {
+  for (const char of text) {
+    const code = char.codePointAt(0) ?? 0;
+    const control = code <= 0x1f || code === 0x7f;
+    const bidi =
+      (code >= 0x200b && code <= 0x200f) ||
+      (code >= 0x202a && code <= 0x202e) ||
+      (code >= 0x2066 && code <= 0x2069) ||
+      code === 0xfeff;
+    if (control || bidi) return true;
+  }
+  return false;
+}
 
 export function cleanName(raw: string): Outcome<string> {
   const name = raw.trim().replace(/\s+/g, ' ');
   if (name === '') return refuse('nameEmpty');
-  if (HIDDEN.test(raw)) return refuse('nameHidden');
+  if (hasHidden(raw)) return refuse('nameHidden');
   if (name.length > MAX_NAME_LENGTH) return refuse('nameTooLong');
   return accept(name);
 }
@@ -195,7 +209,10 @@ export function nextReference(counter: number): string {
 }
 
 /** What a reversal is allowed to cancel. */
-export function validateReversal(target: LedgerEntry | undefined, entries: readonly LedgerEntry[]): Outcome<LedgerEntry> {
+export function validateReversal(
+  target: LedgerEntry | undefined,
+  entries: readonly LedgerEntry[],
+): Outcome<LedgerEntry> {
   if (target === undefined) return refuse('entryMissing');
   if (target.type === 'REVERSAL') return refuse('reversalOfReversal');
   const cancelled = entries.some((entry) => entry.type === 'REVERSAL' && entry.reversesEntryId === target.id);
