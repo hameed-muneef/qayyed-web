@@ -128,6 +128,12 @@ Store<T>: { key, get(), set(value), update(fn), subscribe(fn), clear() }
 - Key: `qy.<your area>.<name>`. Nobody else reads your keys.
 - Bump `version` when the shape changes and add `migrate`. A newer payload is refused, not guessed at.
 - Pass `validate` for anything a person could hand-edit.
+- `readState()` is the report and `get()` is the safe value: `'absent'` (no key yet), `'ok'` (read and
+  validated), `'unreadable'` (the key is there but is not JSON, is not an envelope, is a version this build
+  cannot migrate, or fails `validate`). **A screen that shows a money figure asks `readState()` before it shows
+  a zero**, because "no book yet" and "the book is damaged" are different sentences to a merchant, and a silent
+  zero on damaged data is a wrong figure. `get()` keeps returning `initial()` in every case so a screen never
+  crashes; it is the report, not `get()`, that tells the two apart.
 
 ### Dates — `src/lib/dates.ts`
 

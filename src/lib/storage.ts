@@ -5,8 +5,9 @@
  *   - A store declares its own version. When the stored version is lower, migrate() turns the old payload
  *     into the current shape; without a migrate the store falls back to its initial value rather than
  *     handing a feature data it cannot read.
- *   - validate() runs on every read. A payload that fails it is treated as absent (initial value), never
- *     passed through half-valid.
+ *   - validate() runs on every read. A payload that fails it is never passed through half-valid: get()
+ *     returns initial() so a screen cannot crash, and readState() reports 'unreadable' so a screen that
+ *     shows a money figure can tell "no book yet" from "the book is damaged" instead of showing a silent zero.
  *   - A feature owns its keys. Nobody else reads or writes them: cross-feature data goes through the
  *     selectors in src/domain, not through another feature's store.
  *
@@ -27,9 +28,17 @@ export interface StoreOptions<T> {
   readonly validate?: (value: unknown) => value is T;
 }
 
+/** What a read found on disk. 'absent' is an empty key, 'ok' is a payload that passed validate, and
+ * 'unreadable' is a key that is there but cannot be used: not JSON, not an envelope, a version this build
+ * cannot migrate, or a payload that fails validate. */
+export type StoreReadState = 'absent' | 'ok' | 'unreadable';
+
 export interface Store<T> {
   readonly key: string;
+  /** The stored value, or initial() when there is none or it cannot be read. Never throws. */
   get(): T;
+  /** What the last read found. A screen that shows a money figure asks this before showing a zero. */
+  readState(): StoreReadState;
   set(value: T): void;
   update(updater: (current: T) => T): T;
   /** Notified after every write through this store, and on a write from another tab. */
@@ -112,29 +121,49 @@ export function defineStore<T>(
   backend: StorageBackend = defaultBackend,
 ): Store<T> {
   const listeners = new Set<(value: T) => void>();
-  let cached: T | undefined;
+  let cached: ReadResult | undefined;
   let cachedRaw: string | null = null;
 
-  const parse = (raw: string | null): T => {
-    if (raw === null) return options.initial();
+  interface ReadResult {
+    readonly state: StoreReadState;
+    readonly value: T;
+  }
+
+  const unreadable = (): ReadResult => ({ state: 'unreadable', value: options.initial() });
+
+  /**
+   * Reads one payload and says what it found. get() and readState() both go through here, so they can never
+   * disagree about the same bytes.
+   */
+  const read = (raw: string | null): ReadResult => {
+    if (raw === null) return { state: 'absent', value: options.initial() };
     let parsed: unknown;
     try {
       parsed = JSON.parse(raw);
     } catch {
-      return options.initial();
+      return unreadable();
     }
-    if (!isEnvelope(parsed)) return options.initial();
+    if (!isEnvelope(parsed)) return unreadable();
     let value: unknown = parsed.data;
     if (parsed.v !== options.version) {
-      if (!options.migrate || typeof parsed.v !== 'number') return options.initial();
+      if (!options.migrate || typeof parsed.v !== 'number') return unreadable();
       try {
         value = options.migrate(parsed.data, parsed.v);
       } catch {
-        return options.initial();
+        return unreadable();
       }
     }
-    if (options.validate && !options.validate(value)) return options.initial();
-    return value as T;
+    if (options.validate && !options.validate(value)) return unreadable();
+    return { state: 'ok', value: value as T };
+  };
+
+  const current = (): ReadResult => {
+    const raw = backend.getItem(key);
+    if (cached !== undefined && raw === cachedRaw) return cached;
+    const result = read(raw);
+    cached = result;
+    cachedRaw = raw;
+    return result;
   };
 
   const notify = (value: T): void => {
@@ -144,12 +173,10 @@ export function defineStore<T>(
   const store: Store<T> = {
     key,
     get(): T {
-      const raw = backend.getItem(key);
-      if (cached !== undefined && raw === cachedRaw) return cached;
-      const value = parse(raw);
-      cached = value;
-      cachedRaw = raw;
-      return value;
+      return current().value;
+    },
+    readState(): StoreReadState {
+      return current().state;
     },
     set(value: T): void {
       if (options.validate && !options.validate(value)) {
@@ -158,7 +185,7 @@ export function defineStore<T>(
       const envelope: Envelope = { v: options.version, data: value };
       const raw = JSON.stringify(envelope);
       backend.setItem(key, raw);
-      cached = value;
+      cached = { state: 'ok', value };
       cachedRaw = raw;
       notify(value);
     },
