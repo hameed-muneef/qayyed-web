@@ -17,13 +17,20 @@ src/styles     tokens and base styles              (shared)
 - A feature imports from `domain`, `lib`, `components`, `i18n` and its own folder. **A feature does not reach
   into another feature's internals.** When two features need the same thing, it moves to `domain` (a rule) or
   `components` (a screen piece), and that move is a contract change.
-- One edge between features is allowed, and only through one file: a feature may import
-  **`src/features/<other>/public.ts`**, and only on an edge this contract registers. There is exactly one such
-  edge today: `src/features/cashbook` and `src/features/ledger` → `src/features/debts/public.ts`, read-only.
-  The ledger is the only writer of parties, entries and allocations, so a reader of those rows goes through the
-  writer's own selectors instead of a second copy of the rules. `public.ts` is the whole contract: what it does
-  not export is not public, and no other file in that folder may be imported. Any new edge is a contract change,
-  written here first.
+- Edges between features are allowed, and only through one file: a feature may import
+  **`src/features/<other>/public.ts`**, and only on an edge this contract registers. There are two today, both
+  read-only:
+  - `src/features/cashbook` and `src/features/ledger` → `src/features/debts/public.ts`. The ledger is the only
+    writer of parties, entries and allocations, so a reader of those rows goes through the writer's own
+    selectors instead of a second copy of the rules.
+  - `src/features/budgets` → `src/features/cashbook/public.ts`. The cashbook is the only source of what was
+    actually spent, so a budget reads its spending selector instead of counting cash rows itself.
+
+  `public.ts` is the whole contract: what it does not export is not public, and no other file in that folder may
+  be imported. Neither `public.ts` imports the other's feature, so the graph stays acyclic: the two files are
+  the only place an arrow turns, and they never point back. Any new edge is a contract change, written here
+  first.
+
 - `src/app` owns the route table and the shell. A feature does not add a route; it fills the screen the route
   already points at.
 

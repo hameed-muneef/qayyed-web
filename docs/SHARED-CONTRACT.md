@@ -14,25 +14,32 @@ conversation, not a commit.
 
 Each worker also owns `tests/e2e/<area>*.spec.ts` and the `*.test.ts` files inside their own folders.
 
-### The one allowed edge between features
+### The allowed edges between features
 
 A feature may import another feature **only** through that feature's `public.ts`, and only on an edge listed
 here. `public.ts` is the whole contract: what it does not export is not public, and nothing else in that folder
 may be imported.
 
-| From                                           | To                             | What crosses                                                                                                        | Direction                |
-| ---------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------- | ------------------------ |
-| `src/features/cashbook`, `src/features/ledger` | `src/features/debts/public.ts` | party selectors, entry selectors, allocation selectors, and the write functions the debts feature chooses to expose | read-only for the caller |
+| From                                           | To                                | What crosses                                                                                                                         | Direction                |
+| ---------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------ |
+| `src/features/cashbook`, `src/features/ledger` | `src/features/debts/public.ts`    | party selectors, entry selectors, allocation selectors, and the write functions the debts feature chooses to expose                  | read-only for the caller |
+| `src/features/budgets`                         | `src/features/cashbook/public.ts` | the spending selector (what was actually spent on a category over a period) and the category list, in the shape the cashbook defines | read-only for the caller |
 
 What comes with it:
 
 - **Worker A never reads a `qy.debts.*` key and never writes to a debts store.** Every write goes through a
   function `src/features/debts/public.ts` exports.
+- **Worker B never reads a `qy.cashbook.*` key and never writes to a cashbook store.** Spending comes from the
+  selector `src/features/cashbook/public.ts` exports, never from a second count of cash rows.
 - **Worker B is the only writer of the book:** parties, entries, allocations. If A needs a shape or a rule that
   is not exported yet, B adds it to `public.ts`; A does not copy the rule into its own folder.
-- **`src/features/debts/public.ts` is Worker B's file and a contract for Worker A.** Changing an exported name,
-  parameter or return type is a contract change: say it in the pull request, do not do it quietly.
-- Nothing else crosses. There is no second edge, and a new one is written here first.
+- **Worker A owns the shape of the spending selector.** If B needs another shape, A adds it to
+  `cashbook/public.ts`; B does not re-derive the figure in its own folder.
+- **Each `public.ts` is its owner's file and a contract for the importer.** `debts/public.ts` is B's contract
+  for A; `cashbook/public.ts` is A's contract for B. Changing an exported name, parameter or return type is a
+  contract change: say it in the pull request, do not do it quietly.
+- **Neither `public.ts` imports the other's feature**, so there is no import cycle: the two files are the only
+  place an arrow turns, and they never point back. Nothing else crosses, and a new edge is written here first.
 
 ## The shared files (do not edit)
 
