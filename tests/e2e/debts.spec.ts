@@ -110,6 +110,19 @@ test('the customer and supplier lists, and archive then restore', async ({ page 
   expect(restored.data.every((row) => row.archivedAt === null)).toBe(true);
 });
 
+test('damaged debts data is named, not shown as zero', async ({ page }) => {
+  await page.goto('/#/debts');
+  await page.evaluate(() => {
+    localStorage.setItem('qy.debts.entries', 'not json at all');
+  });
+  await page.reload();
+
+  await expect(page.getByTestId('damaged-data')).toBeVisible();
+  // No invented empty book, and no button that would write over the damaged rows.
+  await expect(page.getByText('لا يوجد أشخاص بعد')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'شخص جديد' })).toHaveCount(0);
+});
+
 test('the debts screens read at font scale 2.0 without sideways scroll', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/#/debts');

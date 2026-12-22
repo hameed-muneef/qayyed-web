@@ -66,6 +66,10 @@ function DebtsList({
   const [query, setQuery] = useState('');
   const [adding, setAdding] = useState(false);
 
+  const damaged =
+    partiesStore.readState() === 'unreadable' ||
+    entriesStore.readState() === 'unreadable' ||
+    allocationsStore.readState() === 'unreadable';
   const today = todayIso();
   const balances = useMemo(() => balancesByParty(entries), [entries]);
   const debts = useMemo(() => openDebts(entries, allocations, today), [entries, allocations, today]);
@@ -90,6 +94,12 @@ function DebtsList({
         <h2>{S.title}</h2>
         <p className="qy-muted">{S.subtitle}</p>
       </header>
+
+      {damaged ? (
+        <p className="qy-debts__refusal" role="alert" data-testid="damaged-data">
+          {S.damagedData}
+        </p>
+      ) : null}
 
       <div className="qy-debts__tabs" role="tablist" aria-label={S.title}>
         {(
@@ -137,7 +147,7 @@ function DebtsList({
             aria-label={S.searchLabel}
           />
 
-          {adding ? (
+          {damaged ? null : adding ? (
             <AddPartyForm
               onClose={() => setAdding(false)}
               onSaved={(party) => {
@@ -154,7 +164,9 @@ function DebtsList({
 
           <div className="qy-card">
             {visible.length === 0 ? (
-              <p className="qy-debts__empty">{parties.length === 0 ? S.emptyParties : S.emptyFiltered}</p>
+              damaged ? null : (
+                <p className="qy-debts__empty">{parties.length === 0 ? S.emptyParties : S.emptyFiltered}</p>
+              )
             ) : (
               visible.map((party) => (
                 <button
@@ -206,7 +218,9 @@ function DebtsList({
         </>
       ) : null}
 
-      {tab === 'open' ? <OpenDebtsView debts={debts} parties={parties} onOpenParty={onOpenParty} /> : null}
+      {tab === 'open' ? (
+        <OpenDebtsView debts={debts} parties={parties} damaged={damaged} onOpenParty={onOpenParty} />
+      ) : null}
       {tab === 'log' ? <LogView /> : null}
     </section>
   );
@@ -215,17 +229,21 @@ function DebtsList({
 function OpenDebtsView({
   debts,
   parties,
+  damaged,
   onOpenParty,
 }: {
   readonly debts: ReturnType<typeof openDebts>;
   readonly parties: readonly Party[];
+  readonly damaged: boolean;
   readonly onOpenParty: (partyId: string) => void;
 }) {
   return (
     <div className="qy-card qy-stack">
       <p className="qy-caption">{S.openDebtsHint}</p>
       {debts.length === 0 ? (
-        <p className="qy-debts__empty">{S.emptyOpenDebts}</p>
+        damaged ? null : (
+          <p className="qy-debts__empty">{S.emptyOpenDebts}</p>
+        )
       ) : (
         debts.map((debt) => {
           const party = parties.find((candidate) => candidate.id === debt.entry.partyId);

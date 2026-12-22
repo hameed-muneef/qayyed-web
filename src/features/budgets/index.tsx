@@ -58,6 +58,7 @@ export default function BudgetsScreen() {
   const [editing, setEditing] = useState<{ readonly id: string | null } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
+  const damaged = budgetsStore.readState() === 'unreadable';
   const today = todayIso();
   const spending = useSpending();
   const categories = useMemo(() => [...new Set(spending.rows.map((row) => row.category))].sort(), [spending]);
@@ -71,6 +72,12 @@ export default function BudgetsScreen() {
         <p className="qy-muted">{S.subtitle}</p>
       </header>
 
+      {damaged ? (
+        <p className="qy-budgets__refusal" role="alert" data-testid="damaged-data">
+          {S.damagedData}
+        </p>
+      ) : null}
+
       {spending.available ? (
         <p className="qy-caption">{S.spendingHint}</p>
       ) : (
@@ -81,7 +88,7 @@ export default function BudgetsScreen() {
 
       {message === null ? null : <p className="qy-budgets__ok">{message}</p>}
 
-      {editing === null ? (
+      {damaged ? null : editing === null ? (
         <button type="button" className="qy-btn qy-btn--primary" onClick={() => setEditing({ id: null })}>
           <Plus size={20} aria-hidden="true" />
           {S.add}
@@ -99,7 +106,9 @@ export default function BudgetsScreen() {
       )}
 
       {books.length === 0 ? (
-        <p className="qy-budgets__empty">{S.empty}</p>
+        damaged ? null : (
+          <p className="qy-budgets__empty">{S.empty}</p>
+        )
       ) : (
         books.map((budget) => (
           <BudgetCard

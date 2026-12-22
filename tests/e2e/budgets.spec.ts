@@ -89,6 +89,18 @@ test('an existing budget is edited and the store keeps the new cap', async ({ pa
   expect(books.data[0]?.lines[0]?.budgetedMinor).toBe(350000);
 });
 
+test('damaged budget data is named, not shown as an empty book', async ({ page }) => {
+  await page.goto('/#/budgets');
+  await page.evaluate(() => {
+    localStorage.setItem('qy.budgets.books', JSON.stringify({ v: 1, data: [{ nonsense: true }] }));
+  });
+  await page.reload();
+
+  await expect(page.getByTestId('damaged-data')).toBeVisible();
+  await expect(page.getByText('لا توجد ميزانية بعد')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'ميزانية جديدة' })).toHaveCount(0);
+});
+
 test('the budgets screen reads at font scale 2.0 without sideways scroll', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/#/budgets');
