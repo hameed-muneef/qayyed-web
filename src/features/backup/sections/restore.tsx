@@ -6,8 +6,8 @@
  */
 
 import { useState, type ChangeEvent } from 'react';
-import { Button, MessageLine, Note, Section, TextField, type Message } from '../../settings/fields';
-import { useStored } from '../../settings/hooks';
+import { Button, MessageLine, Note, Section, TextField, type Message } from '../../settings/public';
+import { useStored } from '../../settings/public';
 import { browserBookStorage, describeBook, replaceBook, restoreSnapshot, type BookSnapshot } from '../book';
 import {
   BackupRefusal,

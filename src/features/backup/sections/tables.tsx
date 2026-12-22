@@ -1,7 +1,7 @@
 /** Taking the book out as files: a CSV per table, the whole book as JSON, and the erase-everything card. */
 
 import { useState } from 'react';
-import { Button, MessageLine, Note, Section, TextField, type Message } from '../../settings/fields';
+import { Button, MessageLine, Note, Section, TextField, type Message } from '../../settings/public';
 import { browserBookStorage, describeBook, eraseBook, type BookSnapshot } from '../book';
 import { saveBytes, shareOrSave, textBytes } from '../download';
 import { bookFile, fileNameForTable, tablesOf, type TableExport } from '../export';
@@ -84,6 +84,11 @@ export function TablesCard({
           {s.exportJson}
         </Button>
       </div>
+      {snapshot.unreadable.length === 0 ? null : (
+        <p className="qy-warning">
+          {s.unreadableWarning} <span dir="ltr">{snapshot.unreadable.join(' · ')}</span>
+        </p>
+      )}
       <MessageLine message={message} testId="backup-tables-message" />
       <Note tone="warn">{s.exportJsonWarning}</Note>
     </Section>

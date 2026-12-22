@@ -10,19 +10,9 @@ import { useState, type ReactNode } from 'react';
 import { Button, MessageLine, TextField, type Message } from './fields';
 import { useNow, useStored } from './hooks';
 import { clearFailures, lockRemainingMs, registerFailure, verifyPin } from './pin';
+import { isUnlocked, markUnlocked } from './session';
 import { prefsStore } from './store';
 import { refusal, s } from './strings';
-
-let unlockedThisRun = false;
-
-/** Set by the screen that just changed the PIN, so the merchant is not asked for the PIN he just typed. */
-export function markUnlocked(): void {
-  unlockedThisRun = true;
-}
-
-export function lockNow(): void {
-  unlockedThisRun = false;
-}
 
 export function LockGate({ children }: { readonly children: ReactNode }) {
   const [prefs, writePrefs] = useStored(prefsStore);
@@ -32,7 +22,7 @@ export function LockGate({ children }: { readonly children: ReactNode }) {
   const now = useNow(1_000);
   const record = prefs.pin;
 
-  if (record === null || unlockedThisRun) return <>{children}</>;
+  if (record === null || isUnlocked()) return <>{children}</>;
 
   const remaining = lockRemainingMs(record, now);
   const locked = remaining > 0;
@@ -45,7 +35,7 @@ export function LockGate({ children }: { readonly children: ReactNode }) {
       const ok = await verifyPin(record, pin);
       if (ok) {
         writePrefs({ ...prefs, pin: clearFailures(record) });
-        unlockedThisRun = true;
+        markUnlocked();
         setPin('');
         setMessage(null);
       } else {

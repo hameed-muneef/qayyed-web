@@ -8,7 +8,7 @@
 import { useState } from 'react';
 import { Button, MessageLine, Note, Section, TextField, type Message } from '../fields';
 import { useNow, useStored } from '../hooks';
-import { lockNow, markUnlocked } from '../lock';
+import { lockNow, markUnlocked } from '../session';
 import {
   checkPin,
   clearFailures,

@@ -1,15 +1,13 @@
 /**
  * Backup, restore, export and share.
  *
- * Two things in this screen come from the settings folder: the store hook and the screen lock. Both folders
- * are this worker's, and the lock is deliberately one implementation: a second copy of a PIN check is how a
- * lock ends up with two behaviours. When the contract opens src/components to features, both move there.
+ * The screen lock and the store hook come from `src/features/settings/public.ts`, the one door the contract
+ * allows between features: a second copy of a PIN check is how a lock ends up with two behaviours.
  */
 
 import { useCallback, useState } from 'react';
 import { t } from '../../i18n';
-import { useNow, useStored } from '../settings/hooks';
-import { LockGate } from '../settings/lock';
+import { LockGate, useNow, useStored } from '../settings/public';
 import { browserBookStorage, readBook, type BookSnapshot } from './book';
 import { ExportCard } from './sections/export';
 import { RestoreCard } from './sections/restore';

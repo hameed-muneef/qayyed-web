@@ -12,12 +12,19 @@ Owner: **Worker C: settings and backup**. This folder is theirs alone.
 - the daily reminder preference, the kind of book, and the way into backup
 - the lock screen itself, in front of this screen and the backup screen
 
+## The shell mount
+
+`src/App.tsx` renders `SettingsRuntime` (this folder) around the shell: it applies the stored font size at
+launch and puts the lock in front of the app. That is a shared file, changed with the manager's approval on
+23 Dec 2026, and the change is the mount alone.
+
+## What is public
+
+`public.ts` is the only door into this folder: the small fields, the store hook, and the lock. The backup
+screens are the one caller (`docs/SHARED-CONTRACT.md`, "The allowed edges between features").
+
 ## Known gaps, and why
 
-- **Font size applies from the moment a settings screen mounts.** The app has no shared place that runs at
-  launch and belongs to this feature; wiring it needs two lines in `src/App.tsx`, which is shared.
-- **The lock covers the settings and backup screens.** A lock over every screen needs the same `src/App.tsx`
-  mount. Until then the card says what it does, not more.
 - **The reminder stores a time; the notification is not wired.** Browser notifications from a backgrounded
   WebView need Capacitor's local-notifications plugin and the Android 13 permission (REWRITE-PLAN §6.8).
 - **The mode (business/personal) is a label, not a second book.** The stores are not per-mode yet, so the

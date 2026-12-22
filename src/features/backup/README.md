@@ -29,8 +29,8 @@ A file that fails any step changes nothing.
   reader for it needs fixtures from the Kotlin app (REWRITE-PLAN §6.1, stage S7). The screen says so.
 - **No automatic or scheduled backup.** The browser cannot write to a folder by itself; the state card warns
   when a backup is due instead of pretending one happened.
-- **The lock and the store hook are imported from the settings folder.** Both folders are this worker's; the
-  alternative was a second PIN implementation. They move to `src/components` when the contract allows it.
+- **The lock and the store hook come from `src/features/settings/public.ts`**, the one door the contract allows
+  between features: a second PIN implementation would be worse than a registered edge.
 
 ## Rules for this folder
 

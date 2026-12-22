@@ -66,6 +66,7 @@ export const s = {
   rowsOne: 'صف واحد',
   skipped: 'صفوف لم تُقرأ',
   exported: 'جاهز.',
+  unreadableWarning: 'جداول تالفة لن تدخل النسخة:',
   noTables: 'لا توجد جداول بعد. سجّل حركة أولًا.',
 
   eraseTitle: 'حذف كل البيانات',

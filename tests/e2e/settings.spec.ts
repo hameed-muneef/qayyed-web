@@ -84,6 +84,22 @@ test('the PIN locks the settings screen, refuses a wrong PIN and opens with the 
   await expect(page.getByTestId('settings-business')).toBeVisible();
 });
 
+test('the lock covers the whole app, not only the settings screen', async ({ page }) => {
+  await page.goto('/#/settings');
+  await page.getByTestId('settings-pin-start').click();
+  await page.getByTestId('settings-pin-new').fill('4827');
+  await page.getByTestId('settings-pin-repeat').fill('4827');
+  await page.getByTestId('settings-pin-save').click();
+  await expect(page.getByTestId('settings-lock-state')).toContainText('القفل مفعّل');
+
+  await page.goto('/#/');
+  await page.reload();
+  await expect(page.getByTestId('lock-gate')).toBeVisible();
+  await page.getByTestId('lock-pin').fill('4827');
+  await page.getByTestId('lock-open').click();
+  await expect(page.getByRole('link', { name: 'الرئيسية' })).toBeVisible();
+});
+
 test('a guessable PIN is refused with the reason', async ({ page }) => {
   await page.goto('/#/settings');
   await page.getByTestId('settings-pin-start').click();

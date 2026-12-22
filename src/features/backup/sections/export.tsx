@@ -1,7 +1,7 @@
 /** Making the encrypted backup: a password, a recovery key shown once, and the file itself. */
 
-import { Button, MessageLine, Section, TextField, type Message } from '../../settings/fields';
-import { useStored } from '../../settings/hooks';
+import { Button, MessageLine, Section, TextField, type Message } from '../../settings/public';
+import { useStored } from '../../settings/public';
 import { browserBookStorage, describeBook, readBook } from '../book';
 import {
   BackupRefusal,
@@ -26,6 +26,7 @@ export function ExportCard({ refresh }: { readonly refresh: () => void }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
   const [recoveryKey, setRecoveryKey] = useState<string | null>(null);
+  const [skipped, setSkipped] = useState<readonly string[]>(() => readBook(browserBookStorage()).unreadable);
   const [acknowledged, setAcknowledged] = useState(false);
 
   const make = async (): Promise<void> => {
@@ -45,6 +46,7 @@ export function ExportCard({ refresh }: { readonly refresh: () => void }) {
     try {
       const now = Date.now();
       const book = readBook(browserBookStorage(), now);
+      setSkipped(book.unreadable);
       if (book.stores.length === 0) {
         setMessage({ tone: 'error', text: refusal['empty-payload'] });
         return;
@@ -109,6 +111,11 @@ export function ExportCard({ refresh }: { readonly refresh: () => void }) {
         dir="ltr"
         testId="backup-password-repeat"
       />
+      {skipped.length === 0 ? null : (
+        <p className="qy-warning">
+          {s.unreadableWarning} <span dir="ltr">{skipped.join(' · ')}</span>
+        </p>
+      )}
       <MessageLine message={message} testId="backup-message" />
       <div>
         <Button onClick={() => void make()} disabled={busy} testId="backup-make">
