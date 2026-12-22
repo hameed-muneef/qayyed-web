@@ -58,7 +58,9 @@
   z-index: 6;
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: 1fr;
+  /* minmax(0, 1fr), not 1fr: a grid column's automatic minimum is its content, so a long Arabic label at
+     a large font scale pushed the bar wider than the screen and shoved the last tab out of view. */
+  grid-auto-columns: minmax(0, 1fr);
   background: var(--qy-nav-bg);
   border-top: 1px solid var(--qy-nav-border);
   padding-bottom: env(safe-area-inset-bottom);
@@ -71,6 +73,8 @@
   justify-content: center;
   gap: 4px;
   min-height: 56px;
+  /* Without this a flex/grid item refuses to shrink below its label's width. */
+  min-width: 0;
   padding: 6px 2px;
   color: var(--qy-nav-inactive);
   text-decoration: none;
@@ -91,7 +95,32 @@
   place-items: center;
   width: 46px;
   height: 26px;
+  flex: none;
   border-radius: var(--qy-r-pill);
+}
+
+/* The label wraps to at most two lines and then clips, so a doubled font scale grows the bar's height
+   instead of its width. The full word stays in the DOM, so the link's accessible name is unchanged. */
+/* Icons alone when the labels cannot fit (see AppShell): the label is hidden from the eye, not from a
+   screen reader, so the tab keeps its name and its order. */
+.qy-nav[data-compact='true'] .qy-nav__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.qy-nav__label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  max-width: 100%;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  text-align: center;
+  line-height: 1.15;
 }
 
 .qy-notice {
@@ -121,6 +150,10 @@
   display: inline-flex;
   gap: 4px;
   padding: 4px;
+  /* A segmented control is shared: at a doubled root font size its three labels are wider than the card,
+     so it wraps onto a second row instead of running past the edge. */
+  max-width: 100%;
+  flex-wrap: wrap;
   background: var(--qy-surface-2);
   border: 1px solid var(--qy-border);
   border-radius: var(--qy-r-pill);
@@ -128,6 +161,8 @@
 
 .qy-segmented button {
   min-height: 40px;
+  min-width: 0;
+  max-width: 100%;
   padding: 0 14px;
   border: 0;
   border-radius: var(--qy-r-pill);
