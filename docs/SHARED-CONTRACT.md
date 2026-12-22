@@ -14,6 +14,33 @@ conversation, not a commit.
 
 Each worker also owns `tests/e2e/<area>*.spec.ts` and the `*.test.ts` files inside their own folders.
 
+### The allowed edges between features
+
+A feature may import another feature **only** through that feature's `public.ts`, and only on an edge listed
+here. `public.ts` is the whole contract: what it does not export is not public, and nothing else in that folder
+may be imported.
+
+| From                                           | To                                | What crosses                                                                                                                         | Direction                |
+| ---------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------ |
+| `src/features/cashbook`, `src/features/ledger` | `src/features/debts/public.ts`    | party selectors, entry selectors, allocation selectors, and the write functions the debts feature chooses to expose                  | read-only for the caller |
+| `src/features/budgets`                         | `src/features/cashbook/public.ts` | the spending selector (what was actually spent on a category over a period) and the category list, in the shape the cashbook defines | read-only for the caller |
+
+What comes with it:
+
+- **Worker A never reads a `qy.debts.*` key and never writes to a debts store.** Every write goes through a
+  function `src/features/debts/public.ts` exports.
+- **Worker B never reads a `qy.cashbook.*` key and never writes to a cashbook store.** Spending comes from the
+  selector `src/features/cashbook/public.ts` exports, never from a second count of cash rows.
+- **Worker B is the only writer of the book:** parties, entries, allocations. If A needs a shape or a rule that
+  is not exported yet, B adds it to `public.ts`; A does not copy the rule into its own folder.
+- **Worker A owns the shape of the spending selector.** If B needs another shape, A adds it to
+  `cashbook/public.ts`; B does not re-derive the figure in its own folder.
+- **Each `public.ts` is its owner's file and a contract for the importer.** `debts/public.ts` is B's contract
+  for A; `cashbook/public.ts` is A's contract for B. Changing an exported name, parameter or return type is a
+  contract change: say it in the pull request, do not do it quietly.
+- **Neither `public.ts` imports the other's feature**, so there is no import cycle: the two files are the only
+  place an arrow turns, and they never point back. Nothing else crosses, and a new edge is written here first.
+
 ## The shared files (do not edit)
 
 **Build and configuration**
@@ -101,6 +128,12 @@ Store<T>: { key, get(), set(value), update(fn), subscribe(fn), clear() }
 - Key: `qy.<your area>.<name>`. Nobody else reads your keys.
 - Bump `version` when the shape changes and add `migrate`. A newer payload is refused, not guessed at.
 - Pass `validate` for anything a person could hand-edit.
+- `readState()` is the report and `get()` is the safe value: `'absent'` (no key yet), `'ok'` (read and
+  validated), `'unreadable'` (the key is there but is not JSON, is not an envelope, is a version this build
+  cannot migrate, or fails `validate`). **A screen that shows a money figure asks `readState()` before it shows
+  a zero**, because "no book yet" and "the book is damaged" are different sentences to a merchant, and a silent
+  zero on damaged data is a wrong figure. `get()` keeps returning `initial()` in every case so a screen never
+  crashes; it is the report, not `get()`, that tells the two apart.
 
 ### Dates — `src/lib/dates.ts`
 
@@ -121,11 +154,11 @@ Shell copy (`nav.*`, `common.*`) is shared and typed. **Your own copy goes in
 ## Rules that hold for every worker
 
 1. Money is `Minor` integers, parsed and printed through `domain/money.ts`.
-2. Calendar days are ISO strings through `lib/dates.ts`.
-3. Every write validates and returns a refusal the merchant can act on. No silent default, no half-written
-   row.
-4. The ledger is append-only: a mistake is cancelled by a reversal, never edited or deleted.
-5. A screen that is not finished says so. It never shows a figure it did not compute.
-6. No new dependency without telling the group.
-7. Green before push: `typecheck`, `lint`, `format:check`, `test:unit`, `build`.
-8. Arabic, RTL, plain words, and never colour alone as a signal.
+2. A feature imports another feature only through its `public.ts`, only on the edge above, and never its stores.
+3. Calendar days are ISO strings through `lib/dates.ts`.
+4. Every write validates and returns a refusal the merchant can act on. No silent default, no half-written row.
+5. The ledger is append-only: a mistake is cancelled by a reversal, never edited or deleted.
+6. A screen that is not finished says so. It never shows a figure it did not compute.
+7. No new dependency without telling the group.
+8. Green before push: `typecheck`, `lint`, `format:check`, `test:unit`, `build`.
+9. Arabic, RTL, plain words, and never colour alone as a signal.

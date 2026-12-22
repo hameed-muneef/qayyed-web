@@ -104,3 +104,79 @@ describe('defineStore', () => {
     expect(store.get()).toEqual({ text: '', pinned: false });
   });
 });
+
+describe('readState', () => {
+  it('reports an empty key as absent and still returns the initial value', () => {
+    const store = noteStore('state-absent');
+    expect(store.readState()).toBe('absent');
+    expect(store.get()).toEqual({ text: '', pinned: false });
+  });
+
+  it('reports a written value as ok', () => {
+    const store = noteStore('state-ok');
+    store.set({ text: 'x', pinned: true });
+    expect(store.readState()).toBe('ok');
+  });
+
+  it('reports a payload that fails validation as unreadable, not as an empty book', () => {
+    const backend = createMemoryBackend();
+    backend.setItem('qy.test.state-invalid', JSON.stringify({ v: 1, data: { text: 5 } }));
+    const store = noteStore('state-invalid', backend);
+    expect(store.readState()).toBe('unreadable');
+    // get() stays safe for screens, but it no longer hides the damage from a caller that asks.
+    expect(store.get()).toEqual({ text: '', pinned: false });
+    expect(store.readState()).toBe('unreadable');
+  });
+
+  it('reports unparseable bytes as unreadable', () => {
+    const backend = createMemoryBackend();
+    backend.setItem('qy.test.state-garbage', 'not json at all');
+    expect(noteStore('state-garbage', backend).readState()).toBe('unreadable');
+  });
+
+  it('reports a payload from a newer version as unreadable', () => {
+    const backend = createMemoryBackend();
+    backend.setItem('qy.test.state-newer', JSON.stringify({ v: 99, data: { text: 'future', pinned: true } }));
+    expect(noteStore('state-newer', backend).readState()).toBe('unreadable');
+  });
+
+  it('reports an older version with no migration as unreadable', () => {
+    const backend = createMemoryBackend();
+    backend.setItem('qy.test.state-old', JSON.stringify({ v: 0, data: { text: 'old' } }));
+    expect(noteStore('state-old', backend).readState()).toBe('unreadable');
+  });
+
+  it('reports a migrated payload as ok', () => {
+    const backend = createMemoryBackend();
+    backend.setItem('qy.test.state-migrated', JSON.stringify({ v: 1, data: { text: 'old' } }));
+    const store = defineStore<Note>(
+      'qy.test.state-migrated',
+      {
+        version: 2,
+        initial: () => ({ text: '', pinned: false }),
+        migrate: (raw) => ({ text: (raw as { text: string }).text, pinned: true }),
+      },
+      backend,
+    );
+    expect(store.readState()).toBe('ok');
+    expect(store.get()).toEqual({ text: 'old', pinned: true });
+  });
+
+  it('goes back to ok once a write replaces an unreadable payload', () => {
+    const backend = createMemoryBackend();
+    backend.setItem('qy.test.state-recover', 'not json at all');
+    const store = noteStore('state-recover', backend);
+    expect(store.readState()).toBe('unreadable');
+    store.set({ text: 'fresh', pinned: false });
+    expect(store.readState()).toBe('ok');
+    expect(store.get()).toEqual({ text: 'fresh', pinned: false });
+  });
+
+  it('reports absent again after clear', () => {
+    const store = noteStore('state-clear');
+    store.set({ text: 'x', pinned: false });
+    expect(store.readState()).toBe('ok');
+    store.clear();
+    expect(store.readState()).toBe('absent');
+  });
+});
