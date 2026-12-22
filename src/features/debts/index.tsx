@@ -1,13 +1,421 @@
-import { ModulePlaceholder } from '../../components/ModulePlaceholder';
+import { useMemo, useState } from 'react';
+import { Plus } from 'lucide-react';
+import { formatIn } from '../../domain/money';
+import { todayIso } from '../../lib/dates';
+import type { Party } from '../../domain/types';
+import { auditStore, allocationsStore, entriesStore, partiesStore } from './store';
+import { useStored } from './useStored';
+import { balancesByParty, openDebts, searchParties } from './selectors';
+import { addParty } from './write';
+import { firstBroken } from './audit';
+import { REFUSALS, S, type RefusalCode } from './strings';
+import { currencyLabel, formatDay } from './format';
+import { PartyView } from './PartyView';
+import { EntryView } from './EntryView';
+import './debts.css';
 
-/** The debts area. Owned by its feature worker; see src/features/debts/README.md. */
+type Filter = 'all' | 'customers' | 'suppliers' | 'archived';
+type Tab = 'parties' | 'open' | 'log';
+
+type View =
+  | { readonly kind: 'list' }
+  | { readonly kind: 'party'; readonly partyId: string }
+  | { readonly kind: 'entry'; readonly entryId: string; readonly partyId: string };
+
+const FILTERS: readonly { readonly id: Filter; readonly label: string }[] = [
+  { id: 'all', label: S.filters.all },
+  { id: 'customers', label: S.filters.customers },
+  { id: 'suppliers', label: S.filters.suppliers },
+  { id: 'archived', label: S.filters.archived },
+];
+
 export default function DebtsScreen() {
+  const parties = useStored(partiesStore);
+  const [view, setView] = useState<View>({ kind: 'list' });
+
+  if (view.kind === 'party') {
+    return (
+      <PartyView
+        partyId={view.partyId}
+        onBack={() => setView({ kind: 'list' })}
+        onOpenEntry={(entryId) => setView({ kind: 'entry', entryId, partyId: view.partyId })}
+      />
+    );
+  }
+
+  if (view.kind === 'entry') {
+    return (
+      <EntryScreen
+        entryId={view.entryId}
+        onBack={() => setView({ kind: 'party', partyId: view.partyId })}
+      />
+    );
+  }
+
   return (
-    <ModulePlaceholder
-      titleKey="debts.title"
-      purposeKey="debts.purpose"
-      items={['debts.items.0', 'debts.items.1', 'debts.items.2', 'debts.items.3']}
-      owner="src/features/debts"
+    <DebtsList
+      parties={parties}
+      onOpenParty={(partyId) => setView({ kind: 'party', partyId })}
     />
   );
+}
+
+function DebtsList({
+  parties,
+  onOpenParty,
+}: {
+  readonly parties: readonly Party[];
+  readonly onOpenParty: (partyId: string) => void;
+}) {
+  const entries = useStored(entriesStore);
+  const allocations = useStored(allocationsStore);
+  const [tab, setTab] = useState<Tab>('parties');
+  const [filter, setFilter] = useState<Filter>('all');
+  const [query, setQuery] = useState('');
+  const [adding, setAdding] = useState(false);
+
+  const today = todayIso();
+  const balances = useMemo(() => balancesByParty(entries), [entries]);
+  const debts = useMemo(() => openDebts(entries, allocations, today), [entries, allocations, today]);
+
+  const visible = useMemo(() => {
+    const archived = filter === 'archived';
+    const byRole = parties.filter((party) => {
+      if (archived) return party.archivedAt !== null;
+      if (party.archivedAt !== null) return false;
+      if (filter === 'customers') return party.isCustomer;
+      if (filter === 'suppliers') return party.isSupplier;
+      return true;
+    });
+    return searchParties(byRole, query).slice().sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  }, [parties, filter, query]);
+
+  return (
+    <section className="qy-debts" data-testid="debts-screen">
+      <header className="qy-debts__head">
+        <h2>{S.title}</h2>
+        <p className="qy-muted">{S.subtitle}</p>
+      </header>
+
+      <div className="qy-debts__tabs" role="tablist" aria-label={S.title}>
+        {(
+          [
+            { id: 'parties', label: S.tabs.parties },
+            { id: 'open', label: S.tabs.open },
+            { id: 'log', label: S.tabs.log },
+          ] as const
+        ).map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            className="qy-debts__tab"
+            aria-selected={tab === item.id}
+            onClick={() => setTab(item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'parties' ? (
+        <>
+          <div className="qy-debts__filters">
+            {FILTERS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="qy-debts__tab"
+                aria-selected={filter === item.id}
+                onClick={() => setFilter(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          <input
+            className="qy-debts__search"
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={S.search}
+            aria-label={S.searchLabel}
+          />
+
+          {adding ? (
+            <AddPartyForm
+              onClose={() => setAdding(false)}
+              onSaved={(party) => {
+                setAdding(false);
+                onOpenParty(party.id);
+              }}
+            />
+          ) : (
+            <button type="button" className="qy-btn qy-btn--primary" onClick={() => setAdding(true)}>
+              <Plus size={20} aria-hidden="true" />
+              {S.addParty}
+            </button>
+          )}
+
+          <div className="qy-card">
+            {visible.length === 0 ? (
+              <p className="qy-debts__empty">
+                {parties.length === 0 ? S.emptyParties : S.emptyFiltered}
+              </p>
+            ) : (
+              visible.map((party) => (
+                <button
+                  key={party.id}
+                  type="button"
+                  className="qy-debts__row"
+                  data-testid="party-row"
+                  onClick={() => onOpenParty(party.id)}
+                >
+                  <span className="qy-debts__rowmain">
+                    <span className="qy-debts__name">{party.name}</span>
+                    <span className="qy-debts__tags">
+                      {party.isCustomer ? <span className="qy-debts__tag">{S.customerTag}</span> : null}
+                      {party.isSupplier ? <span className="qy-debts__tag">{S.supplierTag}</span> : null}
+                      {party.archivedAt === null ? null : (
+                        <span className="qy-debts__tag qy-debts__tag--warn">{S.archivedTag}</span>
+                      )}
+                    </span>
+                  </span>
+                  <span className="qy-debts__amounts">
+                    {(balances.get(party.id) ?? []).length === 0 ? (
+                      <span className="qy-caption">{S.noBalance}</span>
+                    ) : (
+                      (balances.get(party.id) ?? []).map((row) => (
+                        <span
+                          key={row.side + row.currency}
+                          className={
+                            row.side === 'RECEIVABLE'
+                              ? 'qy-debts__money qy-debts__money-in'
+                              : 'qy-debts__money qy-debts__money-out'
+                          }
+                          data-testid="party-balance"
+                        >
+                          <span className="qy-caption">
+                            {row.side === 'RECEIVABLE' ? S.owedToYou : S.owedByYou}
+                          </span>
+                          <span>
+                            <span className="qy-amount">{formatIn(row.currency, row.balance)}</span>{' '}
+                            {currencyLabel(row.currency)}
+                          </span>
+                        </span>
+                      ))
+                    )}
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
+        </>
+      ) : null}
+
+      {tab === 'open' ? <OpenDebtsView debts={debts} parties={parties} onOpenParty={onOpenParty} /> : null}
+      {tab === 'log' ? <LogView /> : null}
+    </section>
+  );
+}
+
+function OpenDebtsView({
+  debts,
+  parties,
+  onOpenParty,
+}: {
+  readonly debts: ReturnType<typeof openDebts>;
+  readonly parties: readonly Party[];
+  readonly onOpenParty: (partyId: string) => void;
+}) {
+  return (
+    <div className="qy-card qy-stack">
+      <p className="qy-caption">{S.openDebtsHint}</p>
+      {debts.length === 0 ? (
+        <p className="qy-debts__empty">{S.emptyOpenDebts}</p>
+      ) : (
+        debts.map((debt) => {
+          const party = parties.find((candidate) => candidate.id === debt.entry.partyId);
+          return (
+            <button
+              key={debt.entry.id}
+              type="button"
+              className="qy-debts__row"
+              data-testid="open-debt-row"
+              onClick={() => onOpenParty(debt.entry.partyId)}
+            >
+              <span className="qy-debts__rowmain">
+                <span className="qy-debts__name">{party?.name ?? debt.entry.partyId}</span>
+                <span className="qy-debts__smeta">
+                  <span>{formatDay(debt.entry.entryDate)}</span>
+                  <span>
+                    {debt.ageDays} {S.ageDays}
+                  </span>
+                  {debt.entry.dueDate === null ? null : (
+                    <span>
+                      {S.dueOn} {formatDay(debt.entry.dueDate)}
+                    </span>
+                  )}
+                  {debt.overdue ? <span className="qy-debts__tag qy-debts__tag--warn">{S.overdue}</span> : null}
+                </span>
+              </span>
+              <span className="qy-debts__money">
+                <span className="qy-caption">{S.debtRemaining}</span>
+                <span>
+                  <span className="qy-amount">{formatIn(debt.entry.currency, debt.remaining)}</span>{' '}
+                  {currencyLabel(debt.entry.currency)}
+                </span>
+              </span>
+            </button>
+          );
+        })
+      )}
+    </div>
+  );
+}
+
+function LogView() {
+  const rows = useStored(auditStore);
+  const [broken, setBroken] = useState<number | null>(null);
+
+  return (
+    <div className="qy-card qy-stack">
+      <p className="qy-caption">{S.logHint}</p>
+      <div className="qy-debts__actions">
+        <button
+          type="button"
+          className="qy-btn qy-btn--tonal"
+          onClick={() => {
+            void firstBroken(rows).then(setBroken);
+          }}
+        >
+          {S.logChainOk}
+        </button>
+        {broken === null ? null : (
+          <span className={broken === -1 ? 'qy-debts__ok' : 'qy-debts__refusal'} data-testid="chain-state">
+            {broken === -1 ? S.logChainOk : S.logChainBroken + ' ' + String(broken + 1)}
+          </span>
+        )}
+      </div>
+      {rows.length === 0 ? (
+        <p className="qy-debts__empty">{S.emptyLog}</p>
+      ) : (
+        <div className="qy-debts__log">
+          {rows
+            .slice()
+            .reverse()
+            .map((row) => (
+              <div key={row.seq} className="qy-debts__logrow">
+                <span>{String(row.seq)}</span>
+                <span>{row.action}</span>
+                <span className="qy-caption">
+                  {row.entityType} <code>{row.entityId.slice(0, 8)}</code>
+                </span>
+                <span className="qy-caption">{new Date(row.at).toLocaleString('ar-EG')}</span>
+              </div>
+            ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AddPartyForm({
+  onClose,
+  onSaved,
+}: {
+  readonly onClose: () => void;
+  readonly onSaved: (party: Party) => void;
+}) {
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [isCustomer, setIsCustomer] = useState(true);
+  const [isSupplier, setIsSupplier] = useState(false);
+  const [refusal, setRefusal] = useState<RefusalCode | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (): Promise<void> => {
+    setBusy(true);
+    const result = await addParty({ name, phone, isCustomer, isSupplier });
+    setBusy(false);
+    if (!result.ok) {
+      setRefusal(result.code);
+      return;
+    }
+    setRefusal(null);
+    onSaved(result.value);
+  };
+
+  return (
+    <form
+      className="qy-card qy-stack"
+      data-testid="party-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+    >
+      <h3>{S.addParty}</h3>
+      <p className="qy-caption">{S.addPartyHint}</p>
+
+      <label className="qy-debts__field">
+        <span className="qy-label">{S.name}</span>
+        <input value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" />
+      </label>
+
+      <label className="qy-debts__field">
+        <span className="qy-label">{S.phone}</span>
+        <input value={phone} onChange={(event) => setPhone(event.target.value)} inputMode="tel" dir="ltr" />
+      </label>
+
+      <label className="qy-debts__check">
+        <input
+          type="checkbox"
+          checked={isCustomer}
+          onChange={(event) => setIsCustomer(event.target.checked)}
+        />
+        <span>{S.roleCustomer}</span>
+      </label>
+      <label className="qy-debts__check">
+        <input
+          type="checkbox"
+          checked={isSupplier}
+          onChange={(event) => setIsSupplier(event.target.checked)}
+        />
+        <span>{S.roleSupplier}</span>
+      </label>
+
+      {refusal === null ? null : (
+        <p className="qy-debts__refusal" role="alert" data-testid="refusal">
+          {REFUSALS[refusal]}
+        </p>
+      )}
+
+      <div className="qy-debts__actions">
+        <button type="submit" className="qy-btn qy-btn--primary" disabled={busy}>
+          {S.save}
+        </button>
+        <button type="button" className="qy-btn qy-btn--tonal" onClick={onClose}>
+          {S.cancel}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function EntryScreen({ entryId, onBack }: { readonly entryId: string; readonly onBack: () => void }) {
+  const entries = useStored(entriesStore);
+  const entry = entries.find((candidate) => candidate.id === entryId);
+  if (entry === undefined) {
+    return (
+      <section className="qy-debts">
+        <p className="qy-debts__refusal">{REFUSALS.entryMissing}</p>
+        <button type="button" className="qy-btn qy-btn--tonal" onClick={onBack}>
+          {S.back}
+        </button>
+      </section>
+    );
+  }
+  return <EntryView entry={entry} onBack={onBack} />;
 }

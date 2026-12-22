@@ -1,13 +1,418 @@
-import { ModulePlaceholder } from '../../components/ModulePlaceholder';
+import { useMemo, useState } from 'react';
+import { Plus } from 'lucide-react';
+import { amountTextPlain, formatIn } from '../../domain/money';
+import { CURRENCIES, exponentOf } from '../../domain/currencies';
+import { monthPeriod, todayIso } from '../../lib/dates';
+import type { Budget, BudgetState } from '../../domain/types';
+import { budgetsStore } from './store';
+import { useStored } from './useStored';
+import { readSpending } from './spending';
+import { budgetProgress, type BudgetInput, type BudgetProgress } from './rules';
+import { saveBudget } from './write';
+import { REFUSALS, S, type BudgetRefusal } from './strings';
+import { currencyLabel, formatDay } from './format';
+import './budgets.css';
 
-/** The budgets area. Owned by its feature worker; see src/features/budgets/README.md. */
+const STATE_LABEL: Record<BudgetState, string> = {
+  NOT_STARTED: S.stateNotStarted,
+  ON_PACE: S.stateOnPace,
+  AHEAD: S.stateAhead,
+  OVER: S.stateOver,
+  ENDED: S.stateEnded,
+};
+
+function stateClass(state: BudgetState | null): string {
+  if (state === 'ON_PACE') return 'qy-budgets__tag qy-budgets__tag--ok';
+  if (state === 'OVER') return 'qy-budgets__tag qy-budgets__tag--over';
+  if (state === 'AHEAD') return 'qy-budgets__tag qy-budgets__tag--warn';
+  return 'qy-budgets__tag';
+}
+
+interface DraftLine {
+  readonly key: string;
+  readonly category: string;
+  readonly amountText: string;
+  readonly responsible: string;
+}
+
+let draftSeq = 0;
+function newDraft(category = '', amountText = '', responsible = ''): DraftLine {
+  draftSeq += 1;
+  return { key: 'd' + String(draftSeq), category, amountText, responsible };
+}
+
 export default function BudgetsScreen() {
+  const books = useStored(budgetsStore);
+  const [editing, setEditing] = useState<{ readonly id: string | null } | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const today = todayIso();
+  const spending = readSpending();
+  const categories = useMemo(
+    () => [...new Set(spending.rows.map((row) => row.category))].sort(),
+    [spending],
+  );
+
+  const editingBudget = editing === null ? null : (books.find((budget) => budget.id === editing.id) ?? null);
+
   return (
-    <ModulePlaceholder
-      titleKey="budgets.title"
-      purposeKey="budgets.purpose"
-      items={['budgets.items.0', 'budgets.items.1', 'budgets.items.2', 'budgets.items.3']}
-      owner="src/features/budgets"
-    />
+    <section className="qy-budgets" data-testid="budgets-screen">
+      <header className="qy-budgets__head">
+        <h2>{S.title}</h2>
+        <p className="qy-muted">{S.subtitle}</p>
+      </header>
+
+      {spending.available ? (
+        <p className="qy-caption">{S.spendingHint}</p>
+      ) : (
+        <p className="qy-budgets__notice" data-testid="spending-unavailable">
+          {S.spendingUnavailable}
+        </p>
+      )}
+
+      {message === null ? null : <p className="qy-budgets__ok">{message}</p>}
+
+      {editing === null ? (
+        <button type="button" className="qy-btn qy-btn--primary" onClick={() => setEditing({ id: null })}>
+          <Plus size={20} aria-hidden="true" />
+          {S.add}
+        </button>
+      ) : (
+        <BudgetEditor
+          budget={editingBudget}
+          categories={categories}
+          onCancel={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            setMessage(S.saved);
+          }}
+        />
+      )}
+
+      {books.length === 0 ? (
+        <p className="qy-budgets__empty">{S.empty}</p>
+      ) : (
+        books.map((budget) => (
+          <BudgetCard
+            key={budget.id}
+            budget={budget}
+            progress={budgetProgress(budget, spending.available ? spending.rows : null, today)}
+            onEdit={() => setEditing({ id: budget.id })}
+          />
+        ))
+      )}
+    </section>
+  );
+}
+
+function BudgetCard({
+  budget,
+  progress,
+  onEdit,
+}: {
+  readonly budget: Budget;
+  readonly progress: BudgetProgress;
+  readonly onEdit: () => void;
+}) {
+  return (
+    <article className="qy-card qy-budgets__card" data-testid="budget-card">
+      <div className="qy-budgets__title">
+        <h3 className="qy-budgets__name">{budget.name}</h3>
+        {progress.state === null ? (
+          <span className="qy-budgets__tag">{S.stateUnknown}</span>
+        ) : (
+          <span className={stateClass(progress.state)}>{STATE_LABEL[progress.state]}</span>
+        )}
+      </div>
+
+      <p className="qy-budgets__meta">
+        <span>
+          {S.period}: {formatDay(budget.period.start)} — {formatDay(budget.period.end)}
+        </span>
+        <span>{currencyLabel(budget.currency)}</span>
+        {progress.overLimit ? (
+          <span className="qy-budgets__tag qy-budgets__tag--over">{S.warnOver}</span>
+        ) : progress.nearLimit ? (
+          <span className="qy-budgets__tag qy-budgets__tag--warn">{S.warnNear}</span>
+        ) : null}
+      </p>
+
+      <div className="qy-budgets__totals">
+        <div className="qy-budgets__total">
+          <span className="qy-caption">{S.planned}</span>
+          <span className="qy-budgets__total-value" data-testid="budget-planned">
+            <span className="qy-amount">{formatIn(budget.currency, progress.planned)}</span>{' '}
+            {currencyLabel(budget.currency)}
+          </span>
+        </div>
+        <div className="qy-budgets__total">
+          <span className="qy-caption">{S.spent}</span>
+          <span className="qy-budgets__total-value" data-testid="budget-spent">
+            {progress.spent === null ? (
+              S.stateUnknown
+            ) : (
+              <>
+                <span className="qy-amount">{formatIn(budget.currency, progress.spent)}</span>{' '}
+                {currencyLabel(budget.currency)}
+              </>
+            )}
+          </span>
+        </div>
+        <div className="qy-budgets__total">
+          <span className="qy-caption">{S.remaining}</span>
+          <span className="qy-budgets__total-value" data-testid="budget-remaining">
+            {progress.remaining === null ? (
+              S.stateUnknown
+            ) : (
+              <>
+                <span className="qy-amount">{formatIn(budget.currency, progress.remaining)}</span>{' '}
+                {currencyLabel(budget.currency)}
+              </>
+            )}
+          </span>
+        </div>
+      </div>
+
+      <div className="qy-budgets__lines">
+        {progress.lines.map((row) => (
+          <div key={row.line.category} className="qy-budgets__line" data-testid="budget-line">
+            <div className="qy-budgets__linehead">
+              <span className="qy-budgets__category">{row.line.category}</span>
+              <span className="qy-budgets__meta">
+                {row.line.responsible === '' ? S.noResponsible : row.line.responsible}
+              </span>
+              {row.state === null ? (
+                <span className="qy-budgets__tag">{S.stateUnknown}</span>
+              ) : (
+                <span className={stateClass(row.state)}>{STATE_LABEL[row.state]}</span>
+              )}
+            </div>
+
+            <div
+              className="qy-budgets__bar"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.min(row.percent, 100)}
+              aria-label={row.line.category}
+            >
+              <span
+                className={
+                  row.overLimit
+                    ? 'qy-budgets__fill qy-budgets__fill--over'
+                    : row.nearLimit
+                      ? 'qy-budgets__fill qy-budgets__fill--warn'
+                      : 'qy-budgets__fill'
+                }
+                style={{ inlineSize: Math.min(row.percent, 100) + '%' }}
+              />
+            </div>
+
+            <div className="qy-budgets__meta">
+              <span>
+                {S.planned}:{' '}
+                <span className="qy-amount">{formatIn(budget.currency, row.line.budgetedMinor)}</span>
+              </span>
+              {row.spent === null ? (
+                <span>
+                  {S.spent}: {S.stateUnknown}
+                </span>
+              ) : (
+                <>
+                  <span>
+                    {S.spent}: <span className="qy-amount">{formatIn(budget.currency, row.spent)}</span>
+                  </span>
+                  <span>
+                    {S.remainingShort}:{' '}
+                    <span className="qy-amount">
+                      {formatIn(budget.currency, row.remaining ?? row.line.budgetedMinor)}
+                    </span>
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="qy-budgets__actions">
+        <button type="button" className="qy-btn qy-btn--tonal" onClick={onEdit}>
+          {S.edit}
+        </button>
+      </div>
+    </article>
+  );
+}
+
+function BudgetEditor({
+  budget,
+  categories,
+  onCancel,
+  onSaved,
+}: {
+  readonly budget: Budget | null;
+  readonly categories: readonly string[];
+  readonly onCancel: () => void;
+  readonly onSaved: (budget: Budget) => void;
+}) {
+  const [name, setName] = useState(budget?.name ?? '');
+  const [currency, setCurrency] = useState(budget?.currency ?? (CURRENCIES[0]?.code ?? 'YER'));
+  const [month, setMonth] = useState((budget?.period.start ?? todayIso()).slice(0, 7));
+  const [drafts, setDrafts] = useState<readonly DraftLine[]>(() =>
+    budget === null
+      ? [newDraft()]
+      : budget.lines.map((line) =>
+          newDraft(line.category, amountTextPlain(line.budgetedMinor, exponentOf(budget.currency)), line.responsible),
+        ),
+  );
+  const [refusal, setRefusal] = useState<BudgetRefusal | null>(null);
+
+  const period = month.length === 7 ? monthPeriod(month + '-01') : null;
+
+  const update = (key: string, patch: Partial<DraftLine>): void => {
+    setDrafts((current) => current.map((draft) => (draft.key === key ? { ...draft, ...patch } : draft)));
+  };
+
+  const submit = (): void => {
+    if (period === null) {
+      setRefusal('periodInvalid');
+      return;
+    }
+    const input: BudgetInput = {
+      name,
+      currency,
+      start: period.start,
+      end: period.end,
+      lines: drafts.map((draft) => ({
+        category: draft.category,
+        amountText: draft.amountText,
+        responsible: draft.responsible,
+      })),
+    };
+    const result = saveBudget(input, budget?.id ?? null);
+    if (!result.ok) {
+      setRefusal(result.code);
+      return;
+    }
+    setRefusal(null);
+    onSaved(result.value);
+  };
+
+  return (
+    <form
+      className="qy-card qy-budgets__card"
+      data-testid="budget-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit();
+      }}
+    >
+      <h3>{budget === null ? S.add : S.edit}</h3>
+
+      <div className="qy-budgets__grid">
+        <label className="qy-budgets__field">
+          <span className="qy-label">{S.name}</span>
+          <input value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" />
+        </label>
+
+        <label className="qy-budgets__field">
+          <span className="qy-label">{S.currency}</span>
+          <select value={currency} onChange={(event) => setCurrency(event.target.value)}>
+            {CURRENCIES.map((row) => (
+              <option key={row.code} value={row.code}>
+                {row.nameAr} ({row.short})
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="qy-budgets__field">
+          <span className="qy-label">{S.month}</span>
+          <input type="month" value={month} onChange={(event) => setMonth(event.target.value)} />
+        </label>
+      </div>
+
+      {period === null ? null : (
+        <p className="qy-caption">
+          {S.from} {formatDay(period.start)} {S.to} {formatDay(period.end)}
+        </p>
+      )}
+
+      <h4>{S.lines}</h4>
+      <p className="qy-caption">{S.lineHint}</p>
+
+      {drafts.map((draft) => (
+        <div key={draft.key} className="qy-budgets__draft">
+          <label className="qy-budgets__field">
+            <span className="qy-label">{S.lineCategory}</span>
+            <input
+              value={draft.category}
+              list="qy-budget-categories"
+              onChange={(event) => update(draft.key, { category: event.target.value })}
+              autoComplete="off"
+            />
+          </label>
+          <label className="qy-budgets__field">
+            <span className="qy-label">{S.lineAmount}</span>
+            <input
+              value={draft.amountText}
+              inputMode="decimal"
+              onChange={(event) => update(draft.key, { amountText: event.target.value })}
+              autoComplete="off"
+              placeholder="0"
+            />
+          </label>
+          <label className="qy-budgets__field">
+            <span className="qy-label">{S.lineResponsible}</span>
+            <input
+              value={draft.responsible}
+              onChange={(event) => update(draft.key, { responsible: event.target.value })}
+              autoComplete="off"
+            />
+          </label>
+          <div className="qy-budgets__actions">
+            <button
+              type="button"
+              className="qy-btn qy-btn--tonal"
+              disabled={drafts.length === 1}
+              onClick={() => setDrafts((current) => current.filter((row) => row.key !== draft.key))}
+            >
+              {S.removeLine}
+            </button>
+          </div>
+        </div>
+      ))}
+
+      <datalist id="qy-budget-categories">
+        {categories.map((category) => (
+          <option key={category} value={category} />
+        ))}
+      </datalist>
+
+      <div className="qy-budgets__actions">
+        <button
+          type="button"
+          className="qy-btn qy-btn--tonal"
+          onClick={() => setDrafts((current) => [...current, newDraft()])}
+        >
+          {S.addLine}
+        </button>
+      </div>
+
+      {refusal === null ? null : (
+        <p className="qy-budgets__refusal" role="alert" data-testid="refusal">
+          {REFUSALS[refusal]}
+        </p>
+      )}
+
+      <div className="qy-budgets__actions">
+        <button type="submit" className="qy-btn qy-btn--primary">
+          {S.save}
+        </button>
+        <button type="button" className="qy-btn qy-btn--tonal" onClick={onCancel}>
+          {S.cancel}
+        </button>
+      </div>
+    </form>
   );
 }
