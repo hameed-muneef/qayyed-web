@@ -5,6 +5,7 @@ import { formatIn } from '../../domain/money';
 import { todayIso } from '../../lib/dates';
 import './cashbook.css';
 import { feedOf, currenciesOf, totalsFor, type DraftInput } from './selectors';
+import { cashbookStore } from './store';
 import { cashStrings as S } from './strings';
 import { useCashbook } from './useCashbook';
 
@@ -35,6 +36,13 @@ const EMPTY_FORM: FormState = {
   dateIso: todayIso(),
 };
 
+/** The currency the form opens in: whatever the book last used, so a merchant who works in one currency types none. */
+function openingCurrency(): string {
+  const rows = cashbookStore.get();
+  const newest = rows.length === 0 ? undefined : rows[rows.length - 1];
+  return newest === undefined ? EMPTY_FORM.currency : newest.currency;
+}
+
 /**
  * الصندوق: the balance and today's figure, the form that writes a row, and the rows themselves.
  *
@@ -43,9 +51,8 @@ const EMPTY_FORM: FormState = {
  * deletes a row or edits one away.
  */
 export default function CashbookScreen() {
-  const { rows, today, add, edit, cancel } = useCashbook();
-  const [form, setForm] = useState<FormState>(EMPTY_FORM);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const { rows, today, readState, undoableId, add, cancel, undoCancel, dismissUndo } = useCashbook();
+  const [form, setForm] = useState<FormState>(() => ({ ...EMPTY_FORM, currency: openingCurrency() }));
   const [error, setError] = useState<string | null>(null);
 
   const currencies = useMemo(() => currenciesOf(rows), [rows]);
@@ -66,34 +73,11 @@ export default function CashbookScreen() {
   const draft = (): DraftInput => ({ ...form });
 
   const submit = () => {
-    const result = editingId === null ? add(draft()) : edit(editingId, draft());
+    const result = add(draft());
     if (!result.ok) {
       setError(REASONS[result.reason]);
       return;
     }
-    setError(null);
-    setEditingId(null);
-    setForm({ ...EMPTY_FORM, currency: form.currency, kind: form.kind, dateIso: today });
-  };
-
-  const startEdit = (id: string) => {
-    const row = rows.find((candidate) => candidate.id === id);
-    if (row === undefined) return;
-    setEditingId(id);
-    setError(null);
-    setForm({
-      kind: row.kind,
-      amountText: formatIn(row.currency, row.amountMinor).replace(/,/g, ''),
-      currency: row.currency,
-      category: row.category,
-      party: row.party ?? '',
-      note: row.note ?? '',
-      dateIso: row.dateIso,
-    });
-  };
-
-  const stopEdit = () => {
-    setEditingId(null);
     setError(null);
     setForm({ ...EMPTY_FORM, currency: form.currency, kind: form.kind, dateIso: today });
   };
@@ -103,7 +87,13 @@ export default function CashbookScreen() {
       <h1 className="qy-cash__heading">{S.heading}</h1>
       <p className="qy-muted">{S.intro}</p>
 
-      {totals.length === 0 ? (
+      {readState === 'unreadable' ? (
+        <p className="qy-cash__error" role="alert" data-testid="cashbook-unreadable">
+          {S.unreadable}
+        </p>
+      ) : null}
+
+      {readState === 'unreadable' ? null : totals.length === 0 ? (
         <p className="qy-muted" data-testid="cashbook-empty">
           {S.noCurrency}
         </p>
@@ -138,7 +128,7 @@ export default function CashbookScreen() {
           event.preventDefault();
           submit();
         }}
-        aria-label={editingId === null ? S.heading : S.editTitle}
+        aria-label={S.heading}
       >
         <div className="qy-cash__field">
           <span>{S.formTitleIncome + ' / ' + S.formTitleExpense}</span>
@@ -233,13 +223,8 @@ export default function CashbookScreen() {
 
         <div className="qy-cash__actions">
           <button type="submit" data-testid="cashbook-save">
-            {editingId === null ? S.save : S.saveEdit}
+            {S.save}
           </button>
-          {editingId === null ? null : (
-            <button type="button" data-testid="cashbook-stop-edit" onClick={stopEdit}>
-              {S.cancelEdit}
-            </button>
-          )}
         </div>
 
         {error === null ? null : (
@@ -268,20 +253,20 @@ export default function CashbookScreen() {
               <span>{line.item.category}</span>
               {line.item.partyName === null ? null : <span>{line.item.partyName}</span>}
               <span className="qy-cash__row-amount" data-kind={line.item.kind}>
-                {line.signedText} {line.item.currency}
+                <bdi
+                  className="qy-cash__amount-text"
+                  dir="ltr"
+                  data-testid={`cashbook-amount-${line.item.id}`}
+                >
+                  {line.signedText}
+                </bdi>{' '}
+                <span className="qy-cash__currency">{line.item.currency}</span>
               </span>
               {line.item.note === null ? null : <span className="qy-muted">{line.item.note}</span>}
               {line.item.cancelled ? (
                 <span className="qy-cash__tag">{S.cancelledRow}</span>
               ) : (
                 <span className="qy-cash__actions">
-                  <button
-                    type="button"
-                    data-testid={`cashbook-edit-${line.item.id}`}
-                    onClick={() => startEdit(line.item.id)}
-                  >
-                    {S.editTitle}
-                  </button>
                   <button
                     type="button"
                     data-testid={`cashbook-cancel-${line.item.id}`}
@@ -293,6 +278,18 @@ export default function CashbookScreen() {
               )}
             </article>
           ))}
+        </div>
+      )}
+
+      {undoableId === null ? null : (
+        <div className="qy-cash__undo" role="status" data-testid="cashbook-undo-offer">
+          <span>{S.cancelledJustNow}</span>
+          <button type="button" data-testid="cashbook-undo" onClick={undoCancel}>
+            {S.undoAction}
+          </button>
+          <button type="button" data-testid="cashbook-undo-dismiss" onClick={dismissUndo}>
+            {S.undoDismiss}
+          </button>
         </div>
       )}
     </section>
