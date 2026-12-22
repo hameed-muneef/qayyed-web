@@ -1,0 +1,46 @@
+/**
+ * The cashbook's own words. Typed and local to this folder so no other worker edits them
+ * (docs/SHARED-CONTRACT.md: "Your own copy goes in src/features/<area>/strings.ts").
+ */
+export const cashStrings = {
+  heading: 'الصندوق',
+  intro: 'الدخل والمصروف اليومي: تُكتب هنا، ويُحسب الرصيد وإجمالي اليوم من الصفوف نفسها.',
+  balance: 'الرصيد',
+  todayTotal: 'إجمالي اليوم',
+  todayIn: 'دخل اليوم',
+  todayOut: 'مصروف اليوم',
+  noCurrency: 'لا حركات بعد',
+  addIncome: 'دخل',
+  addExpense: 'مصروف',
+  formTitleIncome: 'حركة دخل',
+  formTitleExpense: 'حركة مصروف',
+  editTitle: 'تعديل الحركة',
+  amount: 'المبلغ',
+  currency: 'العملة',
+  category: 'التصنيف',
+  party: 'الطرف',
+  note: 'ملاحظة',
+  date: 'التاريخ',
+  save: 'حفظ',
+  saveEdit: 'حفظ التعديل',
+  cancelEdit: 'تراجع',
+  cancelRow: 'إلغاء الحركة',
+  cancelledRow: 'ملغاة',
+  empty: 'لا حركات في الصندوق بعد.',
+  amountRefused: 'اكتب مبلغًا صحيحًا أكبر من صفر.',
+  categoryRefused: 'اكتب تصنيفًا للحركة.',
+  dateRefused: 'التاريخ غير صحيح.',
+  futureDateRefused: 'لا يمكن تسجيل حركة بتاريخ بعد اليوم.',
+  listTitle: 'الحركات',
+  columnDate: 'التاريخ',
+  columnKind: 'النوع',
+  columnCategory: 'التصنيف',
+  columnParty: 'الطرف',
+  columnAmount: 'المبلغ',
+  columnNote: 'ملاحظة',
+  actions: 'إجراءات',
+  income: 'دخل',
+  expense: 'مصروف',
+} as const;
+
+export type CashStringKey = keyof typeof cashStrings;
