@@ -1,0 +1,92 @@
+/** The shop's identity: its name, the country it sells in, its own currency and the currency it also shows. */
+
+import { useState } from 'react';
+import { CURRENCIES, currencyOf } from '../../../domain/currencies';
+import { COUNTRIES, countryName } from '../countries';
+import { Button, MessageLine, Section, SelectField, TextField, type Message } from '../fields';
+import { useStored } from '../hooks';
+import { baseCurrencyOf, buildProfile } from '../rules';
+import { businessStore } from '../store';
+import { refusal, s } from '../strings';
+
+const COUNTRY_OPTIONS = [
+  { value: '', label: '— اختر البلد —' },
+  ...COUNTRIES.map((country) => ({ value: country.code, label: country.nameAr })),
+];
+
+const BOOK_CURRENCY_OPTIONS = [
+  { value: '', label: 'عملة البلد' },
+  ...CURRENCIES.map((currency) => ({ value: currency.code, label: currency.code + ' — ' + currency.nameAr })),
+];
+
+const DISPLAY_CURRENCY_OPTIONS = [
+  { value: '', label: 'عملة الدفتر' },
+  ...CURRENCIES.map((currency) => ({ value: currency.code, label: currency.code + ' — ' + currency.nameAr })),
+];
+
+export function BusinessSection() {
+  const [profile, writeProfile] = useStored(businessStore);
+  const [name, setName] = useState(profile.name);
+  const [country, setCountry] = useState(profile.country);
+  const [defaultCurrency, setDefaultCurrency] = useState(profile.defaultCurrency);
+  const [fxBase, setFxBase] = useState(profile.fxBase);
+  const [message, setMessage] = useState<Message | null>(null);
+
+  const save = (): void => {
+    const result = buildProfile(profile, { name, country, defaultCurrency, fxBase }, Date.now());
+    if (!result.ok) {
+      setMessage({ tone: 'error', text: refusal[result.reason] });
+      return;
+    }
+    writeProfile(result.value);
+    setName(result.value.name);
+    setMessage({ tone: 'ok', text: s.profileSaved });
+  };
+
+  const bookCurrency = currencyOf(baseCurrencyOf(profile));
+
+  return (
+    <Section title={s.profileTitle} testId="settings-business">
+      <TextField
+        label={s.profileName}
+        value={name}
+        onChange={setName}
+        maxLength={60}
+        testId="settings-business-name"
+      />
+      <SelectField
+        label={s.profileCountry}
+        value={country}
+        options={COUNTRY_OPTIONS}
+        onChange={setCountry}
+        testId="settings-business-country"
+      />
+      <SelectField
+        label={s.profileDefaultCurrency}
+        value={defaultCurrency}
+        options={BOOK_CURRENCY_OPTIONS}
+        onChange={setDefaultCurrency}
+        testId="settings-business-currency"
+      />
+      <SelectField
+        label={s.profileDisplayCurrency}
+        value={fxBase}
+        options={DISPLAY_CURRENCY_OPTIONS}
+        onChange={setFxBase}
+        testId="settings-business-display"
+      />
+      <p className="qy-caption">{s.profileDisplayHint}</p>
+      {profile.createdAt > 0 && bookCurrency !== undefined ? (
+        <p className="qy-caption">
+          {countryName(profile.country)} — {bookCurrency.nameAr}
+        </p>
+      ) : null}
+      <MessageLine message={message} testId="settings-business-message" />
+      <div>
+        <Button onClick={save} testId="settings-business-save">
+          {s.profileSave}
+        </Button>
+      </div>
+    </Section>
+  );
+}

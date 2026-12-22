@@ -1,0 +1,192 @@
+/**
+ * The screen lock: set a PIN, change it, remove it, or lock the app now.
+ *
+ * Every path asks for the current PIN before it changes anything, and a wrong PIN counts towards the same
+ * lockout the lock screen enforces.
+ */
+
+import { useState } from 'react';
+import { Button, MessageLine, Note, Section, TextField, type Message } from '../fields';
+import { useNow, useStored } from '../hooks';
+import { lockNow, markUnlocked } from '../lock';
+import {
+  checkPin,
+  clearFailures,
+  createPinRecord,
+  lockRemainingMs,
+  registerFailure,
+  verifyPin,
+} from '../pin';
+import { prefsStore } from '../store';
+import { refusal, s } from '../strings';
+
+type Mode = 'idle' | 'set' | 'change' | 'remove';
+
+export function SecuritySection() {
+  const [prefs, writePrefs] = useStored(prefsStore);
+  const [mode, setMode] = useState<Mode>('idle');
+  const [current, setCurrent] = useState('');
+  const [pin, setPin] = useState('');
+  const [repeat, setRepeat] = useState('');
+  const [message, setMessage] = useState<Message | null>(null);
+  const [busy, setBusy] = useState(false);
+  const now = useNow(1_000);
+
+  const record = prefs.pin;
+  const lockedFor = record === null ? 0 : lockRemainingMs(record, now);
+
+  const reset = (): void => {
+    setMode('idle');
+    setCurrent('');
+    setPin('');
+    setRepeat('');
+  };
+
+  const fail = (text: string): void => setMessage({ tone: 'error', text });
+
+  const confirmCurrent = async (): Promise<boolean> => {
+    if (record === null) return true;
+    const ok = await verifyPin(record, current);
+    if (ok) {
+      writePrefs({ ...prefs, pin: clearFailures(record) });
+      return true;
+    }
+    writePrefs({ ...prefs, pin: registerFailure(record, Date.now()) });
+    fail(s.securityWrong);
+    setCurrent('');
+    return false;
+  };
+
+  const save = async (): Promise<void> => {
+    if (busy) return;
+    if (record !== null && lockedFor > 0) {
+      fail(refusal['pin-locked']);
+      return;
+    }
+    if (mode !== 'remove') {
+      const checked = checkPin(pin);
+      if (!checked.ok) {
+        fail(refusal[checked.reason]);
+        return;
+      }
+      if (pin !== repeat) {
+        fail(s.securityConfirmHint);
+        return;
+      }
+    }
+    setBusy(true);
+    setMessage(null);
+    try {
+      if (mode === 'change' || mode === 'remove') {
+        const ok = await confirmCurrent();
+        if (!ok) return;
+      }
+      if (mode === 'remove') {
+        writePrefs({ ...prefs, pin: null });
+        setMessage({ tone: 'ok', text: s.securityRemoved });
+        reset();
+        return;
+      }
+      const created = await createPinRecord(pin, Date.now());
+      writePrefs({ ...prefs, pin: { ...created, failedAttempts: 0, lockedUntil: 0 } });
+      markUnlocked();
+      setMessage({ tone: 'ok', text: s.securitySaved });
+      reset();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const open = (next: Mode): void => {
+    setMessage(null);
+    setCurrent('');
+    setPin('');
+    setRepeat('');
+    setMode(next);
+  };
+
+  return (
+    <Section title={s.securityTitle} hint={s.securityExplain} testId="settings-security">
+      <p className={record === null ? 'qy-caption' : 'qy-chip'} data-testid="settings-lock-state">
+        {record === null ? s.securityOff : s.securityOn}
+      </p>
+      {lockedFor > 0 ? (
+        <p className="qy-warning" role="status">
+          {s.securityLockedFor} {String(Math.ceil(lockedFor / 1000))} {s.securitySeconds}
+        </p>
+      ) : null}
+
+      {mode === 'idle' ? (
+        <div className="qy-notice" style={{ gap: 8, flexWrap: 'wrap' }}>
+          {record === null ? (
+            <Button onClick={() => open('set')} testId="settings-pin-start">
+              {s.securitySet}
+            </Button>
+          ) : (
+            <>
+              <Button tone="tonal" onClick={() => open('change')} testId="settings-pin-change">
+                {s.securityChange}
+              </Button>
+              <Button tone="tonal" onClick={() => open('remove')} testId="settings-pin-remove">
+                {s.securityRemove}
+              </Button>
+              <Button tone="rust" onClick={() => lockNow()} testId="settings-pin-lock">
+                {s.securityLockNow}
+              </Button>
+            </>
+          )}
+        </div>
+      ) : (
+        <div className="qy-stack">
+          {record === null ? null : (
+            <TextField
+              label={s.securityCurrent}
+              value={current}
+              onChange={setCurrent}
+              type="password"
+              inputMode="numeric"
+              maxLength={8}
+              dir="ltr"
+              testId="settings-pin-current"
+            />
+          )}
+          {mode === 'remove' ? null : (
+            <>
+              <TextField
+                label={s.securityNew}
+                value={pin}
+                onChange={setPin}
+                type="password"
+                inputMode="numeric"
+                maxLength={8}
+                dir="ltr"
+                testId="settings-pin-new"
+              />
+              <TextField
+                label={s.securityConfirm}
+                value={repeat}
+                onChange={setRepeat}
+                type="password"
+                inputMode="numeric"
+                maxLength={8}
+                dir="ltr"
+                testId="settings-pin-repeat"
+              />
+            </>
+          )}
+          <div className="qy-notice" style={{ gap: 8 }}>
+            <Button onClick={() => void save()} disabled={busy} testId="settings-pin-save">
+              {busy ? s.securityChecking : mode === 'remove' ? s.securityRemove : s.securitySet}
+            </Button>
+            <Button tone="tonal" onClick={reset} testId="settings-pin-cancel">
+              إلغاء
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <MessageLine message={message} testId="settings-pin-message" />
+      <Note tone="warn">{s.securityNotEncryption}</Note>
+    </Section>
+  );
+}
