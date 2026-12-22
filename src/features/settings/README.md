@@ -2,35 +2,42 @@
 
 Owner: **Worker C: settings and backup**. This folder is theirs alone.
 
-## Scope
+## What is built
 
-The book's own settings: the shop name, country, default and display currency, the currencies that are on,
-the lock, the reminder, the mode (business or personal), and the way into backup.
+- the shop's identity: name, country, the book's currency, the display currency (`rules.ts`, `store.ts`)
+- the currencies that are on, and how many decimals each one prints (`rules.ts`)
+- the rates against the display currency, with exact integer conversion (`fx.ts`, `fixed.ts`)
+- theme (shared `lib/theme.ts`) and font size, which scales the rem-based type tokens (`font.ts`)
+- the screen lock: PIN hashed with PBKDF2-SHA256, lockout after five wrong tries (`pin.ts`, `lock.tsx`)
+- the daily reminder preference, the kind of book, and the way into backup
+- the lock screen itself, in front of this screen and the backup screen
 
-## What it will hold
+## The shell mount
 
-- shop name, country, default currency, display currency, the currency list
-- theme (already working here), font scale, and the language note
-- the PIN lock, the fingerprint toggle, and the lockout after wrong tries
-- the daily collection reminder and its time
-- erase everything, and switching between the business and personal book
+`src/App.tsx` renders `SettingsRuntime` (this folder) around the shell: it applies the stored font size at
+launch and puts the lock in front of the app. That is a shared file, changed with the manager's approval on
+23 Dec 2026, and the change is the mount alone.
 
-## It builds on
+## What is public
 
-- `lib/theme.ts` and `lib/storage.ts`
-- `domain/currencies.ts` for the currency table
-- `domain/types.ts` for `Business`, `CurrencyRow`, `Mode`
+`public.ts` is the only door into this folder: the small fields, the store hook, and the lock. The backup
+screens are the one caller (`docs/SHARED-CONTRACT.md`, "The allowed edges between features").
+
+## Known gaps, and why
+
+- **The reminder stores a time; the notification is not wired.** Browser notifications from a backgrounded
+  WebView need Capacitor's local-notifications plugin and the Android 13 permission (REWRITE-PLAN §6.8).
+- **The mode (business/personal) is a label, not a second book.** The stores are not per-mode yet, so the
+  mode is fixed once the shop is named rather than pretending two books exist.
+- **The PIN is a screen lock, not encryption** (REWRITE-PLAN §6.4, an owner decision).
+
+## Keys
+
+`qy.settings.business`, `qy.settings.prefs`, `qy.settings.currencies`, `qy.settings.rates`.
+The theme stays at `qy.prefs.theme` (a plain string index.html reads before the first paint).
 
 ## Rules for this folder
 
-- Everything here is yours: screens, local components, selectors, write paths, and its own strings
-  (`src/features/settings/strings.ts`, exported as a typed object). Nothing outside this folder reads them.
-- Shared code is read-only for you. `src/domain`, `src/lib`, `src/app`, `src/styles`, `src/i18n` and the
-  config files are the contract (`docs/SHARED-CONTRACT.md`). If one of them must change, say so in the pull
-  request instead of changing it quietly.
-- Your storage keys are `qy.settings.<name>` through `defineStore`. No other feature reads them.
-- Money is `Minor` integers with the currency's own exponent. Parse with `parseAmountIn`, print with
-  `formatIn`. No `Number` arithmetic on an amount outside `src/domain/money.ts`, and no float anywhere.
-- Calendar days are ISO strings through `src/lib/dates.ts`. Never build a day from `new Date()` inline.
-- A screen that is not built yet says so. It never shows a figure that was not computed from a real book.
-- Tests live beside the code (`*.test.ts`) and, for browser journeys, in `tests/e2e/settings*.spec.ts`.
+Shared code is read-only: `src/domain`, `src/lib`, `src/app`, `src/styles`, `src/i18n`, `src/components` and
+the config files (`docs/SHARED-CONTRACT.md`). Money is `Minor` integers, days are ISO strings, and a screen
+that is not built says so.

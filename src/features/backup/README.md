@@ -2,34 +2,37 @@
 
 Owner: **Worker C: settings and backup**. This folder is theirs alone.
 
-## Scope
+## What is built
 
-The encrypted `.qyb` file: export with a password and a recovery key, restore into a staging book, verify
-it, then swap it in. Until it exists, the screen says so.
+- `container.ts`: the `.qyb` file. Magic, JSON header, AES-256-GCM chunks of 64 KiB, a data key wrapped under
+  the password (PBKDF2-SHA256, 600,000 rounds) and under the recovery key (HKDF-SHA256). Every chunk is bound
+  to its counter and to the header hash, and the payload carries its own SHA-256.
+- `recovery.ts`: 32 random bytes plus 2 check bytes, shown as 11 groups of 5 (55 characters), validated on
+  the way back in.
+- `book.ts`: the book as the set of `qy.*` store envelopes it is on disk. `qy.backup.*` and `qy.prefs.*` are
+  device state and are neither exported nor overwritten.
+- `export.ts`: a CSV per table (Arabic headers, plain amounts, byte-order mark, formula guard) and the whole
+  book as JSON.
+- `download.ts`: save, share through the system sheet where the phone has one, and the file picker.
+- `state.ts`: when the last backup was, and the 3-day / 7-day warning.
+- `sections/`: the export, restore, tables and erase cards.
 
-## What it will hold
+## Restore, in order
 
-- export with the password and the recovery key, and the key shown once
-- restore: read, decrypt, load into staging, check, summarise, swap
-- the automatic backup to a chosen folder and its last status
-- importing a backup written by the Kotlin app (the migration path off Android)
+read the header → check the wraps → decrypt every chunk → check the payload digest → validate every store key
+and envelope → show what is in the file → ask for the swap → keep the previous book in memory for undo.
+A file that fails any step changes nothing.
 
-## It builds on
+## Known gaps
 
-- `lib/storage.ts` for the book it exports
-- `docs/REWRITE-PLAN.md` for the container format and the crypto
-- the Web Crypto API, which is available in the browser and in the WebView
+- **The Android app's own `.qyb` is refused, not half-read.** That container is a different producer, and a
+  reader for it needs fixtures from the Kotlin app (REWRITE-PLAN §6.1, stage S7). The screen says so.
+- **No automatic or scheduled backup.** The browser cannot write to a folder by itself; the state card warns
+  when a backup is due instead of pretending one happened.
+- **The lock and the store hook come from `src/features/settings/public.ts`**, the one door the contract allows
+  between features: a second PIN implementation would be worse than a registered edge.
 
 ## Rules for this folder
 
-- Everything here is yours: screens, local components, selectors, write paths, and its own strings
-  (`src/features/backup/strings.ts`, exported as a typed object). Nothing outside this folder reads them.
-- Shared code is read-only for you. `src/domain`, `src/lib`, `src/app`, `src/styles`, `src/i18n` and the
-  config files are the contract (`docs/SHARED-CONTRACT.md`). If one of them must change, say so in the pull
-  request instead of changing it quietly.
-- Your storage keys are `qy.backup.<name>` through `defineStore`. No other feature reads them.
-- Money is `Minor` integers with the currency's own exponent. Parse with `parseAmountIn`, print with
-  `formatIn`. No `Number` arithmetic on an amount outside `src/domain/money.ts`, and no float anywhere.
-- Calendar days are ISO strings through `src/lib/dates.ts`. Never build a day from `new Date()` inline.
-- A screen that is not built yet says so. It never shows a figure that was not computed from a real book.
-- Tests live beside the code (`*.test.ts`) and, for browser journeys, in `tests/e2e/backup*.spec.ts`.
+Shared code is read-only. Every refusal is a typed `BackupRefusal` with a code the screen turns into a
+sentence; nothing is written before the whole file has been checked.

@@ -41,7 +41,8 @@ test('the theme choice applies at once and survives a reload', async ({ page }) 
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 });
 
-test('the backup screen says plainly that nothing is implemented', async ({ page }) => {
+test('the backup screen opens with its cards', async ({ page }) => {
   await page.goto('/#/settings/backup');
-  await expect(page.getByText('لا يوجد تصدير أو استيراد في هذا الهيكل بعد')).toBeVisible();
+  await expect(page.getByTestId('backup-screen')).toBeVisible();
+  await expect(page.getByTestId('backup-export')).toBeVisible();
 });
