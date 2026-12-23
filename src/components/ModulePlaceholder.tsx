@@ -1,4 +1,5 @@
 import { Construction, Info } from 'lucide-react';
+import { Icon } from './icon';
 import { t, type StringKey } from '../i18n';
 
 interface Props {
@@ -29,13 +30,13 @@ export function ModulePlaceholder({ titleKey: _titleKey, purposeKey, items, owne
       <div className="qy-card qy-stack" role="note">
         <div className="qy-empty">
           <span className="qy-empty__icon" aria-hidden="true">
-            <Construction size={22} />
+            <Icon glyph={Construction} size="xl" />
           </span>
           <p className="qy-empty__title">{t('common.notBuiltTitle')}</p>
           <p className="qy-empty__body">{t('common.notBuiltBody')}</p>
         </div>
         <p className="qy-caption qy-inline">
-          <Info size={14} aria-hidden="true" />
+          <Icon glyph={Info} size="xs" />
           {t('common.owner')}: <code className="qy-code">{owner}</code>
         </p>
         {warningKey === undefined ? null : (

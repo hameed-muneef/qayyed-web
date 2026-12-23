@@ -1,0 +1,44 @@
+/*
+ * The icon family, enforced once.
+ *
+ * Every icon in the app is a lucide outline. lucide draws its own stroke at 2px and each call site picks its own
+ * size; these rules are what make the set read as one drawing instead of twenty:
+ *
+ *   - one stroke weight, at every size and in every container;
+ *   - outline only, never a filled glyph beside an outline one;
+ *   - a fixed box, so an icon never squashes when it sits in a flex row with long Arabic text;
+ *   - the same optical centre: a lucide glyph is drawn inside a 24×24 box with its own padding, so centring the
+ *     box is what centres the icon.
+ *
+ * The container sizes themselves live in src/styles/base.css (`.qy-btn > svg`, `.qy-notice > svg`, …). This
+ * file only sets the weight and the box, so a screen that passes its own `size` to the library still lands in
+ * the same family.
+ */
+
+svg.lucide {
+  /* Inherited by every path inside the glyph, so one value covers the whole drawing. */
+  stroke-width: 1.75;
+  fill: none;
+  flex: none;
+  vertical-align: middle;
+}
+
+/* A fixed box: an icon in a flex row keeps its shape however long the text beside it gets. */
+.qy-icon {
+  display: inline-block;
+  flex: none;
+  overflow: visible;
+}
+
+/* The bottom bar: the icon is centred in its pill, and the pill is the touch target, not the glyph. */
+.qy-nav__pill > svg {
+  display: block;
+  margin: auto;
+}
+
+/* An empty state and a section header centre their glyph in a tinted box; the box does the aligning. */
+.qy-empty__icon > svg,
+.qy-section__icon > svg {
+  display: block;
+  margin: auto;
+}
