@@ -144,8 +144,11 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
   // A cancelled entry keeps its figure but wears the cancelled colour and a strike; a reversal is its own state.
   const tones = file.rows.map((row) => {
     const state = row[5] ?? '';
-    if (state === file.activeWord) return null;
-    return (state === file.reversalWord ? 'warn' : 'due') as 'warn' | 'due';
+    // Only the three words the sheet knows carry a dot: an opening line, or a dash, is not a state.
+    if (state === file.activeWord || state.trim() === '' || state === '—') return null;
+    if (state === file.cancelledWord) return 'due' as const;
+    if (state === file.reversalWord) return 'warn' as const;
+    return null;
   });
   const struck = file.rows.map((row) => (row[5] ?? '') === file.cancelledWord);
   const tail = 40 + (file.totals.length + (file.cancelledDebt > 0 ? 1 : 0) + (file.cancelledPayment > 0 ? 1 : 0)) * 30;
@@ -159,13 +162,19 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
   if (file.cancelledPayment > 0) {
     cancelled.push({ label: file.cancelledPaymentLabel, cells: { 5: amount(file.cancelledPayment) + ' ' + money } });
   }
+  // One label on the closing row, and nothing written in the middle of it: the row is a single sentence.
   const bands: SheetBand[] = file.totals.map((total) => ({
     label: total.label,
-    middle: file.totalWord,
     cells: { 2: total.debt, 3: total.paid, 4: total.balance },
     chip: file.summary.state === '' ? undefined : { text: file.summary.state, tone: file.summary.stateTone },
   }));
-  sheet.bands([...bands, ...cancelled]);
-  if (file.reconciliation.length > 0) sheet.info(file.reconciliation);
+  sheet.bands(bands);
+  // What was cancelled is context, not a row of the ledger: it sits in the reference box with the rest of it.
+  const notes = [...file.reconciliation];
+  for (const band of cancelled) {
+    const figure = band.cells[5] ?? '';
+    if (figure !== '') notes.push({ label: band.label, value: figure });
+  }
+  sheet.infoBox(notes);
   return sheet.finish();
 }

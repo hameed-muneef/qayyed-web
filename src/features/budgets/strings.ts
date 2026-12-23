@@ -49,6 +49,9 @@ export const S = {
   paceLabel: 'الوتيرة',
   /** The reference box opens with its own name, then the pairs it holds. */
   infoPrefix: 'معلومات مرجعية:',
+  topLines: 'أعلى ٣ بنود',
+  previousPeriod: 'الفترة السابقة',
+  share: 'مشاركة واتساب',
   incomeExpected: 'إجمالي الدخل المتوقع للفترة',
   surplusExpected: 'الفائض المتوقع',
   deficitExpected: 'العجز المتوقع',

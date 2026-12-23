@@ -51,6 +51,8 @@ export interface ReportSheetProps {
     readonly chip?: { readonly text: string; readonly tone: ReportTone };
   };
   readonly info?: string;
+  /** A second quiet box above the reference box: the report's own aside, drawn as its own panel. */
+  readonly infoExtra?: string;
   /** The one footer both sheets wear: where the sheet came from, and the page it is. */
   readonly footer: { readonly line: string; readonly page: string };
   readonly actions?: ReactNode;
@@ -309,6 +311,7 @@ export function ReportSheet(props: ReportSheetProps) {
         rowTestId={props.rowTestId}
         titleIndex={props.titleIndex}
       />
+      {props.infoExtra === undefined ? null : <p className="qy-report__info">{props.infoExtra}</p>}
       {props.info === undefined ? null : <p className="qy-report__info">{props.info}</p>}
       <ReportFooter footer={props.footer} />
     </article>

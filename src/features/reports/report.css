@@ -112,9 +112,10 @@
 .qy-report__card {
   border: 1px solid #e2e8f0;
   border-radius: 12px;
-  padding: var(--qy-s-2);
+  padding: var(--qy-s-3) var(--qy-s-3) var(--qy-s-3);
   display: grid;
-  gap: 4px;
+  gap: 6px;
+  /* Everything in the card is aligned to its right edge: the label, the figure, and the state under it. */
   justify-items: end;
   background: #ffffff;
 }
@@ -338,9 +339,6 @@
     grid-template-columns: 1fr;
   }
 
-  .qy-report__card {
-    justify-items: start;
-  }
 
   .qy-report__brand {
     order: 1;

@@ -6,6 +6,7 @@ import { allocationsStore, entriesStore, partiesStore } from './store';
 import { useStored } from './useStored';
 import { partyBalances, statementOf } from './selectors';
 import { saveBytes } from '../backup/download';
+import { whatsappLink } from '../../lib/share';
 import { statementPdf, statementXlsx, type StatementFile, type StatementTotal } from './statementFiles';
 import type { Minor } from '../../domain/money';
 import { depositToWallet, setPartyArchived } from './write';
@@ -112,7 +113,7 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       const balance = closingFor(currency);
       return {
         currency,
-        label: S.stmt.balanceNow,
+        label: S.stmt.balanceNowFull,
         debt: money(currency, debt),
         paid: money(currency, paid),
         balance: money(currency, balance),
@@ -202,7 +203,7 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       ],
       cancelledFigure: formatIn(headCurrency, Math.abs(cancelledMinor) as Minor),
       rows: [
-        ['', S.stmt.carriedBalance, '-', '-', figure(headCurrency, openingMinor), ''],
+        ['', S.stmt.carriedBalance, '—', '—', figure(headCurrency, openingMinor), '—'],
         ...rows.map((row): readonly string[] => {
           const entry = row.entry;
           const note = entry.description?.trim() ?? '';
@@ -541,6 +542,32 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
               <button type="button" className="qy-btn qy-btn--tonal" data-testid="party-export-txt" onClick={() => exportStatement('txt')}>
                 {S.exportTxt}
               </button>
+              {/* The words are handed to WhatsApp; who receives them is the merchant's own choice. */}
+              <a
+                className="qy-btn qy-btn--tonal"
+                data-testid="party-share-whatsapp"
+                href={whatsappLink(
+                  S.statementTitle +
+                    ' — ' +
+                    (party?.name ?? '') +
+                    '\n' +
+                    S.summaryDebt +
+                    ': ' +
+                    statementFile().summary.debt +
+                    '\n' +
+                    S.summaryPaid +
+                    ': ' +
+                    statementFile().summary.paid +
+                    '\n' +
+                    S.summaryBalance +
+                    ': ' +
+                    statementFile().summary.balance,
+                )}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {S.share}
+              </a>
             </div>
 
             <button type="button" className="qy-btn qy-btn--primary" data-testid="party-export-share" onClick={() => void shareStatement()}>

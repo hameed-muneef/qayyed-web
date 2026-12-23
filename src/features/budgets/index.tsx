@@ -13,6 +13,7 @@ import { dueWarnings, warningMemoryStore, type WarningLine } from './warnings';
 import { saveBudget } from './write';
 import { budgetReport } from './report';
 import { ReportSheet } from '../reports/ReportSheet';
+import { whatsappLink } from '../../lib/share';
 import { budgetReportPdf } from './reportFiles';
 import { saveBytes } from '../backup/download';
 import { businessStore } from '../settings/store';
@@ -166,6 +167,7 @@ export default function BudgetsScreen() {
             return found === undefined ? null : budgetProgress(found, spending.rowsFor(found.period), today);
           })()}
           today={today}
+          spending={spending}
           brand={business.name === '' ? S.title : business.name}
           brandLine={
             business.registry === undefined || business.registry === ''
@@ -217,6 +219,7 @@ function BudgetReportView({
   today,
   brand,
   brandLine,
+  spending,
   onClose,
 }: {
   readonly budget: Budget | null;
@@ -224,10 +227,31 @@ function BudgetReportView({
   readonly today: string;
   readonly brand: string;
   readonly brandLine: string;
+  readonly spending: SpendingSource;
   readonly onClose: () => void;
 }) {
   if (budget === null || progress === null) return null;
-  const report = budgetReport(budget, progress, today);
+  // The window before this one, the same length: the reader's own yardstick for whether the month is hot.
+  const length = Math.max(
+    1,
+    Math.round(
+      (Date.parse(budget.period.end + 'T00:00:00Z') - Date.parse(budget.period.start + 'T00:00:00Z')) / 86400000,
+    ) + 1,
+  );
+  const beforeEnd = new Date(Date.parse(budget.period.start + 'T00:00:00Z') - 86400000);
+  const beforeStart = new Date(beforeEnd.getTime() - (length - 1) * 86400000);
+  const previous = spending.rowsFor({
+    start: beforeStart.toISOString().slice(0, 10),
+    end: beforeEnd.toISOString().slice(0, 10),
+  });
+  const previousSpent =
+    previous === null
+      ? null
+      : previous.reduce<number>(
+          (sum, row) => (row.currency === budget.currency ? sum + row.amountMinor : sum),
+          0,
+        );
+  const report = budgetReport(budget, progress, today, previousSpent);
   const paceLine = report.underBar;
   const bare = (text: string): string => splitMoney(text, report.currencyLabel);
 
@@ -277,6 +301,11 @@ function BudgetReportView({
         chip: { text: report.totals.state, tone: report.totals.tone },
       }}
       info={S.infoPrefix + ' ' + report.info.map((item) => item.label + ': ' + item.value).join('  •  ')}
+      infoExtra={
+        report.top.length === 0
+          ? undefined
+          : S.topLines + ': ' + report.top.map((line) => line.category + ' ' + line.amount).join('  •  ')
+      }
       footer={{ line: report.footerLine, page: report.pageLabel + ' 1 ' + report.pageOf + ' 1' }}
       actions={
         <>
@@ -292,6 +321,33 @@ function BudgetReportView({
           >
             PDF
           </button>
+          <a
+            className="qy-btn qy-btn--ghost qy-btn--sm"
+            href={whatsappLink(
+              S.reportTitle +
+                ' — ' +
+                report.name +
+                '\n' +
+                report.labels.planned +
+                ': ' +
+                report.cards.planned +
+                '\n' +
+                report.labels.spent +
+                ': ' +
+                report.cards.spent +
+                '\n' +
+                report.labels.remaining +
+                ': ' +
+                report.cards.remaining +
+                ' (' +
+                String(report.pace.spentPercent) +
+                '%)',
+            )}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {S.share}
+          </a>
           <button type="button" className="qy-btn qy-btn--ghost qy-btn--sm" onClick={onClose}>
             {S.close}
           </button>

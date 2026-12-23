@@ -87,6 +87,15 @@ export async function budgetReportPdf(
     },
   ];
   sheet.bands(bands);
+  // The three lines that took the most money, in one quiet box under the totals.
+  if (report.top.length > 0) {
+    sheet.info([
+      {
+        label: S.topLines,
+        value: report.top.map((line) => line.category + ' ' + line.amount).join('  •  '),
+      },
+    ]);
+  }
   // The box is context, and context that pushes the report onto a second page is not worth its lines.
   sheet.infoBox(report.info, S.infoPrefix);
   return sheet.finish();

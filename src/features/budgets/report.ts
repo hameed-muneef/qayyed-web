@@ -58,6 +58,8 @@ export interface BudgetReport {
     readonly tone: ReportTone;
   };
   readonly info: readonly { readonly label: string; readonly value: string }[];
+  /** The three lines that took the most money: what a merchant checks first when the month runs hot. */
+  readonly top: readonly { readonly category: string; readonly amount: string }[];
   readonly footerLine: string;
   readonly signature: string;
   readonly pageLabel: string;
@@ -103,7 +105,13 @@ function percentOf(part: number, whole: number): number {
   return Math.round((part * 100) / whole);
 }
 
-export function budgetReport(budget: Budget, progress: BudgetProgress, today: string): BudgetReport {
+export function budgetReport(
+  budget: Budget,
+  progress: BudgetProgress,
+  today: string,
+  /** What the same budget spent over the window before this one, or null when that window cannot be read. */
+  previousSpent: number | null = null,
+): BudgetReport {
   const money = (minor: Minor): string => formatIn(budget.currency, minor) + ' ' + currencyLabel(budget.currency);
   const spent = progress.spent;
   const remaining = progress.remaining;
@@ -119,7 +127,7 @@ export function budgetReport(budget: Budget, progress: BudgetProgress, today: st
     return {
       category: row.line.category,
       // A dash, not a sentence: the column is about who answers for the line, and nobody does.
-      responsible: row.line.responsible === '' ? S.noResponsible : row.line.responsible,
+      responsible: row.line.responsible === '' ? '—' : row.line.responsible,
       planned: money(row.line.budgetedMinor),
       spent: row.spent === null ? S.unavailableMark : money(row.spent),
       // What is left never goes below zero: the overspend has a column of its own, so nothing is hidden.
@@ -158,8 +166,12 @@ export function budgetReport(budget: Budget, progress: BudgetProgress, today: st
         : { label: S.surplusExpected, value: money(surplus) },
     );
   }
+  // The window before this one, the same length: the reader's own yardstick for whether the month is hot.
+  if (previousSpent !== null) {
+    info.push({ label: S.previousPeriod, value: money(previousSpent as Minor) });
+  }
   const under = [
-    S.elapsedLabel + ': ' + String(elapsedPercent) + '٪',
+    S.elapsedLabel + ': ' + String(elapsedPercent) + '%',
     pace,
     progress.availableToday === null ? '' : S.availableToday + ': ' + money(progress.availableToday),
     progress.unclassified === null || progress.unclassified === 0
@@ -186,7 +198,7 @@ export function budgetReport(budget: Budget, progress: BudgetProgress, today: st
     },
     labels: { planned: S.plannedLong, spent: S.spentLong, remaining: S.remaining },
     underBar: [
-      S.elapsedLabel + ': ' + String(elapsedPercent) + '٪',
+      S.elapsedLabel + ': ' + String(elapsedPercent) + '%',
       pace,
       progress.availableToday === null ? '' : S.availableToday + ': ' + money(progress.availableToday),
       progress.unclassified === null || progress.unclassified === 0
@@ -215,6 +227,13 @@ export function budgetReport(budget: Budget, progress: BudgetProgress, today: st
       tone: state.tone,
     },
     info,
+    // The three biggest spenders, biggest first: a line with no money spent is not one of them.
+    top: progress.lines
+      .filter((row) => row.spent !== null && row.spent > 0)
+      .slice()
+      .sort((left, right) => (right.spent ?? 0) - (left.spent ?? 0))
+      .slice(0, 3)
+      .map((row) => ({ category: row.line.category, amount: money((row.spent ?? 0) as Minor) })),
     footerLine: S.footerLine,
     signature: S.reportSignature,
     pageLabel: S.pageLabel,

@@ -32,6 +32,7 @@ export const S = {
   cancelledPayment: 'ملغى دفعة',
   footerLine: 'تم الإصدار عبر تطبيق قيّد — Qayyed',
   signature: 'توقيع أو ختم المحل:',
+  share: 'مشاركة واتساب',
   exportClose: 'إغلاق',
   exportTxt: 'تصدير نص',
   exportShare: 'مشاركة على واتساب',
@@ -184,6 +185,8 @@ export const S = {
     page: 'صفحة',
     pageOf: 'من',
     balanceNow: 'الرصيد الحالي',
+    /** The closing row's whole sentence: one label, and no second label in the middle of it. */
+    balanceNowFull: 'صافي الدين الحالي',
     issuedOn: 'تاريخ الإصدار',
     reversedNote: 'القيود الملغاة وقيد العكس لا تؤثر في الرصيد.',
     currencyColumn: 'العملة',

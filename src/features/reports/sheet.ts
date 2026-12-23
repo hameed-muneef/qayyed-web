@@ -179,7 +179,14 @@ export class Sheet {
 
   /** Weight without a second face: the same glyphs drawn twice, a quarter point apart. */
   strong(text: string, x: number, baseline: number, size: number, align: 'left' | 'right' | 'center'): void {
-    this.doc.setFont('NotoNaskh');
+    const arabic = /[\u0600-\u06FF]/.test(text);
+    if (arabic) {
+      const right = align === 'right' ? x : align === 'center' ? x + this.mixedWidth(text, size) / 2 : x;
+      this.mixed(text, right, baseline, size, SHEET.ink);
+      this.mixed(text, right + 0.3, baseline, size, SHEET.ink);
+      return;
+    }
+    this.doc.setFont('helvetica');
     this.doc.setFontSize(size);
     this.doc.text(text, x, baseline, { align });
     this.doc.text(text, x + 0.3, baseline, { align });
@@ -218,23 +225,26 @@ export class Sheet {
 
   /** A label in Arabic and its value in digits: the shaper rewrites digits, so the two are drawn separately. */
   private pair(label: string, value: string, x: number, baseline: number, size: number): void {
-    this.doc.setFont('NotoNaskh');
-    this.doc.setFontSize(size);
-    this.ink(SHEET.text2);
-    const labelWidth = this.doc.getTextWidth(shaped(label));
-    this.doc.text(shaped(label), x, baseline, { align: 'right' });
+    const labelWidth = this.mixedWidth(label, size);
+    this.mixed(label, x, baseline, size, SHEET.text2);
     const arabic = /[\u0600-\u06FF]/.test(value);
     const latin = /[\x20-\x7E]/.test(value);
-    this.doc.setFontSize(size);
-    this.ink(SHEET.ink);
-    // A value that is Arabic and a date at once («من 01/12/2026 إلى 20/12/2026») is drawn run by run: one face
-    // would rewrite the digits and the reader would lose the dates.
-    if (arabic && latin) {
-      this.mixed(value, x - labelWidth - 10, baseline, size);
+    // A value that is Arabic and a date at once («من 01/12/2026 إلى 20/12/2026») is drawn word by word too.
+    if (arabic) {
+      this.mixed(value, x - labelWidth - 10, baseline, size, SHEET.ink);
       return;
     }
-    this.doc.setFont(arabic ? 'NotoNaskh' : 'helvetica');
-    this.doc.text(arabic ? shaped(value) : value, x - labelWidth - 10, baseline, { align: 'right' });
+    if (latin) {
+      this.doc.setFont('helvetica');
+      this.doc.setFontSize(size);
+      this.ink(SHEET.ink);
+      this.doc.text(value, x - labelWidth - 10, baseline, { align: 'right' });
+      return;
+    }
+    this.doc.setFont('NotoNaskh');
+    this.doc.setFontSize(size);
+    this.ink(SHEET.ink);
+    this.doc.text(value, x - labelWidth - 10, baseline, { align: 'right' });
   }
 
   /** A real QR, drawn from its own modules: it scans, and it carries nothing that identifies a person. */
@@ -310,9 +320,49 @@ export class Sheet {
     this.doc.text(shaped(unit), start + unitWidth - 5, baseline, { align: 'right' });
   }
 
+  /** One word, drawn run by run: an Arabic run is shaped, a Latin run keeps its own face. */
+  private token(text: string, right: number, baseline: number, size: number, colour: Colour): number {
+    const runs = text.match(/[\u0600-\u06FF][\u0600-\u06FF\u060C\u061B\u061F\u0640]*|[^\u0600-\u06FF]+/g) ?? [text];
+    let cursor = right;
+    for (const run of runs) {
+      const arabic = /[\u0600-\u06FF]/.test(run);
+      this.doc.setFont(arabic ? 'NotoNaskh' : 'helvetica');
+      this.doc.setFontSize(size);
+      this.ink(colour);
+      const piece = arabic ? shaped(run) : run;
+      this.doc.text(piece, cursor, baseline, { align: 'right' });
+      cursor -= this.doc.getTextWidth(piece);
+    }
+    return right - cursor;
+  }
+
   /**
-   * A description that is a reference and a sentence: the Latin run keeps its own face and its own direction,
-   * and the Arabic runs are shaped. Each run is measured, so the line reads right to left without gaps.
+   * The gap between two words. Not a guess: the drawn glyphs run a little wider than the font's advance widths
+   * in jsPDF, so a gap of a plain space closes up on the page («تمالإصدار»). The gap carries that slack plus a
+   * real space, which reads as one space at every size.
+   */
+  private gap(size: number): number {
+    return size * 0.28 + Math.max(1, size * 0.16);
+  }
+
+  private tokenWidth(text: string, size: number): number {
+    const runs = text.match(/[\u0600-\u06FF][\u0600-\u06FF\u060C\u061B\u061F\u0640]*|[^\u0600-\u06FF]+/g) ?? [text];
+    let width = 0;
+    for (const run of runs) {
+      const arabic = /[\u0600-\u06FF]/.test(run);
+      this.doc.setFont(arabic ? 'NotoNaskh' : 'helvetica');
+      this.doc.setFontSize(size);
+      width += this.doc.getTextWidth(arabic ? shaped(run) : run);
+    }
+    return width;
+  }
+
+  /**
+   * Arabic drawn word by word.
+   *
+   * The shaper reverses a run, so a space left inside the run is a space the PDF loses: «تاريخ الإصدار» came out
+   * as one glued word. Every word is therefore drawn on its own, at its own measured place, and the gap between
+   * words is a gap this code owns.
    */
   private mixed(
     text: string,
@@ -322,27 +372,34 @@ export class Sheet {
     colour: Colour = SHEET.ink,
     limit = 0,
   ): void {
-    const runs = text.match(/[\u0600-\u06FF][\u0600-\u06FF\s\u060C\u061B\u061F]*|[^\u0600-\u06FF]+/g) ?? [text];
+    const words = text.split(/\s+/).filter((word) => word !== '');
+    if (words.length === 0) return;
+    const space = this.gap(size);
+    const widths = words.map((word) => this.tokenWidth(word, size));
+    const total = widths.reduce((sum, width) => sum + width, 0) + space * (words.length - 1);
     let cursor = x;
-    for (const run of runs) {
-      const arabic = /[\u0600-\u06FF]/.test(run);
-      this.doc.setFont(arabic ? 'NotoNaskh' : 'helvetica');
-      this.doc.setFontSize(size);
-      this.ink(colour);
-      const piece = arabic ? shaped(run) : run.replace(/\s+$/, '');
-      if (piece.trim() === '') {
-        cursor -= this.doc.getTextWidth(piece);
-        continue;
-      }
-      const width = this.doc.getTextWidth(piece);
+    void total;
+    words.forEach((word, index) => {
+      const width = widths[index] ?? 0;
       // A description that does not fit its column stops at the column's edge: it never writes over its neighbour.
       if (limit > 0 && cursor - width < limit) {
+        this.doc.setFont('NotoNaskh');
+        this.doc.setFontSize(size);
+        this.ink(colour);
         this.doc.text('…', cursor, baseline, { align: 'right' });
         return;
       }
-      this.doc.text(piece, cursor, baseline, { align: 'right' });
-      cursor -= width + 1;
-    }
+      this.token(word, cursor, baseline, size, colour);
+      cursor -= width + space;
+    });
+  }
+
+  /** The same text, measured the way it is drawn. */
+  private mixedWidth(text: string, size: number): number {
+    const words = text.split(/\s+/).filter((word) => word !== '');
+    if (words.length === 0) return 0;
+    const space = this.gap(size);
+    return words.reduce((sum, word) => sum + this.tokenWidth(word, size), 0) + space * (words.length - 1);
   }
 
   /** The brand block on the right and the document's own identity on the left, then the cards. */
@@ -354,12 +411,12 @@ export class Sheet {
       brandLeft = this.right - 50;
     }
     this.ink(SHEET.ink);
-    this.strong(shaped(brand), brandLeft, 52, 13, 'right');
+    this.strong(brand, brandLeft, 52, 13, 'right');
     if (brandLine !== null && brandLine.trim() !== '') {
       this.doc.setFont('NotoNaskh');
       this.doc.setFontSize(8);
       this.ink(SHEET.text2);
-      this.doc.text(shaped(brandLine), brandLeft, 68, { align: 'right' });
+      this.mixed(brandLine, brandLeft, 68, 8.5, SHEET.text2);
     }
 
     let widest = 0;
@@ -368,12 +425,12 @@ export class Sheet {
     if (subtitle !== null) widest = Math.max(widest, this.measure(shaped(subtitle), 10.5));
     const left = this.margin + Math.max(widest, 150);
     this.ink(SHEET.primary);
-    this.strong(shaped(title), left, 50, 16, 'right');
+    this.strong(title, left, 50, 16, 'right');
     if (subtitle !== null) {
       this.doc.setFont('NotoNaskh');
       this.doc.setFontSize(10.5);
       this.ink(SHEET.ink);
-      this.doc.text(shaped(subtitle), left, 70, { align: 'right' });
+      this.mixed(subtitle, left, 70, 9, SHEET.text2);
     }
     // The facts grow the header: a sheet with five of them gets the room it needs, and the rule and the cards
     // move down with it instead of being written over.
@@ -392,7 +449,7 @@ export class Sheet {
 
   private drawCards(cards: readonly SheetCard[], top: number): number {
     if (cards.length === 0) return top;
-    const height = 60;
+    const height = 66;
     const gap = 12;
     const width = (this.usable - gap * (cards.length - 1)) / cards.length;
     cards.forEach((card, index) => {
@@ -402,10 +459,7 @@ export class Sheet {
       this.stroke(SHEET.border);
       this.doc.setLineWidth(0.8);
       this.doc.roundedRect(left, top, width, height, 8, 8, 'FD');
-      this.doc.setFont('NotoNaskh');
-      this.doc.setFontSize(8);
-      this.ink(SHEET.text2);
-      this.doc.text(shaped(card.label), left + width - 12, top + 17, { align: 'right' });
+      this.mixed(card.label, left + width - 12, top + 17, 8, SHEET.text2);
 
       // The figure in its own face, the currency's whole name smaller to its left: a card reads as one number.
       const unit = card.unit === undefined ? '' : card.unit;
@@ -426,7 +480,8 @@ export class Sheet {
         this.doc.text(shaped(unit), right, top + 40, { align: 'right' });
       }
 
-      if (card.chip !== undefined) this.dotChip(card.chip.text, left + width / 2, top + 44, card.chip.tone);
+      // Under the figure and aligned to it, with the card's own margin below: never on the card's edge.
+      if (card.chip !== undefined) this.dotChipAt(card.chip.text, left + width - 12, top + 57, card.chip.tone);
     });
     return top + height + 14;
   }
@@ -466,6 +521,20 @@ export class Sheet {
     this.doc.text(label, left + total - 9, top + 13, { align: 'right' });
   }
 
+  /** The same dot and word, ending at a given right edge: a card's state sits under its figure, aligned to it. */
+  private dotChipAt(text: string, right: number, baseline: number, tone: Tone): void {
+    const palette = TONES[tone];
+    this.doc.setFont('NotoNaskh');
+    this.doc.setFontSize(8);
+    const label = shaped(text);
+    const width = this.doc.getTextWidth(label);
+    this.fill(palette.fg);
+    this.doc.circle(right, baseline - 2.6, 2.1, 'F');
+    this.ink(palette.fg);
+    this.doc.text(label, right - 7, baseline, { align: 'right' });
+    void width;
+  }
+
   private tableHead(): void {
     const tall = this.columns.some((column) => column.unit !== undefined);
     const height = tall ? 32 : 26;
@@ -480,13 +549,12 @@ export class Sheet {
     }
     this.ink([255, 255, 255]);
     this.columns.forEach((column, index) => {
-      this.strong(shaped(column.title), boxes[index]?.centre ?? 0, this.y + (tall ? 15 : 17), 8.5, 'center');
+      this.strong(column.title, boxes[index]?.centre ?? 0, this.y + (tall ? 15 : 17), 8.5, 'center');
       if (column.unit !== undefined) {
         this.doc.setFont('NotoNaskh');
         this.doc.setFontSize(7);
         // The unit sits on the navy band, so it takes a light ink of its own or it disappears into it.
-        this.ink([214, 222, 234]);
-        this.doc.text(shaped(column.unit), boxes[index]?.centre ?? 0, this.y + 26, { align: 'center' });
+        this.mixed(column.unit, (boxes[index]?.centre ?? 0) + this.mixedWidth(column.unit, 7) / 2, this.y + 26, 7, [214, 222, 234]);
       }
     });
     this.y += height;
@@ -540,7 +608,13 @@ export class Sheet {
             this.doc.setFont('NotoNaskh');
             this.doc.setFontSize(9);
             this.ink(gone ? SHEET.faded : SHEET.text2);
-            this.doc.text(shaped(text), box?.centre ?? 0, baseline, { align: 'center' });
+            this.mixed(
+              text,
+              (box?.centre ?? 0) + this.mixedWidth(text, 9) / 2,
+              baseline,
+              9,
+              inkColour,
+            );
           }
           return;
         }
@@ -582,9 +656,9 @@ export class Sheet {
       this.doc.setLineWidth(0.8);
       this.doc.roundedRect(this.margin, this.y, this.usable, 24, 6, 6, 'FD');
       this.ink(SHEET.ink);
-      this.strong(shaped(band.label), this.right - 14, this.y + 16, 10, 'right');
+      this.strong(band.label, this.right - 14, this.y + 16, 10, 'right');
       if (band.middle !== undefined && band.middle.trim() !== '') {
-        this.strong(shaped(band.middle), centres[1] ?? 0, this.y + 16, 10, 'center');
+        this.strong(band.middle, centres[1] ?? 0, this.y + 16, 10, 'center');
       }
       for (const key of Object.keys(band.cells)) {
         const index = Number(key);
@@ -629,7 +703,7 @@ export class Sheet {
       this.doc.setFont('NotoNaskh');
       this.doc.setFontSize(8.5);
       this.ink(SHEET.text2);
-      this.doc.text(shaped(subline), this.right, this.y, { align: 'right' });
+      this.mixed(subline, this.right, this.y, 8.5, SHEET.text2);
       this.y += 12;
     }
   }
@@ -651,9 +725,8 @@ export class Sheet {
       this.doc.addPage();
       this.start([]);
     }
-    const width = sideBySide
-      ? widths.reduce((sum, w) => sum + w, 0) + gap * (lines.length - 1) + 28
-      : Math.min(Math.max(...widths) + 28, this.usable);
+    // Full width, the way the reference box is: the two quiet boxes below a table line up on both edges.
+    const width = this.usable;
     this.y += 6;
     this.fill(SHEET.infoBg);
     this.stroke(SHEET.border);
@@ -736,17 +809,23 @@ export class Sheet {
         { text: String(pages), face: 'latin', after: 0 },
       ];
       const widths = pieces.map((piece) => {
-        this.doc.setFont(piece.face === 'arabic' ? 'NotoNaskh' : 'helvetica');
+        if (piece.face === 'arabic') return this.mixedWidth(piece.text, 8);
+        this.doc.setFont('helvetica');
         this.doc.setFontSize(8);
-        return this.doc.getTextWidth(piece.face === 'arabic' ? shaped(piece.text) : piece.text);
+        return this.doc.getTextWidth(piece.text);
       });
       const total = widths.reduce((sum, width, pieceIndex) => sum + width + (pieces[pieceIndex]?.after ?? 0), 0);
       let cursor = this.width / 2 + total / 2;
       this.ink(SHEET.footerGrey);
       pieces.forEach((piece, pieceIndex) => {
-        this.doc.setFont(piece.face === 'arabic' ? 'NotoNaskh' : 'helvetica');
-        this.doc.setFontSize(8);
-        this.doc.text(piece.face === 'arabic' ? shaped(piece.text) : piece.text, cursor, baseline, { align: 'right' });
+        if (piece.face === 'arabic') {
+          this.mixed(piece.text, cursor, baseline, 8, SHEET.footerGrey);
+        } else {
+          this.doc.setFont('helvetica');
+          this.doc.setFontSize(8);
+          this.ink(SHEET.footerGrey);
+          this.doc.text(piece.text, cursor, baseline, { align: 'right' });
+        }
         cursor -= (widths[pieceIndex] ?? 0) + piece.after;
       });
 

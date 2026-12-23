@@ -24,10 +24,16 @@ export function shaped(text: string): string {
   // through it loses everything after its first group.
   if (!/[\u0600-\u06FF]/.test(text)) return text;
   const breaks = /([\u0623\u0625\u0622])/;
+  // Word by word: the shaper reverses a string, and a space caught in the reversal is a space the PDF drops.
   return text
-    .split(breaks)
-    .map((part) => (breaks.test(part) ? part : ArabicShaper.convertArabic(part)))
-    .join('');
+    .split(' ')
+    .map((word) =>
+      word
+        .split(breaks)
+        .map((part) => (breaks.test(part) ? part : ArabicShaper.convertArabic(part)))
+        .join(''),
+    )
+    .join(' ');
 }
 
 export function base64(bytes: ArrayBuffer): string {
