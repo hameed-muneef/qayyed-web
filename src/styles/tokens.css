@@ -20,18 +20,18 @@
 
   /* ---- Canvas and surfaces ---------------------------------------------------------------- */
   --qy-bg: #f2f5f4;
-  --qy-bg-end: #e7eeec;
+  --qy-bg-end: #e9efed;
   --qy-surface: #ffffff;
   --qy-surface-2: #f4f7f6;
   --qy-surface-3: #eaf0ee;
-  --qy-border: #d3ded9;
+  --qy-border: #d5dfdc;
   --qy-border-strong: #b6c6c0;
   --qy-overlay: rgba(17, 28, 34, 0.42);
   --qy-selection: rgba(31, 102, 98, 0.16);
 
   /* ---- Text ------------------------------------------------------------------------------- */
   --qy-text: #142028;
-  --qy-text-2: #4a5a66;
+  --qy-text-2: #4d5e6b;
   --qy-text-3: #5c6c78;
   --qy-text-on-tint: #142028;
 
@@ -87,6 +87,13 @@
   --qy-disabled-fg: #6a7a84;
   --qy-disabled-border: #dbe3e0;
 
+  /* ---- Solid buttons: Theme.kt's btnNavy/btnTeal/btnRust/btnBlue, white label in both themes ---- */
+  --qy-btn-solid: #1f6662;
+  --qy-btn-solid-on: #ffffff;
+  --qy-btn-solid-teal: #1e6e5c;
+  --qy-btn-solid-rust: #a84642;
+  --qy-btn-solid-blue: #2d5f8b;
+
   /* ---- Focus ------------------------------------------------------------------------------- */
   --qy-focus: #1f6662;
   --qy-focus-ring: rgba(31, 102, 98, 0.35);
@@ -95,15 +102,15 @@
   --qy-bar: #1c2d3a;
   --qy-bar-end: #233b48;
   --qy-on-bar: #f6faf9;
-  --qy-on-bar-muted: #cfdde5;
+  --qy-on-bar-muted: #c2d2dc;
   --qy-bar-accent: #9cd8d0;
   --qy-bar-surface: rgba(255, 255, 255, 0.12);
-  --qy-bar-border: rgba(255, 255, 255, 0.16);
+  --qy-bar-border: rgba(255, 255, 255, 0.188);
   --qy-nav-bg: #1c2d3a;
-  --qy-nav-border: rgba(255, 255, 255, 0.14);
+  --qy-nav-border: rgba(255, 255, 255, 0.149);
   --qy-nav-active: #ffffff;
-  --qy-nav-inactive: #b6c8d2;
-  --qy-nav-indicator: rgba(95, 168, 161, 0.24);
+  --qy-nav-inactive: #b1c4ce;
+  --qy-nav-indicator: rgba(95, 168, 161, 0.22);
 
   /* ---- Depth ------------------------------------------------------------------------------- */
   --qy-shadow-1: 0 1px 2px rgba(20, 32, 40, 0.06);
@@ -120,17 +127,17 @@
   color-scheme: dark;
 
   --qy-bg: #111920;
-  --qy-bg-end: #0b1218;
+  --qy-bg-end: #0c1319;
   --qy-surface: #19242d;
   --qy-surface-2: #1f2c36;
   --qy-surface-3: #243340;
-  --qy-border: #2c3c49;
+  --qy-border: #2b3b48;
   --qy-border-strong: #3d5160;
   --qy-overlay: rgba(3, 8, 12, 0.62);
   --qy-selection: rgba(123, 196, 188, 0.24);
 
   --qy-text: #eff4f6;
-  --qy-text-2: #b3c3cd;
+  --qy-text-2: #aabac6;
   --qy-text-3: #9aacb8;
   --qy-text-on-tint: #eff4f6;
 
@@ -186,15 +193,15 @@
   --qy-bar: #15212b;
   --qy-bar-end: #1b2c38;
   --qy-on-bar: #eff4f6;
-  --qy-on-bar-muted: #b8c8d3;
+  --qy-on-bar-muted: #a6b9c7;
   --qy-bar-accent: #8ed3cb;
-  --qy-bar-surface: rgba(255, 255, 255, 0.09);
+  --qy-bar-surface: rgba(255, 255, 255, 0.094);
   --qy-bar-border: rgba(142, 178, 198, 0.18);
   --qy-nav-bg: #142029;
   --qy-nav-border: rgba(142, 178, 198, 0.16);
   --qy-nav-active: #eff8f7;
-  --qy-nav-inactive: #9fb2c0;
-  --qy-nav-indicator: rgba(123, 196, 188, 0.22);
+  --qy-nav-inactive: #93a8b8;
+  --qy-nav-indicator: rgba(123, 196, 188, 0.2);
 
   --qy-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35);
   --qy-shadow-2: 0 4px 12px rgba(0, 0, 0, 0.38);
@@ -203,6 +210,12 @@
 
   --qy-skeleton: #22303a;
   --qy-skeleton-sheen: rgba(255, 255, 255, 0.06);
+
+  /* Theme.kt DarkTokens.btnNavy / btnTeal / btnRust / btnBlue: a solid button stays dark and keeps a white label. */
+  --qy-btn-solid: #26706b;
+  --qy-btn-solid-teal: #1d6b5b;
+  --qy-btn-solid-rust: #a24541;
+  --qy-btn-solid-blue: #2b5b87;
 }
 
 :root {
@@ -217,7 +230,9 @@
 
   /* ---- Shape -------------------------------------------------------------------------------- */
   --qy-r-sm: 10px;
-  --qy-r-card: 16px;
+  /* 22: softCard(), Card(), SummaryCard and SquareActionTile all draw at 22 in the Compose app. */
+  --qy-r-card: 22px;
+  --qy-r-tile: 16px;
   --qy-r-field: 14px;
   --qy-r-sheet: 24px;
   --qy-r-pill: 999px;
