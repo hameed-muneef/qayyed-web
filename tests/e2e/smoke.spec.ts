@@ -1,6 +1,13 @@
 import { expect, test } from './fixtures';
 
-const NAV = ['الرئيسية', 'الصندوق', 'الميزانيات', 'الديون', 'الإعدادات'];
+// The tab's label and the heading of the screen it opens, which the More tab names differently.
+const NAV: [string, string][] = [
+  ['الرئيسية', 'الرئيسية'],
+  ['الصندوق', 'الصندوق'],
+  ['الميزانيات', 'الميزانيات'],
+  ['الديون', 'الديون'],
+  ['المزيد', 'الإعدادات'],
+];
 
 test('the shell loads in Arabic, right to left, with no page errors', async ({ page }) => {
   const errors: string[] = [];
@@ -18,9 +25,9 @@ test('the shell loads in Arabic, right to left, with no page errors', async ({ p
 
 test('every bottom-nav destination opens its screen', async ({ page }) => {
   await page.goto('/');
-  for (const label of NAV) {
+  for (const [label, heading] of NAV) {
     await page.getByRole('link', { name: label }).click();
-    await expect(page.getByRole('heading', { name: label }).first()).toBeVisible();
+    await expect(page.getByRole('heading', { name: heading }).first()).toBeVisible();
   }
 });
 
@@ -29,18 +36,12 @@ test('an unknown hash falls back to home instead of a blank screen', async ({ pa
   await expect(page.getByRole('heading', { name: 'الرئيسية' }).first()).toBeVisible();
 });
 
-test('the theme choice applies at once and survives a reload', async ({ page }) => {
+test('the app is light only: there is no theme to choose', async ({ page }) => {
   await page.goto('/#/settings');
-  await page.getByRole('button', { name: 'داكن' }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  // The applied theme is named in the app's own language, like every other state on the screen.
-  await expect(page.getByTestId('theme-resolved')).toHaveText('داكن');
-
-  await page.reload();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-
-  await page.getByRole('button', { name: 'فاتح' }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  // The palette is the owner's light one, and the appearance section offers text size alone.
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme', 'dark');
+  await expect(page.getByRole('button', { name: 'داكن' })).toHaveCount(0);
+  await expect(page.getByTestId('settings-font')).toBeVisible();
 });
 
 test('the backup screen opens with its cards', async ({ page }) => {

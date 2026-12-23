@@ -1,73 +1,49 @@
 /**
- * Light, dark, or follow the system.
+ * One theme: light.
  *
- * The preference is a plain string under THEME_KEY, not a store envelope: index.html reads it before the
- * first paint to avoid a white flash in dark mode, and that inline script must not have to parse JSON.
+ * The owner's design has no dark mode and no theme switch, so this module keeps the same small surface the app
+ * already calls (`applyTheme`, `useTheme`) and always answers light. The preference key is no longer written; a
+ * value left behind by an older build is ignored rather than honoured.
  */
 import { useCallback, useEffect, useState } from 'react';
 
-export type ThemePref = 'system' | 'light' | 'dark';
-export type ResolvedTheme = 'light' | 'dark';
+export type ThemePref = 'light';
+export type ResolvedTheme = 'light';
 
 export const THEME_KEY = 'qy.prefs.theme';
 
 export function isThemePref(value: unknown): value is ThemePref {
-  return value === 'system' || value === 'light' || value === 'dark';
+  return value === 'light';
 }
 
 export function readThemePref(): ThemePref {
+  return 'light';
+}
+
+export function resolveTheme(): ResolvedTheme {
+  return 'light';
+}
+
+export function applyTheme(_pref?: ThemePref, root: HTMLElement = document.documentElement): ResolvedTheme {
+  root.setAttribute('data-theme', 'light');
+  root.style.colorScheme = 'light';
   try {
-    const stored = localStorage.getItem(THEME_KEY);
-    return isThemePref(stored) ? stored : 'system';
+    localStorage.removeItem(THEME_KEY);
   } catch {
-    return 'system';
+    /* storage refused: nothing to clean */
   }
+  return 'light';
 }
 
-function systemPrefersDark(): boolean {
-  try {
-    return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches;
-  } catch {
-    return false;
-  }
-}
-
-export function resolveTheme(pref: ThemePref): ResolvedTheme {
-  if (pref === 'system') return systemPrefersDark() ? 'dark' : 'light';
-  return pref;
-}
-
-export function applyTheme(pref: ThemePref, root: HTMLElement = document.documentElement): ResolvedTheme {
-  const resolved = resolveTheme(pref);
-  root.setAttribute('data-theme', resolved);
-  root.style.colorScheme = resolved;
-  return resolved;
-}
-
-export function useTheme(): { pref: ThemePref; resolved: ResolvedTheme; setPref: (next: ThemePref) => void } {
-  const [pref, setPrefState] = useState<ThemePref>(() => readThemePref());
-  const [resolved, setResolved] = useState<ResolvedTheme>(() => resolveTheme(pref));
-
+export function useTheme(): {
+  readonly pref: ThemePref;
+  readonly resolved: ResolvedTheme;
+  readonly setPref: (next: ThemePref) => void;
+} {
   useEffect(() => {
-    setResolved(applyTheme(pref));
-  }, [pref]);
-
-  useEffect(() => {
-    if (pref !== 'system' || typeof matchMedia !== 'function') return;
-    const query = matchMedia('(prefers-color-scheme: dark)');
-    const onChange = (): void => setResolved(applyTheme('system'));
-    query.addEventListener('change', onChange);
-    return () => query.removeEventListener('change', onChange);
-  }, [pref]);
-
-  const setPref = useCallback((next: ThemePref) => {
-    try {
-      localStorage.setItem(THEME_KEY, next);
-    } catch {
-      /* the app still switches for this session */
-    }
-    setPrefState(next);
+    applyTheme();
   }, []);
-
-  return { pref, resolved, setPref };
+  const [pref] = useState<ThemePref>('light');
+  const setPref = useCallback(() => applyTheme(), []);
+  return { pref, resolved: 'light', setPref };
 }

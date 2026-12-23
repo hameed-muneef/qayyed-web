@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { formatIn, type Minor } from '../../domain/money';
+import type { Minor } from '../../domain/money';
 import type { StringKey } from '../../i18n';
 import { currencyLabel } from '../debts/format';
+import { useMoney } from './money';
 
 /**
  * The debt-age card (Screens.kt:1170-1501 · Store.kt:187-238 on main).
@@ -136,6 +137,7 @@ export function AgingCard({
   const currency = currencies.includes(picked) ? picked : (currencies[0] ?? '');
   const [open, setOpen] = useState<AgingBucket | null>(null);
   const report = agingReport(debts, currency, today);
+  const money = useMoney();
 
   return (
     <section className="qy-card" data-testid="home-aging">
@@ -169,14 +171,14 @@ export function AgingCard({
             <div className="qy-cell">
               <span className="qy-cell__label">{tx('home.agingRecent')}</span>
               <span className="qy-cell__value">
-                {formatIn(currency, report.recent)}
+                {money(currency, report.recent)}
                 <small>{currencyLabel(currency)}</small>
               </span>
             </div>
             <div className="qy-cell">
               <span className="qy-cell__label">{tx('home.agingOld')}</span>
               <span className="qy-cell__value">
-                {report.old === 0 ? tx('home.agingNone') : formatIn(currency, report.old)}
+                {report.old === 0 ? tx('home.agingNone') : money(currency, report.old)}
                 {report.old === 0 ? null : <small>{currencyLabel(currency)}</small>}
               </span>
             </div>
@@ -203,7 +205,7 @@ export function AgingCard({
                   </span>
                   <span className="qy-aging__count">{String(line.count)}</span>
                   <span className="qy-aging__amount qy-cell__value">
-                    {formatIn(currency, line.total)}
+                    {money(currency, line.total)}
                     <small>{currencyLabel(currency)}</small>
                   </span>
                 </button>
@@ -212,7 +214,7 @@ export function AgingCard({
                     {line.people.map((person) => (
                       <li key={person.name + String(person.amount)}>
                         <span>{person.name}</span>
-                        <span>{formatIn(currency, person.amount)}</span>
+                        <span>{money(currency, person.amount)}</span>
                       </li>
                     ))}
                   </ul>
@@ -224,7 +226,7 @@ export function AgingCard({
           <div className="qy-row qy-aging__total">
             <span className="qy-caption">{tx('home.agingTotal')}</span>
             <span className="qy-cell__value">
-              {formatIn(currency, report.total)}
+              {money(currency, report.total)}
               <small>{currencyLabel(currency)}</small>
             </span>
           </div>

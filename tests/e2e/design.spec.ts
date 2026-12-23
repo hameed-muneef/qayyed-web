@@ -122,25 +122,15 @@ test.describe('the shell', () => {
     await expect(erase).toBeEnabled();
   });
 
-  test('the theme is applied from the token set, in both directions', async ({ page }) => {
+  test('the canvas is the owner\u2019s light token, with no second theme to switch to', async ({ page }) => {
     await page.goto('/#/settings');
-    // The canvas colour is a gradient, so the token itself is what changes, not background-color.
-    const read = () =>
-      page.evaluate(() => ({
-        theme: document.documentElement.getAttribute('data-theme'),
-        bg: getComputedStyle(document.documentElement).getPropertyValue('--qy-bg').trim(),
-      }));
-
-    await page.getByTestId('theme-card').getByRole('button', { name: 'فاتح' }).click();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-    const light = await read();
-    await expect(page.getByTestId('theme-resolved')).toHaveText('فاتح');
-
-    await page.getByTestId('theme-card').getByRole('button', { name: 'داكن' }).click();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    await expect(page.getByTestId('theme-resolved')).toHaveText('داكن');
-    const dark = await read();
-    expect(dark.bg).not.toBe('');
-    expect(dark.bg).not.toBe(light.bg);
+    const bg = await page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue('--qy-bg').trim(),
+    );
+    expect(bg.toLowerCase()).toBe('#f8fafc');
+    await expect(page.locator('html')).not.toHaveAttribute('data-theme', 'dark');
+    // Nothing on the settings screen offers a theme: the palette is fixed.
+    await expect(page.getByTestId('theme-card')).toHaveCount(0);
+    await expect(page.getByTestId('theme-resolved')).toHaveCount(0);
   });
 });

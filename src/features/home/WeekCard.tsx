@@ -1,7 +1,8 @@
-import { formatIn, type Minor } from '../../domain/money';
+import type { Minor } from '../../domain/money';
 import { currencyLabel } from '../debts/format';
 import type { LedgerEntry } from '../../domain/types';
 import type { StringKey } from '../../i18n';
+import { useMoney } from './money';
 
 /**
  * The last seven days, in the Compose app's own shape (Screens.kt:1066-1103, WeekChart at 1513-1553).
@@ -105,6 +106,7 @@ export function WeekCard({
   readonly tx: (key: StringKey) => string;
 }) {
   const personal = mode === 'personal';
+  const money = useMoney();
   const days = weekDays(entries, currency, today);
   const max = days.reduce((top, day) => Math.max(top, day.collected, day.raised), 0);
   const subtitle = personal
@@ -147,12 +149,12 @@ export function WeekCard({
                 <span
                   className="qy-week__bar qy-week__bar--teal"
                   style={{ blockSize: barHeight(day.collected, max) }}
-                  aria-label={formatIn(currency, day.collected)}
+                  aria-label={money(currency, day.collected)}
                 />
                 <span
                   className="qy-week__bar qy-week__bar--navy"
                   style={{ blockSize: barHeight(day.raised, max) }}
-                  aria-label={formatIn(currency, day.raised)}
+                  aria-label={money(currency, day.raised)}
                 />
               </div>
               <span className="qy-week__letter">{day.letter}</span>

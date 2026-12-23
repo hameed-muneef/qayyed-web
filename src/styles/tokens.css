@@ -19,45 +19,45 @@
   color-scheme: light;
 
   /* ---- Canvas and surfaces ---------------------------------------------------------------- */
-  --qy-bg: #f2f5f4;
-  --qy-bg-end: #e9efed;
+  --qy-bg: #f8fafc;
+  --qy-bg-end: #f1f5f9;
   --qy-surface: #ffffff;
-  --qy-surface-2: #f4f7f6;
-  --qy-surface-3: #eaf0ee;
-  --qy-border: #d5dfdc;
-  --qy-border-strong: #b6c6c0;
+  --qy-surface-2: #f8fafc;
+  --qy-surface-3: #eef2f6;
+  --qy-border: #e2e8f0;
+  --qy-border-strong: #cbd5e1;
   --qy-overlay: rgba(17, 28, 34, 0.42);
   --qy-selection: rgba(31, 102, 98, 0.16);
 
   /* ---- Text ------------------------------------------------------------------------------- */
-  --qy-text: #142028;
-  --qy-text-2: #4d5e6b;
-  --qy-text-3: #5c6c78;
-  --qy-text-on-tint: #142028;
+  --qy-text: #0f172a;
+  --qy-text-2: #64748b;
+  --qy-text-3: #64748b;
+  --qy-text-on-tint: #0f172a;
 
   /* ---- Brand and money colours ------------------------------------------------------------ */
-  --qy-primary: #1f6662;
-  --qy-primary-hover: #1a5854;
-  --qy-primary-press: #154844;
+  --qy-primary: #0d9488;
+  --qy-primary-hover: #0f766e;
+  --qy-primary-press: #115e59;
   --qy-on-primary: #ffffff;
-  --qy-primary-tint: #e2f0ec;
-  --qy-teal: #1e6e5c;
-  --qy-teal-tint: #e4f3ee;
+  --qy-primary-tint: #ccfbf1;
+  --qy-teal: #0d9488;
+  --qy-teal-tint: #ccfbf1;
   --qy-on-teal: #ffffff;
-  --qy-rust: #a84642;
-  --qy-rust-tint: #faeceb;
+  --qy-rust: #dc2626;
+  --qy-rust-tint: #fee2e2;
   --qy-on-rust: #ffffff;
-  --qy-amber: #8c5f18;
-  --qy-amber-tint: #fbf3e0;
-  --qy-blue: #2d5f8b;
-  --qy-blue-tint: #e8f1f8;
-  --qy-lav: #4e6288;
-  --qy-lav-tint: #ecf0f6;
+  --qy-amber: #b45309;
+  --qy-amber-tint: #fef3c7;
+  --qy-blue: #2563eb;
+  --qy-blue-tint: #dbeafe;
+  --qy-lav: #7c3aed;
+  --qy-lav-tint: #ede9fe;
 
   /* ---- State: success, warning, error, info -----------------------------------------------
      The `-text` value is the colour that passes AA on its own `-tint`; the plain value is for icons and
      borders on a plain surface. Screens use the trio, never the bare colour on a tint. */
-  --qy-success: #1e6e5c;
+  --qy-success: #0d9488;
   --qy-success-text: #14574a;
   --qy-success-tint: #e4f3ee;
   --qy-success-border: #bcded4;
@@ -123,100 +123,7 @@
   --qy-skeleton-sheen: rgba(255, 255, 255, 0.65);
 }
 
-:root[data-theme='dark'] {
-  color-scheme: dark;
 
-  --qy-bg: #111920;
-  --qy-bg-end: #0c1319;
-  --qy-surface: #19242d;
-  --qy-surface-2: #1f2c36;
-  --qy-surface-3: #243340;
-  --qy-border: #2b3b48;
-  --qy-border-strong: #3d5160;
-  --qy-overlay: rgba(3, 8, 12, 0.62);
-  --qy-selection: rgba(123, 196, 188, 0.24);
-
-  --qy-text: #eff4f6;
-  --qy-text-2: #aabac6;
-  --qy-text-3: #9aacb8;
-  --qy-text-on-tint: #eff4f6;
-
-  --qy-primary: #7bc4bc;
-  --qy-primary-hover: #8fd0c8;
-  --qy-primary-press: #6cb6ae;
-  --qy-on-primary: #0e2322;
-  --qy-primary-tint: #17332f;
-  --qy-teal: #6ec5b0;
-  --qy-teal-tint: #173432;
-  --qy-on-teal: #0b2421;
-  --qy-rust: #e3948f;
-  --qy-rust-tint: #392325;
-  --qy-on-rust: #2d1211;
-  --qy-amber: #ebc579;
-  --qy-amber-tint: #3a301f;
-  --qy-blue: #8cb9e3;
-  --qy-blue-tint: #1d334a;
-  --qy-lav: #a6b9d9;
-  --qy-lav-tint: #243146;
-
-  --qy-success: #6ec5b0;
-  --qy-success-text: #a8e3d4;
-  --qy-success-tint: #173432;
-  --qy-success-border: #2c5a52;
-  --qy-on-success: #0b2421;
-
-  --qy-warning: #ebc579;
-  --qy-warning-text: #f3d79a;
-  --qy-warning-tint: #3a301f;
-  --qy-warning-border: #5c4a26;
-
-  --qy-error: #e3948f;
-  --qy-error-text: #f4b7b3;
-  --qy-error-tint: #392325;
-  --qy-error-border: #5c3334;
-  --qy-on-error: #2d1211;
-
-  --qy-info: #8cb9e3;
-  --qy-info-text: #b6d4f0;
-  --qy-info-tint: #1d334a;
-  --qy-info-border: #31506d;
-
-  --qy-danger: #e3948f;
-
-  --qy-disabled-bg: #1d2830;
-  --qy-disabled-fg: #8595a0;
-  --qy-disabled-border: #2a3944;
-
-  --qy-focus: #7bc4bc;
-  --qy-focus-ring: rgba(123, 196, 188, 0.4);
-
-  --qy-bar: #15212b;
-  --qy-bar-end: #1b2c38;
-  --qy-on-bar: #eff4f6;
-  --qy-on-bar-muted: #a6b9c7;
-  --qy-bar-accent: #8ed3cb;
-  --qy-bar-surface: rgba(255, 255, 255, 0.094);
-  --qy-bar-border: rgba(142, 178, 198, 0.18);
-  --qy-nav-bg: #142029;
-  --qy-nav-border: rgba(142, 178, 198, 0.16);
-  --qy-nav-active: #eff8f7;
-  --qy-nav-inactive: #93a8b8;
-  --qy-nav-indicator: rgba(123, 196, 188, 0.2);
-
-  --qy-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --qy-shadow-2: 0 4px 12px rgba(0, 0, 0, 0.38);
-  --qy-shadow-3: 0 12px 28px rgba(0, 0, 0, 0.45);
-  --qy-shadow-nav: 0 -6px 18px rgba(0, 0, 0, 0.4);
-
-  --qy-skeleton: #22303a;
-  --qy-skeleton-sheen: rgba(255, 255, 255, 0.06);
-
-  /* Theme.kt DarkTokens.btnNavy / btnTeal / btnRust / btnBlue: a solid button stays dark and keeps a white label. */
-  --qy-btn-solid: #26706b;
-  --qy-btn-solid-teal: #1d6b5b;
-  --qy-btn-solid-rust: #a24541;
-  --qy-btn-solid-blue: #2b5b87;
-}
 
 :root {
   /* ---- Space: a 4pt grid in rem, so padding follows the text it wraps ------------------------ */
@@ -231,7 +138,7 @@
   /* ---- Shape -------------------------------------------------------------------------------- */
   --qy-r-sm: 10px;
   /* 22: softCard(), Card(), SummaryCard and SquareActionTile all draw at 22 in the Compose app. */
-  --qy-r-card: 22px;
+  --qy-r-card: 16px;
   --qy-r-tile: 16px;
   --qy-r-field: 14px;
   --qy-r-sheet: 24px;

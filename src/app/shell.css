@@ -237,3 +237,41 @@
   text-align: center;
   line-height: 1.15;
 }
+
+
+/* ---- The phone frame -------------------------------------------------------------------------- */
+/* The app is a phone app: on a wide screen it sits as a clean column in the middle instead of stretching a
+   merchant's figures across a desk. */
+html {
+  overflow-x: hidden;
+  scrollbar-width: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+.qy-main::-webkit-scrollbar {
+  inline-size: 0;
+  block-size: 0;
+}
+
+body {
+  overflow-x: hidden;
+}
+
+.qy-shell {
+  inline-size: 100%;
+  max-inline-size: 28rem;
+  margin-inline: auto;
+  min-block-size: 100dvh;
+  background: var(--qy-bg);
+}
+
+.qy-nav {
+  max-inline-size: 28rem;
+  margin-inline: auto;
+  inset-inline: 0;
+}
+
+.qy-fab {
+  margin-inline-start: max(0px, calc((100vw - 28rem) / 2));
+}

@@ -137,32 +137,30 @@ test.describe('the app is the Compose app', () => {
     }
   });
 
-  test('a card is a 22px surface with a hairline border', async ({ page }) => {
+  test('a card is a 16px surface with a hairline border and no colour edge', async ({ page }) => {
     await seed(page);
     await page.goto('/#/');
-    // The summary card is the one card with a colour edge: it keeps its own test id, and the shell is the shared one.
-    const card = page.getByTestId('home-card-teal');
+    // The recent list is a plain card: the owner's palette carries the colour, not a stripe down the side.
+    const card = page.getByTestId('home-recent');
     await expect(card).toBeVisible();
     const style = await card.evaluate((element) => {
       const computed = getComputedStyle(element);
-      const stripe = getComputedStyle(element, '::before');
+      const edge = getComputedStyle(element, '::before');
       return {
         radius: computed.borderTopLeftRadius,
         borderWidth: computed.borderTopWidth,
         borderStyle: computed.borderTopStyle,
-        stripeWidth: stripe.width,
-        stripeContent: stripe.content,
+        edgeWidth: edge.width,
+        edgeContent: edge.content,
       };
     });
-    expect(style.radius).toBe('22px');
+    expect(style.radius).toBe('16px');
     expect(style.borderWidth).toBe('1px');
     expect(style.borderStyle).toBe('solid');
-    // The colour edge is part of the card, drawn on the inline-start side.
-    expect(style.stripeContent).not.toBe('none');
-    expect(style.stripeWidth).toBe('5px');
+    expect(style.edgeContent === 'none' || style.edgeWidth === '0px').toBe(true);
   });
 
-  test('a transaction row carries a 40px icon square and a signed amount', async ({ page }) => {
+  test('a transaction row carries a 40px icon square and an unsigned amount', async ({ page }) => {
     await seed(page);
     await page.goto('/#/');
     const row = page.getByTestId('home-tx').first();
@@ -172,8 +170,10 @@ test.describe('the app is the Compose app', () => {
       return { width: Math.round(rect.width), height: Math.round(rect.height) };
     });
     expect(icon).toEqual({ width: 40, height: 40 });
-    // A row's figure carries its direction as a sign; which sign depends on the row.
-    await expect(row.locator('.qy-tx__amount')).toHaveText(/[+−]\d/);
+    // No sign on any figure: the row's direction is its colour and its arrow, and the amount is a plain number.
+    const amount = row.locator('.qy-tx__amount');
+    await expect(amount).toHaveText(/^\d/);
+    await expect(amount).not.toHaveText(/[+−-]/);
   });
 });
 

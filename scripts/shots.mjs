@@ -272,7 +272,7 @@ await new Promise((r) => setTimeout(r, 2500));
 
 const browser = await chromium.launch();
 try {
-  for (const theme of ['light', 'dark']) {
+  for (const theme of ['light']) {
     for (const scale of [1, 2]) {
       const ctx = await browser.newContext({
         viewport: { width: 360, height: 800 },

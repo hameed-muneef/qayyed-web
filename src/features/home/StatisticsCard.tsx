@@ -1,6 +1,7 @@
-import { formatIn, type Minor } from '../../domain/money';
+import type { Minor } from '../../domain/money';
 import { currencyLabel } from '../debts/format';
 import type { StringKey } from '../../i18n';
+import { useMoney } from './money';
 
 /**
  * The statistics block, in the words each book uses for it (Screens.kt:822-967).
@@ -75,6 +76,7 @@ export function StatisticsCard({
     { id: 'year', label: tx('home.statsYear') },
   ];
   const business = variant === 'business';
+  const money = useMoney();
   const all: readonly {
     readonly key: StringKey;
     readonly value: (row: StatsRow) => Minor;
@@ -129,7 +131,7 @@ export function StatisticsCard({
             {figures.map((figure) => (
               <div className="qy-cell" key={figure.key}>
                 <span className="qy-cell__label">{tx(figure.key)}</span>
-                <span className="qy-cell__value">{formatIn(emptyCurrency, 0 as Minor)}</span>
+                <span className="qy-cell__value">{money(emptyCurrency, 0 as Minor)}</span>
               </div>
             ))}
           </div>
@@ -142,7 +144,7 @@ export function StatisticsCard({
               {figures.map((figure) => (
                 <div className="qy-cell" key={figure.key}>
                   <span className="qy-cell__label">{tx(figure.key)}</span>
-                  <span className="qy-cell__value">{formatIn(row.currency, figure.value(row))}</span>
+                  <span className="qy-cell__value">{money(row.currency, figure.value(row))}</span>
                 </div>
               ))}
             </div>

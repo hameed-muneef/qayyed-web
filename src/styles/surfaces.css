@@ -1216,3 +1216,267 @@ html[data-font-scale] .qy-card__head {
   font-weight: var(--qy-fw-bold);
   color: var(--qy-text-2);
 }
+
+/* ---- The home bar ---------------------------------------------------------------------------- */
+.qy-homebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qy-s-2);
+}
+
+.qy-homebar__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--qy-s-3);
+}
+
+.qy-homebar__name {
+  font-size: var(--qy-fs-section);
+  font-weight: var(--qy-fw-heavy);
+  color: var(--qy-text);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.qy-homebar__tools {
+  display: flex;
+  align-items: center;
+  gap: var(--qy-s-1);
+  flex: none;
+}
+
+.qy-homebar__icon {
+  display: grid;
+  place-items: center;
+  inline-size: 36px;
+  block-size: 36px;
+  border: 1px solid var(--qy-border);
+  border-radius: 999px;
+  background: var(--qy-surface);
+  color: var(--qy-text-2);
+}
+
+.qy-homebar__mode {
+  align-self: flex-start;
+}
+
+/* ---- The KPI grid ---------------------------------------------------------------------------- */
+.qy-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  gap: var(--qy-s-3);
+}
+
+.qy-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qy-s-2);
+  min-inline-size: 0;
+  padding: var(--qy-s-3);
+  border: 1px solid var(--qy-border);
+  border-radius: var(--qy-r-card);
+  background: var(--qy-surface);
+  color: inherit;
+  box-shadow: var(--qy-shadow-1);
+}
+
+:root[data-theme='dark'] .qy-kpi {
+  box-shadow: none;
+}
+
+/* A wide card takes the row to itself: the net and the week are the two the eye should land on. */
+.qy-kpi--wide {
+  grid-column: 1 / -1;
+}
+
+.qy-kpi--teal {
+  background: linear-gradient(180deg, var(--qy-teal-tint) 0%, var(--qy-surface) 70%);
+  border-color: color-mix(in srgb, var(--qy-teal) 26%, transparent);
+}
+
+.qy-kpi--rust {
+  background: linear-gradient(180deg, var(--qy-rust-tint) 0%, var(--qy-surface) 70%);
+  border-color: color-mix(in srgb, var(--qy-rust) 26%, transparent);
+}
+
+.qy-kpi--amber {
+  background: linear-gradient(180deg, var(--qy-amber-tint) 0%, var(--qy-surface) 70%);
+  border-color: color-mix(in srgb, var(--qy-amber) 26%, transparent);
+}
+
+.qy-kpi__label {
+  font-size: var(--qy-fs-caption);
+  font-weight: var(--qy-fw-bold);
+  color: var(--qy-text-2);
+}
+
+.qy-kpi__body {
+  display: flex;
+  align-items: center;
+  gap: var(--qy-s-3);
+  min-inline-size: 0;
+}
+
+.qy-kpi__figure {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-inline-size: 0;
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-variant-numeric: tabular-nums;
+}
+
+.qy-kpi .qy-figure__value {
+  font-size: 1.5rem;
+  font-weight: var(--qy-fw-heavy);
+  color: var(--qy-text);
+}
+
+.qy-kpi--teal .qy-figure__value {
+  color: var(--qy-teal);
+}
+
+.qy-kpi--rust .qy-figure__value {
+  color: var(--qy-rust);
+}
+
+.qy-kpi--wide .qy-figure__value {
+  font-size: 1.875rem;
+}
+
+.qy-kpi__note {
+  font-size: var(--qy-fs-caption);
+  color: var(--qy-text-2);
+}
+
+/* The budget ring: the arc is the spent share, the hole carries the number. */
+.qy-kpi__ring {
+  flex: none;
+}
+
+.qy-ring {
+  display: grid;
+  place-items: center;
+  inline-size: 52px;
+  block-size: 52px;
+  border-radius: 50%;
+}
+
+.qy-ring__hole {
+  display: grid;
+  place-items: center;
+  inline-size: 38px;
+  block-size: 38px;
+  border-radius: 50%;
+  background: var(--qy-surface);
+  font-size: var(--qy-fs-caption);
+  font-weight: var(--qy-fw-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- The quick-add button and the sheets ----------------------------------------------------- */
+.qy-fab {
+  position: fixed;
+  inset-block-end: calc(84px + env(safe-area-inset-bottom, 0px));
+  inset-inline-start: var(--qy-s-4);
+  z-index: var(--qy-z-skip);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 48px;
+  padding-inline: var(--qy-s-4);
+  border: 0;
+  border-radius: 999px;
+  background: var(--qy-primary);
+  color: var(--qy-on-primary);
+  font-size: var(--qy-fs-label);
+  font-weight: var(--qy-fw-bold);
+  box-shadow: var(--qy-shadow-2, 0 8px 20px rgba(15, 23, 42, 0.24));
+}
+
+.qy-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: var(--qy-z-overlay, 60);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: var(--qy-overlay);
+  padding: var(--qy-s-3);
+}
+
+.qy-sheet__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qy-s-3);
+  inline-size: 100%;
+  max-inline-size: 520px;
+  max-block-size: 80vh;
+  overflow: auto;
+  padding: var(--qy-s-4);
+  border-start-start-radius: var(--qy-r-card);
+  border-start-end-radius: var(--qy-r-card);
+  background: var(--qy-surface);
+  box-shadow: var(--qy-shadow-2, 0 12px 32px rgba(15, 23, 42, 0.28));
+}
+
+.qy-sheet__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--qy-s-3);
+}
+
+.qy-quick {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--qy-s-3);
+}
+
+.qy-quick__tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--qy-s-2);
+  min-block-size: 96px;
+  padding: var(--qy-s-3);
+  border: 1px solid var(--qy-border);
+  border-radius: var(--qy-r-card);
+  background: var(--qy-surface-2);
+  color: var(--qy-text);
+  font-weight: var(--qy-fw-bold);
+}
+
+.qy-quick__tile--teal {
+  background: var(--qy-teal-tint);
+  color: var(--qy-teal);
+  border-color: color-mix(in srgb, var(--qy-teal) 24%, transparent);
+}
+
+.qy-quick__tile--rust {
+  background: var(--qy-rust-tint);
+  color: var(--qy-rust);
+  border-color: color-mix(in srgb, var(--qy-rust) 24%, transparent);
+}
+
+.qy-quick__tile--amber {
+  background: var(--qy-amber-tint);
+  color: var(--qy-amber);
+  border-color: color-mix(in srgb, var(--qy-amber) 24%, transparent);
+}
+
+.qy-quick__label {
+  font-size: var(--qy-fs-label);
+}
+
+.qy-row--button {
+  inline-size: 100%;
+  border: 0;
+  background: none;
+  padding: var(--qy-s-2) 0;
+  text-align: start;
+  color: var(--qy-text);
+}

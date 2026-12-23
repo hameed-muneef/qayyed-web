@@ -1,6 +1,6 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowDownLeft, ArrowUpRight, HandCoins, Users, Wallet } from 'lucide-react';
-import { formatIn, type Minor } from '../../domain/money';
+import type { Minor } from '../../domain/money';
 import { todayIso } from '../../lib/dates';
 import { t, type StringKey } from '../../i18n';
 import { useMode } from '../../i18n/mode';
@@ -13,6 +13,11 @@ import { backupStateStore } from '../backup/state';
 import { businessStore } from '../settings/store';
 import { periodStart, StatisticsCard, type Period, type StatsRow } from './StatisticsCard';
 import { WeekCard } from './WeekCard';
+import { HomeBar } from './HomeBar';
+import { QuickAdd } from './QuickAdd';
+import { Kpi, Ring } from './Kpi';
+import { MoneyProvider, moneyFormatter } from './money';
+import { privacyStore } from '../../lib/privacy';
 import { AgingCard, type AgedDebt } from './AgingCard';
 import { useStored } from '../debts/useStored';
 import { liveAllocations, openDebts } from '../debts/selectors';
@@ -60,307 +65,6 @@ function openCountText(count: number, many: string, one: string, two: string, no
   return String(count) + ' ' + many;
 }
 
-function SummaryCard({
-  tone,
-  label,
-  glyph,
-  actionLabel,
-  rows,
-  bookCurrency,
-  none,
-  held,
-  heldLabel,
-  many,
-  one,
-  two,
-}: {
-  readonly tone: 'teal' | 'rust';
-  readonly label: string;
-  readonly glyph: ReactNode;
-  /** The word on the card's one action: the same shape on every card, so the page reads as one page. */
-  readonly actionLabel: string;
-  readonly rows: readonly CurrencyTotal[];
-  readonly bookCurrency: string;
-  /** What the foot says when nothing is open: a word, not a zero. */
-  readonly none: string;
-  /** The balances held for people on this side: shown under the figure, never added into it. */
-  readonly held: readonly { readonly currency: string; readonly total: Minor }[];
-  readonly heldLabel: string;
-  readonly many: string;
-  readonly one: string;
-  readonly two: string;
-}) {
-  // A book with nothing open still has a figure: zero, in its own currency. Hiding the card would tell the merchant
-  // the screen is broken rather than that the balance is settled.
-  const first = rows[0] ?? { currency: bookCurrency, total: 0 as Minor, count: 0 };
-  const rest = rows.slice(1);
-  const invoices = rows.reduce((sum, row) => sum + row.count, 0);
-  return (
-    <section className={'qy-card qy-card--' + tone} data-testid={'home-card-' + tone}>
-      <div className="qy-card__head">
-        <h2 className="qy-card__title">{label}</h2>
-        <Link to="/debts" className="qy-card__action" aria-label={label}>
-          {glyph}
-          <span>{actionLabel}</span>
-        </Link>
-      </div>
-      <span className="qy-figure">
-        <span className="qy-figure__value">{formatIn(first.currency, first.total)}</span>
-        <small className="qy-figure__cur">{currencyLabel(first.currency)}</small>
-      </span>
-      <p className="qy-caption">{openCountText(invoices, many, one, two, none)}</p>
-      {rest.length === 0 ? null : (
-        <ul className="qy-lines">
-          {rest.map((row) => (
-            <li key={row.currency} className="qy-row">
-              <span className="qy-caption">{currencyLabel(row.currency)}</span>
-              <span className="qy-cell__value">{formatIn(row.currency, row.total)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {held.length === 0 ? null : (
-        <ul className="qy-lines" data-testid={'home-held-' + tone}>
-          <li className="qy-caption">{heldLabel}</li>
-          {held.map((row) => (
-            <li key={row.currency} className="qy-row">
-              <span className="qy-caption">{currencyLabel(row.currency)}</span>
-              <span className="qy-cell__value">{formatIn(row.currency, row.total)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-/**
- * The cashbook's card (Screens.kt:1017-1044). A book that cannot be read is not a book with nothing in it: the
- * card says so in its title and on its face, and its body is one button into the cashbook instead of numbers.
- */
-function CashCard({
-  tx,
-  bookCurrency,
-  compact = false,
-}: {
-  readonly tx: (key: StringKey) => string;
-  readonly bookCurrency: string;
-  readonly compact?: boolean;
-}) {
-  const rows = useStored(cashbookStore);
-  const unreadable = cashbookStore.readState() === 'unreadable';
-  const today = todayIso();
-  const totals = useMemo(() => {
-    const seen: string[] = [];
-    for (const row of rows) if (!seen.includes(row.currency)) seen.push(row.currency);
-    // A book with no rows still has a balance: zero, in the book's own currency.
-    const list = seen.length === 0 ? [bookCurrency] : seen;
-    return list.filter((currency) => currency !== '').map((currency) => totalsFor(rows, currency, today));
-  }, [rows, today, bookCurrency]);
-
-  return (
-    <section className={'qy-card' + (compact ? ' qy-card--compact' : '')} data-testid="home-cash">
-      <div className="qy-card__head">
-        <h2 className="qy-card__title">
-          {unreadable ? tx('home.statsCashUnreadable') : tx('nav.cashbook')}
-        </h2>
-        {unreadable ? null : (
-          <Link to="/cashbook" className="qy-card__action">
-            {tx('home.openCash')}
-          </Link>
-        )}
-      </div>
-      {unreadable ? (
-        <>
-          <p className="qy-strip__body">{tx('home.statsCashUnreadable')}</p>
-          <Link to="/cashbook" className="qy-btn qy-btn--primary qy-btn--block" data-testid="home-cash-open">
-            {tx('home.openCash')}
-          </Link>
-        </>
-      ) : (
-        totals.map((total) => (
-          <div className="qy-stack" key={total.currency} data-testid={'home-cash-' + total.currency}>
-            <span className="qy-figure">
-              <span className="qy-figure__value">{formatIn(total.currency, total.balanceMinor)}</span>
-              <small className="qy-figure__cur">{currencyLabel(total.currency)}</small>
-            </span>
-            {compact ? (
-              <span className="qy-caption">
-                {tx('home.cashToday')} {formatIn(total.currency, total.todayNetMinor)}
-              </span>
-            ) : (
-            /* Three equal cells, not one stacked sentence: today's net, what came in and what went out. */
-            <div className="qy-cells">
-              <div className="qy-cell">
-                <span className="qy-cell__label">{tx('home.cashToday')}</span>
-                <span className="qy-cell__value">{formatIn(total.currency, total.todayNetMinor)}</span>
-              </div>
-              <div className="qy-cell">
-                <span className="qy-cell__label">{tx('home.cashIn')}</span>
-                <span className="qy-cell__value">{formatIn(total.currency, total.todayInMinor)}</span>
-              </div>
-              <div className="qy-cell">
-                <span className="qy-cell__label">{tx('home.cashOut')}</span>
-                <span className="qy-cell__value">{formatIn(total.currency, total.todayOutMinor)}</span>
-              </div>
-            </div>
-            )}
-          </div>
-        ))
-      )}
-    </section>
-  );
-}
-
-/**
- * The net card: what the book owes and is owed, taken together, one currency at a time (Screens.kt:575-695). The
- * label says which way the figure stands, and nothing here adds two currencies to each other.
- */
-function NetCard({
-  tx,
-  receivable,
-  payable,
-  bookCurrency,
-  compact = false,
-}: {
-  readonly tx: (key: StringKey) => string;
-  readonly compact?: boolean;
-  readonly receivable: readonly CurrencyTotal[];
-  readonly payable: readonly CurrencyTotal[];
-  readonly bookCurrency: string;
-}) {
-  const rows = useMemo(() => {
-    const currencies = [...new Set([...receivable, ...payable].map((row) => row.currency))];
-    const list = currencies.length === 0 ? [bookCurrency].filter((code) => code !== '') : currencies;
-    return list.map((currency) => {
-      const owed = receivable.find((row) => row.currency === currency)?.total ?? (0 as Minor);
-      const mine = payable.find((row) => row.currency === currency)?.total ?? (0 as Minor);
-      return { currency, net: (owed - mine) as number };
-    });
-  }, [receivable, payable, bookCurrency]);
-
-  return (
-    <section className={'qy-card' + (compact ? ' qy-card--compact' : '')} data-testid="home-net">
-      <div className="qy-card__head">
-        <h2 className="qy-card__title">{tx('home.netTitle')}</h2>
-      </div>
-      <ul className="qy-lines">
-        {rows.map((row) => (
-          <li key={row.currency} className="qy-row" data-testid={'home-net-' + row.currency}>
-            <span className="qy-caption">
-              {row.net === 0 ? tx('home.netEven') : row.net > 0 ? tx('home.netMine') : tx('home.netOwed')}
-            </span>
-            <span className="qy-cell__value">
-              {formatIn(row.currency, Math.abs(row.net) as Minor)}
-              <small>{currencyLabel(row.currency)}</small>
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-/**
- * The estimate card: what is still owed on each side, per currency, with no conversion (Screens.kt:1055-1060,
- * Strings.kt:103-106, 1371-1372). It repeats the two cards above on purpose; a converted total would be a guess.
- */
-function EstimateCard({
-  tx,
-  receivable,
-  payable,
-  bookCurrency,
-  compact = false,
-}: {
-  readonly tx: (key: StringKey) => string;
-  readonly compact?: boolean;
-  readonly receivable: readonly CurrencyTotal[];
-  readonly payable: readonly CurrencyTotal[];
-  readonly bookCurrency: string;
-}) {
-  const rows = useMemo(() => {
-    const currencies = [...new Set([...receivable, ...payable].map((row) => row.currency))];
-    const list = currencies.length === 0 ? [bookCurrency].filter((code) => code !== '') : currencies;
-    return list.map((currency) => ({
-      currency,
-      owed: receivable.find((row) => row.currency === currency)?.total ?? (0 as Minor),
-      mine: payable.find((row) => row.currency === currency)?.total ?? (0 as Minor),
-    }));
-  }, [receivable, payable, bookCurrency]);
-
-  return (
-    <section className={'qy-card' + (compact ? ' qy-card--compact' : '')} data-testid="home-estimate">
-      <div className="qy-card__head">
-        <h2 className="qy-card__title">{tx('home.estTitle')}</h2>
-      </div>
-      {(compact ? rows.slice(0, 1) : rows).map((row) => (
-        <div className="qy-stack" key={row.currency}>
-          {compact ? null : <span className="qy-caption">{currencyLabel(row.currency)}</span>}
-          <div className="qy-cells">
-            <div className="qy-cell">
-              <span className="qy-cell__label">{tx('home.estOwed')}</span>
-              <span className="qy-cell__value">
-                {formatIn(row.currency, row.owed)}
-                <small>{currencyLabel(row.currency)}</small>
-              </span>
-            </div>
-            <div className="qy-cell">
-              <span className="qy-cell__label">{tx('home.estMine')}</span>
-              <span className="qy-cell__value">
-                {formatIn(row.currency, row.mine)}
-                <small>{currencyLabel(row.currency)}</small>
-              </span>
-            </div>
-          </div>
-        </div>
-      ))}
-      {compact ? null : <p className="qy-caption">{tx('home.estNote')}</p>}
-    </section>
-  );
-}
-
-/** The budgets' card: what each budget is for, in its own currency, and the way in (Screens.kt:565-573). */
-function BudgetsCard({
-  tx,
-  compact = false,
-}: {
-  readonly tx: (key: StringKey) => string;
-  readonly compact?: boolean;
-}) {
-  const all = useStored(budgetsStore);
-  // In a grid cell there is room for the first budget or two, not for the whole list.
-  const budgets = compact ? all.slice(0, 2) : all;
-  return (
-    <section className="qy-card" data-testid="home-budgets">
-      <div className="qy-card__head">
-        <h2 className="qy-card__title">{tx('home.budgetsTitle')}</h2>
-        <Link to="/budgets" className="qy-card__action">
-          {tx('home.openBudgets')}
-        </Link>
-      </div>
-      {budgets.length === 0 ? (
-        <p className="qy-caption">{tx('home.budgetsNone')}</p>
-      ) : (
-        <ul className="qy-lines">
-          {budgets.map((budget) => (
-            <li key={budget.id} className="qy-row">
-              <span className="qy-caption">{budget.name}</span>
-              <span className="qy-cell__value">
-                {formatIn(
-                  budget.currency,
-                  budget.lines.reduce((sum, line) => sum + line.budgetedMinor, 0) as Minor,
-                )}
-                <small>{currencyLabel(budget.currency)}</small>
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-/** The backup's card: when the last copy was made, and the way to make one (Screens.kt:1104-1131). */
 function BackupCard({ tx }: { readonly tx: (key: StringKey) => string }) {
   const state = useStored(backupStateStore);
   const last = state.lastBackupAt;
@@ -419,6 +123,9 @@ export default function HomeScreen() {
     [entries, parties, live],
   );
 
+  const budgets = useStored(budgetsStore);
+  const hidden = useStored(privacyStore);
+  const money = useMemo(() => moneyFormatter(hidden), [hidden]);
   const [period, setPeriod] = useState<Period>('month');
   const book = useStored(businessStore);
   const cash = useStored(cashbookStore);
@@ -518,10 +225,64 @@ export default function HomeScreen() {
     [open, parties],
   );
 
+  // The grid's six figures: the first currency of each side, the cashbook's balance today, the active budget's share
+  // and the last seven days. One currency per card, never a sum across currencies.
+  const netRow = useMemo(() => {
+    const currency = receivable[0]?.currency ?? payable[0]?.currency ?? book.defaultCurrency;
+    const owed = receivable.find((row) => row.currency === currency)?.total ?? (0 as Minor);
+    const mine = payable.find((row) => row.currency === currency)?.total ?? (0 as Minor);
+    return { currency, net: (owed - mine) as number };
+  }, [receivable, payable, book.defaultCurrency]);
+  const owedRow = receivable[0] ?? { currency: book.defaultCurrency, total: 0 as Minor, count: 0 };
+  const oweRow = payable[0] ?? { currency: book.defaultCurrency, total: 0 as Minor, count: 0 };
+  const cashRow = useMemo(() => {
+    const currency = book.defaultCurrency !== '' ? book.defaultCurrency : (cash[0]?.currency ?? '');
+    return { currency, balance: totalsFor(cash, currency, today).balanceMinor as number };
+  }, [cash, book.defaultCurrency, today]);
+  const budgetRow = useMemo(() => {
+    const budget = budgets[0];
+    if (budget === undefined) return { currency: book.defaultCurrency, left: 0, today: 0, percent: 0 };
+    const total = budget.lines.reduce((sum, line) => sum + line.budgetedMinor, 0) as number;
+    const spent = cash
+      .filter((row) => !row.cancelled && row.kind === 'EXPENSE' && row.currency === budget.currency)
+      .filter((row) => row.dateIso >= budget.period.start && row.dateIso <= budget.period.end)
+      .reduce((sum, row) => sum + row.amountMinor, 0) as number;
+    const left = Math.max(0, total - spent);
+    const daysLeft = Math.max(1, Math.round((Date.parse(budget.period.end) - Date.parse(today)) / 86_400_000) + 1);
+    return {
+      currency: budget.currency,
+      left,
+      // Whole units per day: a share of a share is not a figure a merchant can spend.
+      today: Math.round(left / daysLeft / 100) * 100,
+      percent: total === 0 ? 0 : (spent / total) * 100,
+    };
+  }, [budgets, cash, book.defaultCurrency, today]);
+  const weekRow = useMemo(() => {
+    const currency = weekCurrency;
+    const from = new Date(today + 'T00:00:00');
+    from.setDate(from.getDate() - 6);
+    const start = from.getFullYear() + '-' + String(from.getMonth() + 1).padStart(2, '0') + '-' + String(from.getDate()).padStart(2, '0');
+    const inWeek = cash.filter((row) => !row.cancelled && row.currency === currency && row.dateIso >= start && row.dateIso <= today);
+    const income = inWeek.filter((row) => row.kind === 'INCOME').reduce((sum, row) => sum + row.amountMinor, 0);
+    const expense = inWeek.filter((row) => row.kind === 'EXPENSE').reduce((sum, row) => sum + row.amountMinor, 0);
+    const byCategory = new Map<string, number>();
+    for (const row of inWeek) {
+      if (row.kind !== 'EXPENSE') continue;
+      byCategory.set(row.category, (byCategory.get(row.category) ?? 0) + row.amountMinor);
+    }
+    let topCategory = '';
+    let top = 0;
+    for (const [name, amount] of byCategory) if (amount > top) { topCategory = name; top = amount; }
+    return { currency, net: (income - expense) as number, topCategory };
+  }, [cash, today, weekCurrency]);
+
   const nothingYet = entries.length === 0;
 
   return (
-    <div className="qy-stack qy-cards qy-home" data-testid="home-screen">
+    <MoneyProvider value={money}>
+    <div className="qy-stack qy-home" data-testid="home-screen">
+      <HomeBar tx={tx} />
+      <QuickAdd tx={tx} />
       {damaged ? (
         <p className="qy-strip" role="alert" data-testid="home-damaged">
           <span className="qy-strip__body">{tx('home.damaged')}</span>
@@ -559,59 +320,90 @@ export default function HomeScreen() {
         </section>
       ) : null}
 
-      {/* The two figures a merchant opens the app for: side by side at the top, the same weight, the colour telling
-          them apart. */}
-      <section className="qy-hero" data-testid="home-hero">
-        <SummaryCard
+      {/* The grid a merchant reads first: the net, the two sides of the debt, the cash, the budget and the last week.
+          Each card is the way into the screen that explains it. */}
+      <section className="qy-kpi-grid" data-testid="home-kpi">
+        <Kpi
+          testId="kpi-net"
+          label={tx('home.kpiNet')}
+          value={money(netRow.currency, Math.abs(netRow.net))}
+          unit={currencyLabel(netRow.currency)}
+          tone={netRow.net > 0 ? 'teal' : netRow.net < 0 ? 'rust' : 'plain'}
+          wide
+          note={
+            netRow.net === 0 ? tx('home.netEven') : netRow.net > 0 ? tx('home.netMine') : tx('home.netOwed')
+          }
+          to="/debts"
+        />
+        <Kpi
+          testId="kpi-owed"
+          label={tx('home.kpiOwed')}
+          value={money(owedRow.currency, owedRow.total)}
+          unit={currencyLabel(owedRow.currency)}
           tone="teal"
-          label={tx('home.owedToMe')}
-          glyph={<ArrowDownLeft />}
-          actionLabel={tx('home.cardDebts')}
-          rows={receivable}
-          bookCurrency={book.defaultCurrency}
-          none={tx('home.noneOpen')}
-          held={heldOwed}
-          heldLabel={mode === 'personal' ? tx('home.heldPeople') : tx('home.heldCustomers')}
-          many={tx('home.openMany')}
-          one={tx('home.openOne')}
-          two={tx('home.openTwo')}
+          note={
+            openCountText(owedRow.count, tx('home.openMany'), tx('home.openOne'), tx('home.openTwo'), tx('home.noneOpen')) +
+            (heldOwed.length === 0
+              ? ''
+              : ' · ' + tx('home.heldLine') + ' ' + money(heldOwed[0]?.currency ?? '', heldOwed[0]?.total ?? 0))
+          }
+          to="/debts"
         />
-        <SummaryCard
+        <Kpi
+          testId="kpi-owe"
+          label={tx('home.kpiOwe')}
+          value={money(oweRow.currency, oweRow.total)}
+          unit={currencyLabel(oweRow.currency)}
           tone="rust"
-          label={tx('home.iOwe')}
-          glyph={<ArrowUpRight />}
-          actionLabel={tx('home.cardDebts')}
-          rows={payable}
-          bookCurrency={book.defaultCurrency}
-          none={tx('home.noneOpenPayable')}
-          held={heldMine}
-          heldLabel={mode === 'personal' ? tx('home.heldPeople') : tx('home.heldSuppliers')}
-          many={tx('home.openManyPayable')}
-          one={tx('home.openOnePayable')}
-          two={tx('home.openTwoPayable')}
+          note={
+            openCountText(oweRow.count, tx('home.openManyPayable'), tx('home.openOnePayable'), tx('home.openTwoPayable'), tx('home.noneOpenPayable')) +
+            (heldMine.length === 0
+              ? ''
+              : ' · ' + tx('home.heldLine') + ' ' + money(heldMine[0]?.currency ?? '', heldMine[0]?.total ?? 0))
+          }
+          to="/debts"
         />
-      </section>
-
-      <div className="qy-split">
-        <Link to="/debts" className="qy-btn qy-btn--primary qy-btn--cta" data-testid="home-new-debt">
-          {tx('home.newDebt')}
-        </Link>
-        <Link to="/debts" className="qy-btn qy-btn--teal qy-btn--cta" data-testid="home-new-payment">
-          {tx('home.recordPayment')}
-        </Link>
-      </div>
-
-      {/* The small cards, two to a row: each one a title and the figure it stands for, no paragraph under it. */}
-      <section className="qy-grid" data-testid="home-grid">
-        <NetCard compact tx={tx} receivable={receivable} payable={payable} bookCurrency={book.defaultCurrency} />
-        <BudgetsCard compact tx={tx} />
-        <CashCard compact tx={tx} bookCurrency={book.defaultCurrency} />
-        <EstimateCard
-          compact
-          tx={tx}
-          receivable={receivable}
-          payable={payable}
-          bookCurrency={book.defaultCurrency}
+        <Kpi
+          testId="kpi-cash"
+          label={tx('home.kpiCash')}
+          value={money(cashRow.currency, cashRow.balance)}
+          unit={currencyLabel(cashRow.currency)}
+          note={
+            cashRow.balance === 0 ? tx('home.cashBalanced') : cashRow.balance > 0 ? tx('home.cashSurplus') : tx('home.cashShort')
+          }
+          to="/cashbook"
+        />
+        <Kpi
+          testId="kpi-budget"
+          label={tx('home.kpiBudget')}
+          value={money(budgetRow.currency, budgetRow.left)}
+          note={
+            tx('home.budgetLeftToday') +
+            ' ' +
+            money(budgetRow.currency, budgetRow.today) +
+            ' ' +
+            currencyLabel(budgetRow.currency)
+          }
+          ring={<Ring percent={budgetRow.percent} label={tx('home.kpiBudget')} />}
+          to="/budgets"
+        />
+        <Kpi
+          testId="kpi-week"
+          label={tx('home.kpiStats')}
+          value={money(weekRow.currency, Math.abs(weekRow.net))}
+          unit={currencyLabel(weekRow.currency)}
+          tone={weekRow.net > 0 ? 'teal' : weekRow.net < 0 ? 'rust' : 'plain'}
+          wide
+          note={
+            (weekRow.net === 0 ? tx('home.cashBalanced') : weekRow.net > 0 ? tx('home.cashSurplus') : tx('home.cashShort')) +
+            ' · ' +
+            tx('home.kpiWeekNote') +
+            ' · ' +
+            tx('home.kpiTopCategory') +
+            ' ' +
+            (weekRow.topCategory === '' ? tx('home.kpiNoCategory') : weekRow.topCategory)
+          }
+          to="/cashbook"
         />
       </section>
 
@@ -658,7 +450,6 @@ export default function HomeScreen() {
           <ul className="qy-tx-list">
             {recent.map(({ entry, party, allocated }) => {
               const direction = entry.side === 'RECEIVABLE' ? 'in' : 'out';
-              const sign = entry.type === 'DEBT' ? '+' : '−';
               const kind =
                 entry.type === 'DEBT'
                   ? S.typeDebt
@@ -689,13 +480,14 @@ export default function HomeScreen() {
                     </span>
                     <span className="qy-tx__amount">
                       <bdi className="qy-cash__amount-text" dir="ltr">
-                        {sign + formatIn(entry.currency, entry.amountMinor)}
+                        {money(entry.currency, entry.amountMinor)}
+                        <small>{currencyLabel(entry.currency)}</small>
                       </bdi>
                     </span>
                   </div>
                   {allocated > 0 ? (
                     <p className="qy-caption" style={{ marginBlockEnd: 6 }}>
-                      {S.allocatedTo + ': ' + formatIn(entry.currency, allocated)}
+                      {S.allocatedTo + ': ' + money(entry.currency, allocated)}
                     </p>
                   ) : null}
                 </li>
@@ -705,5 +497,6 @@ export default function HomeScreen() {
         )}
       </section>
     </div>
+    </MoneyProvider>
   );
 }
