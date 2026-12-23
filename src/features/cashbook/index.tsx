@@ -6,15 +6,20 @@ import { formatIn } from '../../domain/money';
 import { todayIso } from '../../lib/dates';
 import './cashbook.css';
 import { feedOf, currenciesOf, totalsFor, type DraftInput } from './selectors';
+import { categoriesFor } from './categories';
+import { useMode } from '../../i18n/mode';
 import { openingCurrency } from './currency';
 import { cashStrings as S } from './strings';
 import { useCashbook } from './useCashbook';
+import { categoriesStore } from './store';
 
-const REASONS: Record<'amount' | 'category' | 'date' | 'future', string> = {
+const REASONS: Record<'amount' | 'category' | 'date' | 'future' | 'opening' | 'openingTaken', string> = {
   amount: S.amountRefused,
   category: S.categoryRefused,
   date: S.dateRefused,
   future: S.futureDateRefused,
+  opening: S.openingRefused,
+  openingTaken: S.openingTaken,
 };
 
 interface FormState {
@@ -63,11 +68,13 @@ export default function CashbookScreen() {
     [currencies, rows, today],
   );
   const feed = useMemo(() => feedOf(rows), [rows]);
-  const categories = useMemo(() => {
-    const seen: string[] = [];
-    for (const row of rows) if (!seen.includes(row.category)) seen.push(row.category);
-    return seen;
-  }, [rows]);
+  // The category field offers the book's own list for this side, which starts as the list the app ships with.
+  const personal = useMode() === 'personal';
+  const saved = categoriesStore.get();
+  const categories = useMemo(
+    () => categoriesFor(form.kind === 'INCOME' ? saved.income : saved.expense, personal, form.kind),
+    [form.kind, personal, saved.income, saved.expense],
+  );
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
@@ -80,7 +87,7 @@ export default function CashbookScreen() {
       setError(S.unreadable);
       return;
     }
-    const result = add(draft());
+    const result = add(draft(), rows);
     if (!result.ok) {
       setError(REASONS[result.reason]);
       return;

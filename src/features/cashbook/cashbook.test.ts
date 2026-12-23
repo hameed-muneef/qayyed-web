@@ -145,6 +145,32 @@ describe('a save refuses what it cannot store', () => {
     }
   });
 
+  it('refuses the opening balance on the expense side, and a second one in the same currency', () => {
+    expect(readDraft(draft({ kind: 'EXPENSE', category: 'رصيد افتتاحي' }), TODAY)).toEqual({
+      ok: false,
+      reason: 'opening',
+    });
+    const rows = [
+      {
+        id: 'x',
+        kind: 'INCOME' as const,
+        category: 'رصيد افتتاحي',
+        currency: 'SAR',
+        amountMinor: minor(1000),
+        dateIso: TODAY,
+        note: null,
+        party: null,
+        cancelled: false,
+        cancelledAt: null,
+      },
+    ];
+    expect(readDraft(draft({ category: 'رصيد افتتاحي', currency: 'SAR' }), TODAY, { rows })).toEqual({
+      ok: false,
+      reason: 'openingTaken',
+    });
+    expect(readDraft(draft({ category: 'رصيد افتتاحي', currency: 'YER' }), TODAY, { rows }).ok).toBe(true);
+  });
+
   it('refuses a missing category, a malformed date and a date after today', () => {
     expect(readDraft(draft({ category: '   ' }), TODAY)).toEqual({ ok: false, reason: 'category' });
     expect(readDraft(draft({ dateIso: '23-12-2026' }), TODAY)).toEqual({ ok: false, reason: 'date' });

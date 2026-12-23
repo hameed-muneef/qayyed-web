@@ -179,3 +179,35 @@
   color: var(--qy-on-bar);
   font-size: var(--qy-fs-label);
 }
+
+/* The income/expense switch: two words that never break, side by side, and stacked only when the text is too
+   large for both to fit. */
+.qy-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  background: var(--qy-surface-2);
+  border: 1px solid var(--qy-border);
+  border-radius: var(--qy-r-pill);
+}
+
+.qy-seg__item {
+  flex: 1 1 auto;
+  min-inline-size: max-content;
+  min-block-size: 40px;
+  padding-inline: var(--qy-s-3);
+  border: 0;
+  border-radius: var(--qy-r-pill);
+  background: transparent;
+  color: var(--qy-text-2);
+  font: inherit;
+  font-weight: var(--qy-fw-bold);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.qy-seg__item[aria-pressed='true'] {
+  background: var(--qy-primary);
+  color: var(--qy-on-primary);
+}

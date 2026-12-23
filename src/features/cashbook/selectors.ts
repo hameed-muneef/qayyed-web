@@ -2,6 +2,7 @@ import type { CashKind, CashItem } from '../../domain/types';
 import { addAmounts, formatIn, minor, parseAmountIn, subtractAmounts, type Minor } from '../../domain/money';
 import { isFuture, isIsoDate } from '../../lib/dates';
 import { toCashItem, type CashRow } from './store';
+import { OPENING_BALANCE, openingBalanceTaken } from './categories';
 
 /**
  * Every figure the cashbook shows is computed here from the stored rows, never kept beside them. A cancelled row
@@ -110,18 +111,31 @@ export type DraftResult =
         readonly dateIso: string;
       };
     }
-  | { readonly ok: false; readonly reason: 'amount' | 'category' | 'date' | 'future' };
+  | {
+      readonly ok: false;
+      readonly reason: 'amount' | 'category' | 'date' | 'future' | 'opening' | 'openingTaken';
+    };
 
 /**
  * What a save is allowed to write. Every refusal names the field it came from so the screen can say which one,
  * and nothing is defaulted or rounded: an amount the currency cannot hold is refused, not trimmed.
  */
-export function readDraft(input: DraftInput, today: string): DraftResult {
+export function readDraft(
+  input: DraftInput,
+  today: string,
+  rules?: { readonly rows?: readonly CashRow[] },
+): DraftResult {
   const amountMinor = parseAmountIn(input.currency, input.amountText.trim());
   if (amountMinor === null || amountMinor <= 0) return { ok: false, reason: 'amount' };
 
   const category = input.category.trim();
   if (category.length === 0) return { ok: false, reason: 'category' };
+  // The opening balance is income, and it stands once per currency. It is reserved, so it cannot be typed into
+  // the expense side where it would read as money going out.
+  if (category === OPENING_BALANCE) {
+    if (input.kind !== 'INCOME') return { ok: false, reason: 'opening' };
+    if (openingBalanceTaken(rules?.rows ?? [], input.currency)) return { ok: false, reason: 'openingTaken' };
+  }
 
   const dateIso = input.dateIso.trim();
   if (!isIsoDate(dateIso)) return { ok: false, reason: 'date' };

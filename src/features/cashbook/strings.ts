@@ -33,6 +33,8 @@ export const cashStrings = {
   empty: 'لا حركات في الصندوق بعد.',
   amountRefused: 'اكتب مبلغًا صحيحًا أكبر من صفر.',
   categoryRefused: 'اكتب تصنيفًا للحركة.',
+  openingRefused: '«رصيد افتتاحي» تصنيف دخل، ولا يُكتب في المصروف.',
+  openingTaken: 'لكل عملة رصيد افتتاحي واحد. هذا الرصيد مسجّل لهذه العملة من قبل.',
   dateRefused: 'التاريخ غير صحيح.',
   futureDateRefused: 'لا يمكن تسجيل حركة بتاريخ بعد اليوم.',
   listTitle: 'الحركات',

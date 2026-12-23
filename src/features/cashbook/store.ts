@@ -47,6 +47,27 @@ export const cashbookStore = defineStore<CashRow[]>('qy.cashbook.entries', {
   validate: isRowList,
 });
 
+/** The categories a book saved for itself, per side. An empty list means "use the defaults". */
+export interface SavedCategories {
+  readonly income: readonly string[];
+  readonly expense: readonly string[];
+}
+
+function isSavedCategories(value: unknown): value is SavedCategories {
+  if (typeof value !== 'object' || value === null) return false;
+  const record = value as Record<string, unknown>;
+  const strings = (list: unknown): boolean =>
+    Array.isArray(list) && list.every((item) => typeof item === 'string' && item.length > 0);
+  return strings(record.income) && strings(record.expense);
+}
+
+/** qy.cashbook.categories — the book's own lists. Absent means the book is on its defaults. */
+export const categoriesStore = defineStore<SavedCategories>('qy.cashbook.categories', {
+  version: 1,
+  initial: () => ({ income: [], expense: [] }),
+  validate: isSavedCategories,
+});
+
 /** A stored row as the feed's CashItem: same figures, the party in the field the app reads. */
 export function toCashItem(row: CashRow): CashItem {
   return {

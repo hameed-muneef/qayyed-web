@@ -22,7 +22,7 @@ export interface CashbookApi {
   readonly readState: StoreReadState;
   /** The row whose cancel can still be undone, or null once the window has passed or it was undone. */
   readonly undoableId: string | null;
-  add(input: DraftInput): DraftResult;
+  add(input: DraftInput, rows?: readonly CashRow[]): DraftResult;
   cancel(id: string): void;
   undoCancel(): void;
   dismissUndo(): void;
@@ -56,8 +56,8 @@ export function useCashbook(): CashbookApi {
 
   const today = todayIso();
 
-  const add = useCallback((input: DraftInput): DraftResult => {
-    const result = readDraft(input, todayIso());
+  const add = useCallback((input: DraftInput, existing?: readonly CashRow[]): DraftResult => {
+    const result = readDraft(input, todayIso(), { rows: existing ?? cashbookStore.get() });
     if (!result.ok) return result;
     cashbookStore.update((current) => [
       ...current,

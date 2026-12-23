@@ -323,3 +323,22 @@ test('a saved row remembers its currency for the next launch', async ({ page }) 
   await page.reload();
   await expect(page.getByTestId('cashbook-currency')).toHaveValue('KWD');
 });
+
+/** The category field offers the book's own list, and the personal book's list is not the commercial one. */
+test('the category field offers the defaults of the book that is open', async ({ page }) => {
+  await page.goto('/#/cashbook');
+  await expect(page.getByTestId('cashbook-category')).toBeVisible();
+  const income = await page
+    .locator('#cashbook-categories option')
+    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('value') ?? ''));
+  expect(income).toContain('مبيعات نقدية');
+  expect(income).toContain('رصيد افتتاحي');
+
+  await page.getByTestId('cashbook-kind-expense').click();
+  await expect(page.locator('#cashbook-categories option').first()).toBeAttached();
+  const expense = await page
+    .locator('#cashbook-categories option')
+    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('value') ?? ''));
+  expect(expense).toContain('بضاعة نقدية');
+  expect(expense).not.toContain('رصيد افتتاحي');
+});
