@@ -101,7 +101,7 @@ test('damaged budget data is named, not shown as an empty book', async ({ page }
   await expect(page.getByRole('button', { name: 'ميزانية جديدة' })).toHaveCount(0);
 });
 
-test('the budgets screen reads at font scale 2.0 without sideways scroll', async ({ page }) => {
+test('the budgets screen reads at font scale 2.0 without sideways scroll', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/#/budgets');
   await page.getByRole('button', { name: 'ميزانية جديدة' }).click();
@@ -120,5 +120,5 @@ test('the budgets screen reads at font scale 2.0 without sideways scroll', async
   );
   expect(overflow).toBeLessThanOrEqual(1);
   await expect(page.getByTestId('budget-line').first()).toBeVisible();
-  await page.screenshot({ path: '/downloads/budgets-rtl-2x.png', fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath('budgets-rtl-2x.png'), fullPage: true });
 });

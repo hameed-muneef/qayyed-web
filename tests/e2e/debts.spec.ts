@@ -123,7 +123,7 @@ test('damaged debts data is named, not shown as zero', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'شخص جديد' })).toHaveCount(0);
 });
 
-test('the debts screens read at font scale 2.0 without sideways scroll', async ({ page }) => {
+test('the debts screens read at font scale 2.0 without sideways scroll', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/#/debts');
   await addParty(page, 'عبد الرحمن محمد صالح', 'customer');
@@ -141,5 +141,5 @@ test('the debts screens read at font scale 2.0 without sideways scroll', async (
   );
   expect(overflow).toBeLessThanOrEqual(1);
   await expect(page.getByTestId('party-total')).toBeVisible();
-  await page.screenshot({ path: '/downloads/debts-rtl-2x.png', fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath('debts-rtl-2x.png'), fullPage: true });
 });
