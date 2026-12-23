@@ -1,0 +1,333 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * The two documents the app prints: a party's statement and a budget report.
+ *
+ * What is asserted here is what a merchant would notice on paper: the currency named once instead of on every
+ * figure, the figures on their column's right guide, the cancelled entry struck and named, the closing row, and a
+ * file that really comes out of the export buttons.
+ */
+
+const PARTY = {
+  id: 'p1',
+  name: 'بقانة البركة',
+  phone: '777123456',
+  isCustomer: true,
+  isSupplier: false,
+  archivedAt: null,
+  createdAt: 1,
+};
+
+const entry = (over: Record<string, unknown>) => ({
+  reference: 'D-000001',
+  type: 'DEBT',
+  partyId: 'p1',
+  side: 'RECEIVABLE',
+  currency: 'YER',
+  amountMinor: 12000000,
+  entryDate: '2026-12-05',
+  dueDate: null,
+  description: null,
+  createdAt: 1,
+  reversesEntryId: null,
+  correctionOfId: null,
+  actor: 'owner',
+  purpose: '',
+  ...over,
+});
+
+const ENTRIES = [
+  entry({ id: 'e1', reference: 'D-000001', amountMinor: 12000000, description: 'بضاعة آجلة', createdAt: 1 }),
+  entry({
+    id: 'e2',
+    reference: 'P-000002',
+    type: 'PAYMENT',
+    amountMinor: 4000000,
+    entryDate: '2026-12-10',
+    createdAt: 2,
+  }),
+  entry({ id: 'e3', reference: 'D-000003', amountMinor: 450000, entryDate: '2026-12-15', createdAt: 3 }),
+  entry({
+    id: 'e4',
+    reference: 'R-000004',
+    type: 'REVERSAL',
+    amountMinor: 450000,
+    entryDate: '2026-12-16',
+    createdAt: 4,
+    reversesEntryId: 'e3',
+  }),
+];
+
+const BUDGET = {
+  id: 'b1',
+  name: 'ميزانية ديسمبر',
+  currency: 'YER',
+  period: { start: '2026-12-01', end: '2026-12-31' },
+  lines: [
+    { category: 'بضاعة', budgetedMinor: 500000, responsible: 'حميد', partyId: null },
+    { category: 'إيجار', budgetedMinor: 200000, responsible: '', partyId: null },
+  ],
+};
+
+const CASH = [
+  {
+    id: 'c1',
+    kind: 'EXPENSE',
+    category: 'بضاعة',
+    currency: 'YER',
+    amountMinor: 420000,
+    dateIso: '2026-12-10',
+    note: null,
+    party: null,
+    method: 'cash',
+    cancelled: false,
+    cancelledAt: null,
+  },
+  {
+    id: 'c2',
+    kind: 'INCOME',
+    category: 'مبيعات',
+    currency: 'YER',
+    amountMinor: 900000,
+    dateIso: '2026-12-11',
+    note: null,
+    party: null,
+    method: 'cash',
+    cancelled: false,
+    cancelledAt: null,
+  },
+];
+
+async function seed(page: Page): Promise<void> {
+  await page.addInitScript(
+    (payload) => {
+      const put = (key: string, data: unknown): void =>
+        localStorage.setItem(key, JSON.stringify({ v: 1, data }));
+      put('qy.debts.parties', payload.parties);
+      put('qy.debts.entries', payload.entries);
+      put('qy.debts.allocations', []);
+      put('qy.budgets.books', payload.budgets);
+      put('qy.cashbook.entries', payload.cash);
+      put('qy.settings.business', {
+        name: 'بقانة البركة',
+        country: 'YE',
+        createdAt: 1,
+        defaultCurrency: 'YER',
+        fxBase: '',
+        registry: '5512',
+      });
+    },
+    { parties: [PARTY], entries: ENTRIES, budgets: [BUDGET], cash: CASH },
+  );
+}
+
+async function openStatement(page: Page): Promise<void> {
+  await seed(page);
+  await page.goto('/#/debts');
+  await page.getByText('بقانة البركة').first().click();
+  await expect(page.getByTestId('statement-table')).toBeVisible();
+}
+
+/** The column labels alone: a money column carries the currency's name on a second line, and that is not its title. */
+async function headerLabels(page: Page): Promise<string[]> {
+  return page
+    .getByTestId('report-sheet')
+    .locator('thead th')
+    .evaluateAll((cells) =>
+      cells.map((cell) =>
+        Array.from(cell.childNodes)
+          .filter((node) => node.nodeType === Node.TEXT_NODE)
+          .map((node) => node.textContent ?? '')
+          .join('')
+          .trim(),
+      ),
+    );
+}
+
+test.describe('the statement on a wide screen', () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+
+  test('is a document: the shop, the party, the cards, the columns and the closing row', async ({ page }) => {
+    await openStatement(page);
+
+    const sheet = page.getByTestId('report-sheet');
+    await expect(sheet).toBeVisible();
+    // The shop and the registry the merchant filled in.
+    await expect(sheet.locator('.qy-report__shop')).toHaveText('بقانة البركة');
+    await expect(sheet.locator('.qy-report__registry')).toContainText('5512');
+
+    // Six columns, in the order the document writes them.
+    expect(await headerLabels(page)).toEqual([
+      'التاريخ',
+      'الوصف',
+      'دين جديد',
+      'مدفوع',
+      'صافي الدين',
+      'الحالة',
+    ]);
+
+    // The running balance is the account's own: 120,000 after the debt, 80,000 after the payment, and the
+    // cancelled pair leaves it where it was.
+    const balances = sheet.locator('tbody tr td:nth-child(5)');
+    await expect(balances.nth(0)).toHaveText('0');
+    await expect(balances.nth(1)).toHaveText('120,000');
+    await expect(balances.nth(2)).toHaveText('80,000');
+    await expect(balances.nth(3)).toHaveText('80,000');
+    await expect(balances.nth(4)).toHaveText('80,000');
+
+    // The closing row carries the three figures the merchant came for.
+    await expect(sheet.locator('tfoot')).toContainText('الرصيد النهائي');
+    await expect(sheet.locator('tfoot')).toContainText('120,000');
+    await expect(sheet.locator('tfoot')).toContainText('40,000');
+    await expect(sheet.locator('tfoot')).toContainText('80,000');
+
+    // The cancelled entry is on the page, struck, with its own word, and named in the block under the table.
+    await expect(sheet.locator('tbody tr[data-struck="yes"]')).toHaveCount(1);
+    await expect(page.getByTestId('report-audit')).toContainText('سجل الإلغاء');
+    await expect(page.getByTestId('report-audit')).toContainText('4,500');
+
+    // The corner code is drawn from the statement's own number.
+    await expect(page.getByTestId('report-qr')).toBeVisible();
+  });
+
+  test('names the currency once and leaves every cell a figure', async ({ page }) => {
+    await openStatement(page);
+    const sheet = page.getByTestId('report-sheet');
+
+    // Once, in the header: the whole name, not the abbreviation.
+    await expect(sheet.locator('.qy-report__facts')).toContainText('جميع المبالغ بـريال يمني');
+    // And once per money column, in its heading.
+    await expect(sheet.locator('thead th:nth-child(3) .qy-report__col-unit')).toHaveText('ريال يمني');
+
+    // No cell repeats it: a column of figures stays addable by eye.
+    const cells = await sheet.locator('tbody td').allInnerTexts();
+    for (const cell of cells) expect(cell).not.toContain('ريال يمني');
+
+    // The figures end on their column's right guide, and the column is right-aligned.
+    const align = await sheet
+      .locator('tbody tr td:nth-child(5)')
+      .first()
+      .evaluate((cell) => getComputedStyle(cell).textAlign);
+    expect(align).toBe('right');
+  });
+});
+
+test.describe('the statement on a phone', () => {
+  for (const size of [
+    { width: 360, height: 800 },
+    { width: 390, height: 844 },
+  ]) {
+    test(`fits ${size.width} at 16px and at 32px without scrolling sideways`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await openStatement(page);
+
+      for (const root of ['16px', '32px']) {
+        await page.evaluate((value) => {
+          document.documentElement.style.fontSize = value;
+        }, root);
+        // The page is a page: the column may scroll, the document may not.
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        expect(overflow, root).toBeLessThanOrEqual(1);
+        // Every row is a card on a phone, and the card carries the same fields.
+        await expect(page.locator('.qy-report__item').first()).toBeVisible();
+        await expect(page.locator('.qy-report__item-facts').first()).toContainText('مدفوع');
+      }
+    });
+  }
+});
+
+test.describe('the exports', () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+
+  test('writes a real PDF and a CSV of the same statement', async ({ page }) => {
+    await openStatement(page);
+    await page.getByTestId('party-export-open').click();
+    await expect(page.getByTestId('party-export-sheet')).toBeVisible();
+    await expect(page.getByTestId('party-export-preview')).toContainText('ريال يمني');
+
+    const pdf = page.waitForEvent('download');
+    await page.getByTestId('party-export-pdf').click();
+    const pdfFile = await pdf;
+    expect(pdfFile.suggestedFilename()).toBe('qayyed-statement-بقانة-البركة.pdf');
+    const pdfPath = await pdfFile.path();
+    expect(pdfPath).not.toBeNull();
+    const { readFileSync } = await import('node:fs');
+    const pdfBytes = readFileSync(String(pdfPath));
+    expect(pdfBytes.byteLength).toBeGreaterThan(5000);
+    expect(pdfBytes.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+
+    const csv = page.waitForEvent('download');
+    await page.getByTestId('party-export-csv').click();
+    const csvFile = await csv;
+    expect(csvFile.suggestedFilename()).toContain('.csv');
+    const csvBytes = readFileSync(String(await csvFile.path()));
+    const text = csvBytes.toString('utf8');
+    expect(text).toContain('"التاريخ","الوصف","دين جديد","مدفوع","صافي الدين","الحالة"');
+    expect(text).toContain('"120,000"');
+    // The data rows carry figures alone; the closing row is where the currency is named.
+    expect(text.split('\r\n')[1]).not.toContain('ريال يمني');
+  });
+});
+
+test.describe('the budget report', () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+
+  test('opens as a sheet with the plan, the spending and the pace', async ({ page }) => {
+    await seed(page);
+    await page.goto('/#/budgets');
+    await page.getByTestId('budget-report-open').click();
+    await expect(page.getByTestId('budget-report')).toBeVisible();
+
+    const sheet = page.getByTestId('report-sheet');
+    await expect(sheet).toContainText('تقرير الميزانية');
+    await expect(sheet).toContainText('ميزانية ديسمبر');
+    expect(await headerLabels(page)).toEqual([
+      'البند',
+      'المسؤول',
+      'المخطط له',
+      'المصروف الفعلي',
+      'المتبقي',
+      'التجاوز',
+      'نسبة الصرف',
+      'الحالة',
+    ]);
+    // 4,200 spent of a 7,000 plan, in the budget's own currency.
+    await expect(sheet).toContainText('4,200');
+    await expect(sheet).toContainText('2,800');
+    await expect(sheet).toContainText('جميع المبالغ بـريال يمني');
+
+    const cells = await sheet.locator('tbody td').allInnerTexts();
+    for (const cell of cells) expect(cell).not.toContain('ريال يمني');
+
+    const pdf = page.waitForEvent('download');
+    await page.getByTestId('budget-report-pdf').click();
+    const file = await pdf;
+    expect(file.suggestedFilename()).toContain('.pdf');
+    const { readFileSync } = await import('node:fs');
+    expect(
+      readFileSync(String(await file.path()))
+        .subarray(0, 5)
+        .toString('latin1'),
+    ).toBe('%PDF-');
+  });
+
+  test('fits a phone at 16px and at 32px', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await seed(page);
+    await page.goto('/#/budgets');
+    await page.getByTestId('budget-report-open').click();
+    await expect(page.getByTestId('budget-report')).toBeVisible();
+
+    for (const root of ['16px', '32px']) {
+      await page.evaluate((value) => {
+        document.documentElement.style.fontSize = value;
+      }, root);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow, root).toBeLessThanOrEqual(1);
+    }
+  });
+});

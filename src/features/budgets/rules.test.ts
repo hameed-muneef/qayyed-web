@@ -166,4 +166,27 @@ describe('budget progress', () => {
     expect(progress.state).toBe('ENDED');
     expect(progress.remaining).toBe(110_000);
   });
+
+  it('names the spending no line covers instead of hiding it inside the total', () => {
+    const progress = budgetProgress(budget(), [row('بقالة', 10_000), row('قهوة', 3_000)], '2026-12-15');
+    // The cards add up the lines; the coffee left the cashbook, no line names it, and it is said out loud.
+    expect(progress.spent).toBe(10_000);
+    expect(progress.unclassified).toBe(3_000);
+  });
+
+  it('reads the pace against the clock, and what is left per day', () => {
+    // 15 of 31 days gone, half the plan spent: ahead of the clock, and the rest spread over the days left.
+    const progress = budgetProgress(budget(), [row('بقالة', 70_000)], '2026-12-15');
+    expect(progress.pacePoints).not.toBeNull();
+    expect(progress.pacePoints ?? 0).toBeGreaterThan(2);
+    expect(progress.availableToday).toBe(3_100);
+  });
+
+  it('states no pace and no daily figure when the book cannot be read', () => {
+    const progress = budgetProgress(budget(), null, '2026-12-15');
+    expect(progress.pacePoints).toBeNull();
+    expect(progress.availableToday).toBeNull();
+    expect(progress.unclassified).toBeNull();
+    expect(progress.overBy).toBeNull();
+  });
 });

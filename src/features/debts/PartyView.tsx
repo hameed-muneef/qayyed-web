@@ -1,12 +1,24 @@
 import { useMemo, useState } from 'react';
 import { formatIn, type Minor } from '../../domain/money';
-import { allocationsStore, entriesStore, partiesStore } from './store';
+import { entriesStore, partiesStore } from './store';
 import { useStored } from './useStored';
-import { liveAllocations, partyBalances, statementOf } from './selectors';
+import { partyBalances, statementOf } from './selectors';
 import { setPartyArchived } from './write';
 import { REFUSALS, S, type RefusalCode } from './strings';
-import { currencyLabel, defaultCurrencyFor, formatDay } from './format';
+import { currencyLabel, currencyName, defaultCurrencyFor, formatDay, statementReference } from './format';
 import { EntryForm } from './EntryForm';
+import { StatementTable, type StatementPeriod } from './StatementTable';
+import {
+  statementCsv,
+  statementPdf,
+  statementText,
+  type StatementFile,
+  type StatementTotal,
+} from './statementFiles';
+import { bookIdentity } from '../settings/public';
+import { saveBytes } from '../../lib/download';
+import { whatsappLink } from '../../lib/share';
+import { todayIso } from '../../lib/dates';
 
 interface Props {
   readonly partyId: string;
@@ -16,19 +28,47 @@ interface Props {
 
 type FormState = { readonly side: 'RECEIVABLE' | 'PAYABLE'; readonly type: 'DEBT' | 'PAYMENT' } | null;
 
-/** One person: their balances, their rows, and the buttons that add to either. */
+/** One person: their balances, the statement the shop hands them, and the buttons that add to either. */
 export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
   const parties = useStored(partiesStore);
   const entries = useStored(entriesStore);
-  const allocations = useStored(allocationsStore);
   const [form, setForm] = useState<FormState>(null);
   const [refusal, setRefusal] = useState<RefusalCode | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  // The sheet covers the period the reader picked on screen: the export must not quietly print a different one.
+  const [period, setPeriod] = useState<StatementPeriod>('all');
+
+  // The book's own name and registry, printed at the top of the sheet. Read once per render: the identity is
+  // written on another screen, and this one is rebuilt from the book whenever an entry changes.
+  const identity = bookIdentity();
+  const brand = identity.profile.name === '' ? S.title : identity.profile.name;
+  const registry =
+    identity.profile.registry === undefined || identity.profile.registry === ''
+      ? null
+      : S.registryPrefix + ' ' + identity.profile.registry;
 
   const party = parties.find((candidate) => candidate.id === partyId);
   const balances = useMemo(() => partyBalances(entries, partyId), [entries, partyId]);
-  const statement = useMemo(() => statementOf(entries, partyId), [entries, partyId]);
-  const live = useMemo(() => liveAllocations(entries, allocations), [entries, allocations]);
+
+  // What the export preview shows: per currency, what was charged, what was paid, and where it stands.
+  const preview = useMemo(() => {
+    const statement = statementOf(entries, partyId);
+    const codes: string[] = [];
+    for (const row of statement) if (!codes.includes(row.entry.currency)) codes.push(row.entry.currency);
+    return codes.map((code) => {
+      let paid = 0;
+      let debt = 0;
+      for (const row of statement) {
+        // A cancelled entry is not money: the cards count what still stands, and the sheet names the rest.
+        if (row.entry.currency !== code || row.reversed) continue;
+        if (row.entry.type === 'PAYMENT') paid += row.entry.amountMinor;
+        if (row.entry.type === 'DEBT') debt += row.entry.amountMinor;
+      }
+      const net = balances.find((row) => row.currency === code)?.balance ?? 0;
+      return { currency: code, paid: paid as Minor, debt: debt as Minor, net: Math.abs(net) as Minor };
+    });
+  }, [entries, partyId, balances]);
 
   if (party === undefined) {
     return (
@@ -49,6 +89,239 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
     }
     setRefusal(null);
     setMessage(archived ? S.archiveDone : S.restoreDone);
+  };
+
+  const statementFile = (): StatementFile => {
+    const everything = statementOf(entries, partyId);
+    const month = todayIso().slice(0, 7);
+    const rows =
+      period === 'all' ? everything : everything.filter((row) => row.entry.entryDate.startsWith(month));
+    // What the account stood at when the period opened: the balance of the last row before it, in that currency.
+    const openingFor = (currency: string): number => {
+      const first = rows.find((row) => row.entry.currency === currency);
+      if (first === undefined) return 0;
+      for (let index = everything.indexOf(first) - 1; index >= 0; index -= 1) {
+        const previous = everything[index];
+        if (previous !== undefined && previous.entry.currency === currency) return previous.balance;
+      }
+      return 0;
+    };
+    // And where it stood when the period closed, which is the figure the sheet is about.
+    const closingFor = (currency: string): number => {
+      for (let index = rows.length - 1; index >= 0; index -= 1) {
+        const row = rows[index];
+        if (row !== undefined && row.entry.currency === currency) return row.balance;
+      }
+      return openingFor(currency);
+    };
+    // A cell carries the figure; the currency's whole name sits once, in the column's heading.
+    const money = (currency: string, amount: number): string => formatIn(currency, Math.abs(amount) as Minor);
+    const codes: string[] = [];
+    for (const row of rows) if (!codes.includes(row.entry.currency)) codes.push(row.entry.currency);
+    const totals: StatementTotal[] = codes.map((currency) => {
+      let debt = 0;
+      let paid = 0;
+      for (const row of rows) {
+        // A cancelled entry is not money any more: it is counted on its own line, never in the totals.
+        if (row.entry.currency !== currency || row.reversed) continue;
+        if (row.entry.type === 'DEBT') debt += row.entry.amountMinor;
+        if (row.entry.type === 'PAYMENT') paid += row.entry.amountMinor;
+      }
+      return {
+        currency,
+        label: S.summaryBalance + ' · ' + currencyName(currency),
+        debt: money(currency, debt),
+        paid: money(currency, paid),
+        balance: money(currency, closingFor(currency)),
+      };
+    });
+    const dates = rows
+      .map((row) => row.entry.entryDate)
+      .filter((date) => date !== '')
+      .sort();
+    const today = todayIso();
+    // The header names the period the reader asked for: a month runs from its first day to today (or its last
+    // day, if the month is already behind us), and the whole book runs from its first entry to its last.
+    const monthEnd = (): string => {
+      const first = month + '-01';
+      const next = new Date(first + 'T00:00:00Z');
+      next.setUTCMonth(next.getUTCMonth() + 1);
+      next.setUTCDate(0);
+      return next.toISOString().slice(0, 10);
+    };
+    // The period is written the way the header states it: «من … إلى …».
+    const span = (from: string, to: string): string =>
+      S.stmt.periodFrom + ' ' + formatDay(from) + ' ' + S.stmt.periodTo + ' ' + formatDay(to);
+    const periodText =
+      period === 'month'
+        ? span(month + '-01', today.startsWith(month) ? today : monthEnd())
+        : dates.length === 0
+          ? S.stmt.periodAll
+          : span(dates[0] ?? '', dates[dates.length - 1] ?? '');
+    const issued = today;
+    const headCurrency = totals[0]?.currency ?? 'YER';
+    // Only the period's own entries: the opening balance is a line of its own, so counting it here as well
+    // would enter it in the equation twice.
+    let headPaid = 0;
+    let headDebt = 0;
+    for (const row of rows) {
+      if (row.entry.currency !== headCurrency || row.reversed) continue;
+      if (row.entry.type === 'DEBT') headDebt += row.entry.amountMinor;
+      if (row.entry.type === 'PAYMENT') headPaid += row.entry.amountMinor;
+    }
+    const headBalance = closingFor(headCurrency);
+    // What a cancellation took away, split by what it took: a cancelled debt and a cancelled payment are two
+    // different facts, and a reader adding one column would count both rows of the same pair twice.
+    const cancelledByType = (type: 'DEBT' | 'PAYMENT'): number => {
+      let total = 0;
+      for (const row of rows) {
+        if (row.entry.currency !== headCurrency) continue;
+        // The cancelled original is the money that went away; the reversal row records the act, not a second
+        // amount, so counting both would report 9,000 for a 4,500 cancellation.
+        if (row.reversed && row.entry.type === type) total += row.entry.amountMinor;
+      }
+      return total;
+    };
+    // The account as it stood before the first entry on the sheet.
+    const openingMinor = openingFor(headCurrency);
+    return {
+      heading: S.statementTitle,
+      reference: statementReference(partyId, periodText, issued),
+      referenceLabel: S.stmt.referenceLabel,
+      qrCaption: '',
+      customerLabel: S.stmt.customerLabel,
+      shopName: brand,
+      registry,
+      partyName: party.name,
+      partyPhone: party.phone,
+      phoneLabel: S.phoneLabel,
+      periodLabel: S.period,
+      period: periodText,
+      issuedLabel: S.stmt.issuedOn,
+      issued,
+      columns: [
+        S.stmt.colDate,
+        S.stmt.colDescription,
+        S.stmt.colNewDebt,
+        S.stmt.colPaidShort,
+        S.stmt.colNet,
+        S.stmt.colBalanceWord,
+      ],
+      cancelledDebt: cancelledByType('DEBT'),
+      cancelledPayment: cancelledByType('PAYMENT'),
+      cancelledDebtLabel: S.cancelledDebt,
+      cancelledPaymentLabel: S.cancelledPayment,
+      opening: money(headCurrency, openingMinor),
+      reconciliation: [
+        { label: S.stmt.opening, value: money(headCurrency, openingMinor) },
+        { label: S.summaryDebt, value: money(headCurrency, headDebt) },
+        { label: S.summaryPaid, value: money(headCurrency, headPaid) },
+        { label: S.stmt.closing, value: money(headCurrency, Math.abs(headBalance)) },
+      ],
+      reconciliationTitle: S.stmt.reconciliation + ':',
+      // One line per cancelled entry: its number, its day, what it was worth and why it went.
+      audit: rows
+        .filter((row) => row.reversed && row.entry.currency === headCurrency)
+        .map((row) => ({
+          label: row.entry.reference + ' · ' + formatDay(row.entry.entryDate),
+          value:
+            money(headCurrency, row.entry.amountMinor) +
+            (row.entry.description === null || row.entry.description.trim() === ''
+              ? ''
+              : ' — ' + row.entry.description.trim()),
+        })),
+      auditTitle: S.stmt.auditTitle,
+      previousPeriod: ((): { label: string; value: string } | null => {
+        // The month before this one, read the same way: the sheet's own month, or the month the entries end in.
+        const last = dates[dates.length - 1] ?? todayIso();
+        const anchor = period === 'month' ? month : last.slice(0, 7);
+        const back = new Date(anchor + '-01T00:00:00Z');
+        back.setUTCMonth(back.getUTCMonth() - 1);
+        const key = back.toISOString().slice(0, 7);
+        const before = everything.filter((row) => row.entry.entryDate.startsWith(key));
+        if (before.length === 0) return null;
+        let debt = 0;
+        let paid = 0;
+        for (const row of before) {
+          if (row.entry.currency !== headCurrency || row.reversed) continue;
+          if (row.entry.type === 'DEBT') debt += row.entry.amountMinor;
+          if (row.entry.type === 'PAYMENT') paid += row.entry.amountMinor;
+        }
+        return {
+          label: S.stmt.previousPeriod,
+          value:
+            S.summaryDebt +
+            ' ' +
+            money(headCurrency, debt) +
+            ' • ' +
+            S.summaryPaid +
+            ' ' +
+            money(headCurrency, paid),
+        };
+      })(),
+      rows: [
+        ['', S.stmt.carriedBalance, '—', '—', money(headCurrency, openingMinor), ''],
+        ...rows.map((row): readonly string[] => {
+          const entry = row.entry;
+          const note = entry.description?.trim() ?? '';
+          const original =
+            entry.reversesEntryId === null
+              ? undefined
+              : entries.find((candidate) => candidate.id === entry.reversesEntryId);
+          const kind =
+            entry.type === 'DEBT' ? S.typeDebt : entry.type === 'PAYMENT' ? S.typePayment : S.typeReversal;
+          const description =
+            entry.type === 'REVERSAL'
+              ? S.stmt.reversalOf + ' ' + (original?.reference ?? '') + (note === '' ? '' : ' — ' + note)
+              : entry.reference + ' · ' + (note === '' ? kind : kind + ' · ' + note);
+          // A reversal moves no money of its own: the amount that went away is the cancelled entry's, struck above.
+          const debtCell = entry.type === 'DEBT' ? money(entry.currency, entry.amountMinor) : '—';
+          const paidCell = entry.type === 'PAYMENT' ? money(entry.currency, entry.amountMinor) : '—';
+          const state =
+            entry.type === 'REVERSAL' ? S.stmt.rowReversal : row.reversed ? S.rowCancelled : S.rowActive;
+          return [
+            formatDay(entry.entryDate),
+            description,
+            debtCell,
+            paidCell,
+            money(entry.currency, row.balance),
+            state,
+          ];
+        }),
+      ],
+      summary: {
+        debt: money(headCurrency, headDebt),
+        paid: money(headCurrency, headPaid),
+        balance: money(headCurrency, Math.abs(headBalance)),
+        state: headBalance === 0 ? S.stateSettled : headBalance > 0 ? S.stateDueOnYou : S.stateDueToYou,
+        stateTone: headBalance === 0 || headBalance < 0 ? ('ok' as const) : ('due' as const),
+        settled: headBalance === 0,
+      },
+      summaryLabels: [S.summaryDebt, S.summaryPaid, S.summaryBalance],
+      totals,
+      pageLabel: S.stmt.page,
+      pageOf: S.stmt.pageOf,
+      activeWord: S.rowActive,
+      cancelledWord: S.rowCancelled,
+      reversalWord: S.stmt.rowReversal,
+      footerLine: S.footerLine,
+      signature: S.signature,
+    };
+  };
+
+  const exportStatement = (format: 'csv' | 'txt' | 'pdf'): void => {
+    const file = statementFile();
+    const name = 'qayyed-statement-' + party.name.replace(/\s+/g, '-');
+    if (format === 'pdf') {
+      void statementPdf(file).then((bytes) => saveBytes(bytes, name + '.pdf', 'application/pdf'));
+      return;
+    }
+    const body = format === 'csv' ? statementCsv(file) : statementText(file);
+    saveBytes(
+      new TextEncoder().encode('\ufeff' + body),
+      name + (format === 'csv' ? '.csv' : '.txt'),
+      format === 'csv' ? 'text/csv;charset=utf-8' : 'text/plain;charset=utf-8',
+    );
   };
 
   return (
@@ -167,69 +440,126 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
         />
       )}
 
-      <div className="qy-card qy-stack">
-        <h3>{S.statement}</h3>
-        {statement.length === 0 ? (
-          <p className="qy-debts__empty">{S.emptyStatement}</p>
-        ) : (
-          <div className="qy-debts__statement">
-            {statement
-              .slice()
-              .reverse()
-              .map((row) => {
-                const entry = row.entry;
-                const label =
-                  entry.type === 'DEBT'
-                    ? S.typeDebt
-                    : entry.type === 'PAYMENT'
-                      ? S.typePayment
-                      : S.typeReversal;
-                const allocated = live
-                  .filter((allocation) => allocation.debtEntryId === entry.id)
-                  .reduce<Minor>(
-                    (total, allocation) => (total + allocation.amountMinor) as Minor,
-                    0 as Minor,
-                  );
-                return (
-                  <div key={entry.id} className="qy-debts__srow">
-                    <div className="qy-debts__rowmain">
-                      <button
-                        type="button"
-                        className="qy-debts__linkish"
-                        onClick={() => onOpenEntry(entry.id)}
-                        data-testid="statement-row"
-                      >
-                        <span>{label}</span>{' '}
-                        <span className="qy-debts__date">{formatDay(entry.entryDate)}</span>
-                      </button>
-                      <span className="qy-debts__smeta">
-                        <span>{entry.side === 'RECEIVABLE' ? S.owedToYou : S.owedByYou}</span>
-                        {entry.reference === '' ? null : <span dir="ltr">{entry.reference}</span>}
-                        {entry.description === null ? null : <span>{entry.description}</span>}
-                        {row.reversed ? (
-                          <span className="qy-debts__tag qy-debts__tag--warn">{S.typeReversal}</span>
-                        ) : null}
-                        {allocated === 0 ? null : (
-                          <span>
-                            {S.allocatedTo}:{' '}
-                            <span className="qy-amount">{formatIn(entry.currency, allocated)}</span>
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                    <div className="qy-debts__money">
-                      <span className="qy-amount">{formatIn(entry.currency, entry.amountMinor)}</span>
-                      <span className="qy-caption">
-                        {S.runningBalance}:{' '}
-                        <span className="qy-amount">{formatIn(entry.currency, row.balance)}</span>
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
+      <section className="qy-card qy-stack" data-testid="party-statement">
+        <div className="qy-debts__statementhead">
+          <h3>{S.statement}</h3>
+          <button
+            type="button"
+            className="qy-btn qy-btn--tonal qy-btn--sm"
+            data-testid="party-export-open"
+            onClick={() => setExporting(true)}
+          >
+            {S.exportOpen}
+          </button>
+        </div>
+        <StatementTable
+          party={party}
+          entries={entries}
+          period={period}
+          onPeriod={setPeriod}
+          brand={brand}
+          brandLine={registry}
+          onOpenEntry={onOpenEntry}
+        />
+      </section>
+
+      {exporting ? (
+        <div
+          className="qy-debts__sheet"
+          role="dialog"
+          aria-modal="true"
+          aria-label={S.exportTitle}
+          data-testid="party-export-sheet"
+        >
+          <div className="qy-debts__panel">
+            <div className="qy-debts__sheethead">
+              <h2>{S.exportTitle}</h2>
+              <button
+                type="button"
+                className="qy-btn qy-btn--ghost"
+                data-testid="party-export-close"
+                onClick={() => setExporting(false)}
+              >
+                {S.exportClose}
+              </button>
+            </div>
+
+            <table className="qy-debts__preview" data-testid="party-export-preview">
+              <thead>
+                <tr>
+                  <th scope="col">{S.stmt.currencyColumn}</th>
+                  <th scope="col">{S.summaryPaid}</th>
+                  <th scope="col">{S.summaryDebt}</th>
+                  <th scope="col">{S.colNet}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {preview.map((row) => (
+                  <tr key={row.currency}>
+                    <td>{currencyName(row.currency)}</td>
+                    <td>{formatIn(row.currency, row.paid)}</td>
+                    <td>{formatIn(row.currency, row.debt)}</td>
+                    <td>{formatIn(row.currency, row.net)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            <div className="qy-debts__formats">
+              <button
+                type="button"
+                className="qy-btn qy-btn--tonal"
+                data-testid="party-export-pdf"
+                onClick={() => exportStatement('pdf')}
+              >
+                {S.exportPdf}
+              </button>
+              <button
+                type="button"
+                className="qy-btn qy-btn--tonal"
+                data-testid="party-export-csv"
+                onClick={() => exportStatement('csv')}
+              >
+                {S.exportCsv}
+              </button>
+              <button
+                type="button"
+                className="qy-btn qy-btn--tonal"
+                data-testid="party-export-txt"
+                onClick={() => exportStatement('txt')}
+              >
+                {S.exportTxt}
+              </button>
+              {/* The words are handed to WhatsApp; who receives them is the merchant's own choice. */}
+              <a
+                className="qy-btn qy-btn--tonal"
+                data-testid="party-share-whatsapp"
+                href={whatsappLink(
+                  S.statementTitle +
+                    ' — ' +
+                    party.name +
+                    '\n' +
+                    S.summaryDebt +
+                    ': ' +
+                    statementFile().summary.debt +
+                    '\n' +
+                    S.summaryPaid +
+                    ': ' +
+                    statementFile().summary.paid +
+                    '\n' +
+                    S.summaryBalance +
+                    ': ' +
+                    statementFile().summary.balance,
+                )}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {S.share}
+              </a>
+            </div>
           </div>
-        )}
-      </div>
+        </div>
+      ) : null}
     </section>
   );
 }

@@ -101,6 +101,26 @@ describe('statement', () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]?.reversed).toBe(true);
   });
+
+  it('lets a cancelled pair leave the running balance where it was, so the column ends on the totals', () => {
+    const rows = statementOf(
+      [
+        entry({ id: 'a', type: 'DEBT', amountMinor: minor(100), entryDate: '2026-12-01', createdAt: 1 }),
+        entry({ id: 'b', type: 'DEBT', amountMinor: minor(40), entryDate: '2026-12-02', createdAt: 2 }),
+        entry({
+          id: 'c',
+          type: 'REVERSAL',
+          amountMinor: minor(40),
+          entryDate: '2026-12-03',
+          createdAt: 3,
+          reversesEntryId: 'b',
+        }),
+      ],
+      'p1',
+    );
+    // The cancelled debt is named in its own column and the reversal beside it: neither moves the account.
+    expect(rows.map((row) => row.balance)).toEqual([100, 100, 100]);
+  });
 });
 
 describe('open debts and allocation remainders', () => {

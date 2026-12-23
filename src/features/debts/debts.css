@@ -296,3 +296,122 @@
   padding: var(--qy-s-4) 0;
   color: var(--qy-text-2);
 }
+
+/* The statement section: the heading and its export control, then the sheet. */
+.qy-debts__statementhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--qy-s-2);
+  flex-wrap: wrap;
+}
+
+.qy-debts__statementhead h3 {
+  margin: 0;
+}
+
+.qy-stmt {
+  display: grid;
+  gap: var(--qy-s-3);
+  /* The sheet is a page inside a column: the column may not grow sideways because the page is wide. */
+  min-inline-size: 0;
+}
+
+.qy-stmt__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qy-s-2);
+  justify-content: space-between;
+}
+
+.qy-stmt__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qy-s-1);
+}
+
+/* A period or a currency: the chosen one is filled, the others are quiet, and neither is a colour alone. */
+.qy-stmt__pick {
+  border: 1px solid var(--qy-border-strong);
+  background: var(--qy-surface);
+  color: var(--qy-text);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font: inherit;
+  font-size: var(--qy-fs-label);
+  cursor: pointer;
+}
+
+.qy-stmt__pick[aria-pressed='true'] {
+  background: var(--qy-primary);
+  border-color: var(--qy-primary);
+  color: var(--qy-on-primary);
+  font-weight: 700;
+}
+
+/* The page is wider than a phone: the column scrolls, the document never does. */
+.qy-stmt__sheet {
+  min-inline-size: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+/* The export sheet: a dialog over the page, never on it. */
+.qy-debts__sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  align-items: end;
+  background: var(--qy-overlay);
+  padding: var(--qy-s-3);
+}
+
+.qy-debts__panel {
+  display: grid;
+  gap: var(--qy-s-3);
+  background: var(--qy-surface);
+  border-radius: 16px;
+  padding: var(--qy-s-4);
+  max-block-size: 90vh;
+  overflow-y: auto;
+  /* Never wider than the phone it opens on, whatever the preview holds. */
+  min-inline-size: 0;
+  overflow-x: auto;
+}
+
+.qy-debts__sheethead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--qy-s-2);
+}
+
+.qy-debts__sheethead h2 {
+  margin: 0;
+  font-size: var(--qy-fs-title);
+}
+
+.qy-debts__preview {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--qy-fs-label);
+}
+
+.qy-debts__preview th,
+.qy-debts__preview td {
+  padding: 6px 8px;
+  border-block-end: 1px solid var(--qy-border);
+  text-align: start;
+}
+
+.qy-debts__preview td {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.qy-debts__formats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qy-s-2);
+}

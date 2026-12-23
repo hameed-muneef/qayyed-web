@@ -27,6 +27,11 @@ may be imported.
 | `src/features/cashbook`                        | `src/features/settings/public.ts` | the book currency a new cash entry starts in, and any other settings field the cashbook is granted                                                           | read-only for the caller             |
 | `src/features/ledger`                          | `src/features/settings/public.ts` | the book currency a new entry starts in (`bookCurrency()`), and nothing else                                                                                 | read-only for the caller             |
 | `src/features/onboarding`                      | `src/features/settings/public.ts` | book identity and the initial book mode                                                                                                                      | read and write only for these values |
+| `src/features/debts`, `src/features/budgets`   | `src/features/settings/public.ts` | `bookIdentity()`: the shop's name and its commercial registry, printed at the top of a statement or a budget report                                          | read-only for the caller             |
+
+The report sheet every document is drawn on lives in `src/components/report/` (`sheet.ts` for the PDF,
+`ReportSheet.tsx` and `report.css` for the screen). It is shared presentation, which `src/components/**` already
+covers: a feature passes it its own words and figures and never edits it for one report.
 
 What comes with it:
 

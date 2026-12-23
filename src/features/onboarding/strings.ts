@@ -67,6 +67,7 @@ export const refusal: Record<SettingsRefusal, string> = {
   'name-empty': 'اكتب اسم الدفتر.',
   'name-too-long': 'الاسم أطول من ٦٠ حرفًا.',
   'name-control': 'الاسم فيه محارف غير مرئية. امسحها وأعد الكتابة.',
+  'registry-shape': 'رقم السجل التجاري غير مقبول.',
   'country-unknown': 'اختر البلد من القائمة.',
   'currency-unknown': 'اختر عملة من القائمة.',
   'currency-not-on': 'هذه العملة غير مفعّلة في الدفتر.',
