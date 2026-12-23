@@ -126,7 +126,7 @@ export function StatementTable({ party, entries, period, onPeriod }: Props) {
       row.reversed || entry.type === 'REVERSAL' ? formatIn(entry.currency, entry.amountMinor) + ' ' + currencyLabel(entry.currency) : '';
     return {
       cells: [
-        formatDay(entry.entryDate),
+        entry.entryDate,
         entry.reference,
         note === '' ? kind : kind + ' · ' + note,
         isDebt ? formatIn(entry.currency, entry.amountMinor) + ' ' + currencyLabel(entry.currency) : '',
@@ -194,7 +194,7 @@ export function StatementTable({ party, entries, period, onPeriod }: Props) {
           ...(party.phone === null ? [] : [{ label: S.phoneLabel, value: party.phone }]),
           { label: S.stmt.referenceLabel, value: statementReference(party.id, periodText, todayIso()) },
           { label: S.period, value: periodText },
-          { label: S.stmt.issuedOn, value: formatDay(todayIso()) },
+          { label: S.stmt.issuedOn, value: todayIso() },
         ]}
         cards={[
           { label: S.summaryDebt, value: money(debt), accent: 'teal' },
@@ -242,7 +242,7 @@ export function StatementTable({ party, entries, period, onPeriod }: Props) {
           line: S.footerLine,
           page: S.stmt.page + ' 1',
           signature: S.signature,
-          issue: formatDay(todayIso()),
+          issue: todayIso(),
         }}
       />
     </div>
