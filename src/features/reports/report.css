@@ -16,6 +16,8 @@
   margin-inline: auto;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08), 0 10px 28px rgba(15, 23, 42, 0.06);
   container-type: inline-size;
+  /* The reference code is placed against the page's own corner, not the flow. */
+  position: relative;
   /* Arabic joined letters: no tracking and no ligature games, or «تاريخ الإصدار» comes apart on screen. */
   direction: rtl;
   letter-spacing: 0 !important;
@@ -29,6 +31,25 @@
   display: grid;
   gap: 14px;
   align-content: start;
+}
+
+/* The corner code sits inside the page, above the footer rule, the way the PDF draws it. */
+.qy-report__qr {
+  position: absolute;
+  inset-block-end: 18px;
+  inset-inline-start: 24px;
+  inline-size: 44px;
+  block-size: 44px;
+}
+
+.qy-report__frame {
+  display: grid;
+  gap: var(--qy-s-3);
+  justify-items: stretch;
+  /* The controls line up with the page they act on, and the page keeps its own width inside them. */
+  inline-size: 794px;
+  max-inline-size: none;
+  margin-inline: auto;
 }
 
 .qy-report__head {
@@ -45,7 +66,8 @@
   display: flex;
   align-items: center;
   gap: var(--qy-s-2);
-  order: 2;
+  /* The shop owns the right edge, the way the sheet draws it: brand first in the reading order, identity left. */
+  order: 1;
 }
 
 .qy-report__mark {
@@ -65,7 +87,7 @@
 }
 
 .qy-report__identity {
-  order: 1;
+  order: 2;
   display: grid;
   gap: 2px;
   justify-items: start;
@@ -108,10 +130,11 @@
   color: var(--qy-text);
 }
 
-.qy-report__actions {
+.qy-report__toolbar {
   display: flex;
   gap: var(--qy-s-2);
-  justify-content: flex-end;
+  /* RTL: the controls sit at the page's start edge, the corner the header's brand occupies. */
+  justify-content: flex-start;
 }
 
 .qy-report__cards {
@@ -127,7 +150,7 @@
   display: grid;
   gap: 6px;
   /* Everything in the card is aligned to its right edge: the label, the figure, and the state under it. */
-  justify-items: end;
+  justify-items: start;
   background: #ffffff;
 }
 
@@ -135,22 +158,22 @@
 
 .qy-report__card-label {
   font-size: 0.74rem;
-  text-align: end;
+  text-align: start;
   color: var(--qy-text-2);
 }
 
 .qy-report__card-value {
   display: flex;
-  align-items: baseline;
-  gap: 5px;
+  /* The figure on its own line, the currency's whole name under it: the number is the thing you read first. */
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
   font-size: 1.5rem;
   line-height: 1.2;
   font-weight: 700;
   color: #0f172a;
   font-variant-numeric: tabular-nums;
-  /* A long figure wraps instead of leaving the card it belongs to. */
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  max-inline-size: 100%;
 }
 
 /* The number carries the card; the currency's whole name rides beside it, smaller and quieter. */
@@ -339,51 +362,62 @@
   font-size: 0.8rem;
 }
 
-.qy-report__audit {
+.qy-report__info-label {
+  color: #64748b;
+  font-weight: 500;
+}
+
+/* The reference box hugs what it carries: a short note never gets a page-wide frame with an empty middle. */
+.qy-report__box {
   background: #f8fafc;
   border: 1px solid #e2e8f0;
   border-radius: 10px;
-  padding: var(--qy-s-3);
+  padding: 10px 14px;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  /* RTL: the start edge is the right one, the side the sheet draws the box on. */
+  justify-self: start;
   display: grid;
   gap: 6px;
 }
 
-.qy-report__audit-title {
+.qy-report__box-title {
   margin: 0;
   font-size: 0.72rem;
   color: #64748b;
 }
 
-.qy-report__audit-list {
+.qy-report__box-list {
   margin: 0;
-  padding: 0;
-  list-style: none;
   display: grid;
-  gap: 4px;
-}
-
-.qy-report__audit-list li {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--qy-s-3);
+  /* One label column and one value column, so every line starts where the one above it starts. */
+  grid-template-columns: max-content max-content;
+  column-gap: 10px;
+  row-gap: 4px;
   font-size: 0.78rem;
-  color: #0f172a;
-  border-top: 1px solid #e2e8f0;
-  padding-top: 4px;
 }
 
-.qy-report__audit-list li:first-child {
-  border-top: 0;
-  padding-top: 0;
+.qy-report__box-row {
+  display: contents;
 }
 
-.qy-report__audit-label {
+.qy-report__box-row dt {
   color: #64748b;
   font-weight: 500;
 }
 
-.qy-report__audit-value {
-  text-align: left;
+.qy-report__box-row dd {
+  margin: 0;
+  color: #0f172a;
+}
+
+/* The unit under a money column's heading: a second, smaller line on the navy band. */
+.qy-report__col-unit {
+  display: block;
+  font-size: 0.62rem;
+  font-weight: 400;
+  color: #d6deea;
+  line-height: 1.3;
 }
 
 /* The black-and-white print: the same layout with no colour at all, borders and type only. */
@@ -399,7 +433,8 @@
 
 .qy-report__foot {
   display: flex;
-  justify-content: space-between;
+  /* One line, centred, the way the sheet draws it: where the sheet came from, and the page it is. */
+  justify-content: center;
   gap: var(--qy-s-3);
   flex-wrap: wrap;
   padding-block-start: var(--qy-s-3);
@@ -563,11 +598,13 @@
 
   .qy-report__card,
   .qy-report__band,
-  .qy-report__info {
+  .qy-report__info,
+  .qy-report__box {
     break-inside: avoid;
   }
 
-  .qy-report__actions {
+  /* The app's controls are not the document: on paper the sheet is the page and nothing else. */
+  .qy-report__toolbar {
     display: none;
   }
 
@@ -586,7 +623,7 @@
   }
 
   .qy-report__card {
-    justify-items: end;
+    justify-items: start;
   }
 
 .qy-report__table thead {
@@ -622,12 +659,12 @@
 }
 
 /* The sheet's own buttons wear the sheet's ink, not the app's. */
-.qy-report__actions .qy-btn--primary {
+.qy-report__toolbar .qy-btn--primary {
   background: #1e3a5f;
   border-color: #1e3a5f;
   color: #ffffff;
 }
 
-.qy-report__actions .qy-btn--ghost {
+.qy-report__toolbar .qy-btn--ghost {
   color: #1e3a5f;
 }

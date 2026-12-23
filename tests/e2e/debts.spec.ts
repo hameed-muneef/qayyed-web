@@ -175,6 +175,8 @@ test('at a doubled root font every statement field keeps its own line', async ({
   // so a figure can never be read against the wrong column.
   const cells = await page
     .locator('.qy-report__item')
+    // The opening balance is a line of its own and carries no labelled facts: the first movement does.
+    .filter({ has: page.locator('.qy-report__item-facts') })
     .first()
     .locator('.qy-report__item-facts div')
     .evaluateAll((rows) =>

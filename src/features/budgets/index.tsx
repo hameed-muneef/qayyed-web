@@ -300,11 +300,22 @@ function BudgetReportView({
         span: 2,
         chip: { text: report.totals.state, tone: report.totals.tone },
       }}
-      info={S.infoPrefix + ' ' + report.info.map((item) => item.label + ': ' + item.value).join('  •  ')}
+      // The money columns carry the currency's whole name under their heading, the way the PDF sets the band.
+      columnUnits={[
+        undefined,
+        undefined,
+        report.currencyLabel,
+        report.currencyLabel,
+        report.currencyLabel,
+        report.currencyLabel,
+        undefined,
+        undefined,
+      ]}
+      info={{ title: S.infoPrefix, items: report.info }}
       infoExtra={
         report.top.length === 0
           ? undefined
-          : S.topLines + ': ' + report.top.map((line) => line.category + ' ' + line.amount).join('  •  ')
+          : { label: S.topLines, value: report.top.map((line) => line.category + ' ' + line.amount).join('  •  ') }
       }
       footer={{ line: report.footerLine, page: report.pageLabel + ' 1 ' + report.pageOf + ' 1' }}
       actions={

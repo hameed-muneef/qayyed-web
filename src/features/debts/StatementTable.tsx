@@ -95,13 +95,13 @@ export function StatementTable({ party, entries, period, onPeriod }: Props) {
   // The card and the table split the figure from the currency's whole name: the number is what the eye lands on.
   const unit = currencyLabel(active);
   // The window before this one, read the same way: a merchant reads a month against the month before it.
-  const previousLine = ((): string => {
+  const previousItem = ((): { label: string; value: string } | null => {
     const anchor = period === 'month' ? month : (rows[rows.length - 1]?.entry.entryDate.slice(0, 7) ?? month);
     const back = new Date(anchor + '-01T00:00:00Z');
     back.setUTCMonth(back.getUTCMonth() - 1);
     const key = back.toISOString().slice(0, 7);
     const before = statement.filter((row) => row.entry.entryDate.startsWith(key) && row.entry.currency === active);
-    if (before.length === 0) return '';
+    if (before.length === 0) return null;
     let beforeDebt: Minor = 0 as Minor;
     let beforePaid: Minor = 0 as Minor;
     for (const row of before) {
@@ -109,19 +109,20 @@ export function StatementTable({ party, entries, period, onPeriod }: Props) {
       if (row.entry.type === 'DEBT') beforeDebt = addAmounts(beforeDebt, row.entry.amountMinor);
       if (row.entry.type === 'PAYMENT') beforePaid = addAmounts(beforePaid, row.entry.amountMinor);
     }
-    return (
-      '  •  ' +
-      S.stmt.previousPeriod +
-      ' ' +
-      S.summaryDebt +
-      ' ' +
-      money(beforeDebt) +
-      ' • ' +
-      S.summaryPaid +
-      ' ' +
-      money(beforePaid)
-    );
+    return {
+      label: S.stmt.previousPeriod,
+      value: S.summaryDebt + ' ' + money(beforeDebt) + ' • ' + S.summaryPaid + ' ' + money(beforePaid),
+    };
   })();
+
+  // What was cancelled in this window: context, so it sits in the reference box and never touches the totals.
+  let cancelledDebt = 0 as Minor;
+  let cancelledPayment = 0 as Minor;
+  for (const row of inCurrency) {
+    if (!row.reversed) continue;
+    if (row.entry.type === 'DEBT') cancelledDebt = addAmounts(cancelledDebt, row.entry.amountMinor);
+    if (row.entry.type === 'PAYMENT') cancelledPayment = addAmounts(cancelledPayment, row.entry.amountMinor);
+  }
   const figure = (minor: Minor): string => formatIn(active, minor);
   // Money owed to the merchant is good news and reads green; money the merchant owes is the red one. A settled
   // account says so in words, not by a missing colour.
@@ -147,10 +148,14 @@ export function StatementTable({ party, entries, period, onPeriod }: Props) {
         ' ' +
         formatDay(dates[dates.length - 1] ?? '');
 
+  // The sheet's own number: it is printed in the facts and carried by the code in the corner, the way the PDF
+  // encodes it, so the paper and the screen point at the same statement.
+  const reference = statementReference(party.id, periodText, todayIso());
+
   // The account as it stood before the first row on the sheet, so the running column has a starting point the
   // reader can check the first figure against.
   const openingRow: ReportRow = {
-    cells: ['', S.stmt.carriedBalance, '-', '-', money(opening), ''],
+    cells: ['', S.stmt.carriedBalance, '—', '—', money(opening), ''],
     plain: true,
     note: true,
   };
@@ -173,8 +178,8 @@ export function StatementTable({ party, entries, period, onPeriod }: Props) {
       cells: [
         formatDay(entry.entryDate),
         description,
-        isDebt ? money(entry.amountMinor) : '-',
-        isPayment ? money(entry.amountMinor) : '-',
+        isDebt ? money(entry.amountMinor) : '—',
+        isPayment ? money(entry.amountMinor) : '—',
         money(row.balance),
         entry.type === 'REVERSAL' ? S.stmt.rowReversal : row.reversed ? S.rowCancelled : S.rowActive,
       ],
@@ -236,7 +241,7 @@ export function StatementTable({ party, entries, period, onPeriod }: Props) {
         facts={[
           { label: S.stmt.customerLabel, value: party.name },
           ...(party.phone === null ? [] : [{ label: S.phoneLabel, value: party.phone }]),
-          { label: S.stmt.referenceLabel, value: statementReference(party.id, periodText, todayIso()) },
+          { label: S.stmt.referenceLabel, value: reference },
           { label: S.period, value: periodText },
           { label: S.stmt.issuedOn, value: formatDay(todayIso()) },
         ]}
@@ -272,17 +277,22 @@ export function StatementTable({ party, entries, period, onPeriod }: Props) {
                 ? ''
                 : ' — ' + row.entry.description.trim()),
           }))}
-        info={
-          S.stmt.reconciliation +
-          ': ' +
-          [
-            S.stmt.opening + ' ' + money(opening),
-            S.summaryDebt + ' ' + money(debt),
-            S.summaryPaid + ' ' + money(paid),
-            S.stmt.closing + ' ' + money(closing),
-          ].join('  •  ') +
-          previousLine
-        }
+        info={{
+          items: [
+            { label: S.stmt.opening, value: money(opening) },
+            { label: S.summaryDebt, value: money(debt) },
+            { label: S.summaryPaid, value: money(paid) },
+            { label: S.stmt.closing, value: money(closing) },
+            ...(previousItem === null ? [] : [previousItem]),
+            ...(cancelledDebt > 0
+              ? [{ label: S.cancelledDebt, value: money(cancelledDebt) }]
+              : []),
+            ...(cancelledPayment > 0
+              ? [{ label: S.cancelledPayment, value: money(cancelledPayment) }]
+              : []),
+          ],
+        }}
+        qr={{ payload: 'QAYYED|STATEMENT|' + reference + '|' + todayIso() }}
         footer={{ line: S.footerLine, page: S.stmt.page + ' 1 ' + S.stmt.pageOf + ' 1' }}
       />
     </div>

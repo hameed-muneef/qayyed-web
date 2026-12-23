@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import QRCode from 'qrcode';
 import './report.css';
 
 /**
@@ -33,6 +34,12 @@ export interface ReportRow {
   readonly note?: boolean;
 }
 
+/** A quiet box under the table: a label on top and one row per line, drawn as wide as its content. */
+export interface ReportBox {
+  readonly title?: string;
+  readonly items: readonly { readonly label: string; readonly value: string }[];
+}
+
 export interface ReportSheetProps {
   readonly brand: string;
   readonly brandLine: string | null;
@@ -42,6 +49,8 @@ export interface ReportSheetProps {
   readonly cards: readonly ReportCard[];
   readonly bar?: { readonly caption: string; readonly percent: number; readonly subline: string };
   readonly columns: readonly string[];
+  /** The unit under a money column's heading, the way the PDF sets it on the navy band. */
+  readonly columnUnits?: readonly (string | null | undefined)[];
   readonly rows: readonly ReportRow[];
   readonly totals: {
     readonly label: string;
@@ -50,14 +59,16 @@ export interface ReportSheetProps {
     readonly span?: number;
     readonly chip?: { readonly text: string; readonly tone: ReportTone };
   };
-  readonly info?: string;
-  /** A second quiet box above the reference box: the report's own aside, drawn as its own panel. */
-  readonly infoExtra?: string;
+  readonly info?: ReportBox;
+  /** The report's own aside: one full-width line under the totals, the way the sheet draws it. */
+  readonly infoExtra?: { readonly label: string; readonly value: string };
   /** The cancelled entries, one line each: the same quiet box the PDF draws above the reference box. */
   readonly audit?: readonly { readonly label: string; readonly value: string }[];
   readonly auditTitle?: string;
   /** The one footer both sheets wear: where the sheet came from, and the page it is. */
   readonly footer: { readonly line: string; readonly page: string };
+  /** The reference code in the sheet's corner: the same mark the PDF prints there. */
+  readonly qr?: { readonly payload: string };
   readonly actions?: ReactNode;
   /** Rows are striped unless the report asks for plain hairlines. */
   readonly zebra?: boolean;
@@ -151,23 +162,33 @@ function Cell({ text }: { readonly text: string }) {
 
 export function ReportTable({
   columns,
+  columnUnits,
   rows,
   totals,
   rowTestId,
   titleIndex = 0,
   headTone,
-}: Pick<ReportSheetProps, 'columns' | 'rows' | 'totals' | 'rowTestId' | 'titleIndex' | 'headTone'>) {
+}: Pick<
+  ReportSheetProps,
+  'columns' | 'columnUnits' | 'rows' | 'totals' | 'rowTestId' | 'titleIndex' | 'headTone'
+>) {
   return (
     <>
     <div className="qy-report__scroll">
       <table className="qy-report__table" data-head={headTone ?? 'plain'}>
         <thead>
           <tr>
-            {columns.map((column) => (
-              <th key={column} scope="col">
-                {column}
-              </th>
-            ))}
+            {columns.map((column, index) => {
+              const unit = columnUnits?.[index];
+              return (
+                <th key={column} scope="col">
+                  {column}
+                  {unit === undefined || unit === null || unit === '' ? null : (
+                    <span className="qy-report__col-unit">{unit}</span>
+                  )}
+                </th>
+              );
+            })}
           </tr>
         </thead>
         <tbody>
@@ -228,7 +249,7 @@ export function ReportTable({
             {row.note === true ? (
               // An opening balance is a line, not an entry: it carries its word and its figure and nothing else.
               <p className="qy-report__note">
-                <span>{row.cells.find((cell) => cell.trim() !== '' && cell !== '-') ?? ''}</span>
+                <span>{row.cells.find((cell) => cell.trim() !== '' && cell !== '-' && cell !== '—') ?? ''}</span>
                 <span className="qy-report__note-value">{row.cells[row.cells.length - 2]}</span>
               </p>
             ) : (
@@ -288,6 +309,32 @@ export function ReportTable({
   );
 }
 
+/**
+ * The quiet box under the table: a label on top and one row per line.
+ *
+ * It is as wide as what it carries. The PDF draws the same box to the same rule, so a two-line note never
+ * becomes a page-wide frame with an empty middle.
+ */
+export function ReferenceBox({ box, testId }: { readonly box: ReportBox; readonly testId?: string }) {
+  const lines = box.items.filter((item) => item.value !== '');
+  if (lines.length === 0) return null;
+  return (
+    <div className="qy-report__box" data-testid={testId}>
+      {box.title === undefined || box.title.trim() === '' ? null : (
+        <p className="qy-report__box-title">{box.title}</p>
+      )}
+      <dl className="qy-report__box-list">
+        {lines.map((line) => (
+          <div key={line.label} className="qy-report__box-row">
+            <dt>{line.label}</dt>
+            <dd>{line.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
 export function ReportFooter({ footer }: { readonly footer: ReportSheetProps['footer'] }) {
   return (
     <footer className="qy-report__foot">
@@ -298,12 +345,36 @@ export function ReportFooter({ footer }: { readonly footer: ReportSheetProps['fo
   );
 }
 
+/** The corner code: drawn from the same payload the PDF encodes, so the paper and the screen scan alike. */
+function SheetCode({ payload }: { readonly payload: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void QRCode.toDataURL(payload, {
+      errorCorrectionLevel: 'M',
+      margin: 0,
+      width: 132,
+      color: { dark: '#0f172a', light: '#ffffff' },
+    })
+      .then((url) => {
+        if (live) setSrc(url);
+      })
+      .catch(() => {
+        if (live) setSrc(null);
+      });
+    return () => {
+      live = false;
+    };
+  }, [payload]);
+  return src === null ? null : <img className="qy-report__qr" src={src} alt="" data-testid="report-qr" />;
+}
+
 /** The whole sheet, in the order the PDF draws it. */
 export function ReportSheet(props: ReportSheetProps) {
   return (
-    <article className="qy-report" data-testid="report-sheet" data-zebra={props.zebra === false ? 'no' : 'yes'}>
-      <ReportHeader {...props} />
-      <div className="qy-report__actions">
+    <div className="qy-report__frame">
+      {/* The sheet's controls are the app's, not the document's: they sit above the page, never on it. */}
+      <div className="qy-report__toolbar" data-testid="report-toolbar">
         {props.actions}
         <button
           type="button"
@@ -321,32 +392,31 @@ export function ReportSheet(props: ReportSheetProps) {
           طباعة أبيض/أسود
         </button>
       </div>
-      <SummaryCards cards={props.cards} />
-      {props.bar === undefined ? null : <PaceBar bar={props.bar} />}
-      <ReportTable
-        headTone={props.headTone}
-        columns={props.columns}
-        rows={props.rows}
-        totals={props.totals}
-        rowTestId={props.rowTestId}
-        titleIndex={props.titleIndex}
-      />
-      {props.audit === undefined || props.audit.length === 0 ? null : (
-        <div className="qy-report__audit" data-testid="report-audit">
-          <p className="qy-report__audit-title">{props.auditTitle ?? ''}</p>
-          <ul className="qy-report__audit-list">
-            {props.audit.map((line) => (
-              <li key={line.label}>
-                <span className="qy-report__audit-label">{line.label}</span>
-                <span className="qy-report__audit-value">{line.value}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {props.infoExtra === undefined ? null : <p className="qy-report__info">{props.infoExtra}</p>}
-      {props.info === undefined ? null : <p className="qy-report__info">{props.info}</p>}
-      <ReportFooter footer={props.footer} />
-    </article>
+      <article className="qy-report" data-testid="report-sheet" data-zebra={props.zebra === false ? 'no' : 'yes'}>
+        <ReportHeader {...props} />
+        <SummaryCards cards={props.cards} />
+        {props.bar === undefined ? null : <PaceBar bar={props.bar} />}
+        <ReportTable
+          headTone={props.headTone}
+          columns={props.columns}
+          columnUnits={props.columnUnits}
+          rows={props.rows}
+          totals={props.totals}
+          rowTestId={props.rowTestId}
+          titleIndex={props.titleIndex}
+        />
+        {props.audit === undefined || props.audit.length === 0 ? null : (
+          <ReferenceBox box={{ title: props.auditTitle, items: props.audit }} testId="report-audit" />
+        )}
+        {props.infoExtra === undefined ? null : (
+          <p className="qy-report__info">
+            <span className="qy-report__info-label">{props.infoExtra.label}:</span> {props.infoExtra.value}
+          </p>
+        )}
+        {props.info === undefined ? null : <ReferenceBox box={props.info} testId="report-reference" />}
+        <ReportFooter footer={props.footer} />
+        {props.qr === undefined ? null : <SheetCode payload={props.qr.payload} />}
+      </article>
+    </div>
   );
 }
