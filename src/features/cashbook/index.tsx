@@ -137,7 +137,7 @@ export default function CashbookScreen() {
                 </bdi>
               </p>
               <p className="qy-cash__sub">
-                {S.todayIn} {formatIn(total.currency, total.todayInMinor)} · {S.todayOut}{' '}
+                {S.todayIn}: {formatIn(total.currency, total.todayInMinor)} · {S.todayOut}:{' '}
                 {formatIn(total.currency, total.todayOutMinor)}
               </p>
             </article>
