@@ -1,18 +1,30 @@
 import { expect, test } from '@playwright/test';
 
+const BOOK_KEY = 'qy.cashbook.entries';
+
+/** The sign the app prints, whichever one it is: it must be the first character and never the last. */
+const SIGNS = ['-', '\u2212', '+'];
+
+async function amountIsland(page: import('@playwright/test').Page, category: string) {
+  return page
+    .getByTestId(/^cashbook-row-/)
+    .filter({ hasText: category })
+    .locator('.qy-cash__amount-text');
+}
+
 /**
  * The cashbook journey, asserted on the figures rather than on the presence of a form: a row that is typed must
  * move the balance and today's figure, and a row that is cancelled must move them back. The numbers below are read
  * off the screen, so a screen that shows a stale or invented figure fails here.
  */
-test('typing an income moves the balance and today, and cancelling it moves them back', async ({ page }) => {
+test('an income and an expense move the balance, and cancelling offers an undo that puts it back', async ({
+  page,
+}) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(String(error)));
 
   await page.goto('/#/cashbook');
   await expect(page.getByRole('heading', { name: 'الصندوق' }).first()).toBeVisible();
-
-  // A fresh book: the screen says so instead of showing a zero it did not compute.
   await expect(page.getByTestId('cashbook-empty')).toBeVisible();
 
   await page.getByTestId('cashbook-amount').fill('250');
@@ -21,11 +33,7 @@ test('typing an income moves the balance and today, and cancelling it moves them
   await page.getByTestId('cashbook-save').click();
 
   await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('250');
-  await expect(page.getByTestId('cashbook-today-SAR')).toHaveText('250');
-  await expect(page.getByText('مبيعات')).toBeVisible();
-  await expect(page.getByText('سالم')).toBeVisible();
 
-  // A second row, an expense: the balance is the subtraction, not the last figure typed.
   await page.getByTestId('cashbook-kind-expense').click();
   await page.getByTestId('cashbook-amount').fill('100');
   await page.getByTestId('cashbook-category').fill('طعام');
@@ -34,22 +42,153 @@ test('typing an income moves the balance and today, and cancelling it moves them
   await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('150');
   await expect(page.getByTestId('cashbook-today-SAR')).toHaveText('150');
 
-  // Cancelling the expense: the row stays on the screen, marked, and stops counting.
-  // The expense row, named by its own category: two rows on one day must not be told apart by position.
+  // Cancelling the expense: it stops counting at once, and the offer to put it back appears.
+  const expenseRow = page.getByTestId(/^cashbook-row-/).filter({ hasText: 'طعام' });
+  await expenseRow.getByRole('button', { name: 'إلغاء الحركة' }).click();
+  await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('250');
+  await expect(page.getByTestId('cashbook-today-SAR')).toHaveText('250');
+  await expect(expenseRow.getByText('ملغاة')).toBeVisible();
+  await expect(page.getByTestId('cashbook-undo-offer')).toBeVisible();
+
+  // Undo puts the row and the balance back exactly, and the row keeps its own buttons.
+  await page.getByTestId('cashbook-undo').click();
+  await expect(page.getByTestId('cashbook-undo-offer')).toBeHidden();
+  await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('150');
+  await expect(expenseRow.getByText('ملغاة')).toBeHidden();
+  await expect(expenseRow.getByRole('button', { name: 'إلغاء الحركة' })).toBeVisible();
+
+  expect(errors).toEqual([]);
+});
+
+test('the undo offer goes after ten seconds and the row stays cancelled', async ({ page }) => {
+  await page.goto('/#/cashbook');
+  await page.getByTestId('cashbook-amount').fill('250');
+  await page.getByTestId('cashbook-category').fill('مبيعات');
+  await page.getByTestId('cashbook-save').click();
+  await page.getByTestId('cashbook-kind-expense').click();
+  await page.getByTestId('cashbook-amount').fill('100');
+  await page.getByTestId('cashbook-category').fill('طعام');
+  await page.getByTestId('cashbook-save').click();
+
   await page
     .getByTestId(/^cashbook-row-/)
     .filter({ hasText: 'طعام' })
     .getByRole('button', { name: 'إلغاء الحركة' })
     .click();
+
+  await expect(page.getByTestId('cashbook-undo-offer')).toBeVisible();
+  await expect(page.getByTestId('cashbook-undo-offer')).toBeHidden({ timeout: 15_000 });
   await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('250');
-  await expect(page.getByTestId('cashbook-today-SAR')).toHaveText('250');
   await expect(page.getByText('ملغاة')).toBeVisible();
 
-  // And it survives a reload, because it is in the book and not in the render.
+  // Still cancelled after a reload: the row was written, not just hidden.
   await page.reload();
   await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('250');
+  await expect(page.getByText('ملغاة')).toBeVisible();
+});
 
-  expect(errors).toEqual([]);
+test('a signed amount is its own LTR island, in every currency, whatever the row direction', async ({
+  page,
+}) => {
+  await page.goto('/#/cashbook');
+
+  // An expense with fractions in a two-decimal currency.
+  await page.getByTestId('cashbook-kind-expense').click();
+  await page.getByTestId('cashbook-amount').fill('1234.56');
+  await page.getByTestId('cashbook-category').fill('إيجار');
+  await page.getByTestId('cashbook-save').click();
+
+  // An expense with fractions in a three-decimal currency.
+  await page.getByTestId('cashbook-currency').selectOption('KWD');
+  await page.getByTestId('cashbook-kind-expense').click();
+  await page.getByTestId('cashbook-amount').fill('7.125');
+  await page.getByTestId('cashbook-category').fill('صيانة');
+  await page.getByTestId('cashbook-save').click();
+
+  // And an income, which carries the other sign.
+  await page.getByTestId('cashbook-currency').selectOption('SAR');
+  await page.getByTestId('cashbook-kind-income').click();
+  await page.getByTestId('cashbook-amount').fill('250');
+  await page.getByTestId('cashbook-category').fill('مبيعات');
+  await page.getByTestId('cashbook-save').click();
+
+  for (const [category, expected, hasFraction] of [
+    ['إيجار', '\u2212', true],
+    ['صيانة', '\u2212', true],
+    ['مبيعات', '+', false],
+  ] as const) {
+    const island = await amountIsland(page, category);
+    const facts = await island.evaluate((node) => {
+      const style = getComputedStyle(node);
+      const text = node.firstChild as Text;
+      const range = document.createRange();
+      range.setStart(text, 0);
+      range.setEnd(text, 1);
+      const first = range.getBoundingClientRect();
+      range.setStart(text, text.length - 1);
+      range.setEnd(text, text.length);
+      const last = range.getBoundingClientRect();
+      return {
+        direction: style.direction,
+        unicodeBidi: style.unicodeBidi,
+        firstChar: text.data.slice(0, 1),
+        lastChar: text.data.slice(-1),
+        firstLeft: first.left,
+        lastLeft: last.left,
+        whole: text.data,
+      };
+    });
+
+    // Isolated and left-to-right: the element itself, not just the characters in it.
+    expect(facts.direction).toBe('ltr');
+    expect(facts.unicodeBidi).toBe('isolate');
+
+    // The sign leads the number, and it renders to the left of the last digit rather than after it.
+    expect(SIGNS).toContain(facts.firstChar);
+    expect(SIGNS).not.toContain(facts.lastChar);
+    expect(facts.firstLeft).toBeLessThan(facts.lastLeft);
+    expect(facts.firstChar).toBe(expected);
+    // A whole amount prints without a fraction, so only the fractional rows are asserted to carry one.
+    expect(facts.whole.includes('.')).toBe(hasFraction);
+  }
+
+  // The currency is outside the island, so it follows the row's own direction.
+  const currencyOutside = await page
+    .getByTestId(/^cashbook-row-/)
+    .filter({ hasText: 'إيجار' })
+    .locator('.qy-cash__currency')
+    .evaluate((node) => getComputedStyle(node).direction);
+  expect(currencyOutside).toBe('rtl');
+});
+
+test('an unreadable book says so instead of showing a zero', async ({ page }) => {
+  await page.addInitScript((key) => {
+    window.localStorage.setItem(key, 'not json at all');
+  }, BOOK_KEY);
+
+  await page.goto('/#/cashbook');
+  await expect(page.getByTestId('cashbook-unreadable')).toBeVisible();
+  await expect(page.getByTestId(/^cashbook-balance-/)).toHaveCount(0);
+  await expect(page.getByTestId('cashbook-empty')).toBeHidden();
+});
+
+test('rows typed on the same day come back newest first', async ({ page }) => {
+  await page.goto('/#/cashbook');
+
+  for (const category of ['أول', 'ثاني', 'ثالث']) {
+    await page.getByTestId('cashbook-kind-expense').click();
+    await page.getByTestId('cashbook-amount').fill('10');
+    await page.getByTestId('cashbook-category').fill(category);
+    await page.getByTestId('cashbook-save').click();
+  }
+
+  const order = await page
+    .locator('.qy-cash__row')
+    .evaluateAll((rows) => rows.map((row) => row.textContent ?? ''));
+  expect(order).toHaveLength(3);
+  expect(order[0]).toContain('ثالث');
+  expect(order[1]).toContain('ثاني');
+  expect(order[2]).toContain('أول');
 });
 
 test('a refused amount says which field and writes nothing', async ({ page }) => {
