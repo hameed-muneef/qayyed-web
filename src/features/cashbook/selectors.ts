@@ -2,6 +2,7 @@ import type { CashItem, CashKind } from '../../domain/types';
 import { addAmounts, formatIn, minor, parseAmountIn, subtractAmounts, type Minor } from '../../domain/money';
 import { isFuture, isIsoDate } from '../../lib/dates';
 import { isReservedCategory } from './reserved';
+import { isCashMethod, type CashMethod } from './store';
 
 /**
  * Every figure the cashbook shows is computed here from the rows, never kept beside them.
@@ -116,6 +117,8 @@ export interface DraftInput {
   readonly party: string;
   readonly note: string;
   readonly dateIso: string;
+  /** How the money moved. Cash is the default the form opens in, and the only method that reaches the drawer. */
+  readonly method: CashMethod;
 }
 
 export type DraftResult =
@@ -129,9 +132,13 @@ export type DraftResult =
         readonly party: string | null;
         readonly note: string | null;
         readonly dateIso: string;
+        readonly method: CashMethod;
       };
     }
-  | { readonly ok: false; readonly reason: 'amount' | 'category' | 'reserved' | 'date' | 'future' };
+  | {
+      readonly ok: false;
+      readonly reason: 'amount' | 'method' | 'category' | 'reserved' | 'date' | 'future';
+    };
 
 /**
  * What a save is allowed to write. Every refusal names the field it came from so the screen can say which one,
@@ -143,6 +150,10 @@ export type DraftResult =
 export function readDraft(input: DraftInput, today: string): DraftResult {
   const amountMinor = parseAmountIn(input.currency, input.amountText.trim());
   if (amountMinor === null || amountMinor <= 0) return { ok: false, reason: 'amount' };
+
+  // The method is a closed list, and it is not defaulted here: a save that names none is a save that would have to
+  // guess whether the money is in the drawer.
+  if (!isCashMethod(input.method)) return { ok: false, reason: 'method' };
 
   const category = input.category.trim();
   if (category.length === 0) return { ok: false, reason: 'category' };
@@ -165,6 +176,7 @@ export function readDraft(input: DraftInput, today: string): DraftResult {
       party: party.length === 0 ? null : party,
       note: note.length === 0 ? null : note,
       dateIso,
+      method: input.method,
     },
   };
 }

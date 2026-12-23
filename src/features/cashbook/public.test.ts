@@ -20,6 +20,7 @@ function row(over: Omit<Partial<Row>, 'amountMinor'> & { readonly amountMinor: n
     dateIso: over.dateIso ?? TODAY,
     note: over.note ?? null,
     party: over.party ?? null,
+    method: over.method ?? 'cash',
     cancelled: over.cancelled ?? false,
     cancelledAt: over.cancelledAt ?? null,
     source: over.source,

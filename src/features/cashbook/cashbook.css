@@ -54,11 +54,16 @@
   flex-direction: column;
   gap: 0.25rem;
   font-size: 0.95rem;
+  /* A grid track may not be widened by its content: a select holding a long currency name, or a date input, would
+     otherwise push the whole page sideways on a narrow screen. */
+  min-width: 0;
 }
 
 .qy-cash__field input,
 .qy-cash__field select {
   font: inherit;
+  min-width: 0;
+  max-width: 100%;
   padding: 0.4rem 0.5rem;
   border: 1px solid var(--qy-border, #d8dee6);
   border-radius: 0.5rem;
@@ -66,9 +71,17 @@
   color: inherit;
 }
 
+/* The two kind buttons wrap instead of forcing the row wider than the screen: at 260px with a doubled root font
+   they are wider than the page, and a row that cannot wrap takes the whole document with it. */
 .qy-cash__kind {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+.qy-cash__kind button {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .qy-cash__kind button[aria-pressed='true'] {
@@ -133,13 +146,6 @@
   unicode-bidi: isolate;
   direction: ltr;
   font-variant-numeric: tabular-nums;
-}
-
-.qy-cash__scope {
-  font-size: 0.85rem;
-  color: #52606d;
-  border-inline-start: 3px solid #cbd2d9;
-  padding-inline-start: 0.6rem;
 }
 
 .qy-cash__undo {

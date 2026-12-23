@@ -16,6 +16,7 @@ import { exponentOf } from '../../domain/currencies';
 import { amountTextPlain } from '../../domain/money';
 import type { CashItem } from '../../domain/types';
 import { feedOf } from './selectors';
+import { isCashMethod, type CashMethod } from './store';
 
 /** The byte-order mark Excel needs to read a UTF-8 file as UTF-8. */
 export const CSV_BOM = '\uFEFF';
@@ -27,6 +28,7 @@ export const CSV_HEADERS = [
   'الطرف',
   'المبلغ',
   'العملة',
+  'طريقة الدفع',
   'المصدر',
   'المرجع',
   'ملاحظة',
@@ -34,6 +36,20 @@ export const CSV_HEADERS = [
 ] as const;
 
 const KIND_TEXT: Readonly<Record<CashItem['kind'], string>> = { INCOME: 'دخل', EXPENSE: 'مصروف' };
+
+/** The method as the file names it. A mirrored row states none: the ledger does not record one. */
+const METHOD_TEXT: Readonly<Record<CashMethod, string>> = {
+  cash: 'نقدًا',
+  transfer: 'تحويل بنكي',
+  card: 'بطاقة',
+  cheque: 'شيك',
+  wallet: 'محفظة',
+};
+
+function methodText(item: CashItem): string {
+  if (item.source !== 'MANUAL' || !isCashMethod(item.transactionType)) return '';
+  return METHOD_TEXT[item.transactionType];
+}
 
 const SOURCE_TEXT: Readonly<Record<CashItem['source'], string>> = {
   MANUAL: 'يدوي',
@@ -58,6 +74,7 @@ export function csvRows(items: readonly CashItem[]): readonly (readonly string[]
       item.partyName ?? '',
       amountTextPlain(item.amountMinor, exponentOf(item.currency)),
       item.currency,
+      methodText(item),
       SOURCE_TEXT[item.source],
       item.reference ?? '',
       item.note ?? '',

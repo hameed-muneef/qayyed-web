@@ -12,10 +12,12 @@ import { isReservedCategory } from './reserved';
 import { FiltersBar } from './FiltersBar';
 import { ClosingPanel } from './ClosingPanel';
 import { cashStrings as S } from './strings';
+import { CASH_METHODS, type CashMethod } from './store';
 import { useCashbook } from './useCashbook';
 
-const REASONS: Record<'amount' | 'category' | 'reserved' | 'date' | 'future', string> = {
+const REASONS: Record<'amount' | 'method' | 'category' | 'reserved' | 'date' | 'future', string> = {
   amount: S.amountRefused,
+  method: S.methodRefused,
   category: S.categoryRefused,
   reserved: S.reservedRefused,
   date: S.dateRefused,
@@ -27,10 +29,20 @@ interface FormState {
   readonly amountText: string;
   readonly currency: string;
   readonly category: string;
+  readonly method: CashMethod;
   readonly party: string;
   readonly note: string;
   readonly dateIso: string;
 }
+
+/** The method labels, in the order CASH_METHODS lists them, so the form and the store cannot drift apart. */
+const METHOD_LABELS: Readonly<Record<CashMethod, string>> = {
+  cash: S.methodCash,
+  transfer: S.methodTransfer,
+  card: S.methodCard,
+  cheque: S.methodCheque,
+  wallet: S.methodWallet,
+};
 
 /**
  * The form before a currency is chosen. The currency is not here: it comes from openingCurrency(), which reads
@@ -40,6 +52,8 @@ const EMPTY_FORM: Omit<FormState, 'currency'> = {
   kind: 'INCOME',
   amountText: '',
   category: '',
+  // Cash is the drawer's own money: a merchant who says nothing else is counting this row tonight.
+  method: 'cash',
   party: '',
   note: '',
   dateIso: todayIso(),
@@ -134,10 +148,6 @@ export default function CashbookScreen() {
     <section className="qy-cash" dir="rtl">
       <h1 className="qy-cash__heading">{S.heading}</h1>
       <p className="qy-muted">{S.intro}</p>
-      <p className="qy-cash__scope" data-testid="cashbook-scope-note">
-        {S.scopeNote}
-      </p>
-
       {readState === 'unreadable' ? (
         <p className="qy-cash__error" role="alert" data-testid="cashbook-unreadable">
           {S.unreadable}
@@ -266,6 +276,21 @@ export default function CashbookScreen() {
             {CURRENCIES.map((currency) => (
               <option key={currency.code} value={currency.code}>
                 {currency.code} — {currency.nameAr}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="qy-cash__field">
+          {S.method}
+          <select
+            data-testid="cashbook-method"
+            value={form.method}
+            onChange={(event) => set('method', event.target.value as CashMethod)}
+          >
+            {CASH_METHODS.map((method) => (
+              <option key={method} value={method}>
+                {METHOD_LABELS[method]}
               </option>
             ))}
           </select>

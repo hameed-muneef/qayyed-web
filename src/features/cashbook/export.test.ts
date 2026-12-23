@@ -50,23 +50,36 @@ describe('the CSV file', () => {
     expect(sar?.[4]?.includes(',')).toBe(false);
   });
 
-  it('says what each row is: direction, source, reference and whether it still stands', () => {
+  it('says what each row is: direction, method, source, reference and whether it still stands', () => {
     const rows = csvRows([
-      item({ id: 'a', kind: 'EXPENSE', amountMinor: 100, note: 'غداء', partyName: 'سالم' }),
+      item({
+        id: 'a',
+        kind: 'EXPENSE',
+        amountMinor: 100,
+        note: 'غداء',
+        partyName: 'سالم',
+        transactionType: 'cash',
+      }),
       item({ id: 'b', kind: 'INCOME', amountMinor: 100, source: 'AUTO_CUSTOMER', reference: 'P-000001' }),
       item({ id: 'c', kind: 'EXPENSE', amountMinor: 100, cancelled: true }),
+      item({ id: 'd', kind: 'INCOME', amountMinor: 100, transactionType: 'transfer' }),
     ]);
     // Found by what they are, not by where they sit: the feed's order is its own rule, tested above.
-    const typed = rows.find((row) => row[6] === 'يدوي' && row[9] === 'نشطة');
-    const collected = rows.find((row) => row[6] === 'تحصيل عميل');
-    const cancelled = rows.find((row) => row[9] === 'ملغاة');
+    const typed = rows.find((row) => row[3] === 'سالم');
+    const collected = rows.find((row) => row[7] === 'تحصيل عميل');
+    const cancelled = rows.find((row) => row[10] === 'ملغاة');
+    const transferred = rows.find((row) => row[6] === 'تحويل بنكي');
     expect(typed?.slice(1, 4)).toEqual(['مصروف', 'طعام', 'سالم']);
-    expect(typed?.[6]).toBe('يدوي');
-    expect(typed?.[9]).toBe('نشطة');
+    expect(typed?.[7]).toBe('يدوي');
+    expect(typed?.[10]).toBe('نشطة');
+    // A typed row states its method; the ledger's row states none, because the ledger does not record one.
+    expect(typed?.[6]).toBe('نقدًا');
+    expect(collected?.[6]).toBe('');
+    expect(transferred?.[1]).toBe('دخل');
     expect(collected?.[1]).toBe('دخل');
-    expect(collected?.[6]).toBe('تحصيل عميل');
-    expect(collected?.[7]).toBe('P-000001');
-    expect(cancelled?.[9]).toBe('ملغاة');
+    expect(collected?.[7]).toBe('تحصيل عميل');
+    expect(collected?.[8]).toBe('P-000001');
+    expect(cancelled?.[10]).toBe('ملغاة');
   });
 
   it('keeps the feed order, so the file and the screen show the same first row', () => {

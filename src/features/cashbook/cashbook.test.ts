@@ -11,7 +11,7 @@ import {
   totalsFor,
   type DraftInput,
 } from './selectors';
-import { cashbookStore, isRowList, toCashItem, type CashRow } from './store';
+import { cashbookStore, isRowList, migrateRows, methodOf, toCashItem, type CashRow } from './store';
 
 const TODAY = '2026-12-23';
 const YESTERDAY = '2026-12-22';
@@ -48,6 +48,7 @@ function draft(over: Partial<DraftInput> = {}): DraftInput {
     party: '',
     note: '',
     dateIso: TODAY,
+    method: 'cash',
     ...over,
   };
 }
@@ -208,6 +209,22 @@ describe('a save refuses what it cannot store', () => {
   it('accepts today itself', () => {
     expect(readDraft(draft({ dateIso: TODAY }), TODAY).ok).toBe(true);
   });
+
+  it('carries the method the merchant chose into the row it writes', () => {
+    const result = readDraft(draft({ method: 'transfer' }), TODAY);
+    expect(result.ok).toBe(true);
+    expect(result.ok ? result.value.method : null).toBe('transfer');
+  });
+
+  it('refuses a save that names no method the book knows', () => {
+    // The method decides whether the money is in the drawer tonight, so it is never guessed at save time.
+    for (const method of ['', 'bank', 'CASH']) {
+      expect(readDraft(draft({ method: method as DraftInput['method'] }), TODAY)).toEqual({
+        ok: false,
+        reason: 'method',
+      });
+    }
+  });
 });
 
 describe('the store', () => {
@@ -244,6 +261,55 @@ describe('the store', () => {
 
   it('is the store the screen writes through, on its own key', () => {
     expect(cashbookStore.key).toBe('qy.cashbook.entries');
+  });
+
+  it('reads a row written before the method existed as cash, which is what it counted as', () => {
+    const v1Row = {
+      id: 'row-1',
+      kind: 'INCOME',
+      category: 'مبيعات',
+      currency: 'SAR',
+      amountMinor: 500,
+      dateIso: TODAY,
+      note: null,
+      party: null,
+      cancelled: false,
+      cancelledAt: null,
+    };
+    const backend = createMemoryBackend();
+    backend.setItem('qy.cashbook.entries', JSON.stringify({ v: 1, data: [v1Row] }));
+    const store = defineStore<CashRow[]>(
+      'qy.cashbook.entries',
+      { version: 2, initial: () => [], migrate: migrateRows, validate: isRowList },
+      backend,
+    );
+
+    const [migrated] = store.get();
+    expect(store.readState()).toBe('ok');
+    expect(migrated?.method).toBe('cash');
+    expect(migrated?.amountMinor).toBe(500);
+
+    // A payload from a version this build cannot read is refused, not guessed at.
+    expect(() => migrateRows([v1Row], 7)).toThrow();
+    expect(() => migrateRows('not a list', 1)).toThrow();
+  });
+
+  it('reads a row that states no method as cash, and keeps a stated one', () => {
+    const base: CashRow = {
+      id: 'row-1',
+      kind: 'EXPENSE',
+      category: 'طعام',
+      currency: 'SAR',
+      amountMinor: minor(1_000),
+      dateIso: TODAY,
+      note: null,
+      party: null,
+      cancelled: false,
+      cancelledAt: null,
+    };
+    expect(methodOf(base)).toBe('cash');
+    expect(methodOf({ ...base, method: 'cheque' })).toBe('cheque');
+    expect(toCashItem({ ...base, method: 'wallet' }).transactionType).toBe('wallet');
   });
 
   it('maps a stored row to the feed shape with the source the merchant typed it under', () => {
