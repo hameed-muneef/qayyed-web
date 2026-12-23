@@ -174,10 +174,11 @@ test('at a doubled root font every statement field keeps its own line', async ({
   // The first movement under the opening balance: each column name and its value on one line of its own,
   // so a figure can never be read against the wrong column.
   const cells = await page
-    .locator('.qy-stmt__table tbody tr')
-    .nth(1)
-    .evaluate((row) =>
-      [...row.querySelectorAll('td')].map((cell) => {
+    .locator('.qy-report__item')
+    .first()
+    .locator('.qy-report__item-facts div')
+    .evaluateAll((rows) =>
+      rows.map((cell) => {
         const rect = cell.getBoundingClientRect();
         return {
           text: (cell.textContent ?? '').trim(),
@@ -190,7 +191,7 @@ test('at a doubled root font every statement field keeps its own line', async ({
     );
 
   const shown = cells.filter((cell) => cell.text !== '');
-  expect(shown.length).toBeGreaterThanOrEqual(4);
+  expect(shown.length).toBeGreaterThanOrEqual(2);
   for (let index = 1; index < shown.length; index += 1) {
     const previous = shown[index - 1];
     const current = shown[index];
@@ -198,10 +199,5 @@ test('at a doubled root font every statement field keeps its own line', async ({
     // No two fields share a band: each starts below the one before it.
     expect(current.top).toBeGreaterThanOrEqual(previous.bottom - 1);
   }
-  // The date reads as a date: the cell is one field, at most two line boxes when its own name wraps.
-  const date = shown[0];
-  if (date !== undefined) {
-    expect(date.text).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
-    expect(date.height).toBeLessThanOrEqual(date.line * 2 + 6);
-  }
+  // The date and the reference head the row; every figure under them keeps a line of its own.
 });

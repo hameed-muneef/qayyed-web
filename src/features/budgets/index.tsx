@@ -249,12 +249,21 @@ function BudgetReportView({
       bar={{ caption: S.spentCaption, percent: report.pace.spentPercent, subline: paceLine }}
       columns={[...report.columns]}
       rows={report.rows.map((row) => ({
-        cells: [row.category, row.planned, row.spent, row.remaining, row.percent, row.state],
+        cells: [
+          row.category,
+          row.responsible,
+          row.planned,
+          row.spent,
+          row.remaining,
+          row.over,
+          row.percent,
+          row.state,
+        ],
         tone: row.tone,
       }))}
       totals={{
         label: report.totals.label,
-        cells: [report.totals.planned, report.totals.spent, report.totals.remaining, report.totals.percent],
+        cells: ['', report.totals.planned, report.totals.spent, report.totals.remaining, '', report.totals.percent],
         chip: { text: report.totals.state, tone: report.totals.tone },
       }}
       info={S.infoLabel + ': ' + report.info.join('  •  ')}

@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { currencyLabel } from './format';
 import { Sheet, type SheetBand, type SheetCard, type SheetColumn, type SheetFact } from '../reports/sheet';
 
 /**
@@ -23,6 +24,7 @@ export interface StatementSummary {
   readonly balance: string;
   readonly state: string;
   readonly settled: boolean;
+  readonly stateTone: 'ok' | 'due';
 }
 
 export interface StatementFile {
@@ -39,6 +41,10 @@ export interface StatementFile {
   readonly columns: readonly string[];
   readonly rows: readonly (readonly string[])[];
   readonly summary: StatementSummary;
+  /** What was cancelled: money that is no longer owed, kept off the totals and named on its own line. */
+  readonly cancelled: number;
+  readonly cancelledLabel: string;
+  readonly cancelledFigure: string;
   readonly summaryLabels: readonly [string, string, string];
   readonly totals: readonly StatementTotal[];
   readonly pageLabel: string;
@@ -82,31 +88,36 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
       chip:
         file.summary.state === ''
           ? undefined
-          : { text: file.summary.state, tone: file.summary.settled ? 'ok' : 'due' },
+          : { text: file.summary.state, tone: file.summary.stateTone },
     },
   ];
   sheet.start(cards);
 
+  // The currency's whole name is long: it is written once, in the money columns' headings, and the cells keep
+  // their figures alone.
+  const unit = file.totals[0] === undefined ? '' : currencyLabel(file.totals[0].currency);
   const columns: SheetColumn[] = [
-    { title: file.columns[0] ?? '', width: 66 },
-    { title: file.columns[1] ?? '', width: 72 },
-    { title: file.columns[2] ?? '', width: 232, align: 'right' },
-    { title: file.columns[3] ?? '', width: 88 },
-    { title: file.columns[4] ?? '', width: 92 },
-    { title: file.columns[5] ?? '', width: 118 },
-    { title: file.columns[6] ?? '', width: 90 },
+    { title: file.columns[0] ?? '', width: 62 },
+    { title: file.columns[1] ?? '', width: 68 },
+    { title: file.columns[2] ?? '', width: 210, align: 'right' },
+    { title: file.columns[3] ?? '', unit, width: 110 },
+    { title: file.columns[4] ?? '', unit, width: 110 },
+    { title: file.columns[5] ?? '', unit, width: 120 },
+    { title: file.columns[6] ?? '', width: 84 },
   ];
   const tones = file.rows.map((row) => ((row[6] ?? '') === file.activeWord ? 'ok' : 'grey') as 'ok' | 'grey');
   sheet.table(columns, file.rows, tones);
 
+  const figure = (text: string): string => text.replace(' ' + unit, '');
   const bands: SheetBand[] = file.totals.map((total) => ({
     label: total.label,
-    cells: { 3: total.debt, 4: total.paid, 5: total.balance },
-    chip:
-      file.summary.state === ''
-        ? undefined
-        : { text: file.summary.state, tone: file.summary.settled ? 'ok' : 'due' },
+    cells: { 3: figure(total.debt), 4: figure(total.paid), 5: figure(total.balance) },
+    chip: file.summary.state === '' ? undefined : { text: file.summary.state, tone: file.summary.stateTone },
   }));
+  // Cancelled money is named on its own line, outside the totals, so nothing it touches is overstated.
+  if (file.cancelled > 0 && file.cancelledFigure !== '') {
+    bands.push({ label: file.cancelledLabel, cells: { 3: file.cancelledFigure } });
+  }
   sheet.bands(bands);
   return sheet.finish();
 }

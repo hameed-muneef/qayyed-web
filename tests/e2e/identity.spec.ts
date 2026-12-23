@@ -181,26 +181,24 @@ test.describe('the app is the Compose app', () => {
 test.describe('the statement is the document', () => {
   test.use({ viewport: { width: 900, height: 900 } });
 
-  test('eight columns, in the order StatementPdf.kt writes them', async ({ page }) => {
+  test('seven columns, in the order the document writes them', async ({ page }) => {
     await seed(page);
     await page.goto('/#/debts');
     await page.getByText('بقانة البركة').first().click();
-    const headers = page.locator('.qy-stmt__table thead th');
+    const headers = page.locator('.qy-report__table thead th');
     await expect(headers).toHaveText([
       'التاريخ',
       'الرقم',
       'البيان',
-      'ما تم دفعه',
       'دين',
+      'ما تم دفعه',
       'الرصيد بعد الحركة',
-      'حالة الرصيد',
-      'إلغاء',
+      'الحالة',
     ]);
     // The running balance is the account's, row by row: 120,000 then 80,000 after a 40,000 payment.
-    const balances = page.locator('.qy-stmt__table tbody tr td:nth-child(6)');
-    await expect(balances.nth(0)).toHaveText('0');
-    await expect(balances.nth(1)).toHaveText('120,000');
-    await expect(balances.nth(2)).toHaveText('80,000');
+    const balances = page.locator('.qy-report__table tbody tr td:nth-child(6)');
+    await expect(balances.nth(0)).toHaveText('120,000');
+    await expect(balances.nth(1)).toHaveText('80,000');
   });
 });
 
@@ -211,7 +209,7 @@ test.describe('the statement at 360px', () => {
     await seed(page);
     await page.goto('/#/debts');
     await page.getByText('بقانة البركة').first().click();
-    const row = page.getByTestId('statement-row').first();
+    const row = page.locator('.qy-report__item').first();
     await expect(row).toBeVisible();
     const box = await page.evaluate(() => ({
       scroll: document.documentElement.scrollWidth,

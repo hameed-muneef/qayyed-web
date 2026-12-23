@@ -48,6 +48,7 @@ export interface ReportSheetProps {
   readonly actions?: ReactNode;
   /** Rows are striped unless the report asks for plain hairlines. */
   readonly zebra?: boolean;
+  readonly rowTestId?: string;
 }
 
 export function ReportHeader({
@@ -119,8 +120,10 @@ export function ReportTable({
   columns,
   rows,
   totals,
-}: Pick<ReportSheetProps, 'columns' | 'rows' | 'totals'>) {
+  rowTestId,
+}: Pick<ReportSheetProps, 'columns' | 'rows' | 'totals' | 'rowTestId'>) {
   return (
+    <>
     <div className="qy-report__scroll">
       <table className="qy-report__table">
         <thead>
@@ -136,7 +139,7 @@ export function ReportTable({
           {rows.map((row, index) => {
             const last = row.cells.length - 1;
             return (
-              <tr key={String(index)} data-alt={index % 2 === 1 ? 'yes' : 'no'}>
+              <tr key={String(index)} data-alt={index % 2 === 1 ? 'yes' : 'no'} data-testid={rowTestId ?? 'report-row'}>
                 {row.cells.map((cell, columnIndex) =>
                   columnIndex === last ? (
                     <td key={columnIndex}>
@@ -177,6 +180,33 @@ export function ReportTable({
         </tfoot>
       </table>
     </div>
+      <ul className="qy-report__list">
+        {rows.map((row, index) => (
+          <li key={String(index)} className="qy-report__item">
+            <p className="qy-report__item-head">
+              <span>{row.cells[0]}</span>
+              <span>{row.cells[1]}</span>
+            </p>
+            <p className="qy-report__item-title">{row.cells[2]}</p>
+            <dl className="qy-report__item-facts">
+              {row.cells.slice(3, row.cells.length - 1).map((cell, cellIndex) =>
+                cell === '' ? null : (
+                  <div key={cellIndex}>
+                    <dt>{columns[cellIndex + 3]}</dt>
+                    <dd>{cell}</dd>
+                  </div>
+                ),
+              )}
+            </dl>
+            {row.cells[row.cells.length - 1] === '' ? null : (
+              <span className="qy-report__chip" data-tone={row.tone ?? 'grey'}>
+                {row.cells[row.cells.length - 1]}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -200,7 +230,7 @@ export function ReportSheet(props: ReportSheetProps) {
       {props.actions === undefined ? null : <div className="qy-report__actions">{props.actions}</div>}
       <SummaryCards cards={props.cards} />
       {props.bar === undefined ? null : <PaceBar bar={props.bar} />}
-      <ReportTable columns={props.columns} rows={props.rows} totals={props.totals} />
+      <ReportTable columns={props.columns} rows={props.rows} totals={props.totals} rowTestId={props.rowTestId} />
       {props.info === undefined ? null : <p className="qy-report__info">{props.info}</p>}
       <ReportFooter footer={props.footer} />
     </article>

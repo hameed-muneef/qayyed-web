@@ -47,19 +47,23 @@ export async function budgetReportPdf(
   // cells to their figures: a figure that wraps is a figure nobody can read.
   const unit = report.currencyLabel;
   const columns: SheetColumn[] = [
-    { title: report.columns[0] ?? '', width: 180, align: 'right' },
-    { title: report.columns[1] ?? '', unit, width: 130 },
-    { title: report.columns[2] ?? '', unit, width: 130 },
-    { title: report.columns[3] ?? '', unit, width: 130 },
-    { title: report.columns[4] ?? '', width: 70 },
-    { title: report.columns[5] ?? '', width: 90 },
+    { title: report.columns[0] ?? '', width: 140, align: 'right' },
+    { title: report.columns[1] ?? '', width: 90 },
+    { title: report.columns[2] ?? '', unit, width: 105 },
+    { title: report.columns[3] ?? '', unit, width: 105 },
+    { title: report.columns[4] ?? '', unit, width: 95 },
+    { title: report.columns[5] ?? '', unit, width: 85 },
+    { title: report.columns[6] ?? '', width: 60 },
+    { title: report.columns[7] ?? '', width: 85 },
   ];
   const figure = (text: string): string => text.replace(' ' + report.currencyLabel, '');
   const rows = report.rows.map((row) => [
     row.category,
+    row.responsible,
     figure(row.planned),
     figure(row.spent),
     figure(row.remaining),
+    figure(row.over),
     row.percent,
     row.state,
   ]);
@@ -73,10 +77,10 @@ export async function budgetReportPdf(
     {
       label: report.totals.label,
       cells: {
-        1: report.totals.planned,
-        2: report.totals.spent,
-        3: report.totals.remaining,
-        4: report.totals.percent,
+        2: figure(report.totals.planned),
+        3: figure(report.totals.spent),
+        4: figure(report.totals.remaining),
+        6: report.totals.percent,
       },
       chip: { text: report.totals.state, tone: report.totals.tone },
     },

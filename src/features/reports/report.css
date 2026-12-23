@@ -269,6 +269,98 @@
   font-size: 0.72rem;
 }
 
+/* On a phone the three cards stack, one to a row, instead of squeezing into a third of the width. */
+@media (max-width: 560px) {
+  .qy-report__cards {
+    grid-template-columns: 1fr;
+  }
+
+  .qy-report__card {
+    justify-items: start;
+  }
+
+  .qy-report__brand {
+    order: 1;
+    inline-size: 100%;
+    justify-content: flex-start;
+  }
+
+  .qy-report__identity {
+    order: 2;
+    inline-size: 100%;
+  }
+
+  .qy-report__head {
+    flex-direction: column;
+  }
+}
+
+.qy-report__list {
+  display: none;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  gap: var(--qy-s-2);
+}
+
+.qy-report__item {
+  border: 1px solid var(--qy-border);
+  border-radius: 10px;
+  padding: var(--qy-s-2);
+  display: grid;
+  gap: 6px;
+}
+
+.qy-report__item-head {
+  display: flex;
+  justify-content: space-between;
+  color: var(--qy-text-2);
+  font-size: 0.78rem;
+}
+
+.qy-report__item-title {
+  font-size: 0.9rem;
+  color: var(--qy-text);
+}
+
+.qy-report__item-facts {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.qy-report__item-facts div {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.8rem;
+}
+
+.qy-report__item-facts dt {
+  color: var(--qy-text-2);
+}
+
+.qy-report__item-facts dd {
+  margin: 0;
+  color: var(--qy-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A state chip is a badge, not a bar: it stays the width of its own words. */
+.qy-report__item .qy-report__chip {
+  justify-self: start;
+  align-self: start;
+}
+
+@media (max-width: 560px) {
+  .qy-report__scroll {
+    display: none;
+  }
+
+  .qy-report__list {
+    display: grid;
+  }
+}
+
 @media print {
   .qy-report {
     border: 0;

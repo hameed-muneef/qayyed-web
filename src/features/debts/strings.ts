@@ -27,6 +27,7 @@ export const S = {
   stateDueOnYou: 'مستحق عليك',
   rowActive: 'نشط',
   rowCancelled: 'قيد ملغى',
+  cancelledTotal: 'ملغى',
   footerLine: 'تم الإصدار عبر تطبيق قيّد — Qayyed',
   signature: 'توقيع أو ختم المحل:',
   exportClose: 'إغلاق',

@@ -9,7 +9,7 @@ import { expect, test } from './fixtures';
  */
 
 /** The elements that carry a figure the merchant reads: a reference, a date, an amount, a total. */
-const CARRIERS = '.qy-tx__ref, .qy-tx__meta, .qy-tx__amount, .qy-stmt td, .qy-budgets__total-value';
+const CARRIERS = '.qy-tx__ref, .qy-tx__meta, .qy-tx__amount, .qy-report__table td, .qy-report__item-facts dd, .qy-budgets__total-value';
 
 async function clipped(page: import('./fixtures').Page): Promise<string[]> {
   return page.evaluate((selector) => {

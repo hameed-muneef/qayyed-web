@@ -84,15 +84,21 @@ export function StatementTable({ party, entries }: Props) {
   let debt = 0 as Minor;
   let paid = 0 as Minor;
   for (const row of inCurrency) {
+    if (row.reversed) continue;
     if (row.entry.type === 'DEBT') debt = addAmounts(debt, row.entry.amountMinor);
     if (row.entry.type === 'PAYMENT') paid = addAmounts(paid, row.entry.amountMinor);
   }
   const money = (minor: Minor): string => formatIn(active, minor) + ' ' + currencyLabel(active);
-  const stateWord = words.chipWord(side, closing);
+  // Money owed to the merchant is good news and reads green; money the merchant owes is the red one. A settled
+  // account says so in words, not by a missing colour.
+  // The sheet is addressed to the party: what they owe the shop is red and says so, what the shop owes them is
+  // green, and a settled account says «خالص» rather than showing a colour with no words.
   const chip =
-    stateWord === ''
+    closing === 0
       ? { text: S.stateSettled, tone: 'ok' as const }
-      : { text: stateWord, tone: side === 'RECEIVABLE' ? ('ok' as const) : ('due' as const) };
+      : side === 'RECEIVABLE'
+        ? { text: S.stateDueOnYou, tone: 'due' as const }
+        : { text: S.stateDueToYou, tone: 'ok' as const };
 
   const dates = inCurrency.map((row) => row.entry.entryDate).filter((date) => date !== '').sort();
   const periodText =
@@ -109,9 +115,9 @@ export function StatementTable({ party, entries }: Props) {
         formatDay(entry.entryDate),
         entry.reference,
         note === '' ? kind : kind + ' · ' + note,
-        isDebt ? money(entry.amountMinor) : '',
-        isPayment ? money(entry.amountMinor) : '',
-        money(row.balance),
+        isDebt ? formatIn(entry.currency, entry.amountMinor) : '',
+        isPayment ? formatIn(entry.currency, entry.amountMinor) : '',
+        formatIn(entry.currency, row.balance),
         row.reversed ? S.rowCancelled : S.rowActive,
       ],
       tone: row.reversed ? 'grey' : 'ok',
@@ -158,6 +164,7 @@ export function StatementTable({ party, entries }: Props) {
 
       <ReportSheet
         zebra={false}
+        rowTestId="statement-row"
         brand={business.name === '' ? S.title : business.name}
         brandLine={
           business.registry === undefined || business.registry === ''
@@ -189,7 +196,7 @@ export function StatementTable({ party, entries }: Props) {
         totals={{
           label: S.stmt.closing,
           span: 3,
-          cells: [money(debt), money(paid), money(closing)],
+          cells: [formatIn(active, debt), formatIn(active, paid), formatIn(active, closing)],
           chip,
         }}
         footer={{

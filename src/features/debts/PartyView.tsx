@@ -49,7 +49,8 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       let paid = 0;
       let debt = 0;
       for (const row of statement) {
-        if (row.entry.currency !== currency) continue;
+        // A cancelled entry is not money: the cards count what still stands, and the sheet names the rest.
+        if (row.entry.currency !== currency || row.reversed) continue;
         if (row.entry.type === 'PAYMENT') paid += row.entry.amountMinor;
         if (row.entry.type === 'DEBT') debt += row.entry.amountMinor;
       }
@@ -71,6 +72,8 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       S.stmt.colBalanceWord,
     ];
     const rows = statementOf(entries, partyId);
+    // A cell carries the figure; the currency's whole name sits once, in the column's heading.
+    const figure = (currency: string, amount: number): string => formatIn(currency, Math.abs(amount) as Minor);
     const money = (currency: string, amount: number): string =>
       formatIn(currency, Math.abs(amount) as Minor) + ' ' + currencyLabel(currency);
     const codes: string[] = [];
@@ -79,7 +82,8 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       let debt = 0;
       let paid = 0;
       for (const row of rows) {
-        if (row.entry.currency !== currency) continue;
+        // A cancelled entry is not money any more: it is counted on its own line, never in the totals.
+        if (row.entry.currency !== currency || row.reversed) continue;
         if (row.entry.type === 'DEBT') debt += row.entry.amountMinor;
         if (row.entry.type === 'PAYMENT') paid += row.entry.amountMinor;
       }
@@ -102,6 +106,9 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
     const headDebt = preview.find((row) => row.currency === headCurrency)?.debt ?? 0;
     const headBalance = balances.find((row) => row.currency === headCurrency)?.balance ?? 0;
     const headSide = balances.find((row) => row.currency === headCurrency)?.side ?? 'RECEIVABLE';
+    const cancelledMinor = rows
+      .filter((row) => row.reversed && row.entry.currency === headCurrency)
+      .reduce((sum, row) => sum + row.entry.amountMinor, 0) as number;
     return {
       heading: S.statementTitle,
       shopName: business.name === '' ? S.title : business.name,
@@ -114,6 +121,9 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       issuedLabel: S.stmt.issuedOn,
       issued: todayIso(),
       columns,
+      cancelled: cancelledMinor,
+      cancelledLabel: S.cancelledTotal,
+      cancelledFigure: formatIn(headCurrency, Math.abs(cancelledMinor) as Minor),
       rows: rows.map((row) => {
         const kind =
           row.entry.type === 'DEBT' ? S.typeDebt : row.entry.type === 'PAYMENT' ? S.typePayment : S.typeReversal;
@@ -122,9 +132,9 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
           row.entry.entryDate,
           row.entry.reference,
           note === '' ? kind : kind + ' · ' + note,
-          row.entry.type === 'DEBT' ? money(row.entry.currency, row.entry.amountMinor) : '',
-          row.entry.type === 'PAYMENT' ? money(row.entry.currency, row.entry.amountMinor) : '',
-          money(row.entry.currency, row.balance),
+          row.entry.type === 'DEBT' ? figure(row.entry.currency, row.entry.amountMinor) : '',
+          row.entry.type === 'PAYMENT' ? figure(row.entry.currency, row.entry.amountMinor) : '',
+          figure(row.entry.currency, row.balance),
           row.reversed ? S.rowCancelled : S.rowActive,
         ];
       }),
@@ -132,7 +142,8 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
         debt: money(headCurrency, headDebt),
         paid: money(headCurrency, headPaid),
         balance: money(headCurrency, Math.abs(headBalance)),
-        state: headBalance === 0 ? S.stateSettled : headSide === 'RECEIVABLE' ? S.stateDueToYou : S.stateDueOnYou,
+        state: headBalance === 0 ? S.stateSettled : headSide === 'RECEIVABLE' ? S.stateDueOnYou : S.stateDueToYou,
+        stateTone: headBalance === 0 || headSide !== 'RECEIVABLE' ? ('ok' as const) : ('due' as const),
         settled: headBalance === 0,
       },
       summaryLabels: [S.summaryDebt, S.summaryPaid, S.summaryBalance],

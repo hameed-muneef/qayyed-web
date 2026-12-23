@@ -394,13 +394,16 @@ export class Sheet {
   /** A pace bar: how much of the plan is spent, with the line the reader needs under it. */
   bar(caption: string, percent: number, subline: string): void {
     this.y += 4;
+    // The caption and its share sit together on the right, the way a sentence reads.
     this.doc.setFont('NotoNaskh');
     this.doc.setFontSize(9);
     this.ink(SHEET.ink);
-    this.doc.text(shaped(caption), this.right, this.y + 12, { align: 'right' });
+    const captionText = shaped(caption);
+    const captionWidth = this.doc.getTextWidth(captionText);
+    this.doc.text(captionText, this.right, this.y + 12, { align: 'right' });
     this.doc.setFont('helvetica');
     this.ink(SHEET.primary);
-    this.doc.text(String(percent) + '%', this.margin, this.y + 12, { align: 'left' });
+    this.doc.text(String(percent) + '%', this.right - captionWidth - 8, this.y + 12, { align: 'right' });
     this.y += 20;
     const height = 10;
     this.fill(SHEET.headBg);

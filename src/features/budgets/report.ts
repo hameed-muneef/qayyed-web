@@ -18,6 +18,7 @@ export interface BudgetReportRow {
   readonly planned: string;
   readonly spent: string;
   readonly remaining: string;
+  readonly over: string;
   readonly percent: string;
   readonly state: string;
   readonly tone: ReportTone;
@@ -69,6 +70,29 @@ export function stateWord(state: BudgetState | null): { text: string; tone: Repo
   return { text: S.stateUnknown, tone: 'grey' };
 }
 
+/**
+ * What the sheet says about a line, read off its own figures rather than off the worst state in the book.
+ *
+ * A line at 100% is complete, not "spending ahead"; a line past 100% is over; a line with no plan but money
+ * spent has no plan to be measured against at all. A book that cannot be read says so instead of showing a zero
+ * it cannot stand behind.
+ */
+export function lineWord(
+  planned: number,
+  spent: number | null,
+  state: BudgetState | null,
+): { text: string; tone: ReportTone } {
+  if (spent === null) return { text: S.stateUnreadable, tone: 'grey' };
+  if (planned === 0) return spent > 0 ? { text: S.stateNoPlan, tone: 'due' } : { text: S.stateNotStarted, tone: 'grey' };
+  const percent = Math.round((spent * 100) / planned);
+  if (state === 'ENDED') return { text: S.stateEnded, tone: 'info' };
+  if (percent > 100) return { text: S.stateOver, tone: 'due' };
+  if (percent === 100) return { text: S.stateComplete, tone: 'info' };
+  if (percent >= 80) return { text: S.stateNear, tone: 'due' };
+  if (state === 'NOT_STARTED') return { text: S.stateNotStarted, tone: 'grey' };
+  return { text: S.stateOnPace, tone: 'ok' };
+}
+
 function percentOf(part: number, whole: number): number {
   if (whole <= 0) return 0;
   return Math.round((part * 100) / whole);
@@ -78,19 +102,23 @@ export function budgetReport(budget: Budget, progress: BudgetProgress, today: st
   const money = (minor: Minor): string => formatIn(budget.currency, minor) + ' ' + currencyLabel(budget.currency);
   const spent = progress.spent;
   const remaining = progress.remaining;
-  const state = stateWord(progress.state);
+  const state = lineWord(progress.planned, spent, progress.state);
   const spentPercent = spent === null ? 0 : percentOf(spent, progress.planned);
   const elapsedPercent = Math.min(Math.max(spentPercent - (progress.pacePoints ?? 0), 0), 100);
 
   const rows: BudgetReportRow[] = progress.lines.map((row) => {
-    const word = stateWord(row.state);
+    const word = lineWord(row.line.budgetedMinor, row.spent, row.state);
+    const over = (row.spent === null ? 0 : Math.max(row.spent - row.line.budgetedMinor, 0)) as Minor;
     return {
       category: row.line.category,
       responsible: row.line.responsible === '' ? S.noResponsible : row.line.responsible,
       planned: money(row.line.budgetedMinor),
-      spent: row.spent === null ? S.stateUnknown : money(row.spent),
-      remaining: row.remaining === null ? S.stateUnknown : money(absAmount(row.remaining)),
-      percent: row.spent === null ? '' : String(row.percent) + '%',
+      spent: row.spent === null ? S.unavailableMark : money(row.spent),
+      // What is left never goes below zero: the overspend has a column of its own, so nothing is hidden.
+      remaining:
+        row.remaining === null ? S.unavailableMark : row.remaining > 0 ? money(row.remaining) : money(0 as Minor),
+      over: over === 0 ? '' : money(over),
+      percent: row.spent === null || row.line.budgetedMinor === 0 ? S.unavailableMark : String(row.percent) + '%',
       state: word.text,
       tone: word.tone,
     };
@@ -121,8 +149,8 @@ export function budgetReport(budget: Budget, progress: BudgetProgress, today: st
     ],
     cards: {
       planned: money(progress.planned),
-      spent: spent === null ? S.stateUnknown : money(spent),
-      remaining: remaining === null ? S.stateUnknown : money(absAmount(remaining)),
+      spent: spent === null ? S.unavailableMark : money(spent),
+      remaining: remaining === null ? S.unavailableMark : money(absAmount(remaining)),
       chipText: state.text,
       chipTone: state.tone,
     },
@@ -133,13 +161,13 @@ export function budgetReport(budget: Budget, progress: BudgetProgress, today: st
       availableToday: progress.availableToday === null ? null : money(progress.availableToday),
       unclassified: progress.unclassified === null ? S.stateUnknown : money(progress.unclassified),
     },
-    columns: [S.colItem, S.colPlanned, S.colSpent, S.colRemaining, S.colPercent, S.colState],
+    columns: [S.colItem, S.colResponsible, S.colPlanned, S.colSpent, S.colRemaining, S.colOver, S.colPercent, S.colState],
     rows,
     totals: {
       label: S.totalRow,
       planned: money(progress.planned),
-      spent: spent === null ? S.stateUnknown : money(spent),
-      remaining: remaining === null ? S.stateUnknown : money(absAmount(remaining)),
+      spent: spent === null ? S.unavailableMark : money(spent),
+      remaining: remaining === null ? S.unavailableMark : money(absAmount(remaining)),
       percent: String(spentPercent) + '%',
       state: state.text,
       tone: state.tone,
