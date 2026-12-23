@@ -47,6 +47,7 @@ export const S = {
   warnNear: 'قارب 80%',
   unclassified: 'إنفاق غير مصنّف',
   availableToday: 'المتاح اليوم',
+  responsible: 'المسؤول',
   paceAhead: 'أسرع من الوتيرة',
   paceBehind: 'أبطأ من الوتيرة',
   paceOnTime: 'على الوتيرة',

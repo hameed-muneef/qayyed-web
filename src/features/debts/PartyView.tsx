@@ -6,6 +6,7 @@ import { allocationsStore, entriesStore, partiesStore } from './store';
 import { useStored } from './useStored';
 import { partyBalances, statementOf } from './selectors';
 import { saveBytes } from '../backup/download';
+import { statementPdf, statementXlsx } from './statementFiles';
 import type { Minor } from '../../domain/money';
 import { depositToWallet, setPartyArchived } from './write';
 import { walletBalances } from './wallet';
@@ -55,15 +56,52 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
     });
   }, [entries, partyId, balances]);
 
-  const exportStatement = (format: 'csv' | 'txt'): void => {
-    const rows = preview.map((row) => [currencyLabel(row.currency), String(row.paid), String(row.debt), String(row.net)]);
-    const head = [S.currency, S.stmt.colPaid, S.stmt.colDebt, S.colNet];
+  const statementFile = (): { title: string; columns: readonly string[]; rows: readonly (readonly string[])[] } => {
+    const columns = [
+      S.stmt.colDate,
+      S.stmt.colReference,
+      S.stmt.colStatement,
+      S.stmt.colPaid,
+      S.stmt.colDebt,
+      S.stmt.colRunning,
+      S.stmt.colBalanceWord,
+      S.stmt.colCancel,
+    ];
+    const rows = statementOf(entries, partyId).map((row) => [
+      row.entry.entryDate,
+      row.entry.reference,
+      row.entry.type === 'DEBT' ? S.typeDebt : row.entry.type === 'PAYMENT' ? S.typePayment : S.typeReversal,
+      row.entry.type === 'PAYMENT' ? formatIn(row.entry.currency, row.entry.amountMinor) : '',
+      row.entry.type === 'DEBT' ? formatIn(row.entry.currency, row.entry.amountMinor) : '',
+      formatIn(row.entry.currency, Math.abs(row.balance) as Minor),
+      row.reversed ? S.cancelledWord : '',
+      row.entry.type === 'DEBT' && !row.reversed ? '—' : '',
+    ]);
+    return { title: S.exportTitle + ' · ' + (party?.name ?? ''), columns, rows };
+  };
+
+  const exportStatement = (format: 'csv' | 'txt' | 'pdf' | 'xlsx'): void => {
+    const file = statementFile();
+    const name = 'qayyed-statement-' + (party?.name ?? '').replace(/\s+/g, '-');
+    if (format === 'pdf') {
+      void statementPdf(file).then((bytes) => saveBytes(bytes, name + '.pdf', 'application/pdf'));
+      return;
+    }
+    if (format === 'xlsx') {
+      saveBytes(
+        statementXlsx(file),
+        name + '.xlsx',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
+      return;
+    }
     const body =
       format === 'csv'
-        ? [head, ...rows].map((row) => row.map((cell) => '"' + cell.split('"').join('""') + '"').join(',')).join('\n')
-        : [head.join(' | '), ...rows.map((row) => row.join(' | '))].join('\n');
+        ? [file.columns as string[], ...file.rows.map((row) => [...row])]
+            .map((row) => row.map((cell) => '"' + cell.split('"').join('""') + '"').join(','))
+            .join('\n')
+        : [file.columns.join(' | '), ...file.rows.map((row) => row.join(' | '))].join('\n');
     const bytes = new TextEncoder().encode('\ufeff' + body);
-    const name = 'qayyed-statement-' + (party?.name ?? '').replace(/\s+/g, '-');
     saveBytes(bytes, name + (format === 'csv' ? '.csv' : '.txt'), format === 'csv' ? 'text/csv;charset=utf-8' : 'text/plain;charset=utf-8');
   };
 
@@ -320,6 +358,12 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
             </table>
 
             <div className="qy-export__formats">
+              <button type="button" className="qy-btn qy-btn--tonal" data-testid="party-export-pdf" onClick={() => exportStatement('pdf')}>
+                PDF
+              </button>
+              <button type="button" className="qy-btn qy-btn--tonal" data-testid="party-export-xlsx" onClick={() => exportStatement('xlsx')}>
+                Excel
+              </button>
               <button type="button" className="qy-btn qy-btn--tonal" data-testid="party-export-csv" onClick={() => exportStatement('csv')}>
                 CSV
               </button>

@@ -422,3 +422,17 @@
   font-size: 12px;
   color: var(--qy-text-2);
 }
+
+/* Three figures of equal weight on one line; the remaining one is the loudest. */
+.qy-budgets__totals {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+}
+
+.qy-budgets__total-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.qy-budgets__total:last-child .qy-budgets__total-value {
+  font-size: var(--qy-fs-subsection);
+}

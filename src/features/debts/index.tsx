@@ -348,27 +348,28 @@ function OpenDebtsView({
                   onClick={() => onOpenParty(debt.entry.partyId)}
                 >
                   <span className="qy-debts__rowmain">
-                    <span className="qy-debts__name">{party?.name ?? debt.entry.partyId}</span>
-                    <span className="qy-debts__smeta">
-                      <span>{formatDay(debt.entry.entryDate)}</span>
+                    <span className="qy-debts__rowtop">
+                      <span className="qy-debts__name">{party?.name ?? debt.entry.partyId}</span>
                       {debt.ageDays === null ? null : (
                         <span className="qy-debts__tag" data-testid="age-band">
                           <bdi dir="ltr">{ageBand(debt.ageDays)}</bdi>
                         </span>
                       )}
+                      <span className="qy-debts__rowamount">
+                        <bdi className="qy-figure" dir="ltr">
+                          <span className="qy-amount">{formatIn(debt.entry.currency, debt.remaining)}</span>
+                          <span className="qy-cur">{currencyLabel(debt.entry.currency)}</span>
+                        </bdi>
+                      </span>
+                    </span>
+                    <span className="qy-debts__smeta">
+                      <span>{formatDay(debt.entry.entryDate)}</span>
                       {debt.entry.dueDate === null ? null : (
                         <span>
                           {S.dueOn} {formatDay(debt.entry.dueDate)}
                         </span>
                       )}
                     </span>
-                  </span>
-                  <span className="qy-debts__money">
-                    <span className="qy-caption">{S.debtRemaining}</span>
-                    <bdi className="qy-figure" dir="ltr">
-                      <span className="qy-amount">{formatIn(debt.entry.currency, debt.remaining)}</span>
-                      <span className="qy-cur">{currencyLabel(debt.entry.currency)}</span>
-                    </bdi>
                   </span>
                 </button>
               );

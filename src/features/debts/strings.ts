@@ -14,6 +14,7 @@ export const S = {
   tabs: { parties: 'الأشخاص', open: 'المفتوحة', owedToYou: 'لك', owedByYou: 'عليك', log: 'السجل' },
   call: 'اتصال',
   exportOpen: 'تصدير',
+  cancelledWord: 'ملغى',
   exportTitle: 'تصدير كشف الحساب',
   exportClose: 'إغلاق',
   exportTxt: 'تصدير نص',

@@ -205,6 +205,17 @@ function BudgetCard({
           {S.period}: {S.from} <Day iso={budget.period.start} /> {S.to} <Day iso={budget.period.end} />
         </span>
         <span>{currencyLabel(budget.currency)}</span>
+        {/* The pace belongs to the period, so it is read with the period. */}
+        {progress.pacePoints === null ? null : (
+          <span
+            className={
+              'qy-budgets__tag' + (progress.pacePoints > 2 ? ' qy-budgets__tag--warn' : '')
+            }
+            data-testid="budget-pace"
+          >
+            {progress.pacePoints > 2 ? S.paceAhead : progress.pacePoints < -2 ? S.paceBehind : S.paceOnTime}
+          </span>
+        )}
         {progress.overLimit ? (
           <span className="qy-budgets__tag qy-budgets__tag--over">{S.warnOver}</span>
         ) : progress.nearLimit ? (
@@ -245,7 +256,7 @@ function BudgetCard({
         </div>
       </div>
 
-      <p className="qy-budgets__pace" data-testid="budget-pace">
+      <p className="qy-budgets__pace">
         {progress.availableToday === null ? null : (
           <span>
             {S.availableToday}{' '}
@@ -253,11 +264,6 @@ function BudgetCard({
               <span className="qy-amount">{formatIn(budget.currency, progress.availableToday)}</span>
               <span className="qy-cur">{currencyLabel(budget.currency)}</span>
             </bdi>
-          </span>
-        )}
-        {progress.pacePoints === null ? null : (
-          <span className={progress.pacePoints > 0 ? 'qy-budgets__tag qy-budgets__tag--warn' : 'qy-budgets__tag'}>
-            {progress.pacePoints > 2 ? S.paceAhead : progress.pacePoints < -2 ? S.paceBehind : S.paceOnTime}
           </span>
         )}
         {progress.overBy === null ? null : (
@@ -287,7 +293,7 @@ function BudgetCard({
             <div className="qy-budgets__linehead">
               <span className="qy-budgets__category">{row.line.category}</span>
               <span className="qy-budgets__meta">
-                {row.line.responsible === '' ? S.noResponsible : row.line.responsible}
+                {row.line.responsible === '' ? S.noResponsible : S.responsible + ': ' + row.line.responsible}
               </span>
               {row.state === null ? (
                 <span className="qy-budgets__tag">{S.stateUnknown}</span>

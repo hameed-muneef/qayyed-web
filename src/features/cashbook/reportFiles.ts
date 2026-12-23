@@ -15,7 +15,7 @@ import { REPORT_COLUMNS, type ReportLine } from './report';
  * Arabic as the PDF draws it: joined forms, right to left. The shaper also turns أ/إ/آ into presentation forms a
  * font may not carry, so those three letters are held aside and put back as themselves.
  */
-function shaped(text: string): string {
+export function shaped(text: string): string {
   // A string with no Arabic in it is left alone: the shaper rewrites digits and hyphens too, and a date drawn
   // through it loses everything after its first group.
   if (!/[\u0600-\u06FF]/.test(text)) return text;
@@ -32,7 +32,7 @@ function shaped(text: string): string {
     .join('\u0622');
 }
 
-function base64(bytes: ArrayBuffer): string {
+export function base64(bytes: ArrayBuffer): string {
   let binary = '';
   const view = new Uint8Array(bytes);
   for (let index = 0; index < view.length; index += 1) binary += String.fromCharCode(view[index] ?? 0);
