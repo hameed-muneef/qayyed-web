@@ -1,5 +1,6 @@
 /** How the app looks: light or dark, and how large the text is. */
 
+import { Palette, Type } from 'lucide-react';
 import { t, type StringKey } from '../../../i18n';
 import { useTheme, type ThemePref } from '../../../lib/theme';
 import { Section } from '../fields';
@@ -32,10 +33,12 @@ export function AppearanceSection() {
     applyFontScale(checked.value);
   };
 
+  // The applied theme is named in the app's own words: a merchant reads "داكن", not "dark".
+  const applied = resolved === 'dark' ? t('settings.theme.dark') : t('settings.theme.light');
+
   return (
     <>
-      <section className="qy-card qy-stack" data-testid="theme-card">
-        <h2>{t('settings.theme')}</h2>
+      <Section title={t('settings.theme')} icon={<Palette size={18} />} testId="theme-card">
         <div className="qy-segmented" role="group" aria-label={t('settings.theme')}>
           {THEMES.map((option) => (
             <button
@@ -49,11 +52,11 @@ export function AppearanceSection() {
           ))}
         </div>
         <p className="qy-caption">
-          {t('settings.themeApplied')}: <span data-testid="theme-resolved">{resolved}</span>
+          {t('settings.themeApplied')}: <span data-testid="theme-resolved">{applied}</span>
         </p>
-      </section>
+      </Section>
 
-      <Section title={s.fontLabel} hint={s.fontApplied} testId="settings-font">
+      <Section title={s.fontLabel} hint={s.fontApplied} icon={<Type size={18} />} testId="settings-font">
         <div className="qy-segmented" role="group" aria-label={s.fontLabel}>
           {FONT_SCALES.map((scale) => (
             <button

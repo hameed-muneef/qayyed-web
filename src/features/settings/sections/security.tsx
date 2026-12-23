@@ -5,6 +5,7 @@
  * lockout the lock screen enforces.
  */
 
+import { Lock, ShieldCheck, ShieldOff } from 'lucide-react';
 import { useState } from 'react';
 import { Button, MessageLine, Note, Section, TextField, type Message } from '../fields';
 import { useNow, useStored } from '../hooks';
@@ -106,18 +107,34 @@ export function SecuritySection() {
   };
 
   return (
-    <Section title={s.securityTitle} hint={s.securityExplain} testId="settings-security">
-      <p className={record === null ? 'qy-caption' : 'qy-chip'} data-testid="settings-lock-state">
+    <Section
+      title={s.securityTitle}
+      hint={s.securityExplain}
+      icon={<Lock size={18} />}
+      testId="settings-security"
+    >
+      <p
+        className={record === null ? 'qy-chip' : 'qy-chip qy-chip--success'}
+        data-testid="settings-lock-state"
+      >
+        {record === null ? (
+          <ShieldOff size={14} aria-hidden="true" />
+        ) : (
+          <ShieldCheck size={14} aria-hidden="true" />
+        )}
         {record === null ? s.securityOff : s.securityOn}
       </p>
       {lockedFor > 0 ? (
-        <p className="qy-warning" role="status">
-          {s.securityLockedFor} {String(Math.ceil(lockedFor / 1000))} {s.securitySeconds}
-        </p>
+        <div className="qy-notice qy-notice--warning" role="status">
+          <span aria-hidden="true">⏳</span>
+          <div>
+            {s.securityLockedFor} {String(Math.ceil(lockedFor / 1000))} {s.securitySeconds}
+          </div>
+        </div>
       ) : null}
 
       {mode === 'idle' ? (
-        <div className="qy-notice" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <div className="qy-actions">
           {record === null ? (
             <Button onClick={() => open('set')} testId="settings-pin-start">
               {s.securitySet}
@@ -130,7 +147,12 @@ export function SecuritySection() {
               <Button tone="tonal" onClick={() => open('remove')} testId="settings-pin-remove">
                 {s.securityRemove}
               </Button>
-              <Button tone="rust" onClick={() => lockNow()} testId="settings-pin-lock">
+              <Button
+                tone="rust"
+                icon={<Lock size={16} aria-hidden="true" />}
+                onClick={() => lockNow()}
+                testId="settings-pin-lock"
+              >
                 {s.securityLockNow}
               </Button>
             </>
@@ -174,12 +196,12 @@ export function SecuritySection() {
               />
             </>
           )}
-          <div className="qy-notice" style={{ gap: 8 }}>
+          <div className="qy-actions">
             <Button onClick={() => void save()} disabled={busy} testId="settings-pin-save">
               {busy ? s.securityChecking : mode === 'remove' ? s.securityRemove : s.securitySet}
             </Button>
             <Button tone="tonal" onClick={reset} testId="settings-pin-cancel">
-              إلغاء
+              {s.cancel}
             </Button>
           </div>
         </div>

@@ -18,6 +18,7 @@ export const ar = {
   'nav.backup': 'النسخ الاحتياطي',
 
   'common.skipToContent': 'تخطَّ إلى المحتوى',
+  'common.back': 'رجوع',
   'common.loading': 'جارٍ التحميل…',
   'common.notBuiltTitle': 'هذه الوحدة لم تُبنَ بعد',
   'common.notBuiltBody': 'هذه الشاشة هيكل فقط: لا تعرض أرقامًا ولا تحفظ شيئًا.',

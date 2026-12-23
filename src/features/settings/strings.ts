@@ -10,6 +10,7 @@ import type { SettingsRefusal } from './decision';
 export const s = {
   pageTitle: 'الإعدادات',
   pageIntro: 'اسم المتجر وعملاته، المظهر، القفل، والنسخة الاحتياطية.',
+  cancel: 'إلغاء',
 
   profileTitle: 'المتجر',
   profileName: 'اسم المتجر',
@@ -21,6 +22,7 @@ export const s = {
   profileSaved: 'حُفظت بيانات المتجر.',
 
   currenciesTitle: 'العملات',
+  currenciesAddLabel: 'أضف عملة',
   currenciesHint: 'شغّل العملات التي تتعامل بها. عملة الدفتر تبقى مفعّلة دائمًا.',
   currenciesBase: 'عملة الدفتر',
   currenciesOn: 'مفعّلة',
@@ -84,6 +86,7 @@ export const s = {
 
   dataTitle: 'البيانات',
   dataBackup: 'النسخة الاحتياطية والتصدير',
+  dataNote: 'النسخ والتصدير والحذف كلها في شاشة واحدة، حتى لا يكون الحذف على بعد زر في الإعدادات.',
   dataErase: 'احذف كل البيانات',
   dataEraseWarning: 'لا رجعة بعد هذا. صدّر نسخة احتياطية أولًا.',
   dataEraseWord: 'اكتب كلمة «حذف» للتأكيد',

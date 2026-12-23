@@ -6,8 +6,10 @@
  * a reminder it cannot deliver.
  */
 
+import { Bell } from 'lucide-react';
 import { useState } from 'react';
-import { Button, MessageLine, Note, Section, TextField, type Message } from '../fields';
+import { Button, CheckboxField, MessageLine, Note, Section, TextField, type Message } from '../fields';
+import { clockLabel } from '../format';
 import { useStored } from '../hooks';
 import { checkReminderTime } from '../rules';
 import { prefsStore } from '../store';
@@ -29,31 +31,29 @@ export function ReminderSection() {
     setMessage({ tone: 'ok', text: s.reminderSaved });
   };
 
+  const written = clockLabel(time);
+
   return (
-    <Section title={s.reminderTitle} testId="settings-reminder">
-      <label className="qy-notice" style={{ alignItems: 'center', gap: 8 }}>
-        <input
-          type="checkbox"
-          checked={enabled}
-          data-testid="settings-reminder-enabled"
-          onChange={(event) => setEnabled(event.target.checked)}
-        />
-        <span className="qy-label">{s.reminderEnabled}</span>
-      </label>
+    <Section title={s.reminderTitle} icon={<Bell size={18} />} testId="settings-reminder">
+      <CheckboxField
+        label={s.reminderEnabled}
+        checked={enabled}
+        onChange={setEnabled}
+        testId="settings-reminder-enabled"
+      />
       <TextField
         label={s.reminderTime}
         value={time}
         onChange={setTime}
         type="time"
         dir="ltr"
+        hint={written === '' ? undefined : written}
         testId="settings-reminder-time"
       />
       <MessageLine message={message} testId="settings-reminder-message" />
-      <div>
-        <Button tone="tonal" onClick={save} testId="settings-reminder-save">
-          {s.reminderSave}
-        </Button>
-      </div>
+      <Button tone="tonal" block onClick={save} testId="settings-reminder-save">
+        {s.reminderSave}
+      </Button>
       <Note>{s.reminderNote}</Note>
     </Section>
   );

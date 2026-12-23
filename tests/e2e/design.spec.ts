@@ -1,0 +1,108 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * The design contract, checked the way a thumb meets it: 360px wide, at the normal root font size and at
+ * double it. A screen that scrolls sideways, overlaps itself or hides its labels fails here.
+ */
+
+const ROUTES = ['/', '/cashbook', '/budgets', '/debts', '/settings', '/settings/backup', '/onboarding'];
+
+async function overflow(page: Page): Promise<{ scrollWidth: number; clientWidth: number; widest: string }> {
+  return page.evaluate(() => {
+    const doc = document.documentElement;
+    let widest = '';
+    let widestRight = 0;
+    for (const el of Array.from(document.body.querySelectorAll('*'))) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0) continue;
+      const over = Math.max(rect.right - window.innerWidth, -rect.left);
+      if (over > widestRight) {
+        widestRight = over;
+        widest = el.tagName.toLowerCase() + '.' + String(el.className).slice(0, 60);
+      }
+    }
+    return {
+      scrollWidth: Math.max(doc.scrollWidth, document.body.scrollWidth),
+      clientWidth: doc.clientWidth,
+      widest: widestRight > 0.5 ? widest + ' overflows by ' + widestRight.toFixed(1) + 'px' : '',
+    };
+  });
+}
+
+test.describe('every screen at 360px', () => {
+  test.use({ viewport: { width: 360, height: 800 } });
+
+  for (const route of ROUTES) {
+    test('fits the screen at the normal font size: ' + route, async ({ page }) => {
+      await page.goto('/#' + route);
+      await expect(page.locator('.qy-topbar h1')).toBeVisible();
+      const box = await overflow(page);
+      expect(box.widest).toBe('');
+      expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
+    });
+
+    test('fits the screen at a doubled root font size: ' + route, async ({ page }) => {
+      await page.goto('/#' + route);
+      await page.addStyleTag({ content: 'html { font-size: 32px; }' });
+      await page.waitForTimeout(120);
+      const box = await overflow(page);
+      expect(box.widest).toBe('');
+      expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
+    });
+  }
+});
+
+test.describe('the shell', () => {
+  test.use({ viewport: { width: 360, height: 800 } });
+
+  test('names the page once and offers a way back from a sub-screen', async ({ page }) => {
+    await page.goto('/#/settings');
+    await expect(page.locator('.qy-topbar h1')).toHaveText('الإعدادات');
+    await expect(page.locator('main h1')).toHaveCount(0);
+
+    await page.getByTestId('settings-to-backup').click();
+    await expect(page.locator('.qy-topbar h1')).toHaveText('النسخ الاحتياطي');
+    await page.getByTestId('topbar-back').click();
+    await expect(page.locator('.qy-topbar h1')).toHaveText('الإعدادات');
+  });
+
+  test('every control carries a name', async ({ page }) => {
+    await page.goto('/#/settings');
+    const unnamed = await page.evaluate(() => {
+      const bad: string[] = [];
+      for (const el of Array.from(document.querySelectorAll('button, a'))) {
+        const name = (el.textContent ?? '').trim() || el.getAttribute('aria-label') || '';
+        if (name === '') bad.push(el.tagName + '.' + String(el.className).slice(0, 40));
+      }
+      return bad;
+    });
+    expect(unnamed).toEqual([]);
+  });
+
+  test('a disabled action looks and behaves disabled', async ({ page }) => {
+    await page.goto('/#/settings/backup');
+    const erase = page.getByTestId('backup-erase-run');
+    await expect(erase).toBeDisabled();
+    await page.getByTestId('backup-erase-word').fill('حذف');
+    await expect(erase).toBeEnabled();
+  });
+
+  test('the theme is applied from the token set, in both directions', async ({ page }) => {
+    await page.goto('/#/settings');
+    const read = () =>
+      page.evaluate(() => ({
+        theme: document.documentElement.getAttribute('data-theme'),
+        bg: getComputedStyle(document.body).backgroundColor,
+      }));
+
+    await page.getByTestId('theme-card').getByRole('button', { name: 'فاتح' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await expect(page.getByTestId('theme-resolved')).toHaveText('فاتح');
+
+    await page.getByTestId('theme-card').getByRole('button', { name: 'داكن' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.getByTestId('theme-resolved')).toHaveText('داكن');
+    const dark = await read();
+    expect(dark.bg).not.toBe('rgba(0, 0, 0, 0)');
+  });
+});

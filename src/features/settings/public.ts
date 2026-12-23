@@ -10,7 +10,17 @@
  * reads the store the caller passes it.
  */
 
-export { Button, MessageLine, Note, Section, TextField, type Message } from './fields';
+export {
+  Button,
+  CheckboxField,
+  EmptyState,
+  MessageLine,
+  Note,
+  Section,
+  SelectField,
+  TextField,
+  type Message,
+} from './fields';
 export { useNow, useStored } from './hooks';
 export { LockGate } from './lock';
 export { lockNow, markUnlocked } from './session';

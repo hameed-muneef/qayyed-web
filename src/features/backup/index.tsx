@@ -5,8 +5,8 @@
  * allows between features: a second copy of a PIN check is how a lock ends up with two behaviours.
  */
 
+import { Archive, TriangleAlert } from 'lucide-react';
 import { useCallback, useState } from 'react';
-import { t } from '../../i18n';
 import { LockGate, useNow, useStored } from '../settings/public';
 import { browserBookStorage, readBook, type BookSnapshot } from './book';
 import { ExportCard } from './sections/export';
@@ -19,22 +19,59 @@ function StateCard() {
   const [state] = useStored(backupStateStore);
   const now = useNow(60_000);
   const age = staleness(state, now);
+
   return (
     <section className="qy-card qy-stack" data-testid="backup-state">
-      <h2>{s.stateTitle}</h2>
+      <div className="qy-row">
+        <h2 className="qy-section__title">{s.stateTitle}</h2>
+        {age.level === 'never' ? null : (
+          <span className={'qy-chip' + (age.level === 'ok' ? ' qy-chip--success' : ' qy-chip--warning')}>
+            {age.level === 'overdue' ? <TriangleAlert aria-hidden="true" /> : null}
+            {age.days === 0 ? s.stateToday : String(age.days) + ' ' + s.stateDay}
+          </span>
+        )}
+      </div>
+
       {age.level === 'never' ? (
-        <p className="qy-warning">{s.stateNever}</p>
+        <div className="qy-empty">
+          <span className="qy-empty__icon" aria-hidden="true">
+            <Archive size={22} />
+          </span>
+          <p className="qy-empty__title">{s.stateNever}</p>
+          <p className="qy-empty__body">{s.stateNeverBody}</p>
+        </div>
       ) : (
         <>
-          <p className="qy-caption">
-            {age.days === 0 ? s.stateToday : s.stateDays + ' ' + String(age.days) + ' ' + s.stateDay}
-            {state.lastFileName === null ? '' : ' · ' + state.lastFileName}
-          </p>
-          <p className="qy-caption">
-            {s.stateCount}: {state.backups}
-          </p>
-          {age.level === 'due' ? <p className="qy-warning">{s.stateDue}</p> : null}
-          {age.level === 'overdue' ? <p className="qy-warning">{s.stateOverdue}</p> : null}
+          <div className="qy-row">
+            <span className="qy-muted">{s.lastBackup}</span>
+            <span>
+              {age.days === 0 ? s.stateToday : s.stateDays + ' ' + String(age.days) + ' ' + s.stateDay}
+            </span>
+          </div>
+          <div className="qy-row">
+            <span className="qy-muted">{s.stateCount}</span>
+            <span className="qy-amount">{state.backups}</span>
+          </div>
+          {state.lastFileName === null ? null : (
+            <div className="qy-row">
+              <span className="qy-muted">{s.stateFileName}</span>
+              <span className="qy-code" dir="ltr">
+                {state.lastFileName}
+              </span>
+            </div>
+          )}
+          {age.level === 'due' ? (
+            <div className="qy-notice qy-notice--warning">
+              <TriangleAlert aria-hidden="true" />
+              <div>{s.stateDue}</div>
+            </div>
+          ) : null}
+          {age.level === 'overdue' ? (
+            <div className="qy-notice qy-notice--warning">
+              <TriangleAlert aria-hidden="true" />
+              <div>{s.stateOverdue}</div>
+            </div>
+          ) : null}
         </>
       )}
     </section>
@@ -52,11 +89,8 @@ export default function BackupScreen() {
 
   return (
     <LockGate>
-      <div className="qy-stack" data-testid="backup-screen">
-        <div className="qy-stack" style={{ gap: 4 }}>
-          <h2>{t('backup.title')}</h2>
-          <p className="qy-caption">{s.pageIntro}</p>
-        </div>
+      <div className="qy-stack qy-stack--loose" data-testid="backup-screen">
+        <p className="qy-page-intro">{s.pageIntro}</p>
         <StateCard />
         <ExportCard refresh={refresh} />
         <RestoreCard refresh={refresh} />

@@ -1,11 +1,13 @@
 /** What one unit of each currency is worth in the display currency, and how old that number is. */
 
+import { ArrowLeftRight } from 'lucide-react';
 import { useState } from 'react';
 import { currencyOf } from '../../../domain/currencies';
 import { formatIn, minor } from '../../../domain/money';
 import type { Business, FxRate } from '../../../domain/types';
 import { daysBetween, isIsoDate, todayIso } from '../../../lib/dates';
 import { Amount, Button, MessageLine, Section, TextField, type Message } from '../fields';
+import { longDate } from '../format';
 import { useStored } from '../hooks';
 import { convertToBase, oneUnitInBase, parseRate, rateFor, rateText } from '../fx';
 import { checkRate, displayCurrencyOf, effectiveCurrencies, upsertRate } from '../rules';
@@ -55,17 +57,24 @@ function RateRow({
     isIsoDate(current.rateDate) &&
     daysBetween(current.rateDate, todayIso()) > STALE_DAYS;
   const hundred = convertToBase(minor(100), code, base, rates);
+  const written = longDate(date);
 
   return (
-    <div className="qy-stack" data-testid={testIdPrefix}>
-      <div className="qy-notice" style={{ justifyContent: 'space-between' }}>
-        <strong>
-          {code} <span className="qy-muted">{currency?.nameAr ?? ''}</span>
-        </strong>
-        <span className="qy-caption">
-          {current === undefined ? s.ratesMissing : current.rateDate}
-          {stale ? ' — ' + s.ratesStale : ''}
+    <div className="qy-card qy-card--flat qy-stack" data-testid={testIdPrefix}>
+      <div className="qy-row">
+        <span className="qy-inline">
+          <strong>{code}</strong>
+          <span className="qy-muted">{currency?.nameAr ?? ''}</span>
         </span>
+        {current === undefined ? (
+          <span className="qy-chip">{s.ratesMissing}</span>
+        ) : stale ? (
+          <span className="qy-chip qy-chip--warning">{s.ratesStale}</span>
+        ) : (
+          <span className="qy-caption" dir="ltr">
+            {current.rateDate}
+          </span>
+        )}
       </div>
       <TextField
         label={s.ratesValue + ' (' + base + ')'}
@@ -81,6 +90,7 @@ function RateRow({
         onChange={setDate}
         type="date"
         dir="ltr"
+        hint={written}
         testId={testIdPrefix + '-date'}
       />
       <p className="qy-caption">
@@ -94,11 +104,9 @@ function RateRow({
         ) : null}
       </p>
       <MessageLine message={message} testId={testIdPrefix + '-message'} />
-      <div>
-        <Button tone="tonal" onClick={save} testId={testIdPrefix + '-save'}>
-          {s.ratesSave}
-        </Button>
-      </div>
+      <Button tone="tonal" block onClick={save} testId={testIdPrefix + '-save'}>
+        {s.ratesSave}
+      </Button>
     </div>
   );
 }
@@ -111,7 +119,12 @@ export function RatesSection() {
   const others = effectiveCurrencies(profile, rows).filter((row) => row.enabled && row.code !== base);
 
   return (
-    <Section title={s.ratesTitle} hint={s.ratesHint + ' (' + base + ')'} testId="settings-rates">
+    <Section
+      title={s.ratesTitle}
+      hint={s.ratesHint + ' (' + base + ')'}
+      icon={<ArrowLeftRight size={18} />}
+      testId="settings-rates"
+    >
       {others.length === 0 ? (
         <p className="qy-caption">{s.ratesNoCurrencies}</p>
       ) : (

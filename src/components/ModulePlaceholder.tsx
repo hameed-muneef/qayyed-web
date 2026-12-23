@@ -1,4 +1,4 @@
-import { Info } from 'lucide-react';
+import { Construction, Info } from 'lucide-react';
 import { t, type StringKey } from '../i18n';
 
 interface Props {
@@ -15,37 +15,45 @@ interface Props {
  * An honest placeholder: it names what the screen will do, who owns it, and says plainly that nothing here
  * works yet. It shows no figures, because a figure that is not computed from a real book is a lie a merchant
  * would act on.
+ *
+ * The page title already sits in the app bar, so this screen does not repeat it: it starts with what the
+ * screen is for, then the one thing a person needs to know.
  */
-export function ModulePlaceholder({ titleKey, purposeKey, items, owner, warningKey }: Props) {
+export function ModulePlaceholder({ titleKey: _titleKey, purposeKey, items, owner, warningKey }: Props) {
   return (
-    <section className="qy-stack" data-testid="module-placeholder">
+    <div className="qy-stack qy-stack--loose" data-testid="module-placeholder">
       <div className="qy-card qy-stack">
-        <h2>{t(titleKey)}</h2>
-        <p className="qy-muted">{t(purposeKey)}</p>
+        <p className="qy-page-intro">{t(purposeKey)}</p>
       </div>
 
       <div className="qy-card qy-stack" role="note">
-        <div className="qy-notice">
-          <Info size={20} aria-hidden="true" />
-          <div className="qy-stack">
-            <strong>{t('common.notBuiltTitle')}</strong>
-            <p className="qy-muted">{t('common.notBuiltBody')}</p>
-            <p className="qy-caption">
-              {t('common.owner')}: <code dir="ltr">{owner}</code>
-            </p>
-          </div>
+        <div className="qy-empty">
+          <span className="qy-empty__icon" aria-hidden="true">
+            <Construction size={22} />
+          </span>
+          <p className="qy-empty__title">{t('common.notBuiltTitle')}</p>
+          <p className="qy-empty__body">{t('common.notBuiltBody')}</p>
         </div>
-        {warningKey === undefined ? null : <p className="qy-warning">{t(warningKey)}</p>}
+        <p className="qy-caption qy-inline">
+          <Info size={14} aria-hidden="true" />
+          {t('common.owner')}: <code className="qy-code">{owner}</code>
+        </p>
+        {warningKey === undefined ? null : (
+          <div className="qy-notice qy-notice--warning">
+            <Info aria-hidden="true" />
+            <div>{t(warningKey)}</div>
+          </div>
+        )}
       </div>
 
       <div className="qy-card qy-stack">
-        <h3>{t('common.willContain')}</h3>
+        <h2 className="qy-section__title">{t('common.willContain')}</h2>
         <ul className="qy-list">
           {items.map((key) => (
             <li key={key}>{t(key)}</li>
           ))}
         </ul>
       </div>
-    </section>
+    </div>
   );
 }
