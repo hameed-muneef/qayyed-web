@@ -37,7 +37,9 @@ test.describe('every screen at 360px', () => {
   for (const route of ROUTES) {
     test('fits the screen at the normal font size: ' + route, async ({ page }) => {
       await page.goto('/#' + route);
-      await expect(page.locator('.qy-topbar h1')).toBeVisible();
+      // The home screen carries its own bar, so its title is the book's name there; every other screen names itself
+      // in the shell's bar.
+      await expect(page.locator('.qy-topbar h1, .qy-homebar h1')).toBeVisible();
       const box = await overflow(page);
       expect(box.widest).toBe('');
       expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
@@ -60,7 +62,7 @@ test.describe('the page title in the bar', () => {
   for (const route of ROUTES) {
     test('stays one line at the normal size and whole at double it: ' + route, async ({ page }) => {
       await page.goto('/#' + route);
-      const title = page.locator('.qy-topbar h1');
+      const title = page.locator('.qy-topbar h1, .qy-homebar h1').first();
       await expect(title).toBeVisible();
 
       const single = await title.evaluate((el) => {

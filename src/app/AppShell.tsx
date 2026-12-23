@@ -93,6 +93,9 @@ export function AppShell() {
         {t('common.skipToContent')}
       </a>
 
+      {/* The home screen carries its own bar (the book's name, the mode, privacy and search), so the shell's
+          header steps aside there instead of stacking a second bar above it. */}
+      {path === '/' ? null : (
       <header className="qy-topbar">
         <div className="qy-topbar__lead">
           {parent === undefined ? null : (
@@ -113,6 +116,7 @@ export function AppShell() {
           <h1 className="qy-topbar__title">{tx(route.titleKey)}</h1>
         </div>
       </header>
+      )}
 
       <main id="main" className="qy-main" tabIndex={-1}>
         <Suspense fallback={<ScreenSkeleton />}>

@@ -31,19 +31,19 @@ export const ROUTES: readonly RouteDef[] = [
     path: '/cashbook',
     titleKey: 'cashbook.title',
     component: lazy(() => import('../features/cashbook')),
-    nav: { labelKey: 'nav.cashbook', icon: 'cashbook', order: 1 },
+    nav: { labelKey: 'nav.cashbook', icon: 'cashbook', order: 2 },
   },
   {
     path: '/budgets',
     titleKey: 'budgets.title',
     component: lazy(() => import('../features/budgets')),
-    nav: { labelKey: 'nav.budgets', icon: 'budgets', order: 2 },
+    nav: { labelKey: 'nav.budgets', icon: 'budgets', order: 3 },
   },
   {
     path: '/debts',
     titleKey: 'debts.title',
     component: lazy(() => import('../features/debts')),
-    nav: { labelKey: 'nav.debts', icon: 'debts', order: 3 },
+    nav: { labelKey: 'nav.debts', icon: 'debts', order: 1 },
   },
   {
     path: '/settings',

@@ -606,7 +606,8 @@ html[data-font-scale] .qy-tx__amount {
   flex: 1 1 100%;
   block-size: 6px;
   border-radius: 3px;
-  background: var(--qy-warning-border);
+  /* The track is the page's hairline: an empty band reads as empty, not as a bar of money. */
+  background: var(--qy-border);
   overflow: hidden;
 }
 
@@ -1479,4 +1480,74 @@ html[data-font-scale] .qy-card__head {
   padding: var(--qy-s-2) 0;
   text-align: start;
   color: var(--qy-text);
+}
+
+/* ---- The quiet bar and the week's own figures ------------------------------------------------ */
+
+/* The shell's header in the page's own identity: a light surface, a hairline, the ink. */
+.qy-topbar {
+  background: var(--qy-surface);
+  color: var(--qy-text);
+  border-block-end: 1px solid var(--qy-border);
+}
+
+.qy-topbar__brand {
+  color: var(--qy-primary);
+}
+
+.qy-topbar__title {
+  color: var(--qy-text);
+}
+
+.qy-topbar__rule {
+  background: var(--qy-border);
+}
+
+.qy-topbar__back {
+  color: var(--qy-text);
+}
+
+/* The home bar is the page's only bar: the book's name, the mode, privacy and search, on the page's own surface. */
+.qy-homebar {
+  padding-block-end: var(--qy-s-3);
+  border-block-end: 1px solid var(--qy-border);
+}
+
+.qy-week__amount {
+  font-size: 10px;
+  font-weight: var(--qy-fw-bold);
+  font-variant-numeric: tabular-nums;
+  unicode-bidi: isolate;
+  white-space: nowrap;
+}
+
+.qy-week__amount--teal {
+  color: var(--qy-teal);
+}
+
+.qy-week__amount--navy {
+  color: var(--qy-rust);
+}
+
+.qy-week__amount--flat {
+  color: var(--qy-text-2);
+}
+
+.qy-aging__badge {
+  margin-inline-start: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--qy-rust) 12%, transparent);
+  color: var(--qy-rust);
+  font-size: 10px;
+  font-weight: var(--qy-fw-bold);
+}
+
+/* The currency is a fixed small step after the figure, never touching the digits. */
+.qy-cash__amount-text small,
+.qy-tx__amount small {
+  margin-inline-start: 4px;
+  font-size: 11px;
+  font-weight: var(--qy-fw-medium);
+  color: var(--qy-text-2);
 }

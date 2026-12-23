@@ -63,6 +63,9 @@ export function bucketOfDays(days: number | null): AgingBucket {
 
 const ORDER: readonly AgingBucket[] = ['d0', 'd30', 'd60', 'd90', 'unknown'];
 
+/** The four bands the card always shows, oldest last: a reader sees the whole scale, not only the bands in use. */
+const BANDS: readonly AgingBucket[] = ['d0', 'd30', 'd60', 'd90'];
+
 /** Every currency the open debts use, in the order they first appear. */
 export function agingCurrencies(debts: readonly AgedDebt[]): readonly string[] {
   const seen: string[] = [];
@@ -104,14 +107,6 @@ export function agingReport(debts: readonly AgedDebt[], currency: string, today:
     count: rows.length,
   };
 }
-
-const LABEL: Record<AgingBucket, StringKey> = {
-  d0: 'home.age0',
-  d30: 'home.age1',
-  d60: 'home.age2',
-  d90: 'home.age3',
-  unknown: 'home.ageUnknown',
-};
 
 const RANGE: Record<AgingBucket, StringKey> = {
   d0: 'home.ageDays0',
@@ -167,59 +162,62 @@ export function AgingCard({
         <p className="qy-hollow__body">{tx('home.agingNoDebts')}</p>
       ) : (
         <>
-          <div className="qy-cells">
-            <div className="qy-cell">
-              <span className="qy-cell__label">{tx('home.agingRecent')}</span>
-              <span className="qy-cell__value">
-                {money(currency, report.recent)}
-                <small>{currencyLabel(currency)}</small>
-              </span>
-            </div>
-            <div className="qy-cell">
-              <span className="qy-cell__label">{tx('home.agingOld')}</span>
-              <span className="qy-cell__value">
-                {report.old === 0 ? tx('home.agingNone') : money(currency, report.old)}
-                {report.old === 0 ? null : <small>{currencyLabel(currency)}</small>}
-              </span>
-            </div>
-          </div>
-
           <ul className="qy-aging__rows">
-            {report.lines.map((line) => (
-              <li key={line.bucket}>
-                <button
-                  type="button"
-                  className="qy-aging__row"
-                  aria-expanded={open === line.bucket}
-                  data-testid="aging-row"
-                  onClick={() => setOpen(open === line.bucket ? null : line.bucket)}
-                >
-                  <span className="qy-aging__name">
-                    {tx(LABEL[line.bucket])}
-                    <span className="qy-aging__range">
-                      {line.bucket === 'unknown' ? '' : tx(RANGE[line.bucket])}
+            {BANDS.map((bucket) => {
+              const line = report.lines.find((row) => row.bucket === bucket);
+              const total = line?.total ?? (0 as Minor);
+              const share = line?.share ?? 0;
+              const people = line?.people ?? [];
+              return (
+                <li key={bucket}>
+                  <button
+                    type="button"
+                    className="qy-aging__row"
+                    aria-expanded={open === bucket}
+                    data-testid="aging-row"
+                    onClick={() => setOpen(open === bucket ? null : bucket)}
+                  >
+                    <span className="qy-aging__name">
+                      {tx(RANGE[bucket])}
+                      {bucket === 'd90' && total > 0 ? (
+                        <span className="qy-aging__badge">{tx('home.agingOverdue')}</span>
+                      ) : null}
                     </span>
-                  </span>
-                  <span className="qy-aging__bar" aria-hidden="true">
-                    <span className="qy-aging__fill" style={{ inlineSize: line.share + '%' }} />
-                  </span>
-                  <span className="qy-aging__amount qy-cell__value">
-                    {money(currency, line.total)}
-                    <small>{currencyLabel(currency)}</small>
-                  </span>
-                </button>
-                {open === line.bucket ? (
-                  <ul className="qy-aging__people">
-                    {line.people.map((person) => (
-                      <li key={person.name + String(person.amount)}>
-                        <span>{person.name}</span>
-                        <span>{money(currency, person.amount)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </li>
-            ))}
+                    <span className="qy-aging__bar" aria-hidden="true">
+                      <span className="qy-aging__fill" style={{ inlineSize: share + '%' }} />
+                    </span>
+                    <span className="qy-aging__amount qy-cell__value">
+                      {money(currency, total)}
+                      <small>{currencyLabel(currency)}</small>
+                    </span>
+                  </button>
+                  {open === bucket && people.length > 0 ? (
+                    <ul className="qy-aging__people">
+                      {people.map((person) => (
+                        <li key={person.name + String(person.amount)}>
+                          <span>{person.name}</span>
+                          <span>{money(currency, person.amount)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </li>
+              );
+            })}
+            {report.lines
+              .filter((line) => line.bucket === 'unknown')
+              .map((line) => (
+                <li key="unknown">
+                  <div className="qy-aging__row">
+                    <span className="qy-aging__name">{tx('home.ageUnknown')}</span>
+                    <span className="qy-aging__bar" aria-hidden="true" />
+                    <span className="qy-aging__amount qy-cell__value">
+                      {money(currency, line.total)}
+                      <small>{currencyLabel(currency)}</small>
+                    </span>
+                  </div>
+                </li>
+              ))}
           </ul>
 
           <div className="qy-row qy-aging__total">

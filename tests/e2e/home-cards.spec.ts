@@ -103,25 +103,26 @@ test('the aging card buckets the money owed, with its currency on every row', as
   const card = page.getByTestId('home-aging');
   await expect(card).toBeVisible();
   await expect(card).toContainText('عمر ديون الأشخاص');
-  // The youngest row comes first: the debt due on 20 December, not the one entered in September.
-  const row = page.getByTestId('aging-row').first();
-  await expect(row).toContainText('أقل من شهر');
-  await expect(row).toContainText('35,000');
-  await expect(card).toContainText('أكثر من 3 أشهر');
+  // Four bands, always in the same order, each with its own amount: the youngest first.
+  const rows = page.getByTestId('aging-row');
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(0)).toContainText('0 – 30 يومًا');
+  await expect(rows.nth(0)).toContainText('35,000');
+  await expect(rows.nth(1)).toContainText('31 – 60 يومًا');
+  await expect(rows.nth(2)).toContainText('61 – 90 يومًا');
+  await expect(rows.nth(3)).toContainText('+90 يومًا');
   // An unreadable date is its own row, and its amount is inside the total, so the rows add up to it.
   await expect(card).toContainText('تاريخ غير مقروء');
   await expect(card).toContainText('160,000');
 });
 
-test('an unreadable cashbook hides its two figures and keeps the two debt figures', async ({ page }) => {
+test('an unreadable cashbook hides the cash figure and keeps the two debt figures', async ({ page }) => {
   await personalWithRows(page, 'unreadable');
   await page.goto('/#/');
 
-  const stats = page.getByTestId('home-stats');
-  await expect(stats).toBeVisible();
-  await expect(page.getByTestId('home-stats-cash-unreadable')).toBeVisible();
-  await expect(stats).not.toContainText('المصروف');
-  await expect(stats).not.toContainText('المدخولات');
-  await expect(stats).toContainText('ديون لي');
-  await expect(stats).toContainText('ديون علي');
+  const grid = page.getByTestId('home-kpi');
+  await expect(grid).toBeVisible();
+  await expect(page.getByTestId('kpi-cash')).toContainText('تعذّر قراءة الصندوق');
+  await expect(page.getByTestId('kpi-owed')).toContainText('الديون التي لك');
+  await expect(page.getByTestId('kpi-owe')).toContainText('الديون التي عليك');
 });

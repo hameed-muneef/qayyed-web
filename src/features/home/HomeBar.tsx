@@ -46,9 +46,9 @@ export function HomeBar({ tx }: { readonly tx: (key: StringKey) => string }) {
   return (
     <section className="qy-homebar" data-testid="home-bar">
       <div className="qy-homebar__row">
-        <span className="qy-homebar__name" data-testid="home-bar-name">
+        <h1 className="qy-homebar__name" data-testid="home-bar-name">
           {name}
-        </span>
+        </h1>
         <div className="qy-homebar__tools">
           <button
             type="button"

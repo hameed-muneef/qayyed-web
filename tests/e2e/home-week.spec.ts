@@ -97,21 +97,17 @@ async function seedBusiness(page: Page): Promise<string> {
   return today;
 }
 
-test('the shop has its month block between the two buttons and the cashbook', async ({ page }) => {
+test('the grid carries the month figures the month card used to hold', async ({ page }) => {
   await seedBusiness(page);
   await page.goto('/#/');
 
-  const stats = page.getByTestId('home-stats');
-  await expect(stats).toBeVisible();
-  await expect(stats).toHaveAttribute('data-variant', 'business');
-  await expect(stats).toContainText('ملخص هذا الشهر');
-  await expect(stats).toContainText('دُفِعَ لي هذا الشهر');
-  await expect(stats).toContainText('مشتريات من الموردين');
-  // The shop's two figures: what it was paid this month, and what it bought from suppliers.
-  await expect(stats).toContainText('3,000');
-  await expect(stats).toContainText('5,000');
-  // No period chips in the shop: its block is the month (Screens.kt:959-963).
-  await expect(stats.getByRole('button')).toHaveCount(0);
+  const grid = page.getByTestId('home-kpi');
+  await expect(grid).toBeVisible();
+  // The month card is gone: its money is read once, in the grid, and the cashbook keeps the period table.
+  await expect(page.getByTestId('home-stats')).toHaveCount(0);
+  await expect(page.getByTestId('kpi-net')).toContainText('الصافي');
+  await expect(page.getByTestId('kpi-owed')).toContainText('الديون التي لك');
+  await expect(page.getByTestId('kpi-owe')).toContainText('الديون التي عليك');
 });
 
 test('the week card counts the people on each side and draws the last seven days', async ({ page }) => {
@@ -140,10 +136,10 @@ test('the personal book says its own words for the same two cards', async ({ pag
   await page.goto('/#/');
   expect(today).not.toBe('');
 
-  const stats = page.getByTestId('home-stats');
-  await expect(stats).toHaveAttribute('data-variant', 'personal');
-  await expect(stats).toContainText('إحصائيات');
-  await expect(stats).toContainText('هذا الشهر');
+  // The grid speaks the personal book's words, and the shop's words are gone with it.
+  const grid = page.getByTestId('home-kpi');
+  await expect(grid).toContainText('الديون التي لك');
+  await expect(grid).not.toContainText('العملاء');
 
   const week = page.getByTestId('home-week');
   await expect(week).toContainText('شخص واحد عليه دين');

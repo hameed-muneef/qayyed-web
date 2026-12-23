@@ -103,7 +103,8 @@ test.describe('the app is the Compose app', () => {
   });
 
   test('the bar carries the app name as words, with no second copy of the mark', async ({ page }) => {
-    await page.goto('/#/');
+    // The home screen's bar carries the book's name instead, so the app's name is read on another screen.
+    await page.goto('/#/debts');
     const bar = page.locator('.qy-topbar');
     await expect(bar.locator('.qy-topbar__brand')).toHaveText('قيّد');
     await expect(bar.locator('img')).toHaveCount(0);

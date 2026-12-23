@@ -145,6 +145,19 @@ export function WeekCard({
         <div className="qy-week__chart" data-testid="home-week-chart">
           {days.map((day) => (
             <div className="qy-week__day" key={day.iso} title={day.iso}>
+              <span
+                className={
+                  'qy-week__amount ' +
+                  (day.collected === day.raised
+                    ? 'qy-week__amount--flat'
+                    : day.collected > day.raised
+                      ? 'qy-week__amount--teal'
+                      : 'qy-week__amount--navy')
+                }
+                data-testid="home-week-amount"
+              >
+                {money(currency, Math.abs(day.collected - day.raised))}
+              </span>
               <div className="qy-week__bars">
                 <span
                   className="qy-week__bar qy-week__bar--teal"

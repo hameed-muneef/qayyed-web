@@ -183,6 +183,8 @@ export default function HomeScreen() {
   }, [receivable, payable, book.defaultCurrency]);
   const owedRow = receivable[0] ?? { currency: book.defaultCurrency, total: 0 as Minor, count: 0 };
   const oweRow = payable[0] ?? { currency: book.defaultCurrency, total: 0 as Minor, count: 0 };
+  // A cashbook that cannot be read is named, never shown as a zero the merchant would believe.
+  const cashUnreadable = cashbookStore.readState() === 'unreadable';
   const cashRow = useMemo(() => {
     const currency = book.defaultCurrency !== '' ? book.defaultCurrency : (cash[0]?.currency ?? '');
     return { currency, balance: totalsFor(cash, currency, today).balanceMinor as number };
@@ -314,10 +316,16 @@ export default function HomeScreen() {
         <Kpi
           testId="kpi-cash"
           label={tx('home.kpiCash')}
-          value={money(cashRow.currency, cashRow.balance)}
-          unit={currencyLabel(cashRow.currency)}
+          value={cashUnreadable ? '—' : money(cashRow.currency, cashRow.balance)}
+          unit={cashUnreadable ? undefined : currencyLabel(cashRow.currency)}
           note={
-            cashRow.balance === 0 ? tx('home.cashBalanced') : cashRow.balance > 0 ? tx('home.cashSurplus') : tx('home.cashShort')
+            cashUnreadable
+              ? tx('home.statsCashUnreadable')
+              : cashRow.balance === 0
+                ? tx('home.cashBalanced')
+                : cashRow.balance > 0
+                  ? tx('home.cashSurplus')
+                  : tx('home.cashShort')
           }
           to="/cashbook"
         />

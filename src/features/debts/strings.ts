@@ -78,7 +78,7 @@ export const S = {
   unallocated: 'غير موزّع',
   debtRemaining: 'المتبقي من الدين',
   debtAmount: 'قيمة الدين',
-  allocatedTo: 'موزّع',
+  allocatedTo: 'المسدَّد منه',
   allocations: 'التوزيعات',
 
   reverse: 'إلغاء القيد',
