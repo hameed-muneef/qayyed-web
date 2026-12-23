@@ -1,0 +1,94 @@
+import { Sheet, type SheetBand, type SheetCard, type SheetColumn } from '../reports/sheet';
+import { S } from './strings';
+import type { BudgetReport } from './report';
+
+/**
+ * The budget report as a PDF. The sheet module draws the header, the cards, the table and the footer that the
+ * statement also uses; this file supplies the report's own figures and the pace bar.
+ */
+
+export async function budgetReportPdf(
+  report: BudgetReport,
+  brand: string,
+  brandLine: string | null,
+): Promise<Uint8Array> {
+  const sheet = await Sheet.create(
+    {
+      brand,
+      brandLine,
+      title: report.title,
+      subtitle: report.name,
+      facts: report.facts,
+    },
+    { line: report.footerLine, pageLabel: report.pageLabel, signature: report.signature, issue: report.facts[2]?.value ?? '' },
+  );
+
+  const cards: SheetCard[] = [
+    { label: report.labels.planned, value: report.cards.planned, accent: 'ink' },
+    { label: report.labels.spent, value: report.cards.spent, accent: 'teal' },
+    {
+      label: report.labels.remaining,
+      value: report.cards.remaining,
+      accent: 'teal',
+      chip: { text: report.cards.chipText, tone: report.cards.chipTone },
+    },
+  ];
+  sheet.start(cards);
+
+  const paceLine = [
+    report.pace.availableToday === null ? null : S_AVAILABLE + ': ' + report.pace.availableToday,
+    S_UNCLASSIFIED + ': ' + report.pace.unclassified,
+  ]
+    .filter((part): part is string => part !== null)
+    .join('  •  ');
+  sheet.bar(S_SPENT_CAPTION, report.pace.spentPercent, paceLine);
+
+  // The currency's whole name is long, so a narrow table carries it in the column's own heading and leaves the
+  // cells to their figures: a figure that wraps is a figure nobody can read.
+  const unit = report.currencyLabel;
+  const columns: SheetColumn[] = [
+    { title: report.columns[0] ?? '', width: 180, align: 'right' },
+    { title: report.columns[1] ?? '', unit, width: 130 },
+    { title: report.columns[2] ?? '', unit, width: 130 },
+    { title: report.columns[3] ?? '', unit, width: 130 },
+    { title: report.columns[4] ?? '', width: 70 },
+    { title: report.columns[5] ?? '', width: 90 },
+  ];
+  const figure = (text: string): string => text.replace(' ' + report.currencyLabel, '');
+  const rows = report.rows.map((row) => [
+    row.category,
+    figure(row.planned),
+    figure(row.spent),
+    figure(row.remaining),
+    row.percent,
+    row.state,
+  ]);
+  sheet.table(
+    columns,
+    rows,
+    report.rows.map((row) => row.tone),
+  );
+
+  const bands: SheetBand[] = [
+    {
+      label: report.totals.label,
+      cells: {
+        1: report.totals.planned,
+        2: report.totals.spent,
+        3: report.totals.remaining,
+        4: report.totals.percent,
+      },
+      chip: { text: report.totals.state, tone: report.totals.tone },
+    },
+  ];
+  sheet.bands(bands);
+  if (report.info.length > 0) sheet.info(S_INFO + ': ' + report.info.join('  •  '));
+  return sheet.finish();
+}
+
+/** The sheet's own captions, kept beside the layout they label. */
+
+const S_AVAILABLE = S.availableToday;
+const S_UNCLASSIFIED = S.unclassified;
+const S_SPENT_CAPTION = S.spentCaption;
+const S_INFO = S.infoLabel;

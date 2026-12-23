@@ -1,0 +1,293 @@
+/**
+ * The report sheet's own styles, shared by every report the app shows.
+ *
+ * The rules follow the PDF one for one: a light page, a header that puts the brand on the right and the
+ * document's identity on the left, three bordered cards, a table with a pale head, chips for state, and a
+ * footer on a hairline. The print block at the end hands the whole width back on paper.
+ */
+
+.qy-report {
+  background: var(--qy-surface);
+  border: 1px solid var(--qy-border);
+  border-radius: var(--qy-r-lg, 16px);
+  padding: var(--qy-s-4);
+  display: grid;
+  gap: var(--qy-s-4);
+}
+
+.qy-report__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--qy-s-4);
+  flex-wrap: wrap;
+  padding-block-end: var(--qy-s-4);
+  border-block-end: 1px solid var(--qy-border);
+}
+
+.qy-report__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--qy-s-2);
+  order: 2;
+}
+
+.qy-report__mark {
+  inline-size: 40px;
+  block-size: 40px;
+}
+
+.qy-report__shop {
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: var(--qy-text);
+}
+
+.qy-report__registry {
+  color: var(--qy-text-2);
+  font-size: 0.8rem;
+}
+
+.qy-report__identity {
+  order: 1;
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+  text-align: start;
+}
+
+.qy-report__title {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--qy-text);
+}
+
+.qy-report__subtitle {
+  font-size: 0.95rem;
+  color: var(--qy-text);
+}
+
+.qy-report__facts {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.qy-report__fact {
+  display: flex;
+  gap: var(--qy-s-2);
+  align-items: baseline;
+  font-size: 0.8rem;
+}
+
+.qy-report__fact dt {
+  color: var(--qy-text-2);
+}
+
+.qy-report__fact dd {
+  margin: 0;
+  color: var(--qy-text);
+}
+
+.qy-report__actions {
+  display: flex;
+  gap: var(--qy-s-2);
+  justify-content: flex-end;
+}
+
+.qy-report__cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--qy-s-2);
+}
+
+.qy-report__card {
+  border: 1px solid #ccfbf1;
+  border-radius: 12px;
+  padding: var(--qy-s-2);
+  display: grid;
+  gap: 4px;
+  justify-items: end;
+  background: #f0fdfa;
+}
+
+.qy-report__card-label {
+  font-size: 0.74rem;
+  text-align: end;
+  color: var(--qy-text-2);
+}
+
+.qy-report__card-value {
+  font-size: 1.05rem;
+  white-space: nowrap;
+  font-weight: 700;
+  color: var(--qy-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.qy-report__card[data-accent='teal'] .qy-report__card-value {
+  color: var(--qy-primary);
+}
+
+.qy-report__chip {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+
+.qy-report__chip[data-tone='ok'] {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.qy-report__chip[data-tone='due'] {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+.qy-report__chip[data-tone='info'] {
+  background: #dbeafe;
+  color: #2563eb;
+}
+
+.qy-report__chip[data-tone='grey'] {
+  background: #f1f5f9;
+  color: #64748b;
+  border-color: var(--qy-border);
+}
+
+.qy-report__chip[data-tone='teal'] {
+  background: #ccfbf1;
+  color: #0f766e;
+}
+
+.qy-report__pace {
+  display: grid;
+  gap: 6px;
+}
+
+.qy-report__pace-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  color: var(--qy-text);
+}
+
+.qy-report__pace-percent {
+  color: var(--qy-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.qy-report__bar {
+  block-size: 10px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  overflow: hidden;
+}
+
+.qy-report__bar > span {
+  display: block;
+  block-size: 100%;
+  background: var(--qy-primary);
+  border-radius: 999px;
+}
+
+.qy-report__pace-sub {
+  font-size: 0.78rem;
+  color: var(--qy-text-2);
+}
+
+.qy-report__scroll {
+  overflow-x: auto;
+}
+
+.qy-report__table {
+  inline-size: 100%;
+  min-inline-size: 660px;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.qy-report__table th {
+  background: #f1f5f9;
+  color: var(--qy-text);
+  font-weight: 700;
+  text-align: start;
+  padding: 10px 8px;
+  white-space: nowrap;
+}
+
+.qy-report__table td {
+  padding: 10px 8px;
+  border-block-end: 1px solid var(--qy-border);
+  color: var(--qy-text);
+}
+
+.qy-report__table tr[data-alt='yes'] td {
+  background: #f8fafc;
+}
+
+.qy-report[data-zebra='no'] .qy-report__table tr[data-alt='yes'] td {
+  background: transparent;
+}
+
+.qy-report__wide {
+  text-align: start;
+}
+
+.qy-report__num {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.qy-report__table tfoot td {
+  background: #f8fafc;
+  font-weight: 700;
+  border-block-start: 1px solid var(--qy-border);
+}
+
+.qy-report__info {
+  background: #f0fdfa;
+  color: var(--qy-primary);
+  border-radius: 10px;
+  padding: var(--qy-s-3);
+  font-size: 0.8rem;
+}
+
+.qy-report__foot {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--qy-s-3);
+  flex-wrap: wrap;
+  padding-block-start: var(--qy-s-3);
+  border-block-start: 1px solid var(--qy-border);
+  color: var(--qy-text-2);
+  font-size: 0.72rem;
+}
+
+@media print {
+  .qy-report {
+    border: 0;
+    padding: 0;
+  }
+
+  .qy-report__actions {
+    display: none;
+  }
+
+  .qy-report__scroll {
+    overflow: visible;
+  }
+
+  .qy-report__table thead {
+    display: table-header-group;
+  }
+
+  .qy-report__table tr {
+    break-inside: avoid;
+  }
+}

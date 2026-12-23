@@ -1,0 +1,486 @@
+import { jsPDF } from 'jspdf';
+import { base64, shaped } from '../cashbook/reportFiles';
+
+/**
+ * One sheet, drawn once and used by every report the app exports.
+ *
+ * A statement and a budget report are different documents about different things, and they must still look
+ * like they came from the same product: the same mark in the same corner, the same three cards, the same
+ * table, the same footer. So the drawing lives here, in one place, and each report only supplies its words
+ * and its figures.
+ *
+ * Every colour is one of the app's light tokens and every one of them is a pale wash behind dark words, so a
+ * sheet printed on a plain black-and-white printer still reads.
+ */
+
+export const SHEET = {
+  primary: [13, 148, 136],
+  ink: [15, 23, 42],
+  text2: [100, 116, 139],
+  border: [226, 232, 240],
+  headBg: [241, 245, 249],
+  rowAlt: [248, 250, 252],
+  bandBg: [248, 250, 252],
+  infoBg: [240, 253, 250],
+  surface: [255, 255, 255],
+  okTint: [220, 252, 231],
+  okText: [21, 128, 61],
+  dueTint: [254, 226, 226],
+  dueText: [220, 38, 38],
+  infoTint: [219, 234, 254],
+  infoText: [37, 99, 235],
+  greyTint: [241, 245, 249],
+  greyText: [100, 116, 139],
+  tealTint: [204, 251, 241],
+  tealText: [15, 118, 110],
+  footerGrey: [148, 163, 184],
+} as const;
+
+type Colour = readonly [number, number, number];
+export type Tone = 'ok' | 'due' | 'info' | 'grey' | 'teal';
+
+export interface SheetFact {
+  readonly label: string;
+  readonly value: string;
+}
+
+export interface SheetCard {
+  readonly label: string;
+  readonly value: string;
+  readonly accent: 'ink' | 'teal';
+  readonly chip?: { readonly text: string; readonly tone: Tone };
+}
+
+export interface SheetColumn {
+  readonly title: string;
+  /** A second, smaller line in the heading: the unit the column is in. */
+  readonly unit?: string;
+  /** A share of the table's width; the shares are normalised, so they can be written as plain numbers. */
+  readonly width: number;
+  readonly align?: 'right' | 'center';
+}
+
+export interface SheetBand {
+  readonly label: string;
+  readonly cells: Readonly<Record<number, string>>;
+  readonly chip?: { readonly text: string; readonly tone: Tone };
+}
+
+export interface SheetHeader {
+  readonly brand: string;
+  readonly brandLine: string | null;
+  readonly title: string;
+  /** The one thing the sheet is about: the party on a statement, the budget on a report. */
+  readonly subtitle: string | null;
+  readonly facts: readonly SheetFact[];
+}
+
+export interface SheetFooter {
+  readonly line: string;
+  readonly pageLabel: string;
+  readonly signature: string;
+  readonly issue: string;
+}
+
+const TONES: Record<Tone, { bg: Colour; fg: Colour; bordered: boolean }> = {
+  ok: { bg: SHEET.okTint, fg: SHEET.okText, bordered: false },
+  due: { bg: SHEET.dueTint, fg: SHEET.dueText, bordered: false },
+  info: { bg: SHEET.infoTint, fg: SHEET.infoText, bordered: false },
+  grey: { bg: SHEET.greyTint, fg: SHEET.greyText, bordered: true },
+  teal: { bg: SHEET.tealTint, fg: SHEET.tealText, bordered: false },
+};
+
+export async function loadLogo(): Promise<string | null> {
+  try {
+    const response = await fetch('/assets/logo_mark.png');
+    if (!response.ok) return null;
+    return 'data:image/png;base64,' + base64(await response.arrayBuffer());
+  } catch {
+    return null;
+  }
+}
+
+export class Sheet {
+  private readonly doc: jsPDF;
+  private readonly logo: string | null;
+  private readonly header: SheetHeader;
+  private readonly footerInfo: SheetFooter;
+  private readonly margin = 36;
+  private readonly rowHeight = 26;
+  private y = 0;
+  private columns: readonly SheetColumn[] = [];
+
+  constructor(logo: string | null, header: SheetHeader, footer: SheetFooter) {
+    this.doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+    this.logo = logo;
+    this.header = header;
+    this.footerInfo = footer;
+  }
+
+  static async create(header: SheetHeader, footer: SheetFooter): Promise<Sheet> {
+    const [font, logo] = await Promise.all([fetch('/fonts/noto_naskh_regular.ttf'), loadLogo()]);
+    const sheet = new Sheet(logo, header, footer);
+    sheet.doc.addFileToVFS('noto_naskh.ttf', base64(await font.arrayBuffer()));
+    sheet.doc.addFont('noto_naskh.ttf', 'NotoNaskh', 'normal');
+    sheet.doc.setFont('NotoNaskh');
+    return sheet;
+  }
+
+  get width(): number {
+    return this.doc.internal.pageSize.getWidth();
+  }
+
+  get height(): number {
+    return this.doc.internal.pageSize.getHeight();
+  }
+
+  get right(): number {
+    return this.width - this.margin;
+  }
+
+  get usable(): number {
+    return this.width - this.margin * 2;
+  }
+
+  private fill(colour: Colour): void {
+    this.doc.setFillColor(colour[0], colour[1], colour[2]);
+  }
+
+  private ink(colour: Colour): void {
+    this.doc.setTextColor(colour[0], colour[1], colour[2]);
+  }
+
+  private stroke(colour: Colour): void {
+    this.doc.setDrawColor(colour[0], colour[1], colour[2]);
+  }
+
+  /** Weight without a second face: the same glyphs drawn twice, a quarter point apart. */
+  strong(text: string, x: number, baseline: number, size: number, align: 'left' | 'right' | 'center'): void {
+    this.doc.setFont('NotoNaskh');
+    this.doc.setFontSize(size);
+    this.doc.text(text, x, baseline, { align });
+    this.doc.text(text, x + 0.3, baseline, { align });
+  }
+
+  private measure(text: string, size: number): number {
+    this.doc.setFont('NotoNaskh');
+    this.doc.setFontSize(size);
+    return this.doc.getTextWidth(text);
+  }
+
+  /** A label in Arabic and its value in digits: the shaper rewrites digits, so the two are drawn separately. */
+  private pair(label: string, value: string, x: number, baseline: number, size: number): void {
+    this.doc.setFont('NotoNaskh');
+    this.doc.setFontSize(size);
+    this.ink(SHEET.text2);
+    const labelWidth = this.doc.getTextWidth(shaped(label));
+    this.doc.text(shaped(label), x, baseline, { align: 'right' });
+    const arabic = /[\u0600-\u06FF]/.test(value);
+    this.doc.setFont(arabic ? 'NotoNaskh' : 'helvetica');
+    this.doc.setFontSize(size);
+    this.ink(SHEET.ink);
+    this.doc.text(arabic ? shaped(value) : value, x - labelWidth - 6, baseline, { align: 'right' });
+  }
+
+  /** The brand block on the right and the document's own identity on the left, then the cards. */
+  start(cards: readonly SheetCard[]): void {
+    const { brand, brandLine, title, subtitle, facts } = this.header;
+    let brandLeft = this.right;
+    if (this.logo !== null) {
+      this.doc.addImage(this.logo, 'PNG', this.right - 40, 34, 40, 40);
+      brandLeft = this.right - 50;
+    }
+    this.ink(SHEET.ink);
+    this.strong(shaped(brand), brandLeft, 52, 13, 'right');
+    if (brandLine !== null && brandLine.trim() !== '') {
+      this.doc.setFont('NotoNaskh');
+      this.doc.setFontSize(8);
+      this.ink(SHEET.text2);
+      this.doc.text(shaped(brandLine), brandLeft, 68, { align: 'right' });
+    }
+
+    let widest = 0;
+    for (const fact of facts) widest = Math.max(widest, this.measure(shaped(fact.label), 8.5) + 6 + this.measure(fact.value, 8.5));
+    widest = Math.max(widest, this.measure(shaped(title), 16));
+    if (subtitle !== null) widest = Math.max(widest, this.measure(shaped(subtitle), 10.5));
+    const left = this.margin + Math.max(widest, 150);
+    this.ink(SHEET.ink);
+    this.strong(shaped(title), left, 50, 16, 'right');
+    if (subtitle !== null) {
+      this.doc.setFont('NotoNaskh');
+      this.doc.setFontSize(10.5);
+      this.ink(SHEET.ink);
+      this.doc.text(shaped(subtitle), left, 70, { align: 'right' });
+    }
+    let line = subtitle === null ? 74 : 90;
+    facts.forEach((fact, index) => {
+      this.pair(fact.label, fact.value, left, line, 8.5);
+      line += 14;
+      if (index === facts.length - 1) line -= 0;
+    });
+
+    this.stroke(SHEET.border);
+    this.doc.setLineWidth(0.8);
+    this.doc.line(this.margin, 128, this.right, 128);
+    this.y = this.drawCards(cards, 140);
+  }
+
+  private drawCards(cards: readonly SheetCard[], top: number): number {
+    if (cards.length === 0) return top;
+    const height = 62;
+    const gap = 12;
+    const width = (this.usable - gap * (cards.length - 1)) / cards.length;
+    cards.forEach((card, index) => {
+      const left = this.right - width - index * (width + gap);
+      this.fill(SHEET.surface);
+      this.stroke(SHEET.border);
+      this.doc.setLineWidth(0.8);
+      this.doc.roundedRect(left, top, width, height, 8, 8, 'FD');
+      this.doc.setFont('NotoNaskh');
+      this.doc.setFontSize(8);
+      this.ink(SHEET.text2);
+      this.doc.text(shaped(card.label), left + width - 12, top + 18, { align: 'right' });
+      this.doc.setFont('NotoNaskh');
+      this.doc.setFontSize(14);
+      this.ink(card.accent === 'teal' ? SHEET.primary : SHEET.ink);
+      this.doc.text(shaped(card.value), left + width - 12, top + 40, { align: 'right' });
+      if (card.chip !== undefined) {
+        const tone = TONES[card.chip.tone];
+        this.doc.setFont('NotoNaskh');
+        this.doc.setFontSize(7.5);
+        const label = shaped(card.chip.text);
+        const chipWidth = this.doc.getTextWidth(label) + 14;
+        const chipLeft = left + width - 12 - chipWidth;
+        this.fill(tone.bg);
+        this.stroke(tone.bordered ? SHEET.border : tone.bg);
+        this.doc.setLineWidth(0.7);
+        this.doc.roundedRect(chipLeft, top + 44, chipWidth, 14, 7, 7, 'FD');
+        this.ink(tone.fg);
+        this.doc.text(label, chipLeft + chipWidth / 2, top + 54, { align: 'center' });
+      }
+    });
+    return top + height + 18;
+  }
+
+  /** Each column's box, measured from the right edge in reading order. */
+  private columnBoxes(columns: readonly SheetColumn[]): { left: number; width: number; centre: number }[] {
+    const total = columns.reduce((sum, column) => sum + column.width, 0);
+    const boxes: { left: number; width: number; centre: number }[] = [];
+    let x = this.right;
+    for (const column of columns) {
+      const width = (column.width * this.usable) / total;
+      boxes.push({ left: x - width, width, centre: x - width / 2 });
+      x -= width;
+    }
+    return boxes;
+  }
+
+  private columnCentres(columns: readonly SheetColumn[]): number[] {
+    return this.columnBoxes(columns).map((box) => box.centre);
+  }
+
+  private pill(text: string, centre: number, top: number, tone: Tone): void {
+    const palette = TONES[tone];
+    this.doc.setFont('NotoNaskh');
+    this.doc.setFontSize(7.5);
+    const label = shaped(text);
+    const width = this.doc.getTextWidth(label) + 14;
+    const left = centre - width / 2;
+    this.fill(palette.bg);
+    this.stroke(palette.bordered ? SHEET.border : palette.bg);
+    this.doc.setLineWidth(0.7);
+    this.doc.roundedRect(left, top + 5, width, 15, 7, 7, 'FD');
+    this.ink(palette.fg);
+    this.doc.text(label, centre, top + 16, { align: 'center' });
+  }
+
+  table(columns: readonly SheetColumn[], rows: readonly (readonly string[])[], tones: readonly (Tone | null)[]): void {
+    this.columns = columns;
+    this.tableHead();
+    rows.forEach((row, index) => {
+      if (this.y + this.rowHeight > this.height - this.margin - 76) {
+        this.doc.addPage();
+        this.start([]);
+        this.tableHead();
+      }
+      if (index % 2 === 1) {
+        this.fill(SHEET.rowAlt);
+        this.doc.rect(this.margin, this.y, this.usable, this.rowHeight, 'F');
+      }
+      const boxes = this.columnBoxes(columns);
+      const centres = boxes.map((box) => box.centre);
+      const baseline = this.y + 17;
+      row.forEach((text, columnIndex) => {
+        const column = columns[columnIndex];
+        if (column === undefined) return;
+        if (column.align === 'right') {
+          const box = boxes[columnIndex];
+          this.doc.setFont('NotoNaskh');
+          this.doc.setFontSize(9);
+          this.ink(SHEET.ink);
+          this.doc.text(shaped(text), (box?.left ?? 0) + (box?.width ?? 0) - 10, baseline, { align: 'right' });
+          return;
+        }
+        if (!/[\u0600-\u06FF]/.test(text)) {
+          this.doc.setFont('helvetica');
+          this.doc.setFontSize(9);
+          this.ink(SHEET.ink);
+          this.doc.text(text, centres[columnIndex] ?? 0, baseline, { align: 'center' });
+          return;
+        }
+        this.doc.setFont('NotoNaskh');
+        this.doc.setFontSize(9);
+        this.ink(SHEET.text2);
+        this.doc.text(shaped(text), centres[columnIndex] ?? 0, baseline, { align: 'center' });
+      });
+      const tone = tones[index] ?? null;
+      if (tone !== null) this.pill(row[columns.length - 1] ?? '', centres[columns.length - 1] ?? 0, this.y, tone);
+      this.stroke(SHEET.border);
+      this.doc.setLineWidth(0.6);
+      this.doc.line(this.margin, this.y + this.rowHeight, this.right, this.y + this.rowHeight);
+      this.y += this.rowHeight;
+    });
+  }
+
+  private tableHead(): void {
+    const tall = this.columns.some((column) => column.unit !== undefined);
+    const height = tall ? 34 : 26;
+    this.fill(SHEET.headBg);
+    this.doc.rect(this.margin, this.y, this.usable, height, 'F');
+    this.stroke(SHEET.border);
+    this.doc.setLineWidth(0.8);
+    this.doc.line(this.margin, this.y + height, this.right, this.y + height);
+    const centres = this.columnCentres(this.columns);
+    this.ink(SHEET.ink);
+    this.columns.forEach((column, index) => {
+      this.strong(shaped(column.title), centres[index] ?? 0, this.y + (tall ? 15 : 17), 8.5, 'center');
+      if (column.unit !== undefined) {
+        this.doc.setFont('NotoNaskh');
+        this.doc.setFontSize(7);
+        this.ink(SHEET.text2);
+        this.doc.text(shaped(column.unit), centres[index] ?? 0, this.y + 26, { align: 'center' });
+      }
+    });
+    this.y += height;
+  }
+
+  /** A band under the table: the closing figures, in the same columns as the rows above them. */
+  bands(bands: readonly SheetBand[]): void {
+    const centres = this.columnCentres(this.columns);
+    bands.forEach((band) => {
+      this.y += 10;
+      this.fill(SHEET.bandBg);
+      this.stroke(SHEET.border);
+      this.doc.setLineWidth(0.8);
+      this.doc.roundedRect(this.margin, this.y, this.usable, 30, 6, 6, 'FD');
+      this.ink(SHEET.ink);
+      this.strong(shaped(band.label), this.right - 14, this.y + 20, 10, 'right');
+      for (const key of Object.keys(band.cells)) {
+        const index = Number(key);
+        const text = band.cells[index] ?? '';
+        const arabic = /[\u0600-\u06FF]/.test(text);
+        this.doc.setFont(arabic ? 'NotoNaskh' : 'helvetica');
+        this.doc.setFontSize(index === 5 ? 11.5 : 10);
+        this.ink(SHEET.ink);
+        this.doc.text(arabic ? shaped(text) : text, centres[index] ?? 0, this.y + 20, { align: 'center' });
+      }
+      if (band.chip !== undefined) {
+        this.pill(band.chip.text, centres[this.columns.length - 1] ?? 0, this.y + 4, band.chip.tone);
+      }
+      this.y += 34;
+    });
+  }
+
+  /** A pace bar: how much of the plan is spent, with the line the reader needs under it. */
+  bar(caption: string, percent: number, subline: string): void {
+    this.y += 4;
+    this.doc.setFont('NotoNaskh');
+    this.doc.setFontSize(9);
+    this.ink(SHEET.ink);
+    this.doc.text(shaped(caption), this.right, this.y + 12, { align: 'right' });
+    this.doc.setFont('helvetica');
+    this.ink(SHEET.primary);
+    this.doc.text(String(percent) + '%', this.margin, this.y + 12, { align: 'left' });
+    this.y += 20;
+    const height = 10;
+    this.fill(SHEET.headBg);
+    this.doc.roundedRect(this.margin, this.y, this.usable, height, height / 2, height / 2, 'F');
+    const filled = Math.min(Math.max(percent, 0), 100);
+    if (filled > 0) {
+      const width = Math.max((filled * this.usable) / 100, height);
+      this.fill(SHEET.primary);
+      this.doc.roundedRect(this.right - width, this.y, width, height, height / 2, height / 2, 'F');
+    }
+    this.y += height + 16;
+    this.doc.setFont('NotoNaskh');
+    this.doc.setFontSize(8.5);
+    this.ink(SHEET.text2);
+    this.doc.text(shaped(subline), this.right, this.y, { align: 'right' });
+    this.y += 14;
+  }
+
+  /** A quiet box of context: the figures the reader needs but did not come for. */
+  info(text: string): void {
+    this.doc.setFont('NotoNaskh');
+    this.doc.setFontSize(9);
+    const label = shaped(text);
+    const width = Math.min(this.doc.getTextWidth(label) + 28, this.usable);
+    void 0;
+    this.y += 12;
+    this.fill(SHEET.infoBg);
+    this.stroke(SHEET.infoBg);
+    this.doc.roundedRect(this.margin, this.y, width, 26, 6, 6, 'F');
+    this.ink(SHEET.primary);
+    this.doc.text(label, this.margin + width - 14, this.y + 17, { align: 'right' });
+    this.y += 26;
+  }
+
+  finish(): Uint8Array {
+    const pages = this.doc.getNumberOfPages();
+    for (let index = 1; index <= pages; index += 1) {
+      this.doc.setPage(index);
+      const baseline = this.height - 18;
+      this.stroke(SHEET.border);
+      this.doc.setLineWidth(0.7);
+      this.doc.line(this.margin, this.height - 34, this.right, this.height - 34);
+      this.doc.setFont('NotoNaskh');
+      this.doc.setFontSize(8);
+      this.ink(SHEET.footerGrey);
+
+      // Left: the label a printed copy is signed beside, and the rule to sign on.
+      const signature = shaped(this.footerInfo.signature);
+      const signatureWidth = this.doc.getTextWidth(signature);
+      this.doc.text(signature, this.margin + signatureWidth, baseline, { align: 'right' });
+      this.doc.setLineWidth(0.6);
+      this.doc.line(this.margin + signatureWidth + 8, baseline + 2, this.margin + signatureWidth + 98, baseline + 2);
+
+      // Centre: where the sheet came from, then the page it is. Each piece is measured in its own face.
+      const source = shaped(this.footerInfo.line);
+      const pageWord = shaped(this.footerInfo.pageLabel);
+      const numbers = String(index) + ' / ' + String(pages);
+      const sourceWidth = this.doc.getTextWidth(source);
+      const wordWidth = this.doc.getTextWidth(pageWord);
+      this.doc.setFont('helvetica');
+      const numbersWidth = this.doc.getTextWidth(numbers);
+      const bulletWidth = this.doc.getTextWidth('•');
+      const gap = 7;
+      const total = sourceWidth + gap + bulletWidth + gap + wordWidth + 3 + numbersWidth;
+      let cursor = this.width / 2 + total / 2;
+      this.doc.setFont('NotoNaskh');
+      this.doc.text(source, cursor, baseline, { align: 'right' });
+      cursor -= sourceWidth + gap;
+      this.doc.setFont('helvetica');
+      this.doc.text('•', cursor, baseline, { align: 'right' });
+      cursor -= bulletWidth + gap;
+      this.doc.setFont('NotoNaskh');
+      this.doc.text(pageWord, cursor, baseline, { align: 'right' });
+      cursor -= wordWidth + 3;
+      this.doc.setFont('helvetica');
+      this.doc.text(numbers, cursor, baseline, { align: 'right' });
+
+      // Right: the issue date, so a loose page can still be dated.
+      this.doc.text(this.footerInfo.issue, this.right, baseline, { align: 'right' });
+    }
+    return new Uint8Array(this.doc.output('arraybuffer') as ArrayBuffer);
+  }
+}

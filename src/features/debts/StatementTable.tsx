@@ -1,22 +1,25 @@
 import { useMemo, useState } from 'react';
-import { formatIn, type Minor } from '../../domain/money';
+import { absAmount, addAmounts, formatIn, type Minor } from '../../domain/money';
 import type { LedgerEntry, Party } from '../../domain/types';
 import { statementOf, type StatementRow } from './selectors';
 import { currencyLabel, formatDay } from './format';
 import { S, statementWords } from './strings';
 import { useMode } from '../../i18n/mode';
+import { useStored } from './useStored';
+import { businessStore } from '../settings/store';
+import { todayIso } from '../../lib/dates';
+import { ReportSheet, type ReportRow } from '../reports/ReportSheet';
 
 /**
- * The statement, drawn as the document the Compose app exports.
+ * The statement, drawn as the document it is.
  *
- * The columns are the ones StatementPdf.kt writes (tableHeader(), line 196), in that order and with those
- * words: التاريخ · الرقم · البيان · ما تم دفعه · دين · الرصيد بعد الحركة · حالة الرصيد · إلغاء. The two
- * figures are never signed: direction is carried by the column a number sits in, and the row's balance is
- * named by a word («دين عنده», «رصيد») exactly as Unsigned.kt does it.
+ * The sheet is the same one the PDF draws and the same one the budget report draws: the shop's mark and name on
+ * one side, the statement's title and the party's details on the other, three cards, then the rows. Seven
+ * columns, in the order a merchant reads them, and the state of a row is a word in a pill rather than a dash in
+ * an empty column.
  *
- * At 360px eight columns do not fit, so the table scrolls sideways inside its card instead of breaking
- * into stacked rows: a merchant comparing two rows needs the columns to stay columns. The print stylesheet
- * at the end gives the whole width back on paper.
+ * At 360px seven columns do not fit, so the table scrolls sideways inside its card instead of breaking into
+ * stacked rows: a merchant comparing two rows needs the columns to stay columns.
  */
 
 interface Props {
@@ -45,6 +48,7 @@ export function StatementTable({ party, entries }: Props) {
   // Whose book this statement belongs to. The words follow it; the columns do not, because they are the
   // document's own headers in both books.
   const words = statementWords(useMode() === 'personal');
+  const business = useStored(businessStore);
   const statement = useMemo(() => statementOf(entries, party.id), [entries, party.id]);
   const currencies = useMemo(() => {
     const seen: string[] = [];
@@ -75,6 +79,44 @@ export function StatementTable({ party, entries }: Props) {
   if (statement.length === 0) {
     return <p className="qy-hollow__body">{S.emptyStatement}</p>;
   }
+
+  // The three figures the reader came for, in the currency on screen.
+  let debt = 0 as Minor;
+  let paid = 0 as Minor;
+  for (const row of inCurrency) {
+    if (row.entry.type === 'DEBT') debt = addAmounts(debt, row.entry.amountMinor);
+    if (row.entry.type === 'PAYMENT') paid = addAmounts(paid, row.entry.amountMinor);
+  }
+  const money = (minor: Minor): string => formatIn(active, minor) + ' ' + currencyLabel(active);
+  const stateWord = words.chipWord(side, closing);
+  const chip =
+    stateWord === ''
+      ? { text: S.stateSettled, tone: 'ok' as const }
+      : { text: stateWord, tone: side === 'RECEIVABLE' ? ('ok' as const) : ('due' as const) };
+
+  const dates = inCurrency.map((row) => row.entry.entryDate).filter((date) => date !== '').sort();
+  const periodText =
+    dates.length === 0 ? S.stmt.periodAll : (dates[0] ?? '') + ' — ' + (dates[dates.length - 1] ?? '');
+
+  const reportRows: ReportRow[] = rows.map((row) => {
+    const entry = row.entry;
+    const isDebt = entry.type === 'DEBT';
+    const isPayment = entry.type === 'PAYMENT';
+    const note = entry.description === null || entry.description.trim() === '' ? '' : entry.description.trim();
+    const kind = rowLabel(row, entries, words);
+    return {
+      cells: [
+        formatDay(entry.entryDate),
+        entry.reference,
+        note === '' ? kind : kind + ' · ' + note,
+        isDebt ? money(entry.amountMinor) : '',
+        isPayment ? money(entry.amountMinor) : '',
+        money(row.balance),
+        row.reversed ? S.rowCancelled : S.rowActive,
+      ],
+      tone: row.reversed ? 'grey' : 'ok',
+    };
+  });
 
   return (
     <div className="qy-stmt" data-testid="statement-table">
@@ -114,90 +156,49 @@ export function StatementTable({ party, entries }: Props) {
         ) : null}
       </div>
 
-      <div className="qy-stmt__scroll">
-        <table className="qy-stmt__table">
-          <thead>
-            <tr>
-              <th scope="col">{S.stmt.colDate}</th>
-              <th scope="col">{S.stmt.colReference}</th>
-              <th scope="col">{S.stmt.colStatement}</th>
-              <th scope="col">{S.stmt.colPaid}</th>
-              <th scope="col">{S.stmt.colDebt}</th>
-              <th scope="col">{S.stmt.colRunning}</th>
-              <th scope="col">{S.stmt.colBalanceWord}</th>
-              <th scope="col">{S.stmt.colCancel}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr className="qy-stmt__open">
-              <td className="num" data-label={S.stmt.colDate} />
-              <td className="num" data-label={S.stmt.colReference} />
-              <td className="wide" data-label={S.stmt.colStatement}>
-                رصيد سابق
-              </td>
-              <td className="num" data-label={S.stmt.colPaid} />
-              <td className="num" data-label={S.stmt.colDebt} />
-              <td className="num" data-label={S.stmt.colRunning}>
-                {formatIn(active, opening)}
-              </td>
-              <td data-label={S.stmt.colBalanceWord}>{words.rowWord(side, opening)}</td>
-              <td data-label={S.stmt.colCancel} />
-            </tr>
-            {rows.map((row) => {
-              const entry = row.entry;
-              const isDebt = entry.type === 'DEBT';
-              const isPayment = entry.type === 'PAYMENT';
-              return (
-                <tr
-                  key={entry.id}
-                  data-testid="statement-row"
-                  className={row.reversed ? 'is-void' : undefined}
-                >
-                  <td className="num" data-label={S.stmt.colDate}>
-                    {formatDay(entry.entryDate)}
-                  </td>
-                  <td className="num" data-label={S.stmt.colReference}>
-                    {entry.reference}
-                  </td>
-                  <td className="wide" data-label={S.stmt.colStatement}>
-                    {entry.description === null || entry.description.trim() === ''
-                      ? rowLabel(row, entries, words)
-                      : rowLabel(row, entries, words) + ' · ' + entry.description}
-                  </td>
-                  <td className="num" data-label={S.stmt.colPaid}>
-                    {isPayment ? formatIn(entry.currency, entry.amountMinor) : ''}
-                  </td>
-                  <td className="num" data-label={S.stmt.colDebt}>
-                    {isDebt ? formatIn(entry.currency, entry.amountMinor) : ''}
-                  </td>
-                  <td className="num" data-label={S.stmt.colRunning}>
-                    {formatIn(entry.currency, row.balance)}
-                  </td>
-                  <td data-label={S.stmt.colBalanceWord}>{words.rowWord(entry.side, row.balance)}</td>
-                  <td data-label={S.stmt.colCancel}>{entry.type === 'REVERSAL' ? S.typeReversal : ''}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-          <tfoot>
-            <tr className="qy-stmt__total">
-              <td className="wide only-wide" colSpan={5}>
-                {S.stmt.closing + ' · ' + currencyLabel(active)}
-              </td>
-              <td className="num" data-label={S.stmt.closing}>
-                {formatIn(active, closing)}
-              </td>
-              <td colSpan={2}>
-                {words.chipWord(side, closing) === '' ? null : (
-                  <span className="qy-chip" data-testid="statement-closing-word">
-                    {words.chipWord(side, closing)}
-                  </span>
-                )}
-              </td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
+      <ReportSheet
+        zebra={false}
+        brand={business.name === '' ? S.title : business.name}
+        brandLine={
+          business.registry === undefined || business.registry === ''
+            ? null
+            : 'السجل التجاري: ' + business.registry
+        }
+        title={S.statementTitle}
+        subtitle={party.name}
+        facts={[
+          ...(party.phone === null ? [] : [{ label: S.phoneLabel, value: party.phone }]),
+          { label: S.period, value: periodText },
+          { label: S.stmt.issuedOn, value: formatDay(todayIso()) },
+        ]}
+        cards={[
+          { label: S.summaryDebt, value: money(debt), accent: 'teal' },
+          { label: S.summaryPaid, value: money(paid), accent: 'ink' },
+          { label: S.summaryBalance, value: money(absAmount(closing)), accent: 'teal', chip },
+        ]}
+        columns={[
+          S.stmt.colDate,
+          S.stmt.colReference,
+          S.stmt.colStatement,
+          S.stmt.colDebt,
+          S.stmt.colPaid,
+          S.stmt.colRunning,
+          S.stmt.colBalanceWord,
+        ]}
+        rows={reportRows}
+        totals={{
+          label: S.stmt.closing,
+          span: 3,
+          cells: [money(debt), money(paid), money(closing)],
+          chip,
+        }}
+        footer={{
+          line: S.footerLine,
+          page: S.stmt.page + ' 1',
+          signature: S.signature,
+          issue: formatDay(todayIso()),
+        }}
+      />
     </div>
   );
 }

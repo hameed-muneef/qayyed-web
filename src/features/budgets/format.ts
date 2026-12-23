@@ -8,6 +8,7 @@ export function formatDay(iso: string): string {
   return parts[2] + '/' + parts[1] + '/' + parts[0];
 }
 
+/** The currency's whole name: «ريال يمني», never the abbreviation, in every screen and every file. */
 export function currencyLabel(code: string): string {
-  return currencyOf(code)?.short ?? code;
+  return currencyOf(code)?.nameAr ?? code;
 }

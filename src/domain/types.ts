@@ -31,6 +31,8 @@ export interface Business {
   readonly defaultCurrency: string;
   /** The currency every amount is also shown in. Empty means the country currency. */
   readonly fxBase: string;
+  /** The commercial registry, printed on a statement only when the merchant has filled it in. */
+  readonly registry?: string;
 }
 
 export interface CurrencyRow {

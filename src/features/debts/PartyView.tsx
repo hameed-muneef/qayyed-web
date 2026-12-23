@@ -15,6 +15,7 @@ import { useMode } from '../../i18n/mode';
 import { currencyLabel, defaultCurrencyFor } from './format';
 import { EntryForm } from './EntryForm';
 import { StatementTable } from './StatementTable';
+import { businessStore } from '../settings/store';
 
 interface Props {
   readonly partyId: string;
@@ -34,6 +35,7 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
   const [refusal, setRefusal] = useState<RefusalCode | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const business = useStored(businessStore);
 
   const allocations = useStored(allocationsStore);
   const party = parties.find((candidate) => candidate.id === partyId);
@@ -57,6 +59,8 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
   }, [entries, partyId, balances]);
 
   const statementFile = (): StatementFile => {
+    // The seven columns the document draws: the cancel column the old sheet carried is gone, and the state
+    // of a row is a word in its own column instead of a dash in an empty one.
     const columns = [
       S.stmt.colDate,
       S.stmt.colReference,
@@ -65,7 +69,6 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       S.stmt.colPaid,
       S.stmt.colRunning,
       S.stmt.colBalanceWord,
-      S.stmt.colCancel,
     ];
     const rows = statementOf(entries, partyId);
     const money = (currency: string, amount: number): string =>
@@ -94,29 +97,50 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       dates.length === 0
         ? S.stmt.periodAll
         : (dates[0] ?? '') + ' — ' + (dates[dates.length - 1] ?? '');
+    const headCurrency = totals[0]?.currency ?? 'YER';
+    const headPaid = preview.find((row) => row.currency === headCurrency)?.paid ?? 0;
+    const headDebt = preview.find((row) => row.currency === headCurrency)?.debt ?? 0;
+    const headBalance = balances.find((row) => row.currency === headCurrency)?.balance ?? 0;
+    const headSide = balances.find((row) => row.currency === headCurrency)?.side ?? 'RECEIVABLE';
     return {
-      heading: S.exportTitle,
+      heading: S.statementTitle,
+      shopName: business.name === '' ? S.title : business.name,
+      registry: business.registry ?? null,
       partyName: party?.name ?? '',
+      partyPhone: party?.phone ?? null,
+      phoneLabel: S.phoneLabel,
       periodLabel: S.period,
       period,
       issuedLabel: S.stmt.issuedOn,
       issued: todayIso(),
       columns,
-      rows: rows.map((row) => [
-        row.entry.entryDate,
-        row.entry.reference,
-        row.entry.type === 'DEBT' ? S.typeDebt : row.entry.type === 'PAYMENT' ? S.typePayment : S.typeReversal,
-        row.entry.type === 'DEBT' ? money(row.entry.currency, row.entry.amountMinor) : '',
-        row.entry.type === 'PAYMENT' ? money(row.entry.currency, row.entry.amountMinor) : '',
-        money(row.entry.currency, row.balance),
-        row.reversed ? S.cancelledWord : '',
-        row.entry.type === 'DEBT' && !row.reversed ? '—' : '',
-      ]),
+      rows: rows.map((row) => {
+        const kind =
+          row.entry.type === 'DEBT' ? S.typeDebt : row.entry.type === 'PAYMENT' ? S.typePayment : S.typeReversal;
+        const note = row.entry.description?.trim() ?? '';
+        return [
+          row.entry.entryDate,
+          row.entry.reference,
+          note === '' ? kind : kind + ' · ' + note,
+          row.entry.type === 'DEBT' ? money(row.entry.currency, row.entry.amountMinor) : '',
+          row.entry.type === 'PAYMENT' ? money(row.entry.currency, row.entry.amountMinor) : '',
+          money(row.entry.currency, row.balance),
+          row.reversed ? S.rowCancelled : S.rowActive,
+        ];
+      }),
+      summary: {
+        debt: money(headCurrency, headDebt),
+        paid: money(headCurrency, headPaid),
+        balance: money(headCurrency, Math.abs(headBalance)),
+        state: headBalance === 0 ? S.stateSettled : headSide === 'RECEIVABLE' ? S.stateDueToYou : S.stateDueOnYou,
+        settled: headBalance === 0,
+      },
+      summaryLabels: [S.summaryDebt, S.summaryPaid, S.summaryBalance],
       totals,
-      totalLabel: S.stmt.totalRow,
       pageLabel: S.stmt.page,
-      balanceLabel: S.stmt.balanceNow,
-      reversedNote: rows.some((row) => row.reversed) ? S.stmt.reversedNote : null,
+      activeWord: S.rowActive,
+      footerLine: S.footerLine,
+      signature: S.signature,
     };
   };
 

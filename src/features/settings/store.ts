@@ -43,6 +43,7 @@ export const EMPTY_BUSINESS: Business = {
   createdAt: 0,
   defaultCurrency: '',
   fxBase: '',
+  registry: '',
 };
 
 export const DEFAULT_PREFS: Prefs = {
@@ -65,6 +66,7 @@ export function isBusiness(value: unknown): value is Business {
     Number.isFinite(value.createdAt) &&
     typeof value.defaultCurrency === 'string' &&
     typeof value.fxBase === 'string' &&
+    (value.registry === undefined || typeof value.registry === 'string') &&
     (value.defaultCurrency === '' || isKnown(value.defaultCurrency)) &&
     (value.fxBase === '' || isKnown(value.fxBase))
   );
