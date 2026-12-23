@@ -53,6 +53,10 @@ test('the first run opens a book with a name, a country and a currency', async (
   expect(business.data['fxBase']).toBe('');
   expect(typeof business.data['createdAt']).toBe('number');
   expect(business.data['createdAt']).toBeGreaterThan(0);
+
+  // The kind of book is written with the identity, and the first run keeps no storage of its own.
+  const prefs = (await stored(page, 'qy.settings.prefs')) as { data: { mode: string } };
+  expect(prefs.data.mode).toBe('business');
   expect(await stored(page, 'qy.onboarding.state')).toBeNull();
 });
 

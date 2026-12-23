@@ -98,7 +98,7 @@ export default function OnboardingScreen() {
 
   const submit = (): void => {
     const input = toInput(draft);
-    const result = openBook(input);
+    const result = openBook(input, draft.mode);
     if (!result.ok) {
       // Stay on this step, keep every value as typed, and put the reason at the field it concerns.
       setMessage({ tone: 'error', text: refusal[result.reason] });

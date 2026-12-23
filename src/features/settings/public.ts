@@ -14,7 +14,7 @@
 import type { Business, Mode } from '../../domain/types';
 import { COUNTRIES, countryName } from './countries';
 import type { Decision } from './decision';
-import { baseCurrencyOf, buildProfile, type ProfileInput } from './rules';
+import { baseCurrencyOf, buildProfile, checkMode, type ProfileInput } from './rules';
 import { businessStore, isBookNamed, prefsStore } from './store';
 
 export function bookCurrency(): string | null {
@@ -23,17 +23,43 @@ export function bookCurrency(): string | null {
 }
 
 /**
- * Open or edit the book's identity: name, country, the book's own currency and the display currency.
+ * Open or edit the book's identity: name, country, the book's own currency, the display currency, and the kind
+ * of book.
  *
- * Validation is `buildProfile`'s, not a second copy of it: a refusal comes back with its reason and nothing is
- * written, an acceptance is written once and returned. `createdAt` is preserved for a book that already has one,
- * so this is also how an existing book's identity is edited.
+ * Validation is `buildProfile`'s and `checkMode`'s, not a second copy of either, and both run before anything
+ * is written: a refusal comes back with its reason and neither store is touched. When both pass, the identity
+ * is written to `qy.settings.business` and the kind of book to `qy.settings.prefs`, and the accepted decision
+ * is returned. `createdAt` is preserved for a book that already has one.
+ *
+ * Two limitations, stated plainly because they are the contract we have:
+ * - The two writes are two keys, not one unit. There is no transaction in `src/lib/storage.ts`, so if the first
+ *   write succeeds and the second throws, the identity stays written with the old kind of book. Nothing here
+ *   rolls it back.
+ * - A write can succeed without surviving a reload: the browser backend in `src/lib/storage.ts` falls back to
+ *   session memory when localStorage refuses a write (private mode, quota), so an accepted decision means the
+ *   value is in the app, not that it is on disk.
  */
-export function setBookIdentity(input: ProfileInput, now: number): Decision<Business> {
-  const result = buildProfile(businessStore.get(), input, now);
-  if (!result.ok) return result;
-  businessStore.set(result.value);
-  return result;
+export function setBookIdentity(input: ProfileInput, mode: Mode, now: number): Decision<Business> {
+  const profile = buildProfile(businessStore.get(), input, now);
+  if (!profile.ok) return profile;
+  const checkedMode = checkMode(mode);
+  if (!checkedMode.ok) return checkedMode;
+  const prefs = prefsStore.get();
+  businessStore.set(profile.value);
+  prefsStore.set({ ...prefs, mode: checkedMode.value });
+  return profile;
+}
+
+/**
+ * The kind of book: 'business' or 'personal'.
+ *
+ * Null only when the preferences are there but cannot be read, which is the case where a guess would put the
+ * wrong words on a merchant's screen. A book that has never written its preferences is a fresh book, and a
+ * fresh book is the default kind, so 'absent' answers with the default rather than null.
+ */
+export function bookMode(): Mode | null {
+  if (prefsStore.readState() === 'unreadable') return null;
+  return prefsStore.get().mode;
 }
 
 /** The book as it stands: its identity, its kind, and whether it has been named yet. */
