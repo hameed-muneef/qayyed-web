@@ -166,17 +166,20 @@ export function useCashbook(): CashbookApi {
   const closeDay = useCallback(
     (day: string, currency: string, countedText: string, note: string): CloseOutcome => {
       if (cashbookStore.readState() === 'unreadable') return { ok: false, reason: 'unreadable' };
+      // A ledger that cannot be read is a day's payments missing from the expected figure, so no day is closed.
+      if (ledger.failed) return { ok: false, reason: 'ledger' };
       return recordClosing({ day, currency, countedText, note, items, today: todayIso() });
     },
-    [items],
+    [items, ledger.failed],
   );
 
   const reviseDay = useCallback(
     (day: string, currency: string, countedText: string, note: string, reason: string): CloseOutcome => {
       if (cashbookStore.readState() === 'unreadable') return { ok: false, reason: 'unreadable' };
+      if (ledger.failed) return { ok: false, reason: 'ledger' };
       return reviseClosing({ day, currency, countedText, note, reason, items, today: todayIso() });
     },
-    [items],
+    [items, ledger.failed],
   );
 
   return {

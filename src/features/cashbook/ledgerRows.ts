@@ -18,7 +18,7 @@
 
 import { reversedEntryIds } from '../../domain/ledger';
 import type { CashItem, LedgerEntry, Party } from '../../domain/types';
-import { readEntries, readParties } from '../debts/public';
+import { debtsReadState, readEntries, readParties } from '../debts/public';
 import { ledgerKindOf, ledgerSourceOf, NEUTRAL_LEDGER_CATEGORY } from './reserved';
 
 /** A mirrored row's id in the cashbook: the entry's own id, marked so it can never collide with a typed row. */
@@ -54,7 +54,10 @@ export function ledgerItems(entries: readonly LedgerEntry[], parties: readonly P
 /** What a read of the ledger found: its rows, or the fact that the read itself failed. */
 export interface LedgerRead {
   readonly items: readonly CashItem[];
-  /** True only when the read threw. An interface that returns an empty list is read as an empty list, not guessed. */
+  /**
+   * True when the ledger could not be read: the edge says its payload is unreadable, or the read threw. An empty
+   * ledger that reads cleanly is not a failure, so it stays a genuine empty list.
+   */
   readonly failed: boolean;
 }
 
@@ -64,13 +67,18 @@ export interface LedgerRead {
  * Archived parties are included: a payment to a party the merchant archived still belongs to the day it was
  * taken, and a row with no name would be a row he cannot place.
  *
- * A read that throws is reported as failed rather than shown as no payments: the cashbook then shows its own rows
+ * A read that fails is reported as failed rather than shown as no payments: the cashbook then shows its own rows
  * and says the ledger could not be read, because a zero standing in for a damaged ledger is the one figure a
- * merchant would act on. `debts/public.ts` exposes no read state yet (see README), so an interface that answers
- * with an empty list is taken at its word, not second-guessed.
+ * merchant would act on.
+ *
+ * `debts/public.ts` tells the two apart: `debtsReadState()` answers 'unreadable' for a payload the debts feature
+ * cannot trust, and 'absent' for a ledger nobody has written yet. Only 'unreadable' is a failed read here; an
+ * absent ledger is an empty one, which is a real zero. A read that throws is failed too, so a store that starts
+ * refusing cannot be mistaken for a book that went quiet.
  */
 export function readLedgerItems(): LedgerRead {
   try {
+    if (debtsReadState() === 'unreadable') return { items: [], failed: true };
     return { items: ledgerItems(readEntries(), readParties(true)), failed: false };
   } catch {
     return { items: [], failed: true };

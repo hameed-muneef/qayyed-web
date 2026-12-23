@@ -150,7 +150,17 @@ export interface DayFigures {
 }
 
 export type CloseRefusal =
-  'method' | 'currency' | 'date' | 'future' | 'counted' | 'reason' | 'exists' | 'missing' | 'unreadable';
+  | 'method'
+  | 'currency'
+  | 'date'
+  | 'future'
+  | 'counted'
+  | 'reason'
+  | 'exists'
+  | 'missing'
+  | 'unreadable'
+  /** The ledger could not be read, so the day's reflected payments are missing from the figures. */
+  | 'ledger';
 
 export type CloseOutcome =
   { readonly ok: true; readonly value: DailyClosing } | { readonly ok: false; readonly reason: CloseRefusal };

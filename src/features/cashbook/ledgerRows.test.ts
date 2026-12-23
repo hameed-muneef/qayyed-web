@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { minor } from '../../domain/money';
 import type { LedgerEntry, Party } from '../../domain/types';
-import { ledgerItems, LEDGER_ID_PREFIX } from './ledgerRows';
+import { allocationsStore, entriesStore, partiesStore } from '../debts/store';
+import { ledgerItems, LEDGER_ID_PREFIX, readLedgerItems } from './ledgerRows';
 import {
   isReservedCategory,
   ledgerKindOf,
@@ -163,5 +164,65 @@ describe('the names the ledger owns', () => {
   it('keeps the neutral bucket out of the reserved names, so a merchant may type it', () => {
     expect(RESERVED_NAMES).not.toContain(NEUTRAL_LEDGER_CATEGORY);
     expect(isReservedCategory(NEUTRAL_LEDGER_CATEGORY)).toBe(false);
+  });
+});
+
+/**
+ * The edge that tells an empty ledger from an unreadable one.
+ *
+ * `debts/public.ts` answers with a read state, and this folder must not turn a damaged ledger into "no payments": a
+ * zero standing in for rows nobody could read is the one figure a merchant would act on.
+ */
+describe('a ledger the cashbook cannot read', () => {
+  const disk = new Map<string, string>();
+
+  beforeEach(() => {
+    disk.clear();
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (key: string): string | null => disk.get(key) ?? null,
+        setItem: (key: string, value: string): void => {
+          disk.set(key, value);
+        },
+        removeItem: (key: string): void => {
+          disk.delete(key);
+        },
+      },
+    });
+  });
+
+  afterEach(() => {
+    entriesStore.clear();
+    partiesStore.clear();
+    allocationsStore.clear();
+    Reflect.deleteProperty(globalThis, 'localStorage');
+  });
+
+  it('is a failed read, not an empty ledger', () => {
+    disk.set(entriesStore.key, 'not json at all');
+
+    const read = readLedgerItems();
+
+    expect(read.failed).toBe(true);
+    expect(read.items).toEqual([]);
+  });
+
+  it('is a genuine empty ledger when nobody has written one', () => {
+    const read = readLedgerItems();
+
+    expect(read.failed).toBe(false);
+    expect(read.items).toEqual([]);
+  });
+
+  it('reads the payments when the ledger is readable', () => {
+    entriesStore.set([entry({ type: 'PAYMENT', side: 'RECEIVABLE' })]);
+    partiesStore.set([party()]);
+
+    const read = readLedgerItems();
+
+    expect(read.failed).toBe(false);
+    expect(read.items).toHaveLength(1);
+    expect(read.items[0]?.partyName).toBe('سالم');
   });
 });

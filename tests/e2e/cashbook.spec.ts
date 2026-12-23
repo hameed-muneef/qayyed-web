@@ -500,6 +500,31 @@ test('the ledger payments show in the feed, read-only, and a reversed one is can
   await expect(paid.getByRole('button')).toHaveCount(0);
 });
 
+test('an unreadable ledger shows no reflected rows and no figure built without them', async ({ page }) => {
+  // The debts book is damaged: the edge says so, and the cashbook must not read that as "no payments".
+  await page.addInitScript(() => {
+    window.localStorage.setItem('qy.debts.entries', 'not json at all');
+  });
+
+  await page.goto('/#/cashbook');
+  await expect(page.getByTestId('cashbook-ledger-unreadable')).toBeVisible();
+
+  // No balance, no count, no closing panel: each of them would be a figure with the ledger's money left out of it.
+  await expect(page.getByTestId(/^cashbook-balance-/)).toHaveCount(0);
+  await expect(page.getByTestId(/^cashbook-count-/)).toHaveCount(0);
+  await expect(page.getByTestId('cashbook-closing')).toHaveCount(0);
+  await expect(page.getByTestId(/^cashbook-row-ledger:/)).toHaveCount(0);
+
+  // The cashbook's own rows still work: the damage is the ledger's, and it does not close this screen.
+  await page.getByTestId('cashbook-amount').fill('40');
+  await page.getByTestId('cashbook-category').fill('مبيعات');
+  await page.getByTestId('cashbook-save').click();
+  await expect(page.getByTestId(/^cashbook-row-/).filter({ hasText: 'مبيعات' })).toBeVisible();
+  await expect(page.getByTestId('cashbook-ledger-unreadable')).toBeVisible();
+  // And nothing invented a figure once the ledger was known to be unreadable.
+  await expect(page.getByTestId(/^cashbook-balance-/)).toHaveCount(0);
+});
+
 test('a day with a reflected payment cannot be closed, and the panel names the payment', async ({ page }) => {
   await seedLedger(page);
   await page.goto('/#/cashbook');

@@ -144,20 +144,25 @@ export default function CashbookScreen() {
         </p>
       ) : null}
 
-      {/* A ledger that could not be read is not a ledger with no payments: the rows are missing, and saying so is
-          the only honest thing the screen can do until the debts feature exposes its own read state. */}
+      {/* A ledger that could not be read is not a ledger with no payments: its rows are missing from the feed and
+          from every figure, so the totals and the closing are not shown at all. A balance that quietly left the
+          ledger's money out would be a figure a merchant would act on, and a closing built on it would be worse. */}
       {ledgerFailed ? (
         <p className="qy-cash__error" role="alert" data-testid="cashbook-ledger-unreadable">
           {S.ledgerUnreadable}
         </p>
       ) : null}
 
-      <h2 className="qy-cash__heading">{S.totalsTitle}</h2>
-      <p className="qy-muted" data-testid="cashbook-totals-note">
-        {activeCount === 0 ? S.totalsUnfiltered : S.totalsFollowFilters}
-      </p>
+      {readState === 'unreadable' || ledgerFailed ? null : (
+        <h2 className="qy-cash__heading">{S.totalsTitle}</h2>
+      )}
+      {readState === 'unreadable' || ledgerFailed ? null : (
+        <p className="qy-muted" data-testid="cashbook-totals-note">
+          {activeCount === 0 ? S.totalsUnfiltered : S.totalsFollowFilters}
+        </p>
+      )}
 
-      {readState === 'unreadable' ? null : problemNote !== null ? (
+      {readState === 'unreadable' || ledgerFailed ? null : problemNote !== null ? (
         <p className="qy-cash__error" role="alert" data-testid="cashbook-filter-error">
           {problemNote}
         </p>
@@ -408,7 +413,7 @@ export default function CashbookScreen() {
         )}
       </div>
 
-      {readState === 'unreadable' ? null : bookCurrencies.length === 0 ? (
+      {readState === 'unreadable' || ledgerFailed ? null : bookCurrencies.length === 0 ? (
         <p className="qy-muted" data-testid="cashbook-closing-no-currency">
           {S.closingNoCurrency}
         </p>
