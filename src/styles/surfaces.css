@@ -546,7 +546,7 @@ html[data-font-scale] .qy-tx__amount {
 .qy-aging__summary {
   display: grid;
   /* Two parts side by side, one above the other as soon as the text is too large for both to fit. */
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
   gap: var(--qy-s-3);
   padding-block: var(--qy-s-2);
   border-bottom: 1px solid var(--qy-warning-border);
@@ -938,7 +938,7 @@ html[data-font-scale] .qy-tx__amount {
   display: grid;
   /* The column floor is in rem, so a doubled text size turns three cells into one by itself, without asking the
      app which scale it is on. */
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.5rem), 1fr));
   gap: var(--qy-s-3);
 }
 
@@ -1026,7 +1026,7 @@ html[data-font-scale] .qy-cell {
 
 /* Four figures on a phone: two by two, so a label never has to squeeze into a quarter of the width. */
 .qy-cells--two {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
 }
 
 .qy-cells--two .qy-cell:nth-child(odd) {
