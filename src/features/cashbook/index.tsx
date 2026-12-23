@@ -12,6 +12,9 @@ import { openingCurrency } from './currency';
 import { cashStrings as S } from './strings';
 import { useCashbook } from './useCashbook';
 import { categoriesStore } from './store';
+import { reportLines, toReportCsv, toReportTxt } from './report';
+import { toPdf, toXlsx } from './reportFiles';
+import { saveBytes } from '../backup/download';
 
 const REASONS: Record<'amount' | 'category' | 'date' | 'future' | 'opening' | 'openingTaken', string> = {
   amount: S.amountRefused,
@@ -76,6 +79,34 @@ export default function CashbookScreen() {
     [form.kind, personal, saved.income, saved.expense],
   );
 
+  // The report leaves the app as a file: the merchant hands it to an accountant or sends it on.
+  const stamp = today.split('-').join('');
+  const exportAs = (format: 'csv' | 'txt' | 'xlsx' | 'pdf') => {
+    const lines = reportLines(rows, personal);
+    if (format === 'csv')
+      saveBytes(
+        new TextEncoder().encode(toReportCsv(lines)),
+        `qayyed-cashbook-${stamp}.csv`,
+        'text/csv;charset=utf-8',
+      );
+    else if (format === 'txt')
+      saveBytes(
+        new TextEncoder().encode(toReportTxt(lines)),
+        `qayyed-cashbook-${stamp}.txt`,
+        'text/plain;charset=utf-8',
+      );
+    else if (format === 'xlsx')
+      saveBytes(
+        toXlsx(lines),
+        `qayyed-cashbook-${stamp}.xlsx`,
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
+    else
+      void toPdf(lines, S.heading).then((bytes) =>
+        saveBytes(bytes, `qayyed-cashbook-${stamp}.pdf`, 'application/pdf'),
+      );
+  };
+
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
 
@@ -105,6 +136,43 @@ export default function CashbookScreen() {
           {S.unreadable}
         </p>
       ) : null}
+
+      {readState === 'unreadable' ? null : (
+        <div className="qy-cash__exports" data-testid="cashbook-exports">
+          <button
+            type="button"
+            className="qy-btn qy-btn--tonal"
+            data-testid="cashbook-export-csv"
+            onClick={() => exportAs('csv')}
+          >
+            {S.exportCsv}
+          </button>
+          <button
+            type="button"
+            className="qy-btn qy-btn--tonal"
+            data-testid="cashbook-export-txt"
+            onClick={() => exportAs('txt')}
+          >
+            {S.exportTxt}
+          </button>
+          <button
+            type="button"
+            className="qy-btn qy-btn--tonal"
+            data-testid="cashbook-export-xlsx"
+            onClick={() => exportAs('xlsx')}
+          >
+            {S.exportXlsx}
+          </button>
+          <button
+            type="button"
+            className="qy-btn qy-btn--tonal"
+            data-testid="cashbook-export-pdf"
+            onClick={() => exportAs('pdf')}
+          >
+            {S.exportPdf}
+          </button>
+        </div>
+      )}
 
       {readState === 'unreadable' ? null : totals.length === 0 ? (
         <p className="qy-muted" data-testid="cashbook-no-currency">
