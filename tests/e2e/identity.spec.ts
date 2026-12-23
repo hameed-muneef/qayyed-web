@@ -192,11 +192,12 @@ test.describe('the statement is the document', () => {
       'البيان',
       'دين',
       'ما تم دفعه',
+      'ملغى',
       'الرصيد بعد الحركة',
       'الحالة',
     ]);
     // The running balance is the account's, row by row: 120,000 then 80,000 after a 40,000 payment.
-    const balances = page.locator('.qy-report__table tbody tr td:nth-child(6)');
+    const balances = page.locator('.qy-report__table tbody tr td:nth-child(7)');
     await expect(balances.nth(0)).toHaveText('120,000');
     await expect(balances.nth(1)).toHaveText('80,000');
   });

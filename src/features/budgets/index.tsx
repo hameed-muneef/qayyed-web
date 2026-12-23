@@ -223,12 +223,7 @@ function BudgetReportView({
 }) {
   if (budget === null || progress === null) return null;
   const report = budgetReport(budget, progress, today);
-  const paceLine = [
-    report.pace.availableToday === null ? null : S.availableToday + ': ' + report.pace.availableToday,
-    S.unclassified + ': ' + report.pace.unclassified,
-  ]
-    .filter((part): part is string => part !== null)
-    .join('  •  ');
+  const paceLine = report.underBar;
   return (
     <ReportSheet
       brand={brand}
@@ -248,6 +243,7 @@ function BudgetReportView({
       ]}
       bar={{ caption: S.spentCaption, percent: report.pace.spentPercent, subline: paceLine }}
       columns={[...report.columns]}
+      titleIndex={0}
       rows={report.rows.map((row) => ({
         cells: [
           row.category,
@@ -266,7 +262,7 @@ function BudgetReportView({
         cells: ['', report.totals.planned, report.totals.spent, report.totals.remaining, '', report.totals.percent],
         chip: { text: report.totals.state, tone: report.totals.tone },
       }}
-      info={S.infoLabel + ': ' + report.info.join('  •  ')}
+      info={report.info.map((item) => item.label + ': ' + item.value).join('  •  ')}
       footer={{ line: report.footerLine, page: report.pageLabel + ' 1', signature: report.signature, issue: report.facts[2]?.value ?? '' }}
       actions={
         <>

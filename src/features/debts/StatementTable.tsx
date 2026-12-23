@@ -110,6 +110,9 @@ export function StatementTable({ party, entries }: Props) {
     const isPayment = entry.type === 'PAYMENT';
     const note = entry.description === null || entry.description.trim() === '' ? '' : entry.description.trim();
     const kind = rowLabel(row, entries, words);
+    // A cancelled entry and the reversal that cancels it carry their money in the cancelled column, so the
+    // running balance never moves by an amount the reader cannot see.
+    const cancelledAmount = row.reversed || entry.type === 'REVERSAL' ? formatIn(entry.currency, entry.amountMinor) : '';
     return {
       cells: [
         formatDay(entry.entryDate),
@@ -117,10 +120,11 @@ export function StatementTable({ party, entries }: Props) {
         note === '' ? kind : kind + ' · ' + note,
         isDebt ? formatIn(entry.currency, entry.amountMinor) : '',
         isPayment ? formatIn(entry.currency, entry.amountMinor) : '',
+        cancelledAmount,
         formatIn(entry.currency, row.balance),
-        row.reversed ? S.rowCancelled : S.rowActive,
+        row.reversed || entry.type === 'REVERSAL' ? S.rowCancelled : S.rowActive,
       ],
-      tone: row.reversed ? 'grey' : 'ok',
+      tone: row.reversed || entry.type === 'REVERSAL' ? 'grey' : 'ok',
     };
   });
 
@@ -189,14 +193,16 @@ export function StatementTable({ party, entries }: Props) {
           S.stmt.colStatement,
           S.stmt.colDebt,
           S.stmt.colPaid,
+          S.stmt.colCancel,
           S.stmt.colRunning,
           S.stmt.colBalanceWord,
         ]}
+        titleIndex={2}
         rows={reportRows}
         totals={{
           label: S.stmt.closing,
           span: 3,
-          cells: [formatIn(active, debt), formatIn(active, paid), formatIn(active, closing)],
+          cells: [formatIn(active, debt), formatIn(active, paid), '', formatIn(active, closing)],
           chip,
         }}
         footer={{

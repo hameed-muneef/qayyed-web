@@ -97,27 +97,24 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
   // their figures alone.
   const unit = file.totals[0] === undefined ? '' : currencyLabel(file.totals[0].currency);
   const columns: SheetColumn[] = [
-    { title: file.columns[0] ?? '', width: 62 },
-    { title: file.columns[1] ?? '', width: 68 },
-    { title: file.columns[2] ?? '', width: 210, align: 'right' },
-    { title: file.columns[3] ?? '', unit, width: 110 },
-    { title: file.columns[4] ?? '', unit, width: 110 },
-    { title: file.columns[5] ?? '', unit, width: 120 },
-    { title: file.columns[6] ?? '', width: 84 },
+    { title: file.columns[0] ?? '', width: 60 },
+    { title: file.columns[1] ?? '', width: 64 },
+    { title: file.columns[2] ?? '', width: 180, align: 'right' },
+    { title: file.columns[3] ?? '', unit, width: 100 },
+    { title: file.columns[4] ?? '', unit, width: 100 },
+    { title: file.columns[5] ?? '', unit, width: 100 },
+    { title: file.columns[6] ?? '', unit, width: 110 },
+    { title: file.columns[7] ?? '', width: 80 },
   ];
-  const tones = file.rows.map((row) => ((row[6] ?? '') === file.activeWord ? 'ok' : 'grey') as 'ok' | 'grey');
+  const tones = file.rows.map((row) => ((row[7] ?? '') === file.activeWord ? 'ok' : 'grey') as 'ok' | 'grey');
   sheet.table(columns, file.rows, tones);
 
   const figure = (text: string): string => text.replace(' ' + unit, '');
   const bands: SheetBand[] = file.totals.map((total) => ({
     label: total.label,
-    cells: { 3: figure(total.debt), 4: figure(total.paid), 5: figure(total.balance) },
+    cells: { 3: figure(total.debt), 4: figure(total.paid), 6: figure(total.balance) },
     chip: file.summary.state === '' ? undefined : { text: file.summary.state, tone: file.summary.stateTone },
   }));
-  // Cancelled money is named on its own line, outside the totals, so nothing it touches is overstated.
-  if (file.cancelled > 0 && file.cancelledFigure !== '') {
-    bands.push({ label: file.cancelledLabel, cells: { 3: file.cancelledFigure } });
-  }
   sheet.bands(bands);
   return sheet.finish();
 }

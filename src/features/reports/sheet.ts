@@ -106,7 +106,7 @@ export class Sheet {
   private readonly header: SheetHeader;
   private readonly footerInfo: SheetFooter;
   private readonly margin = 36;
-  private readonly rowHeight = 26;
+  private readonly rowHeight = 22;
   private y = 0;
   private columns: readonly SheetColumn[] = [];
 
@@ -222,12 +222,12 @@ export class Sheet {
     this.stroke(SHEET.border);
     this.doc.setLineWidth(0.8);
     this.doc.line(this.margin, 128, this.right, 128);
-    this.y = this.drawCards(cards, 140);
+    this.y = this.drawCards(cards, 132);
   }
 
   private drawCards(cards: readonly SheetCard[], top: number): number {
     if (cards.length === 0) return top;
-    const height = 62;
+    const height = 50;
     const gap = 12;
     const width = (this.usable - gap * (cards.length - 1)) / cards.length;
     cards.forEach((card, index) => {
@@ -259,7 +259,7 @@ export class Sheet {
         this.doc.text(label, chipLeft + chipWidth / 2, top + 54, { align: 'center' });
       }
     });
-    return top + height + 18;
+    return top + height + 14;
   }
 
   /** Each column's box, measured from the right edge in reading order. */
@@ -309,7 +309,7 @@ export class Sheet {
       }
       const boxes = this.columnBoxes(columns);
       const centres = boxes.map((box) => box.centre);
-      const baseline = this.y + 17;
+      const baseline = this.y + 15;
       row.forEach((text, columnIndex) => {
         const column = columns[columnIndex];
         if (column === undefined) return;
@@ -344,7 +344,7 @@ export class Sheet {
 
   private tableHead(): void {
     const tall = this.columns.some((column) => column.unit !== undefined);
-    const height = tall ? 34 : 26;
+    const height = tall ? 32 : 26;
     this.fill(SHEET.headBg);
     this.doc.rect(this.margin, this.y, this.usable, height, 'F');
     this.stroke(SHEET.border);
@@ -368,13 +368,13 @@ export class Sheet {
   bands(bands: readonly SheetBand[]): void {
     const centres = this.columnCentres(this.columns);
     bands.forEach((band) => {
-      this.y += 10;
+      this.y += 8;
       this.fill(SHEET.bandBg);
       this.stroke(SHEET.border);
       this.doc.setLineWidth(0.8);
-      this.doc.roundedRect(this.margin, this.y, this.usable, 30, 6, 6, 'FD');
+      this.doc.roundedRect(this.margin, this.y, this.usable, 26, 6, 6, 'FD');
       this.ink(SHEET.ink);
-      this.strong(shaped(band.label), this.right - 14, this.y + 20, 10, 'right');
+      this.strong(shaped(band.label), this.right - 14, this.y + 18, 10, 'right');
       for (const key of Object.keys(band.cells)) {
         const index = Number(key);
         const text = band.cells[index] ?? '';
@@ -382,12 +382,12 @@ export class Sheet {
         this.doc.setFont(arabic ? 'NotoNaskh' : 'helvetica');
         this.doc.setFontSize(index === 5 ? 11.5 : 10);
         this.ink(SHEET.ink);
-        this.doc.text(arabic ? shaped(text) : text, centres[index] ?? 0, this.y + 20, { align: 'center' });
+        this.doc.text(arabic ? shaped(text) : text, centres[index] ?? 0, this.y + 18, { align: 'center' });
       }
       if (band.chip !== undefined) {
         this.pill(band.chip.text, centres[this.columns.length - 1] ?? 0, this.y + 4, band.chip.tone);
       }
-      this.y += 34;
+      this.y += 28;
     });
   }
 
@@ -414,28 +414,35 @@ export class Sheet {
       this.fill(SHEET.primary);
       this.doc.roundedRect(this.right - width, this.y, width, height, height / 2, height / 2, 'F');
     }
-    this.y += height + 16;
-    this.doc.setFont('NotoNaskh');
-    this.doc.setFontSize(8.5);
-    this.ink(SHEET.text2);
-    this.doc.text(shaped(subline), this.right, this.y, { align: 'right' });
-    this.y += 14;
+    this.y += height + 12;
+    if (subline !== '') {
+      this.doc.setFont('NotoNaskh');
+      this.doc.setFontSize(8.5);
+      this.ink(SHEET.text2);
+      this.doc.text(shaped(subline), this.right, this.y, { align: 'right' });
+      this.y += 12;
+    }
   }
 
-  /** A quiet box of context: the figures the reader needs but did not come for. */
-  info(text: string): void {
-    this.doc.setFont('NotoNaskh');
-    this.doc.setFontSize(9);
-    const label = shaped(text);
-    const width = Math.min(this.doc.getTextWidth(label) + 28, this.usable);
-    void 0;
-    this.y += 12;
+  /** A quiet box of context: labelled figures the reader needs but did not come for, one to a line. */
+  info(items: readonly { readonly label: string; readonly value: string }[]): void {
+    const lines = items.filter((item) => item.value !== '');
+    if (lines.length === 0) return;
+    const height = 12 + lines.length * 13;
+    // The box never runs off the page: it moves to a fresh sheet with the header, the way a table does.
+    if (this.y + 12 + height > this.height - this.margin - 30) {
+      this.doc.addPage();
+      this.start([]);
+    }
+    this.y += 10;
     this.fill(SHEET.infoBg);
     this.stroke(SHEET.infoBg);
-    this.doc.roundedRect(this.margin, this.y, width, 26, 6, 6, 'F');
+    this.doc.roundedRect(this.margin, this.y, this.usable, height, 6, 6, 'F');
     this.ink(SHEET.primary);
-    this.doc.text(label, this.margin + width - 14, this.y + 17, { align: 'right' });
-    this.y += 26;
+    lines.forEach((item, index) => {
+      this.pair(item.label, item.value, this.right - 14, this.y + 2 + index * 13, 9);
+    });
+    this.y += height;
   }
 
   finish(): Uint8Array {

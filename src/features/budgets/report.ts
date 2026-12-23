@@ -1,5 +1,6 @@
 import type { Budget, BudgetState } from '../../domain/types';
-import { absAmount, formatIn, type Minor } from '../../domain/money';
+import { absAmount, formatIn, subtractAmounts, type Minor } from '../../domain/money';
+import { incomeIn } from './spending';
 import type { BudgetProgress } from './rules';
 import { S } from './strings';
 import { currencyLabel, formatDay } from './format';
@@ -37,6 +38,7 @@ export interface BudgetReport {
     readonly chipTone: ReportTone;
   };
   readonly labels: { readonly planned: string; readonly spent: string; readonly remaining: string };
+  readonly underBar: string;
   readonly pace: {
     readonly spentPercent: number;
     readonly elapsedPercent: number;
@@ -54,7 +56,7 @@ export interface BudgetReport {
     readonly state: string;
     readonly tone: ReportTone;
   };
-  readonly info: readonly string[];
+  readonly info: readonly { readonly label: string; readonly value: string }[];
   readonly footerLine: string;
   readonly signature: string;
   readonly pageLabel: string;
@@ -134,9 +136,31 @@ export function budgetReport(budget: Budget, progress: BudgetProgress, today: st
         : progress.pacePoints < -2
           ? S.paceBehind
           : S.paceOnTime;
-  const info: string[] = [];
-  info.push(S.elapsedLabel + ': ' + String(elapsedPercent) + '٪');
-  if (pace !== '') info.push(pace);
+  // The reference box answers what the cards do not: what came in, and what the plan leaves of it. When the
+  // book cannot state the income, the line is left out rather than filled with a zero nobody measured.
+  const income = incomeIn(budget.period, budget.currency);
+  // Each figure is its own line: an Arabic label and a Latin figure are drawn in different faces, so they are
+  // never glued into one string the shaper would rewrite.
+  const info: { label: string; value: string }[] = [];
+  if (income !== null) {
+    info.push({ label: S.incomeExpected, value: money(income) });
+    // No figure carries a sign: a plan that spends more than the income is a shortfall, said in words.
+    const surplus = subtractAmounts(income, progress.planned);
+    info.push(
+      surplus < 0
+        ? { label: S.deficitExpected, value: money(absAmount(surplus)) }
+        : { label: S.surplusExpected, value: money(surplus) },
+    );
+  }
+  const under = [
+    S.elapsedLabel + ': ' + String(elapsedPercent) + '٪',
+    pace,
+    progress.availableToday === null ? '' : S.availableToday + ': ' + money(progress.availableToday),
+    progress.unclassified === null || progress.unclassified === 0
+      ? ''
+      : S.unclassified + ': ' + money(progress.unclassified),
+  ].filter((part) => part !== '');
+  void under;
 
   return {
     title: S.reportTitle,
@@ -155,6 +179,16 @@ export function budgetReport(budget: Budget, progress: BudgetProgress, today: st
       chipTone: state.tone,
     },
     labels: { planned: S.plannedLong, spent: S.spentLong, remaining: S.remaining },
+    underBar: [
+      S.elapsedLabel + ': ' + String(elapsedPercent) + '٪',
+      pace,
+      progress.availableToday === null ? '' : S.availableToday + ': ' + money(progress.availableToday),
+      progress.unclassified === null || progress.unclassified === 0
+        ? ''
+        : S.unclassified + ': ' + money(progress.unclassified),
+    ]
+      .filter((part) => part !== '')
+      .join('  •  '),
     pace: {
       spentPercent,
       elapsedPercent,

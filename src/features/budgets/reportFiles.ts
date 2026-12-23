@@ -35,13 +35,8 @@ export async function budgetReportPdf(
   ];
   sheet.start(cards);
 
-  const paceLine = [
-    report.pace.availableToday === null ? null : S_AVAILABLE + ': ' + report.pace.availableToday,
-    S_UNCLASSIFIED + ': ' + report.pace.unclassified,
-  ]
-    .filter((part): part is string => part !== null)
-    .join('  •  ');
-  sheet.bar(S_SPENT_CAPTION, report.pace.spentPercent, paceLine);
+  // The bar carries its share and nothing else: the figures under it live in the reference box, once.
+  sheet.bar(S_SPENT_CAPTION, report.pace.spentPercent, report.underBar);
 
   // The currency's whole name is long, so a narrow table carries it in the column's own heading and leaves the
   // cells to their figures: a figure that wraps is a figure nobody can read.
@@ -86,13 +81,11 @@ export async function budgetReportPdf(
     },
   ];
   sheet.bands(bands);
-  if (report.info.length > 0) sheet.info(S_INFO + ': ' + report.info.join('  •  '));
+  // The box is context, and context that pushes the report onto a second page is not worth its lines.
+  sheet.info(report.info);
   return sheet.finish();
 }
 
 /** The sheet's own captions, kept beside the layout they label. */
 
-const S_AVAILABLE = S.availableToday;
-const S_UNCLASSIFIED = S.unclassified;
 const S_SPENT_CAPTION = S.spentCaption;
-const S_INFO = S.infoLabel;

@@ -68,6 +68,7 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       S.stmt.colStatement,
       S.stmt.colDebt,
       S.stmt.colPaid,
+      S.stmt.colCancel,
       S.stmt.colRunning,
       S.stmt.colBalanceWord,
     ];
@@ -134,8 +135,9 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
           note === '' ? kind : kind + ' · ' + note,
           row.entry.type === 'DEBT' ? figure(row.entry.currency, row.entry.amountMinor) : '',
           row.entry.type === 'PAYMENT' ? figure(row.entry.currency, row.entry.amountMinor) : '',
+          row.reversed || row.entry.type === 'REVERSAL' ? figure(row.entry.currency, row.entry.amountMinor) : '',
           figure(row.entry.currency, row.balance),
-          row.reversed ? S.rowCancelled : S.rowActive,
+          row.reversed || row.entry.type === 'REVERSAL' ? S.rowCancelled : S.rowActive,
         ];
       }),
       summary: {

@@ -49,6 +49,8 @@ export interface ReportSheetProps {
   /** Rows are striped unless the report asks for plain hairlines. */
   readonly zebra?: boolean;
   readonly rowTestId?: string;
+  /** Which cell reads as the row's title on a phone; the rest become labelled facts. */
+  readonly titleIndex?: number;
 }
 
 export function ReportHeader({
@@ -121,7 +123,8 @@ export function ReportTable({
   rows,
   totals,
   rowTestId,
-}: Pick<ReportSheetProps, 'columns' | 'rows' | 'totals' | 'rowTestId'>) {
+  titleIndex = 0,
+}: Pick<ReportSheetProps, 'columns' | 'rows' | 'totals' | 'rowTestId' | 'titleIndex'>) {
   return (
     <>
     <div className="qy-report__scroll">
@@ -184,15 +187,16 @@ export function ReportTable({
         {rows.map((row, index) => (
           <li key={String(index)} className="qy-report__item">
             <p className="qy-report__item-head">
-              <span>{row.cells[0]}</span>
-              <span>{row.cells[1]}</span>
+              {row.cells.slice(0, titleIndex).map((cell, cellIndex) => (
+                <span key={cellIndex}>{cell}</span>
+              ))}
             </p>
-            <p className="qy-report__item-title">{row.cells[2]}</p>
+            <p className="qy-report__item-title">{row.cells[titleIndex]}</p>
             <dl className="qy-report__item-facts">
-              {row.cells.slice(3, row.cells.length - 1).map((cell, cellIndex) =>
+              {row.cells.slice(titleIndex + 1, row.cells.length - 1).map((cell, cellIndex) =>
                 cell === '' ? null : (
                   <div key={cellIndex}>
-                    <dt>{columns[cellIndex + 3]}</dt>
+                    <dt>{columns[cellIndex + titleIndex + 1]}</dt>
                     <dd>{cell}</dd>
                   </div>
                 ),
@@ -230,7 +234,13 @@ export function ReportSheet(props: ReportSheetProps) {
       {props.actions === undefined ? null : <div className="qy-report__actions">{props.actions}</div>}
       <SummaryCards cards={props.cards} />
       {props.bar === undefined ? null : <PaceBar bar={props.bar} />}
-      <ReportTable columns={props.columns} rows={props.rows} totals={props.totals} rowTestId={props.rowTestId} />
+      <ReportTable
+        columns={props.columns}
+        rows={props.rows}
+        totals={props.totals}
+        rowTestId={props.rowTestId}
+        titleIndex={props.titleIndex}
+      />
       {props.info === undefined ? null : <p className="qy-report__info">{props.info}</p>}
       <ReportFooter footer={props.footer} />
     </article>

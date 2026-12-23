@@ -52,6 +52,27 @@ function isUsablePeriod(period: { readonly start: string; readonly end: string }
  *
  * Lines come back in the order their category and currency first appear in the book.
  */
+/** The same period, read for money that came in: a report's income line is not a spending figure. */
+export function incomeTotals(period: { start: string; end: string }): readonly SpendingLine[] | null {
+  if (!isUsablePeriod(period)) return null;
+  if (cashbookStore.readState() === 'unreadable') return null;
+  const rows: readonly StoredRow[] = cashbookStore.get();
+  const totals = new Map<string, SpendingLine>();
+  for (const row of rows) {
+    if (row.cancelled || row.kind !== 'INCOME' || isDebtPayment(row)) continue;
+    if (!periodContains(period, row.dateIso)) continue;
+    const key = JSON.stringify([row.category, row.currency]);
+    const seen = totals.get(key);
+    totals.set(
+      key,
+      seen === undefined
+        ? { category: row.category, currency: row.currency, totalMinor: row.amountMinor }
+        : { ...seen, totalMinor: addAmounts(seen.totalMinor, row.amountMinor) },
+    );
+  }
+  return Array.from(totals.values());
+}
+
 export function spendingTotals(period: { start: string; end: string }): readonly SpendingLine[] | null {
   if (!isUsablePeriod(period)) return null;
 
