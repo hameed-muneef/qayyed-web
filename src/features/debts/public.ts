@@ -13,6 +13,7 @@
 import { todayIso } from '../../lib/dates';
 import type { Allocation, LedgerEntry, Party } from '../../domain/types';
 import type { Minor } from '../../domain/money';
+import type { StoreReadState } from '../../lib/storage';
 import { accept, type EntryInput, type Outcome } from './rules';
 import {
   balancesByParty,
@@ -60,6 +61,13 @@ export function readEntries(): readonly LedgerEntry[] {
 
 export function readAllocations(): readonly Allocation[] {
   return allocationsStore.get();
+}
+
+/** The combined read state for the rows another feature can read from the debts book. */
+export function debtsReadState(): StoreReadState {
+  const states = [partiesStore.readState(), entriesStore.readState(), allocationsStore.readState()];
+  if (states.includes('unreadable')) return 'unreadable';
+  return states.every((state) => state === 'absent') ? 'absent' : 'ok';
 }
 
 /** The parties a picker offers, by role, alphabetically. */
