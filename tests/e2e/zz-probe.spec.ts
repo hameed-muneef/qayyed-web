@@ -1,4 +1,7 @@
 import { test, type Page } from './fixtures';
+
+// The page renders come out at true 2x: the label text is small, and 1.5x leaves one word heavier than its neighbour.
+test.use({ deviceScaleFactor: 2 });
 const party = { id: 'party-nour', name: 'مؤسسة النور', phone: '777123456', isCustomer: true, isSupplier: false, archivedAt: null, createdAt: 1 };
 function entry(reference: string, type: 'DEBT' | 'PAYMENT' | 'REVERSAL', amount: number, date: string, extra = {}) {
   return { id: 'e-' + reference, reference, type, partyId: party.id, side: 'RECEIVABLE', currency: 'YER', amountMinor: amount, entryDate: date, dueDate: null, description: null, createdAt: 1, reversesEntryId: null, correctionOfId: null, actor: 'owner', purpose: '', ...extra };
@@ -36,6 +39,10 @@ test('probe: statement', async ({ page }) => {
   await page.screenshot({ path: '/downloads/statement-screen-' + test.info().project.name + '.png', fullPage: true });
   await page.addStyleTag({ content: '.qy-nav{display:none !important}' });
   await page.locator('.qy-report').first().screenshot({ path: '/downloads/statement-sheet-' + test.info().project.name + '.png' });
+  await page.setViewportSize({ width: 1440, height: 1200 });
+  await page.waitForTimeout(300);
+  await page.locator('.qy-report').first().screenshot({ path: '/downloads/statement-page-2x-' + test.info().project.name + '.png' });
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.getByRole('button', { name: 'تصدير', exact: true }).click();
   const download = page.waitForEvent('download');
   await page.getByTestId('party-export-pdf').click();
@@ -178,6 +185,11 @@ test('probe: budget report', async ({ page }) => {
   await page.waitForTimeout(400);
   await page.addStyleTag({ content: '.qy-nav{display:none !important}' });
   await page.locator('.qy-report').first().screenshot({ path: '/downloads/budget-sheet-' + test.info().project.name + '.png' });
+  // The same page on a wide screen, at 2x: the sheet keeps its width and sits in the middle.
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  await page.waitForTimeout(300);
+  await page.locator('.qy-report').first().screenshot({ path: '/downloads/budget-page-2x-' + test.info().project.name + '.png' });
+  await page.setViewportSize({ width: 1280, height: 900 });
   const download = page.waitForEvent('download');
   await page.getByTestId('budget-report-pdf').click();
   await (await download).saveAs('/downloads/budget-report-' + test.info().project.name + '.pdf');

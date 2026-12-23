@@ -115,7 +115,9 @@ const TONES: Record<Tone, { fg: Colour }> = {
 
 export async function loadLogo(): Promise<string | null> {
   try {
-    const response = await fetch('/assets/logo_mark.png');
+    // The trimmed mark: the source carries a transparent border, and in a PDF that border is pixels the file
+    // pays for and the page never shows.
+    const response = await fetch('/assets/logo_mark_pdf.png');
     if (!response.ok) return null;
     return 'data:image/png;base64,' + base64(await response.arrayBuffer());
   } catch {
@@ -129,12 +131,14 @@ export class Sheet {
   private readonly header: SheetHeader;
   private readonly footerInfo: SheetFooter;
   private readonly margin = 36;
-  private readonly rowHeight = 24;
+  private readonly rowHeight = 34;
   private y = 0;
   private columns: readonly SheetColumn[] = [];
 
   constructor(logo: string | null, header: SheetHeader, footer: SheetFooter) {
-    this.doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+    // `compress` is what keeps the file small: the logo is a 512px raster, and uncompressed it is most of a
+    // megabyte on a page that carries three thousand bytes of text. Flate is lossless, so the page is identical.
+    this.doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4', compress: true });
     this.logo = logo;
     this.header = header;
     this.footerInfo = footer;
@@ -190,6 +194,17 @@ export class Sheet {
     this.doc.setFontSize(size);
     this.doc.text(text, x, baseline, { align });
     this.doc.text(text, x + 0.3, baseline, { align });
+  }
+
+  /**
+   * A label set one step heavier than the value beside it, in the label's own ink.
+   *
+   * Noto Naskh draws «تاريخ» heavier than «الإصدار», so a two-word label reads as two tones; the second pass
+   * thickens the lighter word until the whole label is one weight, the way the screen's medium face does.
+   */
+  private medium(text: string, right: number, baseline: number, size: number, colour: Colour): void {
+    this.mixed(text, right, baseline, size, colour);
+    this.mixed(text, right + 0.25, baseline, size, colour);
   }
 
   /** A figure or a date measured in the face it is drawn in: helvetica for Latin, Naskh for Arabic. */
@@ -284,7 +299,7 @@ export class Sheet {
     colour: Colour = SHEET.ink,
   ): void {
     // An empty money cell carries a light dash, not a hole: a dash is drawn as a line so it is always visible.
-    if (text === '-' || text === '—') {
+    if (/^[—\-](\s|$)/.test(text)) {
       this.stroke(colour);
       this.doc.setLineWidth(0.6);
       const half = 3.5;
@@ -302,22 +317,17 @@ export class Sheet {
       return;
     }
     const [, figure = '', unit = ''] = match;
-    // The figure carries the cell; the currency's whole name rides beside it, smaller and quieter.
-    const unitSize = Math.max(size - 1.5, 6);
-    this.doc.setFont('NotoNaskh');
-    this.doc.setFontSize(unitSize);
-    const unitWidth = this.doc.getTextWidth(shaped(unit)) + 5;
+    // The figure owns the first line and the currency takes the second, small and grey: the same two lines the
+    // page shows, so the PDF and the screen are one document.
+    const unitSize = 6.5;
     this.doc.setFont('helvetica');
     this.doc.setFontSize(size);
-    const figureWidth = this.doc.getTextWidth(figure);
-    const total = unitWidth + figureWidth;
-    const start = align === 'right' ? x - total : x - total / 2;
     this.ink(colour);
-    this.doc.text(figure, start + total, baseline, { align: 'right' });
+    this.doc.text(figure, x, baseline, { align });
     this.doc.setFont('NotoNaskh');
     this.doc.setFontSize(unitSize);
     this.ink(colour === SHEET.ink ? SHEET.text2 : colour);
-    this.doc.text(shaped(unit), start + unitWidth - 5, baseline, { align: 'right' });
+    this.mixed(unit, align === 'right' ? x : x + this.mixedWidth(unit, unitSize) / 2, baseline + 8.5, unitSize, colour === SHEET.ink ? SHEET.text2 : colour);
   }
 
   /** One word, drawn run by run: an Arabic run is shaped, a Latin run keeps its own face. */
@@ -407,7 +417,18 @@ export class Sheet {
     const { brand, brandLine, title, subtitle, facts } = this.header;
     let brandLeft = this.right;
     if (this.logo !== null) {
-      this.doc.addImage(this.logo, 'PNG', this.right - 40, 34, 40, 40);
+      // Drawn from the trimmed mark into the box the untrimmed one filled: same place, same size on the page,
+      // a third of the pixels in the file.
+      const box = 40;
+      const trim = { x: 61 / 512, y: 26 / 512, w: 380 / 512, h: 429 / 512 };
+      this.doc.addImage(
+        this.logo,
+        'PNG',
+        this.right - box + box * trim.x,
+        34 + box * trim.y,
+        box * trim.w,
+        box * trim.h,
+      );
       brandLeft = this.right - 50;
     }
     this.ink(SHEET.ink);
@@ -419,8 +440,11 @@ export class Sheet {
       this.mixed(brandLine, brandLeft, 68, 8.5, SHEET.text2);
     }
 
-    let widest = 0;
-    for (const fact of facts) widest = Math.max(widest, this.pairWidth(fact.label, fact.value, 8.5));
+    // Two columns, not a ragged list: every label ends on the same right edge and every value starts on the
+    // same left edge, so the block reads as a table of facts.
+    const labelColumn = facts.reduce((widest, fact) => Math.max(widest, this.mixedWidth(fact.label, 8.5)), 0);
+    const valueColumn = facts.reduce((widest, fact) => Math.max(widest, this.mixedWidth(fact.value, 8.5)), 0);
+    let widest = labelColumn + 10 + valueColumn;
     widest = Math.max(widest, this.measure(shaped(title), 16));
     if (subtitle !== null) widest = Math.max(widest, this.measure(shaped(subtitle), 10.5));
     const left = this.margin + Math.max(widest, 150);
@@ -436,7 +460,8 @@ export class Sheet {
     // move down with it instead of being written over.
     let line = subtitle === null ? 74 : 90;
     facts.forEach((fact) => {
-      this.pair(fact.label, fact.value, left, line, 8.5);
+      this.medium(fact.label, left, line, 8.5, SHEET.text2);
+      this.mixed(fact.value, left - labelColumn - 10, line, 8.5, SHEET.ink);
       line += 13;
     });
     const rule = Math.max(128, line + 6);
@@ -449,7 +474,7 @@ export class Sheet {
 
   private drawCards(cards: readonly SheetCard[], top: number): number {
     if (cards.length === 0) return top;
-    const height = 66;
+    const height = 74;
     const gap = 12;
     const width = (this.usable - gap * (cards.length - 1)) / cards.length;
     cards.forEach((card, index) => {
@@ -461,27 +486,23 @@ export class Sheet {
       this.doc.roundedRect(left, top, width, height, 8, 8, 'FD');
       this.mixed(card.label, left + width - 12, top + 17, 8, SHEET.text2);
 
-      // The figure in its own face, the currency's whole name smaller to its left: a card reads as one number.
+      // The figure on its own line, the currency's whole name under it, small and grey.
       const unit = card.unit === undefined ? '' : card.unit;
-      this.doc.setFont('NotoNaskh');
-      this.doc.setFontSize(8);
-      const unitWidth = unit === '' ? 0 : this.doc.getTextWidth(shaped(unit)) + 6;
       // A card whose figure is not a figure («غير متاح») keeps the Arabic face, so the words still print.
       const arabicValue = /[\u0600-\u06FF]/.test(card.value);
       this.doc.setFont(arabicValue ? 'NotoNaskh' : 'helvetica');
       this.doc.setFontSize(arabicValue ? 12 : 17);
       const right = left + width - 12;
       this.ink(SHEET.ink);
-      this.doc.text(arabicValue ? shaped(card.value) : card.value, right - unitWidth, top + 40, { align: 'right' });
+      this.doc.text(arabicValue ? shaped(card.value) : card.value, right, top + 40, { align: 'right' });
       if (unit !== '') {
         this.doc.setFont('NotoNaskh');
-        this.doc.setFontSize(8);
-        this.ink(SHEET.text2);
-        this.doc.text(shaped(unit), right, top + 40, { align: 'right' });
+        this.doc.setFontSize(7);
+        this.mixed(unit, right, top + 50, 7, SHEET.text2);
       }
 
       // Under the figure and aligned to it, with the card's own margin below: never on the card's edge.
-      if (card.chip !== undefined) this.dotChipAt(card.chip.text, left + width - 12, top + 57, card.chip.tone);
+      if (card.chip !== undefined) this.dotChipAt(card.chip.text, left + width - 12, top + 62, card.chip.tone);
     });
     return top + height + 14;
   }
@@ -654,21 +675,23 @@ export class Sheet {
       this.fill(SHEET.bandBg);
       this.stroke(SHEET.border);
       this.doc.setLineWidth(0.8);
-      this.doc.roundedRect(this.margin, this.y, this.usable, 24, 6, 6, 'FD');
+      // Tall enough for the figure and the currency under it: a band is a row, and a row carries both lines.
+      this.doc.roundedRect(this.margin, this.y, this.usable, 32, 6, 6, 'FD');
       this.ink(SHEET.ink);
+      // The label keeps to the right of the first money column; the state word lives in its own column.
       this.strong(band.label, this.right - 14, this.y + 16, 10, 'right');
       if (band.middle !== undefined && band.middle.trim() !== '') {
-        this.strong(band.middle, centres[1] ?? 0, this.y + 16, 10, 'center');
+        this.strong(band.middle, centres[1] ?? 0, this.y + 17, 10, 'center');
       }
       for (const key of Object.keys(band.cells)) {
         const index = Number(key);
         const text = band.cells[index] ?? '';
-        this.moneyCell(text, centres[index] ?? 0, this.y + 16, index === 5 ? 11.5 : 10, 'center');
+        this.moneyCell(text, centres[index] ?? 0, this.y + 17, index === 5 ? 11.5 : 10, 'center');
       }
       if (band.chip !== undefined) {
         this.dotChip(band.chip.text, centres[this.columns.length - 1] ?? 0, this.y + 5, band.chip.tone);
       }
-      this.y += 26;
+      this.y += 34;
     });
   }
 
@@ -753,7 +776,15 @@ export class Sheet {
   infoBox(items: readonly { readonly label: string; readonly value: string }[], title = ''): void {
     const lines = items.filter((item) => item.value !== '');
     if (lines.length === 0) return;
-    const height = 26;
+    // The box hugs what it carries: a short note does not get a page-wide frame with an empty middle.
+    const labelColumn = lines.reduce((widest, item) => Math.max(widest, this.mixedWidth(item.label, 9)), 0);
+    const valueColumn = lines.reduce((widest, item) => Math.max(widest, this.mixedWidth(item.value, 9)), 0);
+    const titleWidth = title.trim() === '' ? 0 : this.mixedWidth(title, 9);
+    const width = Math.min(
+      Math.max(labelColumn + 10 + valueColumn, titleWidth) + 30,
+      this.usable,
+    );
+    const height = (title.trim() === '' ? 0 : 15) + lines.length * 14 + 12;
     if (this.y + 8 + height > this.height - 38) {
       this.doc.addPage();
       this.start([]);
@@ -762,28 +793,18 @@ export class Sheet {
     this.fill(SHEET.infoBg);
     this.stroke(SHEET.border);
     this.doc.setLineWidth(0.8);
-    this.doc.roundedRect(this.margin, this.y, this.usable, height, 6, 6, 'FD');
-    // The pairs run from the right edge in reading order, separated by a dot.
-    let cursor = this.right - 14;
+    // The box sits on the left, away from the corner the reference code owns.
+    const boxLeft = this.right - width;
+    this.doc.roundedRect(boxLeft, this.y, width, height, 6, 6, 'FD');
+    let line = this.y + 13;
     if (title.trim() !== '') {
-      this.doc.setFont('NotoNaskh');
-      this.doc.setFontSize(9);
-      this.ink(SHEET.text2);
-      const word = shaped(title);
-      const width = this.doc.getTextWidth(word);
-      this.doc.text(word, cursor, this.y + 17, { align: 'right' });
-      cursor -= width + 14;
+      this.mixed(title, this.right - 14, line, 9, SHEET.text2);
+      line += 15;
     }
-    lines.forEach((item, index) => {
-      this.pair(item.label, item.value, cursor, this.y + 17, 9);
-      cursor -= this.pairWidth(item.label, item.value, 9);
-      if (index < lines.length - 1) {
-        this.doc.setFont('helvetica');
-        this.doc.setFontSize(9);
-        this.ink(SHEET.text2);
-        this.doc.text('•', cursor - 10, this.y + 17, { align: 'right' });
-        cursor -= 26;
-      }
+    lines.forEach((item) => {
+      this.medium(item.label, this.right - 14, line, 9, SHEET.text2);
+      this.mixed(item.value, this.right - 14 - labelColumn - 10, line, 9, SHEET.ink);
+      line += 14;
     });
     this.y += height;
   }
