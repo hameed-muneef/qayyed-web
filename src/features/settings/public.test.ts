@@ -81,6 +81,8 @@ describe('setBookIdentity', () => {
   });
 
   it('accepts a valid identity and kind of book, normalized, and writes both stores', () => {
+    const writeBusiness = vi.spyOn(businessStore, 'set');
+    const writePrefs = vi.spyOn(prefsStore, 'set');
     const decision = setBookIdentity(
       { name: '  متجر   النور ', country: 'EG', defaultCurrency: 'egp', fxBase: '' },
       'business',
@@ -94,6 +96,12 @@ describe('setBookIdentity', () => {
     expect(decision.value.country).toBe('EG');
     expect(decision.value.createdAt).toBe(1_700_000_000_000);
     // The identity and the kind of book are two keys; both are written and both are readable afterwards.
+    // The spies are what catch a dropped second write: a store that was never written still answers from its
+    // initial value, so reading it back alone would pass even when nothing landed.
+    expect(writeBusiness).toHaveBeenCalledTimes(1);
+    expect(writePrefs).toHaveBeenCalledTimes(1);
+    expect(businessStore.readState()).toBe('ok');
+    expect(prefsStore.readState()).toBe('ok');
     expect(businessStore.get()).toEqual(decision.value);
     expect(prefsStore.get().mode).toBe('business');
   });
