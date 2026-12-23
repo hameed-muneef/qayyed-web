@@ -8,6 +8,8 @@ import { Link } from '../../app/router';
 import { allocationsStore, entriesStore, partiesStore } from '../debts/store';
 import { cashbookStore } from '../cashbook/store';
 import { totalsFor } from '../cashbook/selectors';
+import { budgetsStore } from '../budgets/store';
+import { backupStateStore } from '../backup/state';
 import { businessStore } from '../settings/store';
 import { periodStart, StatisticsCard, type Period, type StatsRow } from './StatisticsCard';
 import { AgingCard, type AgedDebt } from './AgingCard';
@@ -169,6 +171,60 @@ function CashCard({
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+/** The budgets' card: what each budget is for, in its own currency, and the way in (Screens.kt:565-573). */
+function BudgetsCard({ tx }: { readonly tx: (key: StringKey) => string }) {
+  const budgets = useStored(budgetsStore);
+  return (
+    <section className="qy-surface qy-stack" data-testid="home-budgets">
+      <div className="qy-card-head">
+        <h2 className="qy-card-head__title">{tx('home.budgetsTitle')}</h2>
+        <Link to="/budgets" className="qy-btn qy-btn--ghost qy-btn--sm">
+          {tx('home.openBudgets')}
+        </Link>
+      </div>
+      {budgets.length === 0 ? (
+        <p className="qy-caption">{tx('home.budgetsNone')}</p>
+      ) : (
+        <ul className="qy-summary__lines">
+          {budgets.map((budget) => (
+            <li key={budget.id} className="qy-summary__line">
+              <span>{budget.name}</span>
+              <span className="qy-caption">
+                {formatIn(
+                  budget.currency,
+                  budget.lines.reduce((sum, line) => sum + line.budgetedMinor, 0) as Minor,
+                )}{' '}
+                {currencyLabel(budget.currency)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** The backup's card: when the last copy was made, and the way to make one (Screens.kt:1104-1131). */
+function BackupCard({ tx }: { readonly tx: (key: StringKey) => string }) {
+  const state = useStored(backupStateStore);
+  const last = state.lastBackupAt;
+  return (
+    <section className="qy-surface qy-stack" data-testid="home-backup">
+      <div className="qy-card-head">
+        <h2 className="qy-card-head__title">{tx('home.backupTitle')}</h2>
+        <Link to="/settings/backup" className="qy-btn qy-btn--ghost qy-btn--sm">
+          {tx('home.backupAction')}
+        </Link>
+      </div>
+      <p className="qy-caption">
+        {last === null
+          ? tx('home.backupNever')
+          : tx('home.backupLast') + ' ' + new Date(last).toLocaleDateString('ar-EG')}
+      </p>
     </section>
   );
 }
@@ -345,6 +401,8 @@ export default function HomeScreen() {
         />
       ) : null}
 
+      <BudgetsCard tx={tx} />
+
       <CashCard tx={tx} bookCurrency={book.defaultCurrency} />
 
       <AgingCard
@@ -353,6 +411,8 @@ export default function HomeScreen() {
         tx={tx}
         partyColumn={mode === 'personal' ? tx('home.agingColPeople') : tx('home.agingColCustomers')}
       />
+
+      <BackupCard tx={tx} />
 
       <section className="qy-surface" data-testid="home-recent">
         <div className="qy-card-head">
