@@ -360,8 +360,10 @@
 
 /* The blocks under a table are one stack: the table's width, one border, one set of corners, one padding. */
 .qy-report__block {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  /* A quiet panel, not a bordered box: a 6% wash of the brand navy, with its edge at 12% of the same hue, so the
+     block separates from the white page without drawing a line around itself. */
+  background: #eff3f8;
+  border: 1px solid #dfe7f1;
   border-radius: 10px;
   padding: 12px 14px;
   display: grid;

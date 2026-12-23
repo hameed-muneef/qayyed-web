@@ -25,6 +25,9 @@ export const SHEET = {
   rowAlt: [248, 250, 252],
   bandBg: [248, 250, 252],
   infoBg: [248, 250, 252],
+  /** A block under the table is a quiet panel: a 6% wash of the brand navy with its edge at 12% of the same hue. */
+  blockBg: [239, 243, 248],
+  blockBorder: [223, 231, 241],
   surface: [255, 255, 255],
   /** A state is a dot and a word: grey is normal, amber is a warning, red is trouble. */
   okText: [100, 116, 139],
@@ -741,8 +744,8 @@ export class Sheet {
       this.start([]);
     }
     this.y += 8;
-    this.fill(SHEET.infoBg);
-    this.stroke(SHEET.border);
+    this.fill(SHEET.blockBg);
+    this.stroke(SHEET.blockBorder);
     this.doc.setLineWidth(0.8);
     this.doc.roundedRect(this.margin, this.y, this.usable, height, 6, 6, 'FD');
     let line = this.y + padding + 6;
