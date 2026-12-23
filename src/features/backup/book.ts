@@ -12,6 +12,7 @@
  */
 
 import type { Mode } from '../../domain/types';
+import { bookStorage } from '../../lib/storage';
 import { BackupRefusal, type StoredPayload } from './container';
 
 export interface BookStorage {
@@ -46,20 +47,9 @@ export interface BookSnapshot {
 }
 
 export function browserBookStorage(): BookStorage {
-  const local = globalThis.localStorage;
-  return {
-    keys: () => {
-      const out: string[] = [];
-      for (let index = 0; index < local.length; index += 1) {
-        const key = local.key(index);
-        if (key !== null) out.push(key);
-      }
-      return out;
-    },
-    getItem: (key) => local.getItem(key),
-    setItem: (key, value) => local.setItem(key, value),
-    removeItem: (key) => local.removeItem(key),
-  };
+  // The book is wherever the storage edge put it: SQLite on the phone, localStorage in a browser. Reading
+  // localStorage directly here would export an empty book on a device, which is worse than no backup at all.
+  return bookStorage();
 }
 
 export interface MemoryBookStorage extends BookStorage {
