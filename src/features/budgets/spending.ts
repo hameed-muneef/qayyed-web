@@ -1,17 +1,18 @@
 /**
  * Where a budget's "spent" figure comes from, and the honest answer when nothing can state it yet.
  *
- * The cashbook belongs to another worker's folder, and the contract (docs/SHARED-CONTRACT.md at b5a1828) allows
- * exactly one edge between features, `cashbook`/`ledger` -> `debts/public.ts`. There is no registered edge for
- * budgets reading the cashbook, so this module does NOT read `qy.cashbook.entries` or any other feature's
- * storage: that would be a second edge invented in code instead of in the contract.
+ * The edge is registered: docs/SHARED-CONTRACT.md (since 620aa9d) allows `budgets` ->
+ * `src/features/cashbook/public.ts`, the spending selector the cashbook exports. What is missing is the other end
+ * of it: `src/features/cashbook/public.ts` does not exist on main yet, so there is nothing to import today. This
+ * module still does NOT read `qy.cashbook.entries` or any other feature's storage: reading the key directly would
+ * be a second edge invented in code instead of in the contract.
  *
- * Instead it is a seam with one empty seat. The cashbook (or the worker who owns it) hands over a source
- * through `registerSpendingSource`; until that happens the source is `UNAVAILABLE`, the screen says the spending
- * is not computed, and it shows the planned amounts only. Unavailable is never rendered as a zero: a zero would
- * read as "you spent nothing", which is a fact nobody established.
+ * So it is a seam with one empty seat. Whoever wires the selector hands the rows over through
+ * `registerSpendingSource`; until that happens the source is `UNAVAILABLE`, the screen says the spending is not
+ * computed, and it shows the planned amounts only. Unavailable is never rendered as a zero: a zero would read as
+ * "you spent nothing", which is a fact nobody established.
  *
- * When the contract names the edge, the wiring is one call and this file keeps its shape.
+ * The wiring is one call and this file keeps its shape.
  */
 
 import type { SpendingRow } from './rules';

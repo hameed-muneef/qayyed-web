@@ -212,6 +212,7 @@ export function lineState(budgeted: Minor, spent: Minor, period: BudgetPeriod, t
   if (compareAmounts(spent, budgeted) > 0) return 'OVER';
   const days = periodDays(period);
   const elapsed = elapsedDays(period, today);
+  // A ratio, not an amount: both sides are a count of minor units times a count of days.
   return spent * days > budgeted * elapsed ? 'AHEAD' : 'ON_PACE';
 }
 
@@ -235,6 +236,7 @@ export function lineProgress(
   }
   const spent = spentFor(rows, currency, line.category, period);
   const remaining = subtractAmounts(line.budgetedMinor, spent);
+  // Percentages, not money: spent * 100 is a ratio against the cap, so nothing here is a figure to show as cash.
   const percent = line.budgetedMinor === 0 ? 0 : Math.round((spent * 100) / line.budgetedMinor);
   return {
     line,
