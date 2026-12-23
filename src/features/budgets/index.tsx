@@ -8,6 +8,7 @@ import { budgetsStore } from './store';
 import { useStored } from './useStored';
 import { readSpending, subscribeSpending, type SpendingSource } from './spending';
 import { budgetProgress, type BudgetInput, type BudgetProgress } from './rules';
+import { dueWarnings, warningMemoryStore, type WarningLine } from './warnings';
 import { saveBudget } from './write';
 import { REFUSALS, S, type BudgetRefusal } from './strings';
 import { currencyLabel, formatDay } from './format';
@@ -55,6 +56,8 @@ function newDraft(category = '', amountText = '', responsible = ''): DraftLine {
 
 export default function BudgetsScreen() {
   const books = useStored(budgetsStore);
+  // This feature's useStored reads one value and re-renders; the memory is written through the store itself.
+  const memory = useStored(warningMemoryStore);
   const [editing, setEditing] = useState<{ readonly id: string | null } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -70,6 +73,42 @@ export default function BudgetsScreen() {
   );
 
   const editingBudget = editing === null ? null : (books.find((budget) => budget.id === editing.id) ?? null);
+
+  /**
+   * The budget warning (BudgetAlerts.kt:29-85). One notification per book when a line reaches a threshold it was
+   * not at before, and nothing is remembered if the phone refuses it — a warning nobody saw is not a warning.
+   */
+  useEffect(() => {
+    const lines: WarningLine[] = [];
+    for (const budget of books) {
+      const progress = budgetProgress(budget, spending.rowsFor(budget.period), today);
+      if (progress.state === null) continue;
+      for (const line of progress.lines) {
+        if (line.spent === null) continue;
+        lines.push({
+          category: line.line.category,
+          budgetedMinor: line.line.budgetedMinor,
+          spentMinor: line.spent,
+          currency: budget.currency,
+        });
+      }
+    }
+    const { due, next } = dueWarnings(lines, memory);
+    if (due.length === 0) return;
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    const body = due
+      .map(
+        (entry) =>
+          entry.line.category +
+          ': ' +
+          formatIn(entry.line.currency, entry.line.spentMinor) +
+          ' — ' +
+          (entry.level === 'over' ? S.warnOver : S.warnNear),
+      )
+      .join('\n');
+    new Notification(S.warningTitle, { body });
+    warningMemoryStore.update(() => next);
+  }, [books, spending, today, memory]);
 
   return (
     <section className="qy-budgets" data-testid="budgets-screen">

@@ -43,7 +43,8 @@ export const S = {
   stateEnded: 'انتهت الفترة',
   stateUnknown: 'غير محسوب',
 
-  warnNear: 'قارب الحد',
+  warningTitle: 'تحذير الميزانية',
+  warnNear: 'قارب 80%',
   warnOver: 'تجاوز',
 
   spendingUnavailable:

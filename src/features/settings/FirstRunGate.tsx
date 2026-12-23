@@ -114,7 +114,6 @@ export function FirstRunGate({ children }: { readonly children: React.ReactNode 
         <section className="qy-surface qy-stack" data-testid="first-run-name">
           <h1 className="qy-h2">{personal ? s.bookNamePersonal : s.shopName}</h1>
           <label className="qy-field">
-            <span className="qy-field__label">{personal ? s.bookNamePersonal : s.shopName}</span>
             <input
               data-testid="first-run-name-input"
               value={name}
