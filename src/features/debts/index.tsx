@@ -8,7 +8,7 @@ import { useStored } from './useStored';
 import { balancesByParty, openDebts, searchParties } from './selectors';
 import { addParty } from './write';
 import { firstBroken } from './audit';
-import { debtsWords, partyWords, REFUSALS, S, type RefusalCode } from './strings';
+import { actionLabel, debtsWords, partyWords, REFUSALS, S, type RefusalCode } from './strings';
 import { useMode } from '../../i18n/mode';
 import { currencyLabel, formatDay } from './format';
 import { PartyView } from './PartyView';
@@ -321,10 +321,15 @@ function OpenDebtsView({
 
 function LogView() {
   const rows = useStored(auditStore);
+  const personal = useMode() === 'personal';
+  const T = debtsWords(personal);
   const [broken, setBroken] = useState<number | null>(null);
 
   return (
     <div className="qy-card qy-stack">
+      <h2 className="qy-card-head__title" data-testid="log-title">
+        {T.logTitle}
+      </h2>
       <p className="qy-caption">{S.logHint}</p>
       <div className="qy-debts__actions">
         <button
@@ -352,7 +357,7 @@ function LogView() {
             .map((row) => (
               <div key={row.seq} className="qy-debts__logrow">
                 <span>{String(row.seq)}</span>
-                <span>{row.action}</span>
+                <span>{actionLabel(row.action, personal)}</span>
                 <span className="qy-caption">
                   {row.entityType} <code>{row.entityId.slice(0, 8)}</code>
                 </span>

@@ -33,7 +33,8 @@ export const S = {
   emptyFiltered: 'لا يوجد أحد مطابق لهذا الاختيار.',
   emptyOpenDebts: 'لا توجد ديون مفتوحة الآن.',
   emptyStatement: 'لا توجد حركات على هذا الحساب بعد.',
-  emptyLog: 'لا توجد تعديلات مسجّلة بعد.',
+  logTitle: 'سجل التعديلات',
+  emptyLog: 'لا توجد تعديلات بعد.',
   damagedData:
     'بيانات الديون على هذا الجهاز غير مقروءة. لا تعرض الشاشة أرصدة، لأن الصفر هنا سيكون ادعاءً لا حقيقة. راجع النسخة الاحتياطية.',
 
@@ -218,6 +219,29 @@ export const PERSONAL_TEXT: Partial<Record<keyof typeof S, unknown>> = {
 /** What this area says in the book that is open. */
 export function debtsWords(personal: boolean): typeof S {
   return personal ? ({ ...S, ...PERSONAL_TEXT } as unknown as typeof S) : S;
+}
+
+/**
+ * What the log calls an action (EditLogScreen.kt:110-143). Only three party words change in the personal book;
+ * every other action keeps one shared label, and an action this build does not know is printed as it is stored
+ * rather than guessed at.
+ */
+export function actionLabel(action: string, personal: boolean): string {
+  const party: Record<string, string> = personal
+    ? { partyAdded: 'شخص جديد', partyUpdated: 'تعديل بيانات الشخص', partyArchived: 'حذف الشخص' }
+    : { partyAdded: '+ عميل جديد', partyUpdated: 'تعديل بيانات العميل', partyArchived: 'حذف العميل' };
+  const shared: Record<string, string> = {
+    partyRestored: 'استعادة',
+    entryAdded: 'حركة جديدة',
+    entryReversed: 'إلغاء حركة',
+    allocationSaved: 'توزيع دفعة على الديون',
+    allocationVoided: 'إلغاء توزيع',
+    cashAdded: 'إضافة حركة الصندوق',
+    cashCancelled: 'إلغاء حركة الصندوق',
+    cashDeleted: 'حذف حركة الصندوق',
+    restored: 'استعادة نسخة',
+  };
+  return party[action] ?? shared[action] ?? action;
 }
 
 /** The words a party list shows, in this book. Only the names change; every feature stays. */
