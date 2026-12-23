@@ -1,6 +1,6 @@
 import type { Minor } from '../../domain/money';
 import { currencyLabel } from '../debts/format';
-import type { StringKey } from '../../i18n';
+import type { HomeKey } from './strings';
 import { useMoney } from './money';
 
 /**
@@ -60,7 +60,7 @@ export function StatisticsCard({
   readonly rows: readonly StatsRow[];
   /** The book's own currency, which stays on screen at zero when the period has no movement. */
   readonly emptyCurrency: string;
-  readonly tx: (key: StringKey) => string;
+  readonly tx: (key: HomeKey) => string;
   /** The cashbook cannot be read: its two figures are hidden, the two debt figures stay (Screens.kt:926-931). */
   readonly cashUnreadable: boolean;
 }) {
@@ -78,7 +78,7 @@ export function StatisticsCard({
   const business = variant === 'business';
   const money = useMoney();
   const all: readonly {
-    readonly key: StringKey;
+    readonly key: HomeKey;
     readonly value: (row: StatsRow) => Minor;
     readonly cash: boolean;
   }[] = business

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Minor } from '../../domain/money';
-import type { StringKey } from '../../i18n';
+import type { HomeKey } from './strings';
 import { currencyLabel } from '../debts/format';
 import { useMoney } from './money';
 
@@ -98,7 +98,10 @@ export function agingCurrencies(debts: readonly AgedDebt[]): readonly string[] {
 export function agingReport(debts: readonly AgedDebt[], currency: string, today: string): AgingReport {
   const rows = debts.filter((debt) => debt.currency === currency);
   const total = rows.reduce((sum, debt) => sum + debt.remaining, 0) as Minor;
-  const byBucket = new Map<AgingBucket, { total: Minor; people: { name: string; amount: Minor }[]; overdue: number }>();
+  const byBucket = new Map<
+    AgingBucket,
+    { total: Minor; people: { name: string; amount: Minor }[]; overdue: number }
+  >();
   for (const debt of rows) {
     const bucket = bucketOfDays(ageInDays(debt, today));
     const seen = byBucket.get(bucket) ?? { total: 0 as Minor, people: [], overdue: 0 };
@@ -131,7 +134,7 @@ export function agingReport(debts: readonly AgedDebt[], currency: string, today:
   };
 }
 
-const RANGE: Record<AgingBucket, StringKey> = {
+const RANGE: Record<AgingBucket, HomeKey> = {
   d0: 'home.ageDays0',
   d30: 'home.ageDays1',
   d60: 'home.ageDays2',
@@ -147,7 +150,7 @@ export function AgingCard({
 }: {
   readonly debts: readonly AgedDebt[];
   readonly today: string;
-  readonly tx: (key: StringKey) => string;
+  readonly tx: (key: HomeKey) => string;
   readonly partyColumn: string;
 }) {
   const currencies = agingCurrencies(debts);
@@ -194,9 +197,7 @@ export function AgingCard({
                   <div className="qy-aging__row" data-testid="aging-row">
                     <span className="qy-aging__name">
                       {tx(RANGE[bucket])}
-                      {late ? (
-                        <span className="qy-aging__badge">{tx('home.agingOverdue')}</span>
-                      ) : null}
+                      {late ? <span className="qy-aging__badge">{tx('home.agingOverdue')}</span> : null}
                     </span>
                     <span className="qy-aging__bar" aria-hidden="true">
                       <span className="qy-aging__fill" style={{ inlineSize: share + '%' }} />

@@ -1,7 +1,7 @@
 import type { Minor } from '../../domain/money';
 import { currencyLabel } from '../debts/format';
 import type { LedgerEntry } from '../../domain/types';
-import type { StringKey } from '../../i18n';
+import type { HomeKey } from './strings';
 import { useMoney } from './money';
 
 /**
@@ -25,19 +25,47 @@ function counted(n: number, one: string, two: string, few: string, many: string,
 }
 
 export function peopleOweMeCount(n: number): string {
-  return counted(n, 'شخص واحد عليه دين', 'شخصان عليهما دين', 'أشخاص عليهم دين', 'شخصًا عليهم دين', 'لا يوجد أشخاص عليهم دين');
+  return counted(
+    n,
+    'شخص واحد عليه دين',
+    'شخصان عليهما دين',
+    'أشخاص عليهم دين',
+    'شخصًا عليهم دين',
+    'لا يوجد أشخاص عليهم دين',
+  );
 }
 
 export function peopleIOweCount(n: number): string {
-  return counted(n, 'شخص واحد له دين', 'شخصان لهما دين', 'أشخاص لهم دين', 'شخصًا لهم دين', 'لا يوجد أشخاص لهم دين');
+  return counted(
+    n,
+    'شخص واحد له دين',
+    'شخصان لهما دين',
+    'أشخاص لهم دين',
+    'شخصًا لهم دين',
+    'لا يوجد أشخاص لهم دين',
+  );
 }
 
 export function customersWithDebtCount(n: number): string {
-  return counted(n, 'عميل واحد عليه دين', 'عميلان عليهما دين', 'عملاء عليهم دين', 'عميلًا عليهم دين', 'لا يوجد عملاء عليهم دين');
+  return counted(
+    n,
+    'عميل واحد عليه دين',
+    'عميلان عليهما دين',
+    'عملاء عليهم دين',
+    'عميلًا عليهم دين',
+    'لا يوجد عملاء عليهم دين',
+  );
 }
 
 export function suppliersWithDebtCount(n: number): string {
-  return counted(n, 'مورد واحد له دين', 'موردان لهما دين', 'موردين لهم دين', 'موردًا لهم دين', 'لا يوجد موردون لهم دين');
+  return counted(
+    n,
+    'مورد واحد له دين',
+    'موردان لهما دين',
+    'موردين لهم دين',
+    'موردًا لهم دين',
+    'لا يوجد موردون لهم دين',
+  );
 }
 
 export interface WeekDay {
@@ -103,7 +131,7 @@ export function WeekCard({
   readonly debtors: number;
   readonly creditors: number;
   readonly today: string;
-  readonly tx: (key: StringKey) => string;
+  readonly tx: (key: HomeKey) => string;
 }) {
   const personal = mode === 'personal';
   const money = useMoney();
@@ -119,11 +147,15 @@ export function WeekCard({
       </div>
       <div className="qy-cells">
         <div className="qy-cell" data-testid="home-week-debtors">
-          <span className="qy-cell__label">{tx(personal ? 'home.weekDebtorsPersonal' : 'home.weekDebtorsBusiness')}</span>
+          <span className="qy-cell__label">
+            {tx(personal ? 'home.weekDebtorsPersonal' : 'home.weekDebtorsBusiness')}
+          </span>
           <span className="qy-cell__value">{String(debtors)}</span>
         </div>
         <div className="qy-cell" data-testid="home-week-creditors">
-          <span className="qy-cell__label">{tx(personal ? 'home.weekCreditorsPersonal' : 'home.weekCreditorsBusiness')}</span>
+          <span className="qy-cell__label">
+            {tx(personal ? 'home.weekCreditorsPersonal' : 'home.weekCreditorsBusiness')}
+          </span>
           <span className="qy-cell__value">{String(creditors)}</span>
         </div>
       </div>

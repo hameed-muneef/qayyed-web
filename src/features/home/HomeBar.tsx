@@ -5,10 +5,8 @@ import { useStored } from '../debts/useStored';
 import { useStored as useWritable } from '../settings/hooks';
 import { partiesStore } from '../debts/store';
 import { businessStore, prefsStore } from '../settings/store';
-import { setBook } from '../../lib/storage';
 import { privacyStore } from '../../lib/privacy';
-import { useMode } from '../../i18n/mode';
-import type { StringKey } from '../../i18n';
+import type { HomeKey } from './strings';
 
 /**
  * The home screen's own bar: whose book this is, which book is open, the privacy toggle and a quick search.
@@ -16,11 +14,11 @@ import type { StringKey } from '../../i18n';
  * Everything here is display. The switch writes the same preference the settings screen writes, and the eye only
  * decides whether a figure is printed; no book is created behind the merchant's back and no stored value changes.
  */
-export function HomeBar({ tx }: { readonly tx: (key: StringKey) => string }) {
-  const mode = useMode();
+export function HomeBar({ tx }: { readonly tx: (key: HomeKey) => string }) {
   const hidden = useStored(privacyStore);
   const [privacy, setPrivacy] = useWritable(privacyStore);
   const [prefs, writePrefs] = useWritable(prefsStore);
+  const mode = prefs.mode;
   const book = useStored(businessStore);
   const parties = useStored(partiesStore);
   const [query, setQuery] = useState('');
@@ -38,9 +36,6 @@ export function HomeBar({ tx }: { readonly tx: (key: StringKey) => string }) {
   const switchTo = (next: 'business' | 'personal'): void => {
     if (next === prefs.mode) return;
     writePrefs({ ...prefs, mode: next });
-    setBook(next);
-    window.location.replace(window.location.pathname + '#/');
-    window.location.reload();
   };
 
   return (

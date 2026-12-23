@@ -90,7 +90,7 @@ export function AppShell() {
         <div className="qy-topbar__lead">
           {parent === undefined ? (
             <span className="qy-topbar__mark" aria-hidden="true">
-              ق
+              <img src="/icons/icon-192.png" alt="" className="qy-topbar__mark-img" />
             </span>
           ) : (
             <button

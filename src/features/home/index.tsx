@@ -2,15 +2,17 @@ import { useMemo } from 'react';
 import { ArrowDownLeft, ArrowUpRight, HandCoins, Users, Wallet } from 'lucide-react';
 import type { Minor } from '../../domain/money';
 import { todayIso } from '../../lib/dates';
-import { t, type StringKey } from '../../i18n';
-import { useMode } from '../../i18n/mode';
+import '../../styles/fonts.css';
+import '../../styles/surfaces.css';
+import { homeText, type HomeKey } from './strings';
 import { Link } from '../../app/router';
 import { allocationsStore, entriesStore, partiesStore } from '../debts/store';
-import { cashbookStore } from '../cashbook/store';
+import { cashbookStore, toCashItem } from '../cashbook/store';
 import { totalsFor } from '../cashbook/selectors';
 import { budgetsStore } from '../budgets/store';
 import { backupStateStore } from '../backup/state';
-import { businessStore } from '../settings/store';
+import { businessStore, prefsStore } from '../settings/store';
+import { useStored as useWritable } from '../settings/hooks';
 import { WeekCard } from './WeekCard';
 import { HomeBar } from './HomeBar';
 import { QuickAdd } from './QuickAdd';
@@ -64,7 +66,7 @@ function openCountText(count: number, many: string, one: string, two: string, no
   return String(count) + ' ' + many;
 }
 
-function BackupCard({ tx }: { readonly tx: (key: StringKey) => string }) {
+function BackupCard({ tx }: { readonly tx: (key: HomeKey) => string }) {
   const state = useStored(backupStateStore);
   const last = state.lastBackupAt;
   // A utility row, not a card: its content is one line, and a card holding one line is a card holding empty space.
@@ -84,8 +86,9 @@ function BackupCard({ tx }: { readonly tx: (key: StringKey) => string }) {
 }
 
 export default function HomeScreen() {
-  const mode = useMode();
-  const tx = (key: StringKey): string => t(key, mode);
+  const [prefs] = useWritable(prefsStore);
+  const mode = prefs.mode;
+  const tx = (key: HomeKey): string => homeText(mode, key);
   const parties = useStored(partiesStore);
   const entries = useStored(entriesStore);
   const allocations = useStored(allocationsStore);
@@ -136,10 +139,7 @@ export default function HomeScreen() {
     () => new Set(open.filter((row) => row.entry.side === 'PAYABLE').map((row) => row.entry.partyId)).size,
     [open],
   );
-  const currencies = useMemo(
-    () => [...new Set(entries.map((entry) => entry.currency))].sort(),
-    [entries],
-  );
+  const currencies = useMemo(() => [...new Set(entries.map((entry) => entry.currency))].sort(), [entries]);
   // The chart draws one currency, and the book's own display currency is the one it belongs to. A book that has
   // not chosen one yet draws the currency its ledger uses most, so the chart is the book's movement and not the
   // currency that happens to sort first.
@@ -187,8 +187,8 @@ export default function HomeScreen() {
   const cashUnreadable = cashbookStore.readState() === 'unreadable';
   const cashRow = useMemo(() => {
     const currency = book.defaultCurrency !== '' ? book.defaultCurrency : (cash[0]?.currency ?? '');
-    return { currency, balance: totalsFor(cash, currency, today).balanceMinor as number };
-  }, [cash, book.defaultCurrency, today]);
+    return { currency, balance: totalsFor(cash.map(toCashItem), currency).netMinor as number };
+  }, [cash, book.defaultCurrency]);
   const budgetRow = useMemo(() => {
     const budget = budgets[0];
     if (budget === undefined) return { currency: book.defaultCurrency, left: 0, today: 0, percent: 0 };
@@ -198,7 +198,10 @@ export default function HomeScreen() {
       .filter((row) => row.dateIso >= budget.period.start && row.dateIso <= budget.period.end)
       .reduce((sum, row) => sum + row.amountMinor, 0) as number;
     const left = Math.max(0, total - spent);
-    const daysLeft = Math.max(1, Math.round((Date.parse(budget.period.end) - Date.parse(today)) / 86_400_000) + 1);
+    const daysLeft = Math.max(
+      1,
+      Math.round((Date.parse(budget.period.end) - Date.parse(today)) / 86_400_000) + 1,
+    );
     return {
       currency: budget.currency,
       left,
@@ -211,10 +214,21 @@ export default function HomeScreen() {
     const currency = weekCurrency;
     const from = new Date(today + 'T00:00:00');
     from.setDate(from.getDate() - 6);
-    const start = from.getFullYear() + '-' + String(from.getMonth() + 1).padStart(2, '0') + '-' + String(from.getDate()).padStart(2, '0');
-    const inWeek = cash.filter((row) => !row.cancelled && row.currency === currency && row.dateIso >= start && row.dateIso <= today);
-    const income = inWeek.filter((row) => row.kind === 'INCOME').reduce((sum, row) => sum + row.amountMinor, 0);
-    const expense = inWeek.filter((row) => row.kind === 'EXPENSE').reduce((sum, row) => sum + row.amountMinor, 0);
+    const start =
+      from.getFullYear() +
+      '-' +
+      String(from.getMonth() + 1).padStart(2, '0') +
+      '-' +
+      String(from.getDate()).padStart(2, '0');
+    const inWeek = cash.filter(
+      (row) => !row.cancelled && row.currency === currency && row.dateIso >= start && row.dateIso <= today,
+    );
+    const income = inWeek
+      .filter((row) => row.kind === 'INCOME')
+      .reduce((sum, row) => sum + row.amountMinor, 0);
+    const expense = inWeek
+      .filter((row) => row.kind === 'EXPENSE')
+      .reduce((sum, row) => sum + row.amountMinor, 0);
     const byCategory = new Map<string, number>();
     for (const row of inWeek) {
       if (row.kind !== 'EXPENSE') continue;
@@ -222,7 +236,11 @@ export default function HomeScreen() {
     }
     let topCategory = '';
     let top = 0;
-    for (const [name, amount] of byCategory) if (amount > top) { topCategory = name; top = amount; }
+    for (const [name, amount] of byCategory)
+      if (amount > top) {
+        topCategory = name;
+        top = amount;
+      }
     return { currency, net: (income - expense) as number, topCategory };
   }, [cash, today, weekCurrency]);
 
@@ -230,231 +248,254 @@ export default function HomeScreen() {
 
   return (
     <MoneyProvider value={money}>
-    <div className="qy-stack qy-home" data-testid="home-screen">
-      <HomeBar tx={tx} />
-      <QuickAdd tx={tx} />
-      {damaged ? (
-        <p className="qy-strip" role="alert" data-testid="home-damaged">
-          <span className="qy-strip__body">{tx('home.damaged')}</span>
-        </p>
-      ) : null}
+      <div className="qy-stack qy-home" data-testid="home-screen">
+        <HomeBar tx={tx} />
+        {damaged ? (
+          <p className="qy-strip" role="alert" data-testid="home-damaged">
+            <span className="qy-strip__body">{tx('home.damaged')}</span>
+          </p>
+        ) : null}
 
-      {overdue.length > 0 ? (
-        <Link to="/debts" className="qy-strip" data-testid="home-overdue">
-          <HandCoins aria-hidden="true" />
-          <span className="qy-strip__body">
-            <span className="qy-strip__title">{tx('home.collectToday')}</span>
-            <span>
-              {String(overdue.length) +
-                ' ' +
-                (overdue.length === 1 ? tx('home.overdueOne') : tx('home.overdueMany'))}
+        {overdue.length > 0 ? (
+          <Link to="/debts" className="qy-strip" data-testid="home-overdue">
+            <HandCoins aria-hidden="true" />
+            <span className="qy-strip__body">
+              <span className="qy-strip__title">{tx('home.collectToday')}</span>
+              <span>
+                {String(overdue.length) +
+                  ' ' +
+                  (overdue.length === 1 ? tx('home.overdueOne') : tx('home.overdueMany'))}
+              </span>
             </span>
-          </span>
-        </Link>
-      ) : null}
+          </Link>
+        ) : null}
 
-      {nothingYet ? (
-        <section className="qy-surface" data-testid="home-empty">
-          <div className="qy-hollow">
-            <span className="qy-hollow__icon" aria-hidden="true">
-              <Users size={22} />
-            </span>
-            <p className="qy-hollow__title">{tx('home.emptyTitle')}</p>
-            <p className="qy-hollow__body">{tx('home.emptyBody')}</p>
-          </div>
-          <div className="qy-actions" style={{ justifyContent: 'center', marginTop: 'var(--qy-s-3)' }}>
-            <Link to="/debts" className="qy-btn qy-btn--primary">
-              {tx('home.addPerson')}
-            </Link>
-          </div>
-        </section>
-      ) : null}
+        {nothingYet ? (
+          <section className="qy-surface" data-testid="home-empty">
+            <div className="qy-hollow">
+              <span className="qy-hollow__icon" aria-hidden="true">
+                <Users size={22} />
+              </span>
+              <p className="qy-hollow__title">{tx('home.emptyTitle')}</p>
+              <p className="qy-hollow__body">{tx('home.emptyBody')}</p>
+            </div>
+            <div className="qy-actions" style={{ justifyContent: 'center', marginTop: 'var(--qy-s-3)' }}>
+              <Link to="/debts" className="qy-btn qy-btn--primary">
+                {tx('home.addPerson')}
+              </Link>
+            </div>
+          </section>
+        ) : null}
 
-      <h2 className="qy-section__title">{tx('home.sectionKey')}</h2>
+        <h2 className="qy-section__title">{tx('home.sectionKey')}</h2>
 
-      {/* The grid a merchant reads first: the net, the two sides of the debt, the cash, the budget and the last week.
+        {/* The grid a merchant reads first: the net, the two sides of the debt, the cash, the budget and the last week.
           Each card is the way into the screen that explains it. */}
-      <section className="qy-kpi-grid" data-testid="home-kpi">
-        <Kpi
-          testId="kpi-net"
-          label={tx('home.kpiNet')}
-          value={money(netRow.currency, Math.abs(netRow.net))}
-          unit={currencyLabel(netRow.currency)}
-          tone={netRow.net > 0 ? 'teal' : netRow.net < 0 ? 'rust' : 'plain'}
-          wide
-          note={
-            netRow.net === 0 ? tx('home.netEven') : netRow.net > 0 ? tx('home.netMine') : tx('home.netOwed')
-          }
-          to="/debts"
-        />
-        <Kpi
-          testId="kpi-owed"
-          label={tx('home.kpiOwed')}
-          value={money(owedRow.currency, owedRow.total)}
-          unit={currencyLabel(owedRow.currency)}
-          tone="teal"
-          note={
-            openCountText(owedRow.count, tx('home.openMany'), tx('home.openOne'), tx('home.openTwo'), tx('home.noneOpen')) +
-            (heldOwed.length === 0
-              ? ''
-              : ' · ' + tx('home.heldLine') + ' ' + money(heldOwed[0]?.currency ?? '', heldOwed[0]?.total ?? 0))
-          }
-          to="/debts"
-        />
-        <Kpi
-          testId="kpi-owe"
-          label={tx('home.kpiOwe')}
-          value={money(oweRow.currency, oweRow.total)}
-          unit={currencyLabel(oweRow.currency)}
-          tone="rust"
-          note={
-            openCountText(oweRow.count, tx('home.openManyPayable'), tx('home.openOnePayable'), tx('home.openTwoPayable'), tx('home.noneOpenPayable')) +
-            (heldMine.length === 0
-              ? ''
-              : ' · ' + tx('home.heldLine') + ' ' + money(heldMine[0]?.currency ?? '', heldMine[0]?.total ?? 0))
-          }
-          to="/debts"
-        />
-        <Kpi
-          testId="kpi-cash"
-          label={tx('home.kpiCash')}
-          value={cashUnreadable ? '—' : money(cashRow.currency, cashRow.balance)}
-          unit={cashUnreadable ? undefined : currencyLabel(cashRow.currency)}
-          note={
-            cashUnreadable
-              ? tx('home.statsCashUnreadable')
-              : cashRow.balance === 0
+        <section className="qy-kpi-grid" data-testid="home-kpi">
+          <Kpi
+            testId="kpi-net"
+            label={tx('home.kpiNet')}
+            value={money(netRow.currency, Math.abs(netRow.net))}
+            unit={currencyLabel(netRow.currency)}
+            tone={netRow.net > 0 ? 'teal' : netRow.net < 0 ? 'rust' : 'plain'}
+            wide
+            note={
+              netRow.net === 0 ? tx('home.netEven') : netRow.net > 0 ? tx('home.netMine') : tx('home.netOwed')
+            }
+            to="/debts"
+          />
+          <Kpi
+            testId="kpi-owed"
+            label={tx('home.kpiOwed')}
+            value={money(owedRow.currency, owedRow.total)}
+            unit={currencyLabel(owedRow.currency)}
+            tone="teal"
+            note={
+              openCountText(
+                owedRow.count,
+                tx('home.openMany'),
+                tx('home.openOne'),
+                tx('home.openTwo'),
+                tx('home.noneOpen'),
+              ) +
+              (heldOwed.length === 0
+                ? ''
+                : ' · ' +
+                  tx('home.heldLine') +
+                  ' ' +
+                  money(heldOwed[0]?.currency ?? '', heldOwed[0]?.total ?? 0))
+            }
+            to="/debts"
+          />
+          <Kpi
+            testId="kpi-owe"
+            label={tx('home.kpiOwe')}
+            value={money(oweRow.currency, oweRow.total)}
+            unit={currencyLabel(oweRow.currency)}
+            tone="rust"
+            note={
+              openCountText(
+                oweRow.count,
+                tx('home.openManyPayable'),
+                tx('home.openOnePayable'),
+                tx('home.openTwoPayable'),
+                tx('home.noneOpenPayable'),
+              ) +
+              (heldMine.length === 0
+                ? ''
+                : ' · ' +
+                  tx('home.heldLine') +
+                  ' ' +
+                  money(heldMine[0]?.currency ?? '', heldMine[0]?.total ?? 0))
+            }
+            to="/debts"
+          />
+          <Kpi
+            testId="kpi-cash"
+            label={tx('home.kpiCash')}
+            value={cashUnreadable ? '—' : money(cashRow.currency, cashRow.balance)}
+            unit={cashUnreadable ? undefined : currencyLabel(cashRow.currency)}
+            note={
+              cashUnreadable
+                ? tx('home.statsCashUnreadable')
+                : cashRow.balance === 0
+                  ? tx('home.cashBalanced')
+                  : cashRow.balance > 0
+                    ? tx('home.cashSurplus')
+                    : tx('home.cashShort')
+            }
+            to="/cashbook"
+          />
+          <Kpi
+            testId="kpi-budget"
+            label={tx('home.kpiBudget')}
+            value={money(budgetRow.currency, budgetRow.left)}
+            note={
+              tx('home.budgetLeftToday') +
+              ' ' +
+              money(budgetRow.currency, budgetRow.today) +
+              ' ' +
+              currencyLabel(budgetRow.currency)
+            }
+            ring={<Ring percent={budgetRow.percent} label={tx('home.kpiBudget')} />}
+            to="/budgets"
+          />
+          <Kpi
+            testId="kpi-week"
+            label={tx('home.kpiStats')}
+            value={money(weekRow.currency, Math.abs(weekRow.net))}
+            unit={currencyLabel(weekRow.currency)}
+            tone={weekRow.net > 0 ? 'teal' : weekRow.net < 0 ? 'rust' : 'plain'}
+            wide
+            note={
+              (weekRow.net === 0
                 ? tx('home.cashBalanced')
-                : cashRow.balance > 0
+                : weekRow.net > 0
                   ? tx('home.cashSurplus')
-                  : tx('home.cashShort')
-          }
-          to="/cashbook"
-        />
-        <Kpi
-          testId="kpi-budget"
-          label={tx('home.kpiBudget')}
-          value={money(budgetRow.currency, budgetRow.left)}
-          note={
-            tx('home.budgetLeftToday') +
-            ' ' +
-            money(budgetRow.currency, budgetRow.today) +
-            ' ' +
-            currencyLabel(budgetRow.currency)
-          }
-          ring={<Ring percent={budgetRow.percent} label={tx('home.kpiBudget')} />}
-          to="/budgets"
-        />
-        <Kpi
-          testId="kpi-week"
-          label={tx('home.kpiStats')}
-          value={money(weekRow.currency, Math.abs(weekRow.net))}
-          unit={currencyLabel(weekRow.currency)}
-          tone={weekRow.net > 0 ? 'teal' : weekRow.net < 0 ? 'rust' : 'plain'}
-          wide
-          note={
-            (weekRow.net === 0 ? tx('home.cashBalanced') : weekRow.net > 0 ? tx('home.cashSurplus') : tx('home.cashShort')) +
-            ' · ' +
-            tx('home.kpiWeekNote') +
-            ' · ' +
-            tx('home.kpiTopCategory') +
-            ' ' +
-            (weekRow.topCategory === '' ? tx('home.kpiNoCategory') : weekRow.topCategory)
-          }
-          to="/cashbook"
-        />
-      </section>
+                  : tx('home.cashShort')) +
+              ' · ' +
+              tx('home.kpiWeekNote') +
+              ' · ' +
+              tx('home.kpiTopCategory') +
+              ' ' +
+              (weekRow.topCategory === '' ? tx('home.kpiNoCategory') : weekRow.topCategory)
+            }
+            to="/cashbook"
+          />
+        </section>
 
-      {/* The month's own breakdown is no longer a card here: the grid's six figures are the same money read once,
+        {/* The month's own breakdown is no longer a card here: the grid's six figures are the same money read once,
           and the cashbook keeps the period-by-period table for the merchant who wants it. */}
 
-      <h2 className="qy-section__title">{tx('home.sectionDetails')}</h2>
+        <h2 className="qy-section__title">{tx('home.sectionDetails')}</h2>
 
-      <AgingCard
-        debts={aging}
-        today={today}
-        tx={tx}
-        partyColumn={mode === 'personal' ? tx('home.agingColPeople') : tx('home.agingColCustomers')}
-      />
+        <AgingCard
+          debts={aging}
+          today={today}
+          tx={tx}
+          partyColumn={mode === 'personal' ? tx('home.agingColPeople') : tx('home.agingColCustomers')}
+        />
 
-      <WeekCard
-        mode={mode}
-        entries={entries}
-        currency={weekCurrency}
-        showCurrency={currencies.length > 1}
-        debtors={debtors}
-        creditors={creditors}
-        today={today}
-        tx={tx}
-      />
+        <WeekCard
+          mode={mode}
+          entries={entries}
+          currency={weekCurrency}
+          showCurrency={currencies.length > 1}
+          debtors={debtors}
+          creditors={creditors}
+          today={today}
+          tx={tx}
+        />
 
-      <BackupCard tx={tx} />
+        <BackupCard tx={tx} />
 
-      <h2 className="qy-section__title">{tx('home.sectionRecent')}</h2>
+        <h2 className="qy-section__title">{tx('home.sectionRecent')}</h2>
 
-      <section className="qy-card" data-testid="home-recent">
-        <div className="qy-card__head">
-          <h2 className="qy-card__title">{tx('home.recent')}</h2>
-          <Link to="/debts" className="qy-card__action">
-            {tx('home.recentAll')}
-          </Link>
-        </div>
-        {recent.length === 0 ? (
-          <p className="qy-hollow__body">{tx('home.noRows')}</p>
-        ) : (
-          <ul className="qy-tx-list">
-            {recent.map(({ entry, allocated }) => {
-              const direction = entry.side === 'RECEIVABLE' ? 'in' : 'out';
-              // The home page names no one: a row says what happened, when, and how much.
-              const kind =
-                entry.type === 'DEBT'
-                  ? entry.side === 'RECEIVABLE'
-                    ? tx('home.rowDebtOwed')
-                    : tx('home.rowDebtOwe')
-                  : entry.type === 'PAYMENT'
-                    ? tx('home.rowPayment')
-                    : tx('home.rowReversal');
-              const meta = [formatDay(entry.entryDate)].filter((part) => part !== '');
-              return (
-                <li key={entry.id}>
-                  <div className={'qy-tx qy-tx--' + direction} data-testid="home-tx">
-                    <span className="qy-tx__icon" aria-hidden="true">
-                      {entry.type === 'PAYMENT' ? (
-                        <Wallet />
-                      ) : entry.side === 'RECEIVABLE' ? (
-                        <ArrowDownLeft />
-                      ) : (
-                        <ArrowUpRight />
-                      )}
-                    </span>
-                    <span className="qy-tx__body">
-                      <span className="qy-tx__title">{kind}</span>
-                      <span className="qy-tx__meta">
-                        {meta.map((part) => (
-                          <span key={part}>{part}</span>
-                        ))}
-                        <span className="qy-tx__ref">{entry.reference}</span>
+        <section className="qy-card" data-testid="home-recent">
+          <div className="qy-card__head">
+            <h2 className="qy-card__title">{tx('home.recent')}</h2>
+            <Link to="/debts" className="qy-card__action">
+              {tx('home.recentAll')}
+            </Link>
+          </div>
+          {recent.length === 0 ? (
+            <p className="qy-hollow__body">{tx('home.noRows')}</p>
+          ) : (
+            <ul className="qy-tx-list">
+              {recent.map(({ entry, allocated }) => {
+                const direction = entry.side === 'RECEIVABLE' ? 'in' : 'out';
+                // The home page names no one: a row says what happened, when, and how much.
+                const kind =
+                  entry.type === 'DEBT'
+                    ? entry.side === 'RECEIVABLE'
+                      ? tx('home.rowDebtOwed')
+                      : tx('home.rowDebtOwe')
+                    : entry.type === 'PAYMENT'
+                      ? tx('home.rowPayment')
+                      : tx('home.rowReversal');
+                const meta = [formatDay(entry.entryDate)].filter((part) => part !== '');
+                return (
+                  <li key={entry.id}>
+                    <div className={'qy-tx qy-tx--' + direction} data-testid="home-tx">
+                      <span className="qy-tx__icon" aria-hidden="true">
+                        {entry.type === 'PAYMENT' ? (
+                          <Wallet />
+                        ) : entry.side === 'RECEIVABLE' ? (
+                          <ArrowDownLeft />
+                        ) : (
+                          <ArrowUpRight />
+                        )}
                       </span>
-                    </span>
-                    <span className="qy-tx__amount">
-                      <bdi className="qy-cash__amount-text" dir="ltr">
-                        {money(entry.currency, entry.amountMinor)}
-                        <small>{currencyLabel(entry.currency)}</small>
-                      </bdi>
-                    </span>
-                  </div>
-                  {allocated > 0 ? (
-                    <p className="qy-caption" style={{ marginBlockEnd: 6 }}>
-                      {S.allocatedTo + ': ' + money(entry.currency, allocated)}
-                    </p>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-    </div>
+                      <span className="qy-tx__body">
+                        <span className="qy-tx__title">{kind}</span>
+                        <span className="qy-tx__meta">
+                          {meta.map((part) => (
+                            <span key={part}>{part}</span>
+                          ))}
+                          <span className="qy-tx__ref">{entry.reference}</span>
+                        </span>
+                      </span>
+                      <span className="qy-tx__amount">
+                        <bdi className="qy-cash__amount-text" dir="ltr">
+                          {money(entry.currency, entry.amountMinor)}
+                          <small>{currencyLabel(entry.currency)}</small>
+                        </bdi>
+                      </span>
+                    </div>
+                    {allocated > 0 ? (
+                      <p className="qy-caption" style={{ marginBlockEnd: 6 }}>
+                        {S.allocatedTo + ': ' + money(entry.currency, allocated)}
+                      </p>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+
+        <QuickAdd tx={tx} />
+      </div>
     </MoneyProvider>
   );
 }

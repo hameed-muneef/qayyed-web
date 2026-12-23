@@ -48,8 +48,18 @@ describe('the last seven days', () => {
   it('puts a day s payments on one bar and its new debt on the other, in one currency only', () => {
     const days = weekDays(
       [
-        entry({ id: 'a', type: 'PAYMENT', amountMinor: 4000 as LedgerEntry['amountMinor'], entryDate: '2026-12-22' }),
-        entry({ id: 'b', type: 'DEBT', amountMinor: 9000 as LedgerEntry['amountMinor'], entryDate: '2026-12-22' }),
+        entry({
+          id: 'a',
+          type: 'PAYMENT',
+          amountMinor: 4000 as LedgerEntry['amountMinor'],
+          entryDate: '2026-12-22',
+        }),
+        entry({
+          id: 'b',
+          type: 'DEBT',
+          amountMinor: 9000 as LedgerEntry['amountMinor'],
+          entryDate: '2026-12-22',
+        }),
         // Another currency is a different bar chart, and another side is not this chart at all.
         entry({ id: 'c', type: 'DEBT', currency: 'USD', entryDate: '2026-12-22' }),
         entry({ id: 'd', type: 'DEBT', side: 'PAYABLE', entryDate: '2026-12-22' }),

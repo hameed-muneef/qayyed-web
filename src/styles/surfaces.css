@@ -992,7 +992,17 @@ html[data-font-scale] .qy-tx__amount {
 
 /* The last card has to clear the bar: the page keeps the bar's height and the phone's own inset. */
 .qy-home {
-  padding-block-end: calc(96px + env(safe-area-inset-bottom, 0px));
+  padding-block-end: calc(24px + env(safe-area-inset-bottom, 0px));
+}
+
+/* The quick-add sits in the page, at the end of the home, and never over a figure: a floating button on a 360-wide
+   screen lands on top of a KPI card and hides the number it was meant to help the merchant act on. */
+.qy-home .qy-fab {
+  position: static;
+  inline-size: 100%;
+  justify-content: center;
+  margin-block-start: var(--qy-s-2);
+  box-shadow: none;
 }
 
 /* At a doubled text size the header takes a second line instead of squeezing the title. */

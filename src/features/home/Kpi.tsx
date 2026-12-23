@@ -1,5 +1,5 @@
 import { Link } from '../../app/router';
-import type { StringKey } from '../../i18n';
+import type { HomeKey } from './strings';
 import type { ReactNode } from 'react';
 
 /**
@@ -30,11 +30,7 @@ export function Kpi({
   readonly testId: string;
 }) {
   return (
-    <Link
-      to={to}
-      className={'qy-kpi qy-kpi--' + tone + (wide ? ' qy-kpi--wide' : '')}
-      data-testid={testId}
-    >
+    <Link to={to} className={'qy-kpi qy-kpi--' + tone + (wide ? ' qy-kpi--wide' : '')} data-testid={testId}>
       <span className="qy-kpi__label">{label}</span>
       <span className="qy-kpi__body">
         {ring === undefined ? null : <span className="qy-kpi__ring">{ring}</span>}
@@ -56,11 +52,13 @@ export function Ring({ percent, label }: { readonly percent: number; readonly la
       className="qy-ring"
       role="img"
       aria-label={label}
-      style={{ background: 'conic-gradient(var(--qy-primary) ' + clamped * 3.6 + 'deg, var(--qy-border) 0deg)' }}
+      style={{
+        background: 'conic-gradient(var(--qy-primary) ' + clamped * 3.6 + 'deg, var(--qy-border) 0deg)',
+      }}
     >
       <span className="qy-ring__hole">{clamped + '%'}</span>
     </span>
   );
 }
 
-export type { StringKey };
+export type { HomeKey };
