@@ -181,11 +181,8 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
     chip: file.summary.state === '' ? undefined : { text: file.summary.state, tone: file.summary.stateTone },
   }));
   sheet.bands(bands);
-  // The cancelled entries first, as their own block: a reader asking "what did I cancel" wants the list,
-  // not a total.
-  if (file.audit.length > 0) {
-    sheet.block(file.auditTitle, file.audit.map((line) => ({ label: line.label, value: bare(line.value) })), GUIDES);
-  }
+  // A cancelled entry is already on the table, struck, with its reversal row beside it: it is not listed again
+  // in a block of its own. The sheet keeps one block under the table, and it is the one that answers a question.
   // What was cancelled is context, not a row of the ledger: it sits in the reference box with the rest of it.
   const notes = [...file.reconciliation];
   if (file.previousPeriod !== null) notes.push(file.previousPeriod);

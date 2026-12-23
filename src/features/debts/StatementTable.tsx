@@ -270,17 +270,6 @@ export function StatementTable({ party, entries, period, onPeriod }: Props) {
         }}
         // The blocks sit on the table's own columns: the name on «الوصف», the figure on «صافي الدين».
         blockGuides={{ label: 1, value: 4 }}
-        auditTitle={S.stmt.auditTitle}
-        audit={rows
-          .filter((row) => row.reversed)
-          .map((row) => ({
-            label: row.entry.reference + ' · ' + formatDay(row.entry.entryDate),
-            value:
-              money(absAmount(row.entry.amountMinor)) +
-              (row.entry.description === null || row.entry.description.trim() === ''
-                ? ''
-                : ' — ' + row.entry.description.trim()),
-          }))}
         info={{
           title: S.stmt.reconciliation + ':',
           items: [
