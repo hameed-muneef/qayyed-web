@@ -358,60 +358,47 @@
   border-block-start: 1px solid var(--qy-border);
 }
 
-.qy-report__info {
+/* The blocks under a table are one stack: the table's width, one border, one set of corners, one padding. */
+.qy-report__block {
   background: #f8fafc;
   border: 1px solid #e2e8f0;
-  color: #0f172a;
   border-radius: 10px;
-  padding: var(--qy-s-3);
-  font-size: 0.8rem;
+  padding: 12px 14px;
+  display: grid;
+  gap: 8px;
+  inline-size: 100%;
 }
 
-.qy-report__info-label {
-  color: #64748b;
+.qy-report__block-title {
+  margin: 0;
+  font-size: 0.74rem;
   font-weight: 500;
+  color: #64748b;
+  text-align: start;
 }
 
-/* The reference box hugs what it carries: a short note never gets a page-wide frame with an empty middle. */
-.qy-report__box {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  padding: 10px 14px;
-  inline-size: fit-content;
-  max-inline-size: 100%;
-  /* RTL: the start edge is the right one, the side the sheet draws the box on. */
-  justify-self: start;
+.qy-report__block-list {
+  margin: 0;
   display: grid;
   gap: 6px;
 }
 
-.qy-report__box-title {
-  margin: 0;
-  font-size: 0.72rem;
-  color: #64748b;
-}
-
-.qy-report__box-list {
-  margin: 0;
-  display: grid;
-  /* One label column and one value column, so every line starts where the one above it starts. */
-  grid-template-columns: max-content max-content;
-  column-gap: 10px;
-  row-gap: 4px;
+/* The name on the right edge, its figure on the left: every block reads as the same two-column grid. */
+.qy-report__block-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--qy-s-4);
   font-size: 0.78rem;
+  flex-wrap: wrap;
 }
 
-.qy-report__box-row {
-  display: contents;
-}
-
-.qy-report__box-row dt {
+.qy-report__block-row dt {
   color: #64748b;
   font-weight: 500;
 }
 
-.qy-report__box-row dd {
+.qy-report__block-row dd {
   margin: 0;
   color: #0f172a;
 }
@@ -603,8 +590,7 @@
 
   .qy-report__card,
   .qy-report__band,
-  .qy-report__info,
-  .qy-report__box {
+  .qy-report__block {
     break-inside: avoid;
   }
 

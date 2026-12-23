@@ -214,30 +214,7 @@ export class Sheet {
     this.mixed(text, right + 0.25, baseline, size, colour);
   }
 
-  /** A figure or a date measured in the face it is drawn in: helvetica for Latin, Naskh for Arabic. */
-  private measureValue(text: string, size: number): number {
-    const arabic = /[\u0600-\u06FF]/.test(text);
-    const latin = /[\x20-\x7E]/.test(text);
-    if (arabic && latin) {
-      const runs = text.match(/[\u0600-\u06FF][\u0600-\u06FF\s\u060C\u061B\u061F]*|[^\u0600-\u06FF]+/g) ?? [text];
-      let width = 0;
-      for (const run of runs) {
-        const runArabic = /[\u0600-\u06FF]/.test(run);
-        this.doc.setFont(runArabic ? 'NotoNaskh' : 'helvetica');
-        this.doc.setFontSize(size);
-        width += this.doc.getTextWidth(runArabic ? shaped(run) : run);
-      }
-      return width;
-    }
-    this.doc.setFont(arabic ? 'NotoNaskh' : 'helvetica');
-    this.doc.setFontSize(size);
-    return this.doc.getTextWidth(arabic ? shaped(text) : text);
-  }
 
-  /** A label and its value, as wide as the pair is drawn. */
-  private pairWidth(label: string, value: string, size: number): number {
-    return this.measure(shaped(label), size) + 10 + this.measureValue(value, size);
-  }
 
   private measure(text: string, size: number): number {
     this.doc.setFont('NotoNaskh');
@@ -245,29 +222,6 @@ export class Sheet {
     return this.doc.getTextWidth(text);
   }
 
-  /** A label in Arabic and its value in digits: the shaper rewrites digits, so the two are drawn separately. */
-  private pair(label: string, value: string, x: number, baseline: number, size: number): void {
-    const labelWidth = this.mixedWidth(label, size);
-    this.mixed(label, x, baseline, size, SHEET.text2);
-    const arabic = /[\u0600-\u06FF]/.test(value);
-    const latin = /[\x20-\x7E]/.test(value);
-    // A value that is Arabic and a date at once («من 01/12/2026 إلى 20/12/2026») is drawn word by word too.
-    if (arabic) {
-      this.mixed(value, x - labelWidth - 10, baseline, size, SHEET.ink);
-      return;
-    }
-    if (latin) {
-      this.doc.setFont('helvetica');
-      this.doc.setFontSize(size);
-      this.ink(SHEET.ink);
-      this.doc.text(value, x - labelWidth - 10, baseline, { align: 'right' });
-      return;
-    }
-    this.doc.setFont('NotoNaskh');
-    this.doc.setFontSize(size);
-    this.ink(SHEET.ink);
-    this.doc.text(value, x - labelWidth - 10, baseline, { align: 'right' });
-  }
 
   /** A real QR, drawn from its own modules: it scans, and it carries nothing that identifies a person. */
   private drawQr(qr: SheetQr, x: number, top: number, size: number): void {
@@ -749,60 +703,22 @@ export class Sheet {
     }
   }
 
-  /** A quiet box of context: labelled figures the reader needs but did not come for, one to a line. */
-  info(items: readonly { readonly label: string; readonly value: string }[]): void {
+  /**
+   * One of the blocks under a table: a label on its own line, then a row per line with the name on the right and
+   * its figure on the left.
+   *
+   * Every block is drawn to the same width as the table above it, with the same border, the same corners and the
+   * same padding, so the blocks read as one stack and not as three different panels.
+   */
+  block(title: string, items: readonly { readonly label: string; readonly value: string }[]): void {
     const lines = items.filter((item) => item.value !== '');
-    if (lines.length === 0) return;
-    // One line when the pairs are short enough to sit side by side, stacked when they are not: the box is as
-    // wide as its content, so a short reconciliation never becomes a tall empty panel.
-    const widths = lines.map((item) => this.pairWidth(item.label, item.value, 9));
-    const gap = 18;
-    const sideBySide =
-      widths.reduce((sum, width) => sum + width, 0) + gap * (lines.length - 1) + 28 <= this.usable;
-    const height = sideBySide ? 22 : 12 + lines.length * 13;
-    // The box never runs off the page: it moves to a fresh sheet with the header, the way a table does.
-    // The footer rule is the floor, not the margin: the box may sit close to it, it may not cross it.
-    if (this.y + 10 + height > this.height - 38) {
-      this.doc.addPage();
-      this.start([]);
-    }
-    // Full width, the way the reference box is: the two quiet boxes below a table line up on both edges.
-    const width = this.usable;
-    this.y += 6;
-    this.fill(SHEET.infoBg);
-    this.stroke(SHEET.border);
-    this.doc.setLineWidth(0.8);
-    // The box sits on the left, away from the corner the reference code owns.
-    const boxLeft = this.margin;
-    this.doc.roundedRect(boxLeft, this.y, width, height, 6, 6, 'FD');
-    this.ink(SHEET.ink);
-    if (sideBySide) {
-      let cursor = boxLeft + width - 14;
-      lines.forEach((item, index) => {
-        this.pair(item.label, item.value, cursor, this.y + 6, 9);
-        cursor -= (widths[index] ?? 0) + gap;
-      });
-    } else {
-      lines.forEach((item, index) => {
-        this.pair(item.label, item.value, boxLeft + width - 14, this.y + 2 + index * 13, 9);
-      });
-    }
-    this.y += height;
-  }
-
-  /** The reference box: full width, a hairline, the grey the totals sit on, and nothing clipped. */
-  infoBox(items: readonly { readonly label: string; readonly value: string }[], title = ''): void {
-    const lines = items.filter((item) => item.value !== '');
-    if (lines.length === 0) return;
-    // The box hugs what it carries: a short note does not get a page-wide frame with an empty middle.
-    const labelColumn = lines.reduce((widest, item) => Math.max(widest, this.mixedWidth(item.label, 9)), 0);
-    const valueColumn = lines.reduce((widest, item) => Math.max(widest, this.mixedWidth(item.value, 9)), 0);
-    const titleWidth = title.trim() === '' ? 0 : this.mixedWidth(title, 9);
-    const width = Math.min(
-      Math.max(labelColumn + 10 + valueColumn, titleWidth) + 30,
-      this.usable,
-    );
-    const height = (title.trim() === '' ? 0 : 15) + lines.length * 14 + 12;
+    if (lines.length === 0 && title.trim() === '') return;
+    const padding = 12;
+    const titleLine = title.trim() === '' ? 0 : 15;
+    const rowHeight = 14;
+    const height = padding * 2 + titleLine + Math.max(lines.length, 1) * rowHeight - 4;
+    // The block never runs off the page: it moves to a fresh sheet with the header, the way a table does. The
+    // footer rule is the floor, not the margin: the block may sit close to it, it may not cross it.
     if (this.y + 8 + height > this.height - 38) {
       this.doc.addPage();
       this.start([]);
@@ -811,18 +727,17 @@ export class Sheet {
     this.fill(SHEET.infoBg);
     this.stroke(SHEET.border);
     this.doc.setLineWidth(0.8);
-    // The box sits on the left, away from the corner the reference code owns.
-    const boxLeft = this.right - width;
-    this.doc.roundedRect(boxLeft, this.y, width, height, 6, 6, 'FD');
-    let line = this.y + 13;
-    if (title.trim() !== '') {
-      this.mixed(title, this.right - 14, line, 9, SHEET.text2);
-      line += 15;
+    this.doc.roundedRect(this.margin, this.y, this.usable, height, 6, 6, 'FD');
+    let line = this.y + padding + 6;
+    if (titleLine > 0) {
+      this.mixed(title, this.right - padding, line, 9, SHEET.text2);
+      line += titleLine;
     }
     lines.forEach((item) => {
-      this.medium(item.label, this.right - 14, line, 9, SHEET.text2);
-      this.mixed(item.value, this.right - 14 - labelColumn - 10, line, 9, SHEET.ink);
-      line += 14;
+      this.medium(item.label, this.right - padding, line, 9, SHEET.text2);
+      // The figure starts at the block's left edge, so every row ends on one line down the page.
+      this.mixed(item.value, this.margin + padding + this.mixedWidth(item.value, 9), line, 9, SHEET.ink);
+      line += rowHeight;
     });
     this.y += height;
   }

@@ -278,6 +278,7 @@ export function StatementTable({ party, entries, period, onPeriod }: Props) {
                 : ' — ' + row.entry.description.trim()),
           }))}
         info={{
+          title: S.stmt.reconciliation + ':',
           items: [
             { label: S.stmt.opening, value: money(opening) },
             { label: S.summaryDebt, value: money(debt) },

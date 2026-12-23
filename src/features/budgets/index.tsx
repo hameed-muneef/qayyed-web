@@ -312,10 +312,14 @@ function BudgetReportView({
         undefined,
       ]}
       info={{ title: S.infoPrefix, items: report.info }}
+      // The three lines that took the most money, as rows: the item on the right, its figure on the left.
       infoExtra={
         report.top.length === 0
           ? undefined
-          : { label: S.topLines, value: report.top.map((line) => line.category + ' ' + line.amount).join('  •  ') }
+          : {
+              title: S.topLines + ':',
+              items: report.top.map((line) => ({ label: line.category, value: line.amount })),
+            }
       }
       footer={{ line: report.footerLine, page: report.pageLabel + ' 1 ' + report.pageOf + ' 1' }}
       actions={

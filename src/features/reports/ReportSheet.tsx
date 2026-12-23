@@ -34,8 +34,11 @@ export interface ReportRow {
   readonly note?: boolean;
 }
 
-/** A quiet box under the table: a label on top and one row per line, drawn as wide as its content. */
-export interface ReportBox {
+/**
+ * One of the blocks under a table: a label on its own line, then a row per line with the name on the right and
+ * its figure on the left. Every block is as wide as the table, so the stack under it has one edge.
+ */
+export interface ReportBlock {
   readonly title?: string;
   readonly items: readonly { readonly label: string; readonly value: string }[];
 }
@@ -59,9 +62,9 @@ export interface ReportSheetProps {
     readonly span?: number;
     readonly chip?: { readonly text: string; readonly tone: ReportTone };
   };
-  readonly info?: ReportBox;
-  /** The report's own aside: one full-width line under the totals, the way the sheet draws it. */
-  readonly infoExtra?: { readonly label: string; readonly value: string };
+  readonly info?: ReportBlock;
+  /** The report's own block above the reference one: the same rows, the same frame, the same width. */
+  readonly infoExtra?: ReportBlock;
   /** The cancelled entries, one line each: the same quiet box the PDF draws above the reference box. */
   readonly audit?: readonly { readonly label: string; readonly value: string }[];
   readonly auditTitle?: string;
@@ -310,22 +313,19 @@ export function ReportTable({
 }
 
 /**
- * The quiet box under the table: a label on top and one row per line.
- *
- * It is as wide as what it carries. The PDF draws the same box to the same rule, so a two-line note never
- * becomes a page-wide frame with an empty middle.
+ * One of the blocks under the table: a label on its own line, then a row per line with the name on the right and
+ * its figure on the left. The PDF draws the same block to the same rule.
  */
-export function ReferenceBox({ box, testId }: { readonly box: ReportBox; readonly testId?: string }) {
-  const lines = box.items.filter((item) => item.value !== '');
-  if (lines.length === 0) return null;
+export function SheetBlock({ block, testId }: { readonly block: ReportBlock; readonly testId?: string }) {
+  const lines = block.items.filter((item) => item.value !== '');
+  const title = block.title === undefined ? '' : block.title.trim();
+  if (lines.length === 0 && title === '') return null;
   return (
-    <div className="qy-report__box" data-testid={testId}>
-      {box.title === undefined || box.title.trim() === '' ? null : (
-        <p className="qy-report__box-title">{box.title}</p>
-      )}
-      <dl className="qy-report__box-list">
+    <div className="qy-report__block" data-testid={testId}>
+      {title === '' ? null : <p className="qy-report__block-title">{title}</p>}
+      <dl className="qy-report__block-list">
         {lines.map((line) => (
-          <div key={line.label} className="qy-report__box-row">
+          <div key={line.label} className="qy-report__block-row">
             <dt>{line.label}</dt>
             <dd>{line.value}</dd>
           </div>
@@ -406,14 +406,10 @@ export function ReportSheet(props: ReportSheetProps) {
           titleIndex={props.titleIndex}
         />
         {props.audit === undefined || props.audit.length === 0 ? null : (
-          <ReferenceBox box={{ title: props.auditTitle, items: props.audit }} testId="report-audit" />
+          <SheetBlock block={{ title: props.auditTitle, items: props.audit }} testId="report-audit" />
         )}
-        {props.infoExtra === undefined ? null : (
-          <p className="qy-report__info">
-            <span className="qy-report__info-label">{props.infoExtra.label}:</span> {props.infoExtra.value}
-          </p>
-        )}
-        {props.info === undefined ? null : <ReferenceBox box={props.info} testId="report-reference" />}
+        {props.infoExtra === undefined ? null : <SheetBlock block={props.infoExtra} testId="report-top" />}
+        {props.info === undefined ? null : <SheetBlock block={props.info} testId="report-reference" />}
         <ReportFooter footer={props.footer} />
         {props.qr === undefined ? null : <SheetCode payload={props.qr.payload} />}
       </article>

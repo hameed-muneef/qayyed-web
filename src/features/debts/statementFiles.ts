@@ -66,6 +66,8 @@ export interface StatementFile {
   /** The cancelled entries, one line each: what went away and why. Context, so it never touches the totals. */
   readonly audit: readonly { readonly label: string; readonly value: string }[];
   readonly auditTitle: string;
+  /** The label the reconciliation block wears, the way the screen writes it. */
+  readonly reconciliationTitle: string;
   /** The same figures over the window before this one, so the reader has a yardstick. */
   readonly previousPeriod: { readonly label: string; readonly value: string } | null;
   readonly reversalWord: string;
@@ -174,9 +176,9 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
     chip: file.summary.state === '' ? undefined : { text: file.summary.state, tone: file.summary.stateTone },
   }));
   sheet.bands(bands);
-  // The cancelled entries first, as their own quiet box: a reader asking "what did I cancel" wants the list,
+  // The cancelled entries first, as their own block: a reader asking "what did I cancel" wants the list,
   // not a total.
-  if (file.audit.length > 0) sheet.infoBox(file.audit, file.auditTitle);
+  if (file.audit.length > 0) sheet.block(file.auditTitle, file.audit);
   // What was cancelled is context, not a row of the ledger: it sits in the reference box with the rest of it.
   const notes = [...file.reconciliation];
   if (file.previousPeriod !== null) notes.push(file.previousPeriod);
@@ -184,6 +186,6 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
     const figure = band.cells[5] ?? '';
     if (figure !== '') notes.push({ label: band.label, value: figure });
   }
-  sheet.infoBox(notes);
+  sheet.block(file.reconciliationTitle, notes);
   return sheet.finish();
 }

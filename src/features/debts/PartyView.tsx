@@ -203,6 +203,7 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       ],
       cancelledFigure: formatIn(headCurrency, Math.abs(cancelledMinor) as Minor),
       auditTitle: S.stmt.auditTitle,
+      reconciliationTitle: S.stmt.reconciliation + ':',
       // One line per cancelled entry: its number, its day, what it was worth and why it went. The book keeps no
       // actor on an entry, so the line does not invent one.
       audit: rows
