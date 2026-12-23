@@ -108,6 +108,9 @@ export const S = {
 
   // The log names the party the way the book does: a customer in the shop's book (Strings.kt:1014-1015,198),
   // a person in the personal one (Strings.kt:1547-1549).
+  // PersonalWords.kt:26-27: the list and the profile say «الرصيد المقدم» in both books; only the statement's
+  // own line is named «رصيد المحفظة».
+  heldBalance: 'الرصيد المقدم',
   actions: {
     partyAdded: 'إضافة عميل جديد',
     partyUpdated: 'تعديل بيانات العميل',

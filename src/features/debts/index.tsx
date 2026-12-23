@@ -6,6 +6,7 @@ import type { Party } from '../../domain/types';
 import { auditStore, allocationsStore, entriesStore, partiesStore } from './store';
 import { useStored } from './useStored';
 import { balancesByParty, openDebts, searchParties } from './selectors';
+import { walletBalances } from './wallet';
 import { addParty } from './write';
 import { firstBroken } from './audit';
 import { actionLabel, debtsWords, partyWords, REFUSALS, S, type RefusalCode } from './strings';
@@ -91,6 +92,8 @@ function DebtsList({
     allocationsStore.readState() === 'unreadable';
   const today = todayIso();
   const balances = useMemo(() => balancesByParty(entries), [entries]);
+  // What the shop is holding for each person, which stands as its own line under their balance.
+  const held = useMemo(() => walletBalances(entries, allocations), [entries, allocations]);
   const debts = useMemo(() => openDebts(entries, allocations, today), [entries, allocations, today]);
 
   const visible = useMemo(() => {
@@ -240,6 +243,17 @@ function DebtsList({
                         </span>
                       ))
                     )}
+                    {held
+                      .filter((row) => row.partyId === party.id)
+                      .map((row) => (
+                        <span
+                          key={'held' + row.currency + row.side}
+                          className="qy-caption"
+                          data-testid="party-held"
+                        >
+                          {T.heldBalance} {formatIn(row.currency, row.balance)} {currencyLabel(row.currency)}
+                        </span>
+                      ))}
                   </span>
                 </button>
               ))

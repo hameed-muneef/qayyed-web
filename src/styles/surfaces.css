@@ -665,3 +665,21 @@ html[data-font-scale] .qy-tx__amount {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+/* The held line under a totals card: money the shop is holding for people, in the "we owe this back" colour, and
+   outside the figure above it — a deposit is already a payment inside that figure. */
+.qy-summary__held {
+  list-style: none;
+  margin: 0;
+  padding-block-start: var(--qy-s-2);
+  border-block-start: 1px solid var(--qy-border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.qy-summary__heldhead {
+  font-size: var(--qy-fs-1);
+  color: var(--qy-rust-text, var(--qy-text-2));
+  font-weight: var(--qy-fw-bold);
+}
