@@ -126,12 +126,22 @@ test('the welcome screen opens the existing backup screen and does not promise a
  * welcome screen's button sitting under the bar at a doubled font size.
  */
 async function expectLastControlClearOfBar(page: Page, testIds: readonly string[]): Promise<void> {
+  // Wait for the font before scrolling. Tajawal arrives after the first paint, and a scroll taken before the
+  // swap is clamped to the shorter document: it then reads a position the reader never reaches (measured:
+  // scrollY 84 against a maximum of 1140 at a doubled root font size), which looks like a covered control.
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
   // Instant, not smooth: a smooth scroll is still animating when the boxes are read, which measures a position
   // the reader never sees.
   await page.evaluate(() => {
     window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
   });
   await page.waitForTimeout(200);
+  // Scroll again once the layout has settled: a late re-measure can still lengthen the document, and the
+  // second scroll is what makes "as far as the page goes" true at the moment of measuring.
+  await page.evaluate(() => {
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+  });
+  await page.waitForTimeout(50);
   const measured = await page.evaluate((ids) => {
     const bar = document.querySelector('.qy-nav');
     if (bar === null) return null;
