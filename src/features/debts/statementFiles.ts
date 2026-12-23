@@ -62,6 +62,8 @@ export interface StatementFile {
   readonly totals: readonly StatementTotal[];
   readonly pageLabel: string;
   readonly activeWord: string;
+  readonly cancelledWord: string;
+  readonly reversalWord: string;
   readonly totalWord: string;
   readonly footerLine: string;
   readonly signature: string;
@@ -100,6 +102,7 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
       subtitle: null,
       facts,
       qr: { payload: 'QAYYED|STATEMENT|' + file.reference + '|' + file.issued, caption: file.qrCaption },
+      headAccent: 'teal',
     },
     { line: file.footerLine, pageLabel: file.pageLabel, signature: file.signature, issue: file.issued },
   );
@@ -115,6 +118,7 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
       value: bare(file.summary.balance),
       unit: money,
       accent: 'teal',
+      tinted: true,
       chip:
         file.summary.state === ''
           ? undefined
@@ -126,24 +130,28 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
   // The currency's whole name is long: it is written once, in the money columns' headings, and the cells keep
   // their figures alone.
   const columns: SheetColumn[] = [
-    { title: file.columns[0] ?? '', width: 58 },
-    { title: file.columns[1] ?? '', width: 62 },
-    { title: file.columns[2] ?? '', width: 200, align: 'right' },
-    { title: file.columns[3] ?? '', width: 96 },
-    { title: file.columns[4] ?? '', width: 96 },
-    { title: file.columns[5] ?? '', width: 96 },
-    { title: file.columns[6] ?? '', width: 106 },
-    { title: file.columns[7] ?? '', width: 72 },
+    { title: file.columns[0] ?? '', width: 62 },
+    { title: file.columns[1] ?? '', width: 230, align: 'right' },
+    { title: file.columns[2] ?? '', width: 100 },
+    { title: file.columns[3] ?? '', width: 100 },
+    { title: file.columns[4] ?? '', width: 110 },
+    { title: file.columns[5] ?? '', width: 78 },
   ];
   // The currency rides with every figure, the way the reference sheet sets it; a normal row's state is a plain
   // word, and only a row something happened to gets a pill.
-  const moneyColumns = new Set([3, 4, 5, 6]);
+  const moneyColumns = new Set([2, 3, 4]);
   const rows = file.rows.map((row) =>
     row.map((cell, index) => (cell === '' || !moneyColumns.has(index) ? cell : cell + ' ' + money)),
   );
-  const tones = file.rows.map((row) => ((row[7] ?? '') === file.activeWord ? null : 'due') as 'due' | null);
+  // A cancelled entry keeps its figure but wears the cancelled colour and a strike; a reversal is its own state.
+  const tones = file.rows.map((row) => {
+    const state = row[5] ?? '';
+    if (state === file.activeWord) return null;
+    return (state === file.reversalWord ? 'warn' : 'due') as 'warn' | 'due';
+  });
+  const struck = file.rows.map((row) => (row[5] ?? '') === file.cancelledWord);
   const tail = 40 + (file.totals.length + (file.cancelledDebt > 0 ? 1 : 0) + (file.cancelledPayment > 0 ? 1 : 0)) * 30;
-  sheet.table(columns, rows, tones, tail + (file.reconciliation.length > 0 ? 34 : 0));
+  sheet.table(columns, rows, tones, tail + (file.reconciliation.length > 0 ? 34 : 0), struck);
 
   const amount = (minor: number): string => formatIn(file.totals[0]?.currency ?? 'YER', Math.abs(minor) as Minor);
   const cancelled: SheetBand[] = [];
@@ -156,7 +164,7 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
   const bands: SheetBand[] = file.totals.map((total) => ({
     label: total.label,
     middle: file.totalWord,
-    cells: { 3: total.debt, 4: total.paid, 6: total.balance },
+    cells: { 2: total.debt, 3: total.paid, 4: total.balance },
     chip: file.summary.state === '' ? undefined : { text: file.summary.state, tone: file.summary.stateTone },
   }));
   sheet.bands([...bands, ...cancelled]);

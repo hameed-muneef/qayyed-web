@@ -66,12 +66,10 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
     // of a row is a word in its own column instead of a dash in an empty one.
     const columns = [
       S.stmt.colDate,
-      S.stmt.colReference,
-      S.stmt.colStatement,
-      S.stmt.colDebt,
-      S.stmt.colPaid,
-      S.stmt.colCancel,
-      S.stmt.colRunning,
+      S.stmt.colDescription,
+      S.stmt.colNewDebt,
+      S.stmt.colPaidShort,
+      S.stmt.colNet,
       S.stmt.colBalanceWord,
     ];
     const everything = statementOf(entries, partyId);
@@ -201,29 +199,28 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       ],
       cancelledFigure: formatIn(headCurrency, Math.abs(cancelledMinor) as Minor),
       rows: [
-        [
-          '',
-          '',
-          S.stmt.carriedBalance,
-          '',
-          '',
-          '',
-          figure(headCurrency, openingMinor),
-          '',
-        ],
+        ['', S.stmt.carriedBalance, '-', '-', figure(headCurrency, openingMinor), ''],
         ...rows.map((row): readonly string[] => {
-        const kind =
-          row.entry.type === 'DEBT' ? S.typeDebt : row.entry.type === 'PAYMENT' ? S.typePayment : S.typeReversal;
-        const note = row.entry.description?.trim() ?? '';
-        return [
-          row.entry.entryDate,
-          row.entry.reference,
-          note === '' ? kind : kind + ' · ' + note,
-          row.entry.type === 'DEBT' ? figure(row.entry.currency, row.entry.amountMinor) : '',
-          row.entry.type === 'PAYMENT' ? figure(row.entry.currency, row.entry.amountMinor) : '',
-          row.reversed || row.entry.type === 'REVERSAL' ? figure(row.entry.currency, row.entry.amountMinor) : '',
-          figure(row.entry.currency, row.balance),
-            row.reversed || row.entry.type === 'REVERSAL' ? S.rowCancelled : S.rowActive,
+          const entry = row.entry;
+          const note = entry.description?.trim() ?? '';
+          const original =
+            entry.reversesEntryId === null ? undefined : entries.find((candidate) => candidate.id === entry.reversesEntryId);
+          const kind = entry.type === 'DEBT' ? S.typeDebt : entry.type === 'PAYMENT' ? S.typePayment : S.typeReversal;
+          const description =
+            entry.type === 'REVERSAL'
+              ? S.stmt.reversalOf + ' ' + (original?.reference ?? '') + (note === '' ? '' : ' — ' + note)
+              : entry.reference + ' · ' + (note === '' ? kind : kind + ' · ' + note);
+          // A reversal moves no money of its own: the amount that went away is the cancelled entry's, struck above.
+          const debtCell = entry.type === 'DEBT' ? figure(entry.currency, entry.amountMinor) : '-';
+          const paidCell = entry.type === 'PAYMENT' ? figure(entry.currency, entry.amountMinor) : '-';
+          const state = entry.type === 'REVERSAL' ? S.stmt.rowReversal : row.reversed ? S.rowCancelled : S.rowActive;
+          return [
+            entry.entryDate,
+            description,
+            debtCell,
+            paidCell,
+            figure(entry.currency, row.balance),
+            state,
           ];
         }),
       ],
@@ -239,6 +236,8 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       totals,
       pageLabel: S.stmt.page,
       activeWord: S.rowActive,
+      cancelledWord: S.rowCancelled,
+      reversalWord: S.stmt.rowReversal,
       footerLine: S.footerLine,
       signature: S.signature,
     };

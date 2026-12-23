@@ -40,7 +40,7 @@ export const SHEET = {
 } as const;
 
 type Colour = readonly [number, number, number];
-export type Tone = 'ok' | 'due' | 'info' | 'grey' | 'teal';
+export type Tone = 'ok' | 'due' | 'info' | 'grey' | 'teal' | 'warn';
 
 export interface SheetFact {
   readonly label: string;
@@ -54,6 +54,8 @@ export interface SheetCard {
   readonly unit?: string;
   readonly accent: 'ink' | 'teal';
   readonly chip?: { readonly text: string; readonly tone: Tone };
+  /** The card the report is about: it wears the accent wash and the accent border. */
+  readonly tinted?: boolean;
 }
 
 export interface SheetColumn {
@@ -87,6 +89,8 @@ export interface SheetHeader {
   readonly subtitle: string | null;
   readonly facts: readonly SheetFact[];
   readonly qr?: SheetQr;
+  /** A statement's table head is the dark teal band; a budget report keeps the quiet one. */
+  readonly headAccent?: 'light' | 'teal';
 }
 
 export interface SheetFooter {
@@ -102,6 +106,7 @@ const TONES: Record<Tone, { bg: Colour; fg: Colour; bordered: boolean }> = {
   info: { bg: SHEET.infoTint, fg: SHEET.infoText, bordered: false },
   grey: { bg: SHEET.greyTint, fg: SHEET.greyText, bordered: true },
   teal: { bg: SHEET.tealTint, fg: SHEET.tealText, bordered: false },
+  warn: { bg: [254, 249, 195], fg: [161, 98, 7], bordered: false },
 };
 
 export async function loadLogo(): Promise<string | null> {
@@ -225,12 +230,22 @@ export class Sheet {
    * number in Latin and the name in Arabic, because the shaper reorders digits it meets.
    */
   private moneyCell(text: string, x: number, baseline: number, size: number, align: 'right' | 'center'): void {
+    // An empty money cell carries a light dash, not a hole: a dash is drawn as a line so it is always visible.
+    if (text === '-' || text === '—') {
+      this.stroke(SHEET.text2);
+      this.doc.setLineWidth(0.6);
+      const half = 3.5;
+      const centre = align === 'right' ? x - half : x;
+      this.doc.line(centre - half, baseline - size * 0.3, centre + half, baseline - size * 0.3);
+      return;
+    }
     const match = /^([\d][\d.,]*)\s+([\u0600-\u06FF].*)$/.exec(text);
     if (match === null) {
-      this.doc.setFont(/[\u0600-\u06FF]/.test(text) ? 'NotoNaskh' : 'helvetica');
+      const plain = /^[\x20-\x7E]*$/.test(text);
+      this.doc.setFont(plain ? 'helvetica' : 'NotoNaskh');
       this.doc.setFontSize(size);
       this.ink(SHEET.ink);
-      this.doc.text(/[\u0600-\u06FF]/.test(text) ? shaped(text) : text, x, baseline, { align });
+      this.doc.text(plain ? text : shaped(text), x, baseline, { align });
       return;
     }
     const [, figure = '', unit = ''] = match;
@@ -248,6 +263,28 @@ export class Sheet {
     this.doc.setFont('NotoNaskh');
     this.doc.setFontSize(size);
     this.doc.text(shaped(unit), start + unitWidth - 4, baseline, { align: 'right' });
+  }
+
+  /**
+   * A description that is a reference and a sentence: the Latin run keeps its own face and its own direction,
+   * and the Arabic runs are shaped. Each run is measured, so the line reads right to left without gaps.
+   */
+  private mixed(text: string, x: number, baseline: number, size: number): void {
+    const runs = text.match(/[\u0600-\u06FF][\u0600-\u06FF\s\u060C\u061B\u061F]*|[^\u0600-\u06FF]+/g) ?? [text];
+    let cursor = x;
+    for (const run of runs) {
+      const arabic = /[\u0600-\u06FF]/.test(run);
+      this.doc.setFont(arabic ? 'NotoNaskh' : 'helvetica');
+      this.doc.setFontSize(size);
+      this.ink(SHEET.ink);
+      const piece = arabic ? shaped(run) : run.replace(/\s+$/, '');
+      if (piece.trim() === '') {
+        cursor -= this.doc.getTextWidth(piece);
+        continue;
+      }
+      this.doc.text(piece, cursor, baseline, { align: 'right' });
+      cursor -= this.doc.getTextWidth(piece) + 1;
+    }
   }
 
   /** The brand block on the right and the document's own identity on the left, then the cards. */
@@ -297,13 +334,13 @@ export class Sheet {
 
   private drawCards(cards: readonly SheetCard[], top: number): number {
     if (cards.length === 0) return top;
-    const height = 56;
+    const height = 60;
     const gap = 12;
     const width = (this.usable - gap * (cards.length - 1)) / cards.length;
     cards.forEach((card, index) => {
       const left = this.right - width - index * (width + gap);
-      this.fill(SHEET.cardBg);
-      this.stroke(SHEET.cardBorder);
+      this.fill(card.tinted === true ? SHEET.cardBg : SHEET.surface);
+      this.stroke(card.tinted === true ? SHEET.primary : SHEET.border);
       this.doc.setLineWidth(0.8);
       this.doc.roundedRect(left, top, width, height, 8, 8, 'FD');
       this.doc.setFont('NotoNaskh');
@@ -382,13 +419,16 @@ export class Sheet {
   private tableHead(): void {
     const tall = this.columns.some((column) => column.unit !== undefined);
     const height = tall ? 32 : 26;
-    this.fill(SHEET.headBg);
+    const accent = this.header.headAccent === 'teal';
+    if (accent) this.fill(SHEET.primary);
+    else this.fill(SHEET.headBg);
     this.doc.rect(this.margin, this.y, this.usable, height, 'F');
     this.stroke(SHEET.border);
     this.doc.setLineWidth(0.8);
     this.doc.line(this.margin, this.y + height, this.right, this.y + height);
     const centres = this.columnCentres(this.columns);
-    this.ink(SHEET.ink);
+    if (accent) this.ink([255, 255, 255]);
+    else this.ink(SHEET.ink);
     this.columns.forEach((column, index) => {
       this.strong(shaped(column.title), centres[index] ?? 0, this.y + (tall ? 15 : 17), 8.5, 'center');
       if (column.unit !== undefined) {
@@ -410,6 +450,7 @@ export class Sheet {
     rows: readonly (readonly string[])[],
     tones: readonly (Tone | null)[],
     reserve = 76,
+    struck: readonly boolean[] = [],
   ): void {
     this.columns = columns;
     this.tableHead();
@@ -435,10 +476,7 @@ export class Sheet {
         if (column === undefined) return;
         const box = boxes[columnIndex];
         if (column.align === 'right') {
-          this.doc.setFont('NotoNaskh');
-          this.doc.setFontSize(9);
-          this.ink(SHEET.ink);
-          this.doc.text(shaped(text), (box?.left ?? 0) + (box?.width ?? 0) - 10, baseline, { align: 'right' });
+          this.mixed(text, (box?.left ?? 0) + (box?.width ?? 0) - 10, baseline, 9);
           return;
         }
         if (columnIndex === columns.length - 1) {
@@ -454,6 +492,11 @@ export class Sheet {
         }
         this.moneyCell(text, box?.centre ?? 0, baseline, 9, 'center');
       });
+      if (struck[index] === true) {
+        this.stroke(SHEET.text2);
+        this.doc.setLineWidth(0.5);
+        this.doc.line(this.margin + 8, this.y + 12, this.right - 8, this.y + 12);
+      }
       this.stroke(SHEET.border);
       this.doc.setLineWidth(0.5);
       this.doc.line(this.margin, this.y + this.rowHeight, this.right, this.y + this.rowHeight);
@@ -475,7 +518,7 @@ export class Sheet {
       this.ink(SHEET.ink);
       this.strong(shaped(band.label), this.right - 14, this.y + 16, 10, 'right');
       if (band.middle !== undefined && band.middle.trim() !== '') {
-        this.strong(shaped(band.middle), centres[2] ?? 0, this.y + 16, 10, 'center');
+        this.strong(shaped(band.middle), centres[1] ?? 0, this.y + 16, 10, 'center');
       }
       for (const key of Object.keys(band.cells)) {
         const index = Number(key);
