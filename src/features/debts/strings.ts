@@ -252,7 +252,10 @@ export interface StatementWordSet {
   readonly paymentLabel: string;
   readonly walletLabel: string;
   rowWord(side: LedgerEntry['side'], minor: number): string;
+  /** The closing line's own label («الرصيد النهائي»). */
   closingLabel(side: LedgerEntry['side'], minor: number): string;
+  /** The word in the chip beside the closing figure: the balance's state, never the card's title. */
+  chipWord(side: LedgerEntry['side'], minor: number): string;
 }
 
 export function statementWords(personal: boolean): StatementWordSet {
@@ -263,6 +266,8 @@ export function statementWords(personal: boolean): StatementWordSet {
       walletLabel: S.stmt.closing,
       rowWord: (side, minor) => businessWord(side, minor),
       closingLabel: () => S.stmt.closing,
+      // The business book names the side of a balance and says nothing at zero (Unsigned.kt).
+      chipWord: (side, minor) => businessWord(side, minor),
     };
   }
   return {
@@ -271,6 +276,8 @@ export function statementWords(personal: boolean): StatementWordSet {
     walletLabel: PERSONAL.walletBalance,
     rowWord: (side, minor) => personalWord(side, minor),
     closingLabel: (side, minor) => personalWord(side, minor) || PERSONAL.settledAccount,
+    // A settled personal account says so instead of falling back to a neutral label (PersonalWords.kt).
+    chipWord: (side, minor) => personalWord(side, minor) || PERSONAL.settledAccount,
   };
 }
 

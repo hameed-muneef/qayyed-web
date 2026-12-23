@@ -167,7 +167,14 @@ describe('a book that is read and a book that is not', () => {
     expect(spendingTotals(PERIOD)).toBeNull();
   });
 
-  it('says null when there is no book yet', () => {
+  it('says zero, not null, when the cashbook has never been written', () => {
+    // A book with no cash rows has really spent nothing. Refusing here would show "not counted" to a merchant
+    // who simply has not typed a row yet.
+    expect(spendingTotals(PERIOD)).toEqual([]);
+  });
+
+  it('says null when the cashbook cannot be read', () => {
+    localStorage.setItem('qy.business.cashbook.entries', 'not json at all');
     expect(spendingTotals(PERIOD)).toBeNull();
   });
 });

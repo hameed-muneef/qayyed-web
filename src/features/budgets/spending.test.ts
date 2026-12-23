@@ -79,10 +79,10 @@ describe('the real source is the cashbook selector', () => {
     expect(spentFor(rows ?? [], 'YER', 'بقالة', DECEMBER)).toBe(0);
   });
 
-  it('no book at all is null, so the screen says unavailable instead of zero', () => {
+  it('an empty cashbook is a real zero, and only an unreadable one is unavailable', () => {
     cashbookStore.clear();
 
-    expect(CASHBOOK.rowsFor(DECEMBER)).toBeNull();
+    expect(CASHBOOK.rowsFor(DECEMBER)).toEqual([]);
     expect(UNAVAILABLE.rowsFor(DECEMBER)).toBeNull();
   });
 });

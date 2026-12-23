@@ -28,8 +28,8 @@ async function fillLine(page: Page, index: number, category: string, amount: str
 test('a budget is saved with its cap, its period and its lines', async ({ page }) => {
   await page.goto('/#/budgets');
 
-  // No spending source is wired yet: the screen says so instead of showing a zero.
-  await expect(page.getByTestId('spending-unavailable')).toBeVisible();
+  // A book whose cashbook has never been written has really spent nothing: that is a zero, not "not counted".
+  await expect(page.getByTestId('spending-unavailable')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'ميزانية جديدة' }).click();
   await page.getByLabel('اسم الميزانية').fill('ميزانية البيت');
@@ -40,8 +40,9 @@ test('a budget is saved with its cap, its period and its lines', async ({ page }
 
   await expect(page.getByTestId('budget-card')).toBeVisible();
   await expect(page.getByTestId('budget-planned')).toContainText('1,200');
-  await expect(page.getByTestId('budget-spent')).toContainText('غير محسوب');
-  await expect(page.getByTestId('budget-remaining')).toContainText('غير محسوب');
+  // Nothing has been typed in the cashbook, so the book has really spent nothing: a zero, not "not counted".
+  await expect(page.getByTestId('budget-spent')).toContainText('0');
+  await expect(page.getByTestId('budget-remaining')).toContainText('1,200');
 
   const books = (await stored(page, 'qy.business.budgets.books')) as { data: StoredBudget[] };
   expect(books.data).toHaveLength(1);

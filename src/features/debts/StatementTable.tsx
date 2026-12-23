@@ -188,7 +188,11 @@ export function StatementTable({ party, entries }: Props) {
                 {formatIn(active, closing)}
               </td>
               <td colSpan={2}>
-                <span className="qy-chip">{words.closingLabel(side, closing)}</span>
+                {words.chipWord(side, closing) === '' ? null : (
+                  <span className="qy-chip" data-testid="statement-closing-word">
+                    {words.chipWord(side, closing)}
+                  </span>
+                )}
               </td>
             </tr>
           </tfoot>

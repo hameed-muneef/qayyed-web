@@ -159,6 +159,46 @@ const entries = [
   },
 ];
 
+/** Cash rows for the demo book, matching the budget's categories so the spent figures are real. */
+const cash = [
+  {
+    id: 'c1',
+    kind: 'EXPENSE',
+    category: 'بضاعة',
+    currency: 'YER',
+    amountMinor: 1500000,
+    dateIso: '2026-12-18',
+    note: null,
+    cancelled: false,
+    cancelledAt: null,
+    party: null,
+  },
+  {
+    id: 'c2',
+    kind: 'EXPENSE',
+    category: 'إيجار',
+    currency: 'YER',
+    amountMinor: 900000,
+    dateIso: '2026-12-05',
+    note: null,
+    cancelled: false,
+    cancelledAt: null,
+    party: null,
+  },
+  {
+    id: 'c3',
+    kind: 'INCOME',
+    category: 'مبيعات نقدية',
+    currency: 'YER',
+    amountMinor: 4200000,
+    dateIso: '2026-12-10',
+    note: null,
+    cancelled: false,
+    cancelledAt: null,
+    party: null,
+  },
+];
+
 const budgets = [
   {
     id: 'b1',
@@ -198,11 +238,12 @@ async function seed(page, theme, book = 'business') {
         put(`qy.${each}.debts.audit`, []);
         put(`qy.${each}.debts.counters`, { entry: 6 });
         put(`qy.${each}.budgets.books`, payload.budgets);
+        put(`qy.${each}.cashbook.entries`, payload.cash);
       }
       localStorage.setItem('qy.prefs.theme', payload.theme);
       document.documentElement.setAttribute('data-theme', payload.theme);
     },
-    { parties, entries, allocations, budgets, theme, book },
+    { parties, entries, allocations, budgets, cash, theme, book },
   );
 }
 

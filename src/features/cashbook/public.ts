@@ -55,8 +55,10 @@ function isUsablePeriod(period: { readonly start: string; readonly end: string }
 export function spendingTotals(period: { start: string; end: string }): readonly SpendingLine[] | null {
   if (!isUsablePeriod(period)) return null;
 
-  // get() falls back to an empty book on a payload it cannot read, which is why the state is asked first.
-  if (cashbookStore.readState() !== 'ok') return null;
+  // A book that cannot be read is not a book that spent nothing, so it is refused. A cashbook that has never
+  // been written is a real zero: the merchant has spent nothing yet, and the budgets screen must say so
+  // instead of "not counted".
+  if (cashbookStore.readState() === 'unreadable') return null;
 
   const rows: readonly StoredRow[] = cashbookStore.get();
   const totals = new Map<string, SpendingLine>();
