@@ -9,8 +9,7 @@ import {
   Store,
   User,
 } from 'lucide-react';
-import { t } from '../../i18n';
-import { CURRENCIES } from '../../domain/currencies';
+import { CURRENCIES, currencyOf } from '../../domain/currencies';
 import { Link } from '../../app/router';
 import {
   Button,
@@ -50,9 +49,14 @@ const CURRENCY_OPTIONS = [
   { value: '', label: s.currencyChoose },
   ...CURRENCIES.map((currency: { readonly code: string; readonly nameAr: string }) => ({
     value: currency.code,
-    label: currency.code + ' — ' + currency.nameAr,
+    label: currency.nameAr,
   })),
 ];
+
+/** A currency the way a merchant reads it: its Arabic name, never the ISO code. */
+function currencyName(code: string): string {
+  return currencyOf(code)?.nameAr ?? code;
+}
 
 /**
  * The first run: welcome, then the kind of book, then its identity. The saved identity is the completion
@@ -120,7 +124,6 @@ export default function OnboardingScreen() {
         <p className="qy-caption" data-testid="onboarding-step">
           {step === 'done' ? s.doneTitle : s.stepOf(stepNumber(step))}
         </p>
-        <h1>{t('app.name')}</h1>
       </header>
 
       {step === 'welcome' ? (
@@ -260,7 +263,7 @@ export default function OnboardingScreen() {
             </div>
             <div>
               <dt className="qy-caption">{s.doneCurrency}</dt>
-              <dd data-testid="onboarding-done-currency">{identity.profile.defaultCurrency}</dd>
+              <dd data-testid="onboarding-done-currency">{currencyName(identity.profile.defaultCurrency)}</dd>
             </div>
           </dl>
           <Note>{s.doneBackupNote}</Note>

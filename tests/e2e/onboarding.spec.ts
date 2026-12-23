@@ -43,7 +43,7 @@ test('the first run opens a book with a name, a country and a currency', async (
   await submit.click();
   await expect(page.getByTestId('onboarding-done')).toBeVisible();
   await expect(page.getByTestId('onboarding-done-name')).toHaveText('متجر النور');
-  await expect(page.getByTestId('onboarding-done-currency')).toHaveText('EGP');
+  await expect(page.getByTestId('onboarding-done-currency')).toHaveText('جنيه مصري');
 
   // The saved identity is the completion marker: nothing else is written.
   const business = (await stored(page, 'qy.settings.business')) as { data: Record<string, unknown> };
