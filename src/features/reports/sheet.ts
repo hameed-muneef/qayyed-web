@@ -182,12 +182,19 @@ export class Sheet {
   }
 
   /** Weight without a second face: the same glyphs drawn twice, a quarter point apart. */
-  strong(text: string, x: number, baseline: number, size: number, align: 'left' | 'right' | 'center'): void {
+  strong(
+    text: string,
+    x: number,
+    baseline: number,
+    size: number,
+    align: 'left' | 'right' | 'center',
+    colour: Colour = SHEET.ink,
+  ): void {
     const arabic = /[\u0600-\u06FF]/.test(text);
     if (arabic) {
       const right = align === 'right' ? x : align === 'center' ? x + this.mixedWidth(text, size) / 2 : x;
-      this.mixed(text, right, baseline, size, SHEET.ink);
-      this.mixed(text, right + 0.3, baseline, size, SHEET.ink);
+      this.mixed(text, right, baseline, size, colour);
+      this.mixed(text, right + 0.3, baseline, size, colour);
       return;
     }
     this.doc.setFont('helvetica');
@@ -558,7 +565,9 @@ export class Sheet {
 
   private tableHead(): void {
     const tall = this.columns.some((column) => column.unit !== undefined);
-    const height = tall ? 32 : 26;
+    // The band carries the page's smallest type on its darkest ground: it gets the height the heavier, larger
+    // labels need, and every label sits on one baseline so the band reads as one row and not a ragged edge.
+    const height = tall ? 36 : 30;
     // The head is the navy band on both sheets: the columns are the same instrument, so they wear the same ink.
     this.fill(SHEET.primary);
     this.doc.rect(this.margin, this.y, this.usable, height, 'F');
@@ -568,14 +577,23 @@ export class Sheet {
     for (const box of boxes.slice(0, -1)) {
       this.doc.line(box.left, this.y, box.left, this.y + height);
     }
-    this.ink([255, 255, 255]);
+    const white: Colour = [255, 255, 255];
+    // The unit's ink: white at about 87%, readable on the band and plainly quieter than the label above it.
+    const unitInk: Colour = [222, 230, 241];
+    this.ink(white);
     this.columns.forEach((column, index) => {
-      this.strong(column.title, boxes[index]?.centre ?? 0, this.y + (tall ? 15 : 17), 8.5, 'center');
+      this.strong(column.title, boxes[index]?.centre ?? 0, this.y + (tall ? 16 : 19), 9.6, 'center', white);
       if (column.unit !== undefined) {
         this.doc.setFont('NotoNaskh');
-        this.doc.setFontSize(7);
+        this.doc.setFontSize(7.2);
         // The unit sits on the navy band, so it takes a light ink of its own or it disappears into it.
-        this.mixed(column.unit, (boxes[index]?.centre ?? 0) + this.mixedWidth(column.unit, 7) / 2, this.y + 26, 7, [214, 222, 234]);
+        this.mixed(
+          column.unit,
+          (boxes[index]?.centre ?? 0) + this.mixedWidth(column.unit, 7.2) / 2,
+          this.y + 29,
+          7.2,
+          unitInk,
+        );
       }
     });
     this.y += height;

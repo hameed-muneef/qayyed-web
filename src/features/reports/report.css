@@ -306,11 +306,16 @@
 .qy-report__table th {
   /* The navy band the reference carries: the one place the accent is a fill. */
   background: #1e3a5f;
+  /* Solid white, the heaviest face the family has, and a step larger than the cells below: the band carries the
+     page's smallest type on its darkest ground, and anything lighter sinks into the navy. */
   color: #ffffff;
-  font-weight: 700;
+  font-weight: 800;
+  font-size: 0.92rem;
   text-align: start;
-  padding: 10px 8px;
+  padding: 9px 8px;
   white-space: nowrap;
+  /* Every label starts on the same line, so the columns that carry a unit do not push their heading down. */
+  vertical-align: top;
 }
 
 .qy-report__table td {
@@ -411,13 +416,13 @@
   color: #0f172a;
 }
 
-/* The unit under a money column's heading: a second, smaller line on the navy band. */
+/* The unit under a money column's heading: a light tint of the band's white, readable and plainly secondary. */
 .qy-report__col-unit {
   display: block;
-  font-size: 0.62rem;
-  font-weight: 400;
-  color: #d6deea;
-  line-height: 1.3;
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.87);
+  line-height: 1.35;
 }
 
 /* The black-and-white print: the same layout with no colour at all, borders and type only. */
