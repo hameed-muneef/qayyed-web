@@ -254,6 +254,8 @@ export interface BudgetProgress {
   readonly planned: Minor;
   readonly spent: Minor | null;
   readonly remaining: Minor | null;
+  /** Spending in the budget's currency and period that no line names. null when the cashbook cannot be read. */
+  readonly unclassified: Minor | null;
   readonly state: BudgetState | null;
   readonly nearLimit: boolean;
   readonly overLimit: boolean;
@@ -284,6 +286,20 @@ export function budgetProgress(
   }
   const remaining = spentKnown ? subtractAmounts(planned, spent) : null;
 
+  // Money the cashbook spent that no line covers: a budget that hides it would read as if every pound were planned.
+  let unclassified: Minor | null = null;
+  if (rows !== null) {
+    const named = new Set(lines.map((row) => textKey(row.line.category)));
+    let loose = 0 as Minor;
+    for (const row of rows) {
+      if (row.currency !== budget.currency) continue;
+      if (row.dateIso < budget.period.start || row.dateIso > budget.period.end) continue;
+      if (named.has(textKey(row.category))) continue;
+      loose = addAmounts(loose, row.amountMinor);
+    }
+    unclassified = loose;
+  }
+
   let state: BudgetState | null = null;
   if (rows !== null) {
     if (today > budget.period.end) state = 'ENDED';
@@ -302,6 +318,7 @@ export function budgetProgress(
     planned,
     spent: spentKnown ? spent : null,
     remaining,
+    unclassified,
     state,
     nearLimit: lines.some((row) => row.nearLimit),
     overLimit: lines.some((row) => row.overLimit),

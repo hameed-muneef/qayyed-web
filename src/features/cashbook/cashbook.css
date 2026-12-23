@@ -295,3 +295,29 @@ html[data-font-scale] .qy-cash__field input[type='date'] {
   font-size: 12px;
   cursor: pointer;
 }
+
+/* The export sheet's three-column preview. */
+.qy-export__preview {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.qy-export__preview th,
+.qy-export__preview td {
+  padding: 8px 6px;
+  border-block-end: 1px solid var(--qy-border);
+  text-align: start;
+  font-variant-numeric: tabular-nums;
+}
+
+.qy-export__preview th {
+  color: var(--qy-text-2);
+  font-weight: var(--qy-fw-medium);
+}
+
+.qy-export__formats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--qy-s-2);
+}

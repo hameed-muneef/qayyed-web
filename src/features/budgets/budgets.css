@@ -356,3 +356,59 @@
   background: var(--qy-error-tint);
   color: var(--qy-error-text);
 }
+
+/* The share each line takes, as it is typed. */
+.qy-budgets__dist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qy-s-2);
+}
+
+.qy-budgets__distbar {
+  display: flex;
+  block-size: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--qy-border);
+  gap: 2px;
+}
+
+.qy-budgets__distseg {
+  display: block;
+  block-size: 100%;
+  background: var(--qy-primary);
+}
+
+.qy-budgets__distseg:nth-child(2) {
+  background: var(--qy-teal, #0d9488);
+  opacity: 0.75;
+}
+
+.qy-budgets__distseg:nth-child(3) {
+  background: var(--qy-amber);
+}
+
+.qy-budgets__distseg:nth-child(4) {
+  background: var(--qy-rust);
+  opacity: 0.8;
+}
+
+.qy-budgets__distseg:nth-child(n + 5) {
+  background: var(--qy-text-2);
+  opacity: 0.5;
+}
+
+.qy-budgets__distkeys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qy-s-2);
+}
+
+.qy-budgets__unclassified {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--qy-s-2);
+  padding-block: var(--qy-s-1);
+  border-block-start: 1px dashed var(--qy-border);
+}

@@ -45,6 +45,9 @@ export const S = {
 
   warningTitle: 'تحذير الميزانية',
   warnNear: 'قارب 80%',
+  unclassified: 'إنفاق غير مصنّف',
+  unclassifiedHint: 'مصروفات الصندوق اللي مالهاش بند في الميزانية',
+  distribution: 'توزيع الميزانية',
   warnOver: 'تجاوز',
 
   spendingUnavailable:

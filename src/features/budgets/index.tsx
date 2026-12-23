@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
-import { amountTextPlain, formatIn } from '../../domain/money';
+import { amountTextPlain, formatIn, parseAmount } from '../../domain/money';
 import { CURRENCIES, exponentOf } from '../../domain/currencies';
 import { monthPeriod, todayIso } from '../../lib/dates';
 import type { Budget, BudgetState } from '../../domain/types';
@@ -245,6 +245,16 @@ function BudgetCard({
         </div>
       </div>
 
+      {progress.unclassified === null || progress.unclassified === 0 ? null : (
+        <p className="qy-budgets__unclassified" data-testid="budget-unclassified">
+          <span className="qy-caption">{S.unclassified}</span>
+          <bdi className="qy-figure" dir="ltr">
+            <span className="qy-amount">{formatIn(budget.currency, progress.unclassified)}</span>
+            <span className="qy-cur">{currencyLabel(budget.currency)}</span>
+          </bdi>
+        </p>
+      )}
+
       <div className="qy-budgets__lines">
         {progress.lines.map((row) => (
           <div key={row.line.category} className="qy-budgets__line" data-testid="budget-line">
@@ -347,6 +357,16 @@ function BudgetEditor({
 
   const period = month.length === 7 ? monthPeriod(month + '-01') : null;
 
+  // The share each line takes of what has been typed so far, in whole percents.
+  const distribution = (() => {
+    const amounts = drafts.map((draft) => ({ key: draft.key, category: draft.category, minor: parseAmount(draft.amountText, exponentOf(currency)) }));
+    const total = amounts.reduce((sum, row) => sum + (row.minor ?? 0), 0);
+    if (total <= 0) return [];
+    return amounts
+      .filter((row) => (row.minor ?? 0) > 0)
+      .map((row) => ({ key: row.key, category: row.category, percent: Math.round(((row.minor ?? 0) * 100) / total) }));
+  })();
+
   const update = (key: string, patch: Partial<DraftLine>): void => {
     setDrafts((current) => current.map((draft) => (draft.key === key ? { ...draft, ...patch } : draft)));
   };
@@ -418,6 +438,30 @@ function BudgetEditor({
 
       <h4>{S.lines}</h4>
       <p className="qy-caption">{S.lineHint}</p>
+
+      {/* The share each line takes of the total, as it is typed: the shape of the month before it is saved. */}
+      {distribution.length === 0 ? null : (
+        <div className="qy-budgets__dist" data-testid="budget-distribution">
+          <span className="qy-caption">{S.distribution}</span>
+          <div className="qy-budgets__distbar" aria-hidden="true">
+            {distribution.map((share) => (
+              <span
+                key={share.key}
+                className="qy-budgets__distseg"
+                style={{ inlineSize: share.percent + '%' }}
+                data-share={share.percent}
+              />
+            ))}
+          </div>
+          <div className="qy-budgets__distkeys">
+            {distribution.map((share) => (
+              <span key={share.key} className="qy-caption">
+                {share.category === '' ? S.lineCategory : share.category} {share.percent}%
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {drafts.map((draft) => (
         <div key={draft.key} className="qy-budgets__draft">

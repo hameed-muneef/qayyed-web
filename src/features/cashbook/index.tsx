@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowDownLeft, ArrowUpRight } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Download } from 'lucide-react';
 import { CURRENCIES } from '../../domain/currencies';
 import type { CashKind } from '../../domain/types';
 import { formatIn } from '../../domain/money';
@@ -61,6 +61,7 @@ export default function CashbookScreen() {
   const { rows, today, readState, undoableId, add, cancel, undoCancel, dismissUndo } = useCashbook();
   const [form, setForm] = useState<FormState>(() => ({ ...EMPTY_FORM, currency: openingCurrency() }));
   const [period, setPeriod] = useState<'today' | 'week' | 'month' | 'all'>('all');
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // With no rows the balance card still belongs on the screen: it is the figure the merchant came to read,
@@ -134,6 +135,21 @@ export default function CashbookScreen() {
       );
   };
 
+  const share = async (): Promise<void> => {
+    const text = toReportTxt(reportLines(rows, personal));
+    const nav = navigator as Navigator & { share?: (data: { text: string; title: string }) => Promise<void> };
+    if (typeof nav.share === 'function') {
+      try {
+        await nav.share({ title: S.exportTitle, text });
+        return;
+      } catch {
+        // A cancelled share is not an error: the sheet simply closes.
+        return;
+      }
+    }
+    saveBytes(new TextEncoder().encode(text), `qayyed-cashbook-${stamp}.txt`, 'text/plain;charset=utf-8');
+  };
+
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
 
@@ -165,40 +181,15 @@ export default function CashbookScreen() {
       ) : null}
 
       {readState === 'unreadable' ? null : (
-        <div className="qy-cash__exports" data-testid="cashbook-exports">
-          <button
-            type="button"
-            className="qy-btn qy-btn--tonal"
-            data-testid="cashbook-export-csv"
-            onClick={() => exportAs('csv')}
-          >
-            {S.exportCsv}
-          </button>
-          <button
-            type="button"
-            className="qy-btn qy-btn--tonal"
-            data-testid="cashbook-export-txt"
-            onClick={() => exportAs('txt')}
-          >
-            {S.exportTxt}
-          </button>
-          <button
-            type="button"
-            className="qy-btn qy-btn--tonal"
-            data-testid="cashbook-export-xlsx"
-            onClick={() => exportAs('xlsx')}
-          >
-            {S.exportXlsx}
-          </button>
-          <button
-            type="button"
-            className="qy-btn qy-btn--tonal"
-            data-testid="cashbook-export-pdf"
-            onClick={() => exportAs('pdf')}
-          >
-            {S.exportPdf}
-          </button>
-        </div>
+        <button
+          type="button"
+          className="qy-btn qy-btn--primary"
+          data-testid="cashbook-export-open"
+          onClick={() => setExporting(true)}
+        >
+          <Download size={18} aria-hidden="true" />
+          {S.exportOpen}
+        </button>
       )}
 
       {readState === 'unreadable' ? null : totals.length === 0 ? (
@@ -244,6 +235,71 @@ export default function CashbookScreen() {
           ))}
         </div>
       )}
+
+      {exporting ? (
+        <div className="qy-sheet" role="dialog" aria-modal="true" aria-label={S.exportTitle} data-testid="cashbook-export-sheet">
+          <div className="qy-sheet__panel">
+            <div className="qy-sheet__head">
+              <h2 className="qy-card__title">{S.exportTitle}</h2>
+              <button type="button" className="qy-btn qy-btn--ghost" onClick={() => setExporting(false)}>
+                {S.exportClose}
+              </button>
+            </div>
+
+            <table className="qy-export__preview" data-testid="cashbook-export-preview">
+              <thead>
+                <tr>
+                  <th scope="col">{S.currency}</th>
+                  <th scope="col">{S.colIn}</th>
+                  <th scope="col">{S.colOut}</th>
+                  <th scope="col">{S.colNet}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {totals.map((total) => (
+                  <tr key={total.currency}>
+                    <td>{currencyLabel(total.currency)}</td>
+                    <td>
+                      <bdi className="qy-figure" dir="ltr">
+                        <span className="qy-amount">{formatIn(total.currency, Math.abs(total.todayInMinor) as Minor)}</span>
+                      </bdi>
+                    </td>
+                    <td>
+                      <bdi className="qy-figure" dir="ltr">
+                        <span className="qy-amount">{formatIn(total.currency, Math.abs(total.todayOutMinor) as Minor)}</span>
+                      </bdi>
+                    </td>
+                    <td>
+                      <bdi className="qy-figure" dir="ltr">
+                        <span className="qy-amount">{formatIn(total.currency, Math.abs(total.todayNetMinor) as Minor)}</span>
+                      </bdi>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            <div className="qy-export__formats">
+              <button type="button" className="qy-btn qy-btn--tonal" data-testid="cashbook-export-pdf" onClick={() => exportAs('pdf')}>
+                PDF
+              </button>
+              <button type="button" className="qy-btn qy-btn--tonal" data-testid="cashbook-export-xlsx" onClick={() => exportAs('xlsx')}>
+                Excel
+              </button>
+              <button type="button" className="qy-btn qy-btn--tonal" data-testid="cashbook-export-csv" onClick={() => exportAs('csv')}>
+                CSV
+              </button>
+              <button type="button" className="qy-btn qy-btn--tonal" data-testid="cashbook-export-txt" onClick={() => exportAs('txt')}>
+                {S.exportTxt}
+              </button>
+            </div>
+
+            <button type="button" className="qy-btn qy-btn--primary" data-testid="cashbook-export-share" onClick={() => void share()}>
+              {S.exportShare}
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       <div className="qy-cash__period" role="group" aria-label={S.filterLabel} data-testid="cashbook-period">
         {(
