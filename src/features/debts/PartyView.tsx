@@ -107,9 +107,19 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
     const headDebt = preview.find((row) => row.currency === headCurrency)?.debt ?? 0;
     const headBalance = balances.find((row) => row.currency === headCurrency)?.balance ?? 0;
     const headSide = balances.find((row) => row.currency === headCurrency)?.side ?? 'RECEIVABLE';
-    const cancelledMinor = rows
-      .filter((row) => row.reversed && row.entry.currency === headCurrency)
-      .reduce((sum, row) => sum + row.entry.amountMinor, 0) as number;
+    // What a cancellation took away, split by what it took: a cancelled debt and a cancelled payment are two
+    // different facts, and a reader adding one column would count both rows of the same pair twice.
+    const cancelledByType = (type: 'DEBT' | 'PAYMENT'): number => {
+      let total = 0;
+      for (const row of rows) {
+        if (row.entry.currency !== headCurrency) continue;
+        // The cancelled original is the money that went away; the reversal row records the act, not a second
+        // amount, so counting both would report 9,000 for a 4,500 cancellation.
+        if (row.reversed && row.entry.type === type) total += row.entry.amountMinor;
+      }
+      return total;
+    };
+    const cancelledMinor = cancelledByType('DEBT') + cancelledByType('PAYMENT');
     return {
       heading: S.statementTitle,
       shopName: business.name === '' ? S.title : business.name,
@@ -123,6 +133,10 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       issued: todayIso(),
       columns,
       cancelled: cancelledMinor,
+      cancelledDebt: cancelledByType('DEBT'),
+      cancelledPayment: cancelledByType('PAYMENT'),
+      cancelledDebtLabel: S.cancelledDebt,
+      cancelledPaymentLabel: S.cancelledPayment,
       cancelledLabel: S.cancelledTotal,
       cancelledFigure: formatIn(headCurrency, Math.abs(cancelledMinor) as Minor),
       rows: rows.map((row) => {

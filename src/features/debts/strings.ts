@@ -28,6 +28,8 @@ export const S = {
   rowActive: 'نشط',
   rowCancelled: 'ملغى',
   cancelledTotal: 'ملغى',
+  cancelledDebt: 'ملغى دين',
+  cancelledPayment: 'ملغى دفعة',
   footerLine: 'تم الإصدار عبر تطبيق قيّد — Qayyed',
   signature: 'توقيع أو ختم المحل:',
   exportClose: 'إغلاق',

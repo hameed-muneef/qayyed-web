@@ -434,10 +434,19 @@ export class Sheet {
       this.doc.addPage();
       this.start([]);
     }
+    // The box is as wide as its longest line, not the page: a wide empty panel reads as a mistake.
+    let widest = 0;
+    for (const item of lines) {
+      widest = Math.max(
+        widest,
+        this.measure(shaped(item.label), 9) + 6 + this.measure(item.value, 9),
+      );
+    }
+    const width = Math.min(widest + 28, this.usable);
     this.y += 10;
     this.fill(SHEET.infoBg);
     this.stroke(SHEET.infoBg);
-    this.doc.roundedRect(this.margin, this.y, this.usable, height, 6, 6, 'F');
+    this.doc.roundedRect(this.right - width, this.y, width, height, 6, 6, 'F');
     this.ink(SHEET.primary);
     lines.forEach((item, index) => {
       this.pair(item.label, item.value, this.right - 14, this.y + 2 + index * 13, 9);

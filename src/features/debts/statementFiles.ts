@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import { currencyLabel } from './format';
+import { formatIn, type Minor } from '../../domain/money';
 import { Sheet, type SheetBand, type SheetCard, type SheetColumn, type SheetFact } from '../reports/sheet';
 
 /**
@@ -43,6 +44,10 @@ export interface StatementFile {
   readonly summary: StatementSummary;
   /** What was cancelled: money that is no longer owed, kept off the totals and named on its own line. */
   readonly cancelled: number;
+  readonly cancelledDebt: number;
+  readonly cancelledPayment: number;
+  readonly cancelledDebtLabel: string;
+  readonly cancelledPaymentLabel: string;
   readonly cancelledLabel: string;
   readonly cancelledFigure: string;
   readonly summaryLabels: readonly [string, string, string];
@@ -110,11 +115,17 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
   sheet.table(columns, file.rows, tones);
 
   const figure = (text: string): string => text.replace(' ' + unit, '');
+  const amount = (minor: number): string => formatIn(file.totals[0]?.currency ?? 'YER', Math.abs(minor) as Minor);
+  const cancelled: SheetBand[] = [];
+  if (file.cancelledDebt > 0) cancelled.push({ label: file.cancelledDebtLabel, cells: { 5: amount(file.cancelledDebt) } });
+  if (file.cancelledPayment > 0) {
+    cancelled.push({ label: file.cancelledPaymentLabel, cells: { 5: amount(file.cancelledPayment) } });
+  }
   const bands: SheetBand[] = file.totals.map((total) => ({
     label: total.label,
     cells: { 3: figure(total.debt), 4: figure(total.paid), 6: figure(total.balance) },
     chip: file.summary.state === '' ? undefined : { text: file.summary.state, tone: file.summary.stateTone },
   }));
-  sheet.bands(bands);
+  sheet.bands([...bands, ...cancelled]);
   return sheet.finish();
 }
