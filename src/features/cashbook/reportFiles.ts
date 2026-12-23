@@ -16,6 +16,9 @@ import { REPORT_COLUMNS, type ReportLine } from './report';
  * font may not carry, so those three letters are held aside and put back as themselves.
  */
 function shaped(text: string): string {
+  // A string with no Arabic in it is left alone: the shaper rewrites digits and hyphens too, and a date drawn
+  // through it loses everything after its first group.
+  if (!/[\u0600-\u06FF]/.test(text)) return text;
   const held = text
     .replace(/\u0623/g, '\uE001')
     .replace(/\u0625/g, '\uE002')
@@ -68,18 +71,18 @@ export const PDF_COLUMNS = ['التاريخ', 'التصنيف', 'البيان', 
 export async function toPdf(lines: readonly ReportLine[], title: string): Promise<Uint8Array> {
   // Noto Sans Arabic carries the joined forms the shaper produces; Tajawal does not, and a glyph the file lacks
   // is a letter missing from the page.
-  const response = await fetch('/fonts/noto_arabic_regular.ttf');
+  const response = await fetch('/fonts/noto_naskh_regular.ttf');
   const font = base64(await response.arrayBuffer());
 
   const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
-  doc.addFileToVFS('noto_arabic.ttf', font);
-  doc.addFont('noto_arabic.ttf', 'NotoArabic', 'normal');
-  doc.setFont('NotoArabic');
+  doc.addFileToVFS('noto_naskh.ttf', font);
+  doc.addFont('noto_naskh.ttf', 'NotoNaskh', 'normal');
+  doc.setFont('NotoNaskh');
 
   const pageWidth = doc.internal.pageSize.getWidth();
   const margin = 40;
   const columns = PDF_COLUMNS;
-  const widths = [70, 110, 190, 110, 90];
+  const widths = [90, 110, 180, 110, 80];
   // Right to left: the first column starts at the right edge and each one moves left.
   const columnX = (index: number): number => {
     let x = pageWidth - margin;
@@ -101,13 +104,17 @@ export async function toPdf(lines: readonly ReportLine[], title: string): Promis
   y += 14;
 
   for (const line of lines) {
-    const cells = [line.dateIso, line.category, line.subject, line.source, line.income || line.expense];
+    // The embedded font has no glyph for the plain hyphen or slash, and a date drawn through one stops at it.
+    // U+2011 is the same mark the font does carry, so the date stays whole on the page.
+    const date = line.dateIso.split('-').join('\u2011');
+    const cells = [date, line.category, line.subject, line.source, line.income || line.expense];
     if (y > doc.internal.pageSize.getHeight() - margin) {
       doc.addPage();
       y = margin;
     }
     cells.forEach((text, index) => {
-      doc.text(shaped(text), columnX(index), y, { align: 'right', maxWidth: widths[index] ?? 90 });
+      // No maxWidth: a date cut after its first group («2026-») is not a date, and the columns are already sized.
+      doc.text(shaped(text), columnX(index), y, { align: 'right' });
     });
     y += 16;
   }
