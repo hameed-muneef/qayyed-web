@@ -212,17 +212,19 @@ export class Sheet {
       this.ink(SHEET.ink);
       this.doc.text(shaped(subtitle), left, 70, { align: 'right' });
     }
+    // The facts grow the header: a sheet with five of them gets the room it needs, and the rule and the cards
+    // move down with it instead of being written over.
     let line = subtitle === null ? 74 : 90;
-    facts.forEach((fact, index) => {
+    facts.forEach((fact) => {
       this.pair(fact.label, fact.value, left, line, 8.5);
-      line += 14;
-      if (index === facts.length - 1) line -= 0;
+      line += 13;
     });
+    const rule = Math.max(128, line + 6);
 
     this.stroke(SHEET.border);
     this.doc.setLineWidth(0.8);
-    this.doc.line(this.margin, 128, this.right, 128);
-    this.y = this.drawCards(cards, 132);
+    this.doc.line(this.margin, rule, this.right, rule);
+    this.y = this.drawCards(cards, rule + 6);
   }
 
   private drawCards(cards: readonly SheetCard[], top: number): number {
@@ -334,7 +336,9 @@ export class Sheet {
         this.doc.text(shaped(text), centres[columnIndex] ?? 0, baseline, { align: 'center' });
       });
       const tone = tones[index] ?? null;
-      if (tone !== null) this.pill(row[columns.length - 1] ?? '', centres[columns.length - 1] ?? 0, this.y, tone);
+      const state = row[columns.length - 1] ?? '';
+      // A row with no state word (the opening balance, a heading row) gets no pill: an empty one reads as a gap.
+      if (tone !== null && state.trim() !== '') this.pill(state, centres[columns.length - 1] ?? 0, this.y, tone);
       this.stroke(SHEET.border);
       this.doc.setLineWidth(0.6);
       this.doc.line(this.margin, this.y + this.rowHeight, this.right, this.y + this.rowHeight);
@@ -428,29 +432,37 @@ export class Sheet {
   info(items: readonly { readonly label: string; readonly value: string }[]): void {
     const lines = items.filter((item) => item.value !== '');
     if (lines.length === 0) return;
-    const height = 12 + lines.length * 13;
+    // One line when the pairs are short enough to sit side by side, stacked when they are not: the box is as
+    // wide as its content, so a short reconciliation never becomes a tall empty panel.
+    const widths = lines.map((item) => this.measure(shaped(item.label), 9) + 6 + this.measure(item.value, 9));
+    const gap = 18;
+    const sideBySide =
+      widths.reduce((sum, width) => sum + width, 0) + gap * (lines.length - 1) + 28 <= this.usable;
+    const height = sideBySide ? 24 : 12 + lines.length * 13;
     // The box never runs off the page: it moves to a fresh sheet with the header, the way a table does.
-    if (this.y + 12 + height > this.height - this.margin - 30) {
+    if (this.y + 10 + height > this.height - this.margin - 30) {
       this.doc.addPage();
       this.start([]);
     }
-    // The box is as wide as its longest line, not the page: a wide empty panel reads as a mistake.
-    let widest = 0;
-    for (const item of lines) {
-      widest = Math.max(
-        widest,
-        this.measure(shaped(item.label), 9) + 6 + this.measure(item.value, 9),
-      );
-    }
-    const width = Math.min(widest + 28, this.usable);
-    this.y += 10;
+    const width = sideBySide
+      ? widths.reduce((sum, w) => sum + w, 0) + gap * (lines.length - 1) + 28
+      : Math.min(Math.max(...widths) + 28, this.usable);
+    this.y += 8;
     this.fill(SHEET.infoBg);
     this.stroke(SHEET.infoBg);
     this.doc.roundedRect(this.right - width, this.y, width, height, 6, 6, 'F');
     this.ink(SHEET.primary);
-    lines.forEach((item, index) => {
-      this.pair(item.label, item.value, this.right - 14, this.y + 2 + index * 13, 9);
-    });
+    if (sideBySide) {
+      let cursor = this.right - 14;
+      lines.forEach((item, index) => {
+        this.pair(item.label, item.value, cursor, this.y + 7, 9);
+        cursor -= (widths[index] ?? 0) + gap;
+      });
+    } else {
+      lines.forEach((item, index) => {
+        this.pair(item.label, item.value, this.right - 14, this.y + 2 + index * 13, 9);
+      });
+    }
     this.y += height;
   }
 

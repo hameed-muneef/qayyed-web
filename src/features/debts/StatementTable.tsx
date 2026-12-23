@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { absAmount, addAmounts, formatIn, type Minor } from '../../domain/money';
 import type { LedgerEntry, Party } from '../../domain/types';
 import { statementOf, type StatementRow } from './selectors';
-import { currencyLabel, formatDay } from './format';
+import { currencyLabel, formatDay, statementReference } from './format';
 import { S, statementWords } from './strings';
 import { useMode } from '../../i18n/mode';
 import { useStored } from './useStored';
@@ -104,6 +104,13 @@ export function StatementTable({ party, entries }: Props) {
   const periodText =
     dates.length === 0 ? S.stmt.periodAll : (dates[0] ?? '') + ' — ' + (dates[dates.length - 1] ?? '');
 
+  // The account as it stood before the first row on the sheet, so the running column has a starting point the
+  // reader can check the first figure against.
+  const openingRow: ReportRow = {
+    cells: ['', '', S.stmt.carriedBalance, '', '', '', formatIn(active, opening), ''],
+    tone: 'grey',
+  };
+
   const reportRows: ReportRow[] = rows.map((row) => {
     const entry = row.entry;
     const isDebt = entry.type === 'DEBT';
@@ -178,6 +185,7 @@ export function StatementTable({ party, entries }: Props) {
         title={S.statementTitle}
         subtitle={party.name}
         facts={[
+          { label: S.stmt.referenceLabel, value: statementReference(party.id, todayIso()) },
           ...(party.phone === null ? [] : [{ label: S.phoneLabel, value: party.phone }]),
           { label: S.period, value: periodText },
           { label: S.stmt.issuedOn, value: formatDay(todayIso()) },
@@ -198,13 +206,32 @@ export function StatementTable({ party, entries }: Props) {
           S.stmt.colBalanceWord,
         ]}
         titleIndex={2}
-        rows={reportRows}
+        rows={[openingRow, ...reportRows]}
         totals={{
           label: S.stmt.closing,
           span: 3,
           cells: [formatIn(active, debt), formatIn(active, paid), '', formatIn(active, closing)],
           chip,
         }}
+        info={
+          S.stmt.reconciliation +
+          ': ' +
+          S.stmt.opening +
+          ' ' +
+          formatIn(active, opening) +
+          ' + ' +
+          S.summaryDebt +
+          ' ' +
+          formatIn(active, debt) +
+          ' − ' +
+          S.summaryPaid +
+          ' ' +
+          formatIn(active, paid) +
+          ' = ' +
+          S.stmt.closing +
+          ' ' +
+          formatIn(active, closing)
+        }
         footer={{
           line: S.footerLine,
           page: S.stmt.page + ' 1',

@@ -16,6 +16,14 @@ export function currencyLabel(code: string): string {
   return currencyOf(code)?.nameAr ?? code;
 }
 
+/** A statement's own reference: the year it was issued and a stable six digits taken from the party. */
+export function statementReference(partyId: string, issued: string): string {
+  let hash = 0;
+  for (const character of partyId) hash = (hash * 31 + character.charCodeAt(0)) % 1000000;
+  const year = issued.slice(0, 4);
+  return 'S-' + year + '-' + String(hash).padStart(6, '0');
+}
+
 export function currencyName(code: string): string {
   return currencyOf(code)?.nameAr ?? code;
 }

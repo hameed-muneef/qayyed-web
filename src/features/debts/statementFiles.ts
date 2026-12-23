@@ -32,6 +32,8 @@ export interface StatementFile {
   readonly heading: string;
   readonly shopName: string;
   readonly registry: string | null;
+  readonly reference: string;
+  readonly referenceLabel: string;
   readonly partyName: string;
   readonly partyPhone: string | null;
   readonly phoneLabel: string;
@@ -42,6 +44,9 @@ export interface StatementFile {
   readonly columns: readonly string[];
   readonly rows: readonly (readonly string[])[];
   readonly summary: StatementSummary;
+  /** What the account stood at before the first row, and the arithmetic that carries it to the closing figure. */
+  readonly opening: string;
+  readonly reconciliation: readonly { readonly label: string; readonly value: string }[];
   /** What was cancelled: money that is no longer owed, kept off the totals and named on its own line. */
   readonly cancelled: number;
   readonly cancelledDebt: number;
@@ -76,7 +81,11 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
   if (file.partyPhone !== null && file.partyPhone.trim() !== '') {
     facts.push({ label: file.phoneLabel, value: file.partyPhone });
   }
-  facts.push({ label: file.periodLabel, value: file.period }, { label: file.issuedLabel, value: file.issued });
+  facts.push(
+    { label: file.referenceLabel, value: file.reference },
+    { label: file.periodLabel, value: file.period },
+    { label: file.issuedLabel, value: file.issued },
+  );
 
   const sheet = await Sheet.create(
     { brand: file.shopName, brandLine: file.registry, title: file.heading, subtitle: file.partyName, facts },
@@ -127,5 +136,6 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
     chip: file.summary.state === '' ? undefined : { text: file.summary.state, tone: file.summary.stateTone },
   }));
   sheet.bands([...bands, ...cancelled]);
+  if (file.reconciliation.length > 0) sheet.info(file.reconciliation);
   return sheet.finish();
 }

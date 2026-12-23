@@ -12,7 +12,7 @@ import { depositToWallet, setPartyArchived } from './write';
 import { walletBalances } from './wallet';
 import { debtsWords, PERSONAL, REFUSALS, S, type RefusalCode } from './strings';
 import { useMode } from '../../i18n/mode';
-import { currencyLabel, defaultCurrencyFor } from './format';
+import { currencyLabel, defaultCurrencyFor, statementReference } from './format';
 import { EntryForm } from './EntryForm';
 import { StatementTable } from './StatementTable';
 import { businessStore } from '../settings/store';
@@ -120,8 +120,13 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       return total;
     };
     const cancelledMinor = cancelledByType('DEBT') + cancelledByType('PAYMENT');
+    // The account as it stood before the first entry on the sheet. The sheet lists every entry from the start,
+    // so this is zero unless the book itself began with a balance; the reconciliation names it either way.
+    const openingMinor = 0;
     return {
       heading: S.statementTitle,
+      reference: statementReference(partyId, todayIso()),
+      referenceLabel: S.stmt.referenceLabel,
       shopName: business.name === '' ? S.title : business.name,
       registry: business.registry ?? null,
       partyName: party?.name ?? '',
@@ -138,8 +143,26 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       cancelledDebtLabel: S.cancelledDebt,
       cancelledPaymentLabel: S.cancelledPayment,
       cancelledLabel: S.cancelledTotal,
+      opening: money(headCurrency, openingMinor),
+      reconciliation: [
+        { label: S.stmt.opening, value: money(headCurrency, openingMinor) },
+        { label: S.summaryDebt, value: money(headCurrency, headDebt) },
+        { label: S.summaryPaid, value: money(headCurrency, headPaid) },
+        { label: S.stmt.closing, value: money(headCurrency, Math.abs(headBalance)) },
+      ],
       cancelledFigure: formatIn(headCurrency, Math.abs(cancelledMinor) as Minor),
-      rows: rows.map((row) => {
+      rows: [
+        [
+          '',
+          '',
+          S.stmt.carriedBalance,
+          '',
+          '',
+          '',
+          figure(headCurrency, openingMinor),
+          '',
+        ],
+        ...rows.map((row): readonly string[] => {
         const kind =
           row.entry.type === 'DEBT' ? S.typeDebt : row.entry.type === 'PAYMENT' ? S.typePayment : S.typeReversal;
         const note = row.entry.description?.trim() ?? '';
@@ -151,9 +174,10 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
           row.entry.type === 'PAYMENT' ? figure(row.entry.currency, row.entry.amountMinor) : '',
           row.reversed || row.entry.type === 'REVERSAL' ? figure(row.entry.currency, row.entry.amountMinor) : '',
           figure(row.entry.currency, row.balance),
-          row.reversed || row.entry.type === 'REVERSAL' ? S.rowCancelled : S.rowActive,
-        ];
-      }),
+            row.reversed || row.entry.type === 'REVERSAL' ? S.rowCancelled : S.rowActive,
+          ];
+        }),
+      ],
       summary: {
         debt: money(headCurrency, headDebt),
         paid: money(headCurrency, headPaid),
