@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
-import { Home, PieChart, Settings, Users, Wallet } from 'lucide-react';
+import { ChevronRight, Home, PieChart, Settings, Users, Wallet } from 'lucide-react';
 import { t } from '../i18n';
 import { NAV_ROUTES, routeFor, type NavIcon } from './routes';
 import { Link, useRouter } from './router';
@@ -27,10 +27,27 @@ function naturalWidth(label: HTMLElement): number {
   return width;
 }
 
+/** The shape of a screen while its code is still on the way: the same blocks, greyed, so nothing jumps. */
+function ScreenSkeleton() {
+  return (
+    <div className="qy-stack" aria-busy="true" data-testid="screen-loading">
+      <div className="qy-card qy-stack">
+        <div className="qy-skeleton qy-skeleton--title" />
+        <div className="qy-skeleton qy-skeleton--line" />
+        <div className="qy-skeleton qy-skeleton--line qy-skeleton--line-short" />
+      </div>
+      <div className="qy-skeleton qy-skeleton--card" />
+      <div className="qy-skeleton qy-skeleton--card" />
+      <span className="qy-visually-hidden">{t('common.loading')}</span>
+    </div>
+  );
+}
+
 export function AppShell() {
-  const { path } = useRouter();
+  const { path, navigate } = useRouter();
   const route = routeFor(path);
   const Screen = route.component;
+  const parent = route.parent;
 
   const navRef = useRef<HTMLElement | null>(null);
   // At a larger root font size five Arabic labels no longer fit in five columns: the bar then shows the
@@ -71,14 +88,29 @@ export function AppShell() {
       </a>
 
       <header className="qy-topbar">
-        <div className="qy-topbar__brand">
-          <span>{t('app.name')}</span>
+        <div className="qy-topbar__lead">
+          {parent === undefined ? (
+            <span className="qy-topbar__mark" aria-hidden="true">
+              ق
+            </span>
+          ) : (
+            <button
+              type="button"
+              className="qy-topbar__back"
+              aria-label={t('common.back')}
+              data-testid="topbar-back"
+              onClick={() => navigate(parent)}
+            >
+              <ChevronRight size={22} aria-hidden="true" />
+            </button>
+          )}
+          <h1 className="qy-topbar__title">{t(route.titleKey)}</h1>
         </div>
-        <span className="qy-topbar__title">{t(route.titleKey)}</span>
+        <span className="qy-topbar__brand">{t('app.name')}</span>
       </header>
 
       <main id="main" className="qy-main" tabIndex={-1}>
-        <Suspense fallback={<p className="qy-muted">{t('common.loading')}</p>}>
+        <Suspense fallback={<ScreenSkeleton />}>
           <Screen />
         </Suspense>
       </main>
@@ -100,7 +132,7 @@ export function AppShell() {
               aria-current={current ? 'page' : undefined}
             >
               <span className="qy-nav__pill">
-                <Icon size={20} aria-hidden="true" />
+                <Icon className="qy-nav__icon" aria-hidden="true" />
               </span>
               <span className="qy-nav__label">{t(item.nav?.labelKey ?? 'nav.home')}</span>
             </Link>

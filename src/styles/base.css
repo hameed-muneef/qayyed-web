@@ -1,5 +1,11 @@
 @import './tokens.css';
 
+/* Qayyed base: the primitives every screen is built from.
+ *
+ * One class per decision. A screen composes these; it does not invent a card, a button or a field of its own.
+ * docs/DESIGN.md is the short version of this file, with the code for each piece.
+ */
+
 *,
 *::before,
 *::after {
@@ -15,10 +21,18 @@ body {
   margin: 0;
   min-height: 100dvh;
   background: linear-gradient(180deg, var(--qy-bg) 0%, var(--qy-bg-end) 100%);
+  background-attachment: fixed;
   color: var(--qy-text);
   font-family: var(--qy-font);
   font-size: var(--qy-fs-body);
   line-height: var(--qy-lh-body);
+  font-weight: var(--qy-fw-regular);
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--qy-selection);
 }
 
 button,
@@ -29,123 +43,128 @@ textarea {
   color: inherit;
 }
 
-:is(button, input, select, textarea, a, summary):focus-visible {
-  outline: 3px solid var(--qy-focus);
-  outline-offset: 2px;
+button {
+  touch-action: manipulation;
 }
+
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--qy-primary);
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+}
+
+:is(button, input, select, textarea, a, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--qy-focus);
+  outline-offset: 2px;
+  border-radius: var(--qy-r-sm);
+}
+
+a {
+  color: inherit;
+}
+
+/* ---- Type ---------------------------------------------------------------------------------- */
 
 h1,
 h2,
-h3 {
+h3,
+h4 {
   margin: 0;
-  line-height: 1.35;
-  font-weight: 700;
+  line-height: var(--qy-lh-tight);
+  font-weight: var(--qy-fw-bold);
+  color: var(--qy-text);
+  text-wrap: balance;
 }
 
 h1 {
   font-size: var(--qy-fs-title);
+  font-weight: var(--qy-fw-heavy);
 }
+
 h2 {
   font-size: var(--qy-fs-section);
+}
+
+h3 {
+  font-size: var(--qy-fs-subsection);
+}
+
+h4 {
+  font-size: var(--qy-fs-body);
 }
 
 p {
   margin: 0;
 }
 
-/* Amounts: Latin digits, tabular, wrapped in an LTR isolate so a number never reorders inside Arabic text. */
+strong {
+  font-weight: var(--qy-fw-bold);
+}
+
+.qy-caption {
+  font-size: var(--qy-fs-caption);
+  line-height: var(--qy-lh-label);
+  color: var(--qy-text-2);
+}
+
+.qy-muted {
+  color: var(--qy-text-2);
+}
+
+.qy-page-intro {
+  font-size: var(--qy-fs-body-sm);
+  line-height: var(--qy-lh-body);
+  color: var(--qy-text-2);
+}
+
+/* A number: Latin digits, tabular, isolated so it never reorders inside an Arabic sentence. */
 .qy-amount {
   font-variant-numeric: tabular-nums;
   unicode-bidi: isolate;
   direction: ltr;
   display: inline-block;
+  font-weight: var(--qy-fw-bold);
 }
 
-.qy-card {
-  background: var(--qy-surface);
+/* A key or a file name: monospace, LTR, and it breaks anywhere rather than pushing the card wide. */
+.qy-key {
+  display: block;
+  font-family: var(--qy-font-mono);
+  font-size: var(--qy-fs-caption);
+  line-height: 1.7;
+  letter-spacing: 0.06em;
+  word-break: break-all;
+  padding: var(--qy-s-3);
   border: 1px solid var(--qy-border);
-  border-radius: var(--qy-r-card);
-  box-shadow: var(--qy-shadow-1);
-  padding: var(--qy-s-4);
-}
-
-.qy-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--qy-s-2);
-  min-height: var(--qy-tap);
-  padding: 0 var(--qy-s-5);
-  border: 1px solid transparent;
-  border-radius: var(--qy-r-pill);
-  font-size: var(--qy-fs-body);
-  font-weight: 700;
-  cursor: pointer;
-  transition:
-    background-color var(--qy-dur) var(--qy-ease),
-    border-color var(--qy-dur) var(--qy-ease);
-}
-
-.qy-btn--primary {
-  background: var(--qy-primary);
-  color: var(--qy-on-primary);
-}
-.qy-btn--teal {
-  background: var(--qy-teal);
-  color: var(--qy-on-teal);
-}
-.qy-btn--rust {
-  background: var(--qy-rust);
-  color: var(--qy-on-rust);
-}
-.qy-btn--tonal {
-  background: var(--qy-surface-2);
-  border-color: var(--qy-border);
+  border-radius: var(--qy-r-sm);
+  background: var(--qy-surface-3);
   color: var(--qy-text);
 }
-.qy-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
 
-.qy-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 32px;
-  padding: 0 var(--qy-s-3);
-  border-radius: var(--qy-r-pill);
-  background: var(--qy-surface-2);
-  border: 1px solid var(--qy-border);
-  font-size: var(--qy-fs-label);
-}
-
-.qy-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.qy-field input,
-.qy-field select,
-.qy-field textarea {
-  min-height: var(--qy-tap-lg);
-  padding: 0 var(--qy-s-3);
-  border-radius: var(--qy-r-field);
-  border: 1px solid var(--qy-border);
-  background: var(--qy-surface);
-}
-
-.qy-label {
-  font-size: var(--qy-fs-label);
-  font-weight: 600;
+.qy-code {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-family: var(--qy-font-mono);
+  font-size: 0.9em;
+  direction: ltr;
+  unicode-bidi: isolate;
+  display: inline-block;
+  padding: 0.125rem 0.375rem;
+  border-radius: var(--qy-r-sm);
+  background: var(--qy-surface-3);
   color: var(--qy-text-2);
 }
 
-.qy-caption {
-  font-size: var(--qy-fs-caption);
-  color: var(--qy-text-2);
+.qy-divider {
+  height: 1px;
+  border: 0;
+  margin: 0;
+  background: var(--qy-border);
 }
+
+/* ---- Layout -------------------------------------------------------------------------------- */
 
 .qy-stack {
   display: flex;
@@ -153,9 +172,740 @@ p {
   gap: var(--qy-s-3);
 }
 
-.qy-muted {
+/* Between two sections: enough air to see where one ends and the next begins. */
+.qy-stack--loose {
+  gap: var(--qy-s-5);
+}
+
+/* A row of actions that wraps instead of pushing a button off the screen. */
+.qy-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--qy-s-2);
+}
+
+/* Words beside an icon, or a value beside its label, on one line that wraps. */
+.qy-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.qy-list-plain {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.qy-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--qy-s-3);
+  min-height: var(--qy-tap-lg);
+}
+
+.qy-row + .qy-row {
+  border-top: 1px solid var(--qy-border);
+}
+
+.qy-list {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--qy-s-1);
+}
+
+/* ---- Card ---------------------------------------------------------------------------------- */
+
+.qy-card {
+  background: var(--qy-surface);
+  border: 1px solid var(--qy-border);
+  border-radius: var(--qy-r-card);
+  box-shadow: var(--qy-shadow-1);
+  padding: var(--qy-s-4);
+  min-width: 0;
+}
+
+/* A card that holds rows of fields: no inner padding, the rows carry it. */
+.qy-card--group {
+  padding: 0;
+  overflow: hidden;
+}
+
+.qy-card--group > * {
+  padding-inline: var(--qy-s-4);
+}
+
+.qy-card--group > *:first-child {
+  padding-block-start: var(--qy-s-4);
+}
+
+.qy-card--group > *:last-child {
+  padding-block-end: var(--qy-s-4);
+}
+
+.qy-card--flat {
+  background: var(--qy-surface-2);
+  box-shadow: none;
+}
+
+.qy-card--plain {
+  box-shadow: none;
+}
+
+/* ---- Section: a title above a card, so the page has a shape ------------------------------- */
+
+.qy-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qy-s-2);
+  min-width: 0;
+}
+
+.qy-section__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--qy-s-3);
+  /* Aligned with the text inside the card below, not with the card's edge. */
+  padding-inline: var(--qy-s-4);
+}
+
+.qy-section__icon {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  margin-block-start: 1px;
+  border-radius: var(--qy-r-sm);
+  background: var(--qy-primary-tint);
+  color: var(--qy-primary);
+}
+
+.qy-section__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  order: -1;
+}
+
+.qy-section__title {
+  font-size: var(--qy-fs-section);
+  font-weight: var(--qy-fw-bold);
+}
+
+.qy-section__hint {
+  font-size: var(--qy-fs-caption);
+  line-height: var(--qy-lh-label);
   color: var(--qy-text-2);
 }
+
+/* ---- Buttons ------------------------------------------------------------------------------- */
+
+.qy-btn {
+  --qy-btn-bg: var(--qy-primary);
+  --qy-btn-fg: var(--qy-on-primary);
+  --qy-btn-border: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--qy-s-2);
+  min-height: max(var(--qy-tap), 2.75rem);
+  padding-block: 0.5rem;
+  padding-inline: var(--qy-s-5);
+  border: 1px solid var(--qy-btn-border);
+  border-radius: var(--qy-r-pill);
+  background: var(--qy-btn-bg);
+  color: var(--qy-btn-fg);
+  font-size: var(--qy-fs-body);
+  font-weight: var(--qy-fw-bold);
+  line-height: var(--qy-lh-label);
+  cursor: pointer;
+  text-align: center;
+  transition:
+    background-color var(--qy-dur) var(--qy-ease),
+    border-color var(--qy-dur) var(--qy-ease),
+    color var(--qy-dur) var(--qy-ease);
+}
+
+.qy-btn > svg {
+  flex: none;
+  width: 1.25em;
+  height: 1.25em;
+}
+
+@media (hover: hover) {
+  .qy-btn:hover:not(:disabled) {
+    filter: brightness(1.06);
+  }
+  .qy-btn--tonal:hover:not(:disabled),
+  .qy-btn--ghost:hover:not(:disabled) {
+    filter: none;
+    background: var(--qy-surface-3);
+  }
+}
+
+.qy-btn:active:not(:disabled) {
+  filter: brightness(0.94);
+}
+
+.qy-btn--primary {
+  --qy-btn-bg: var(--qy-primary);
+  --qy-btn-fg: var(--qy-on-primary);
+}
+
+.qy-btn--teal {
+  --qy-btn-bg: var(--qy-teal);
+  --qy-btn-fg: var(--qy-on-teal);
+}
+
+.qy-btn--rust,
+.qy-btn--danger {
+  --qy-btn-bg: var(--qy-rust);
+  --qy-btn-fg: var(--qy-on-rust);
+}
+
+.qy-btn--success {
+  --qy-btn-bg: var(--qy-success);
+  --qy-btn-fg: var(--qy-on-success);
+}
+
+.qy-btn--tonal {
+  --qy-btn-bg: var(--qy-surface-2);
+  --qy-btn-fg: var(--qy-text);
+  --qy-btn-border: var(--qy-border);
+}
+
+.qy-btn--ghost {
+  --qy-btn-bg: transparent;
+  --qy-btn-fg: var(--qy-primary);
+  --qy-btn-border: transparent;
+  padding-inline: var(--qy-s-3);
+}
+
+.qy-btn--sm {
+  min-height: var(--qy-tap);
+  padding-inline: var(--qy-s-4);
+  font-size: var(--qy-fs-label);
+}
+
+.qy-btn--block {
+  width: 100%;
+}
+
+/* Disabled is a real colour pair, not a faded button: the label stays readable and the state is unmistakable. */
+.qy-btn:disabled,
+.qy-btn[aria-disabled='true'] {
+  --qy-btn-bg: var(--qy-disabled-bg);
+  --qy-btn-fg: var(--qy-disabled-fg);
+  --qy-btn-border: var(--qy-disabled-border);
+  cursor: not-allowed;
+  filter: none;
+}
+
+.qy-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: var(--qy-tap);
+  height: var(--qy-tap);
+  flex: none;
+  border: 1px solid transparent;
+  border-radius: var(--qy-r-pill);
+  background: transparent;
+  color: var(--qy-text-2);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .qy-icon-btn:hover {
+    background: var(--qy-surface-3);
+    color: var(--qy-text);
+  }
+}
+
+/* ---- Fields -------------------------------------------------------------------------------- */
+
+.qy-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.qy-field__label {
+  font-size: var(--qy-fs-label);
+  font-weight: var(--qy-fw-medium);
+  line-height: var(--qy-lh-label);
+  color: var(--qy-text-2);
+}
+
+.qy-field__hint {
+  font-size: var(--qy-fs-caption);
+  line-height: var(--qy-lh-label);
+  color: var(--qy-text-3);
+}
+
+.qy-field input,
+.qy-field select,
+.qy-field textarea {
+  width: 100%;
+  min-height: var(--qy-control-h);
+  padding-block: 0.5rem;
+  padding-inline: var(--qy-s-3);
+  border: 1px solid var(--qy-border);
+  border-radius: var(--qy-r-field);
+  background: var(--qy-surface);
+  color: var(--qy-text);
+  font-size: var(--qy-fs-body);
+  line-height: var(--qy-lh-label);
+  text-align: start;
+  transition:
+    border-color var(--qy-dur) var(--qy-ease),
+    box-shadow var(--qy-dur) var(--qy-ease);
+}
+
+.qy-field input[dir='ltr'],
+.qy-field textarea[dir='ltr'] {
+  text-align: left;
+}
+
+.qy-field input::placeholder,
+.qy-field textarea::placeholder {
+  color: var(--qy-text-3);
+  opacity: 1;
+}
+
+.qy-field select {
+  appearance: none;
+  padding-inline-end: var(--qy-s-6);
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%234a5a66' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: left var(--qy-s-3) center;
+  background-size: 1.25rem;
+}
+
+:root[data-theme='dark'] .qy-field select {
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23b3c3cd' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+.qy-field input:hover:not(:disabled),
+.qy-field select:hover:not(:disabled),
+.qy-field textarea:hover:not(:disabled) {
+  border-color: var(--qy-border-strong);
+}
+
+.qy-field input:focus-visible,
+.qy-field select:focus-visible,
+.qy-field textarea:focus-visible {
+  outline: none;
+  border-color: var(--qy-focus);
+  box-shadow: 0 0 0 3px var(--qy-focus-ring);
+}
+
+.qy-field input[aria-invalid='true'] {
+  border-color: var(--qy-error);
+}
+
+.qy-field input:disabled,
+.qy-field select:disabled,
+.qy-field textarea:disabled {
+  background: var(--qy-disabled-bg);
+  border-color: var(--qy-disabled-border);
+  color: var(--qy-disabled-fg);
+  cursor: not-allowed;
+}
+
+/* A file input is a control, so it is dressed like one: the browser's own button is styled, never left raw. */
+.qy-field input[type='file'] {
+  padding: 0;
+  border: 1px dashed var(--qy-border-strong);
+  background: var(--qy-surface-2);
+  cursor: pointer;
+}
+
+.qy-field input[type='file']::file-selector-button {
+  min-height: calc(var(--qy-control-h) - 2px);
+  margin-inline-end: var(--qy-s-3);
+  padding-inline: var(--qy-s-4);
+  border: 0;
+  border-inline-end: 1px solid var(--qy-border);
+  background: var(--qy-primary-tint);
+  color: var(--qy-primary);
+  font-family: inherit;
+  font-size: var(--qy-fs-label);
+  font-weight: var(--qy-fw-bold);
+  cursor: pointer;
+}
+
+/* A file picker: our own frame and our own words, with the real input stretched invisibly over it. */
+.qy-dropzone {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--qy-s-2);
+  padding: var(--qy-s-5) var(--qy-s-4);
+  border: 1px dashed var(--qy-border-strong);
+  border-radius: var(--qy-r-field);
+  background: var(--qy-surface-2);
+  color: var(--qy-text-2);
+  text-align: center;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .qy-dropzone:hover {
+    border-color: var(--qy-primary);
+    color: var(--qy-primary);
+  }
+}
+
+.qy-dropzone:focus-within {
+  outline: 2px solid var(--qy-focus);
+  outline-offset: 2px;
+}
+
+.qy-dropzone__input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.qy-dropzone__text {
+  font-size: var(--qy-fs-label);
+  font-weight: var(--qy-fw-bold);
+  word-break: break-all;
+  max-width: 100%;
+}
+
+/* A checkbox row: the whole row is the target, and the row is at least 48px tall. */
+.qy-check {
+  display: flex;
+  align-items: center;
+  gap: var(--qy-s-3);
+  min-height: var(--qy-tap);
+  padding-block: var(--qy-s-1);
+  cursor: pointer;
+}
+
+.qy-check__text {
+  font-size: var(--qy-fs-body-sm);
+  line-height: var(--qy-lh-label);
+}
+
+/* ---- Segmented control --------------------------------------------------------------------- */
+
+.qy-segmented {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  max-width: 100%;
+  flex-wrap: wrap;
+  background: var(--qy-surface-2);
+  border: 1px solid var(--qy-border);
+  border-radius: var(--qy-r-pill);
+}
+
+.qy-segmented button {
+  flex: 1 1 auto;
+  min-height: max(2.5rem, 40px);
+  min-width: 0;
+  padding-inline: var(--qy-s-3);
+  border: 0;
+  border-radius: var(--qy-r-pill);
+  background: transparent;
+  color: var(--qy-text-2);
+  font-size: var(--qy-fs-body-sm);
+  font-weight: var(--qy-fw-bold);
+  cursor: pointer;
+  transition:
+    background-color var(--qy-dur) var(--qy-ease),
+    color var(--qy-dur) var(--qy-ease);
+}
+
+@media (hover: hover) {
+  .qy-segmented button:hover:not([aria-pressed='true']) {
+    color: var(--qy-text);
+    background: var(--qy-surface-3);
+  }
+}
+
+.qy-segmented button[aria-pressed='true'] {
+  background: var(--qy-primary);
+  color: var(--qy-on-primary);
+}
+
+/* ---- Chips and badges ---------------------------------------------------------------------- */
+
+.qy-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 1.75rem;
+  padding: 0.125rem 0.625rem;
+  border-radius: var(--qy-r-pill);
+  background: var(--qy-surface-2);
+  border: 1px solid var(--qy-border);
+  color: var(--qy-text-2);
+  font-size: var(--qy-fs-caption);
+  font-weight: var(--qy-fw-bold);
+  line-height: var(--qy-lh-label);
+}
+
+.qy-chip > svg {
+  width: 1em;
+  height: 1em;
+  flex: none;
+}
+
+.qy-chip--success {
+  background: var(--qy-success-tint);
+  border-color: var(--qy-success-border);
+  color: var(--qy-success-text);
+}
+
+.qy-chip--warning {
+  background: var(--qy-warning-tint);
+  border-color: var(--qy-warning-border);
+  color: var(--qy-warning-text);
+}
+
+.qy-chip--error {
+  background: var(--qy-error-tint);
+  border-color: var(--qy-error-border);
+  color: var(--qy-error-text);
+}
+
+.qy-chip--info {
+  background: var(--qy-info-tint);
+  border-color: var(--qy-info-border);
+  color: var(--qy-info-text);
+}
+
+/* ---- Notices: a block that carries a state, always with an icon and a word ------------------ */
+
+.qy-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--qy-s-2);
+  padding: var(--qy-s-3);
+  border: 1px solid var(--qy-info-border);
+  border-radius: var(--qy-r-field);
+  background: var(--qy-info-tint);
+  color: var(--qy-info-text);
+  font-size: var(--qy-fs-body-sm);
+  line-height: var(--qy-lh-label);
+}
+
+.qy-notice > svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  margin-block-start: 1px;
+  color: var(--qy-info);
+}
+
+.qy-notice > div {
+  min-width: 0;
+}
+
+.qy-notice--success {
+  border-color: var(--qy-success-border);
+  background: var(--qy-success-tint);
+  color: var(--qy-success-text);
+}
+
+.qy-notice--success > svg {
+  color: var(--qy-success);
+}
+
+.qy-notice--warning {
+  border-color: var(--qy-warning-border);
+  background: var(--qy-warning-tint);
+  color: var(--qy-warning-text);
+}
+
+.qy-notice--warning > svg {
+  color: var(--qy-warning);
+}
+
+.qy-notice--error {
+  border-color: var(--qy-error-border);
+  background: var(--qy-error-tint);
+  color: var(--qy-error-text);
+}
+
+.qy-notice--error > svg {
+  color: var(--qy-error);
+}
+
+.qy-notice strong {
+  font-weight: var(--qy-fw-bold);
+}
+
+/* A result line under an action. One line, an icon, and the state named. */
+.qy-message {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--qy-s-2);
+  max-width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--qy-info-border);
+  border-radius: var(--qy-r-sm);
+  background: var(--qy-info-tint);
+  color: var(--qy-info-text);
+  font-size: var(--qy-fs-caption);
+  font-weight: var(--qy-fw-bold);
+  line-height: var(--qy-lh-label);
+}
+
+.qy-message > svg {
+  width: 1.1em;
+  height: 1.1em;
+  margin-block-start: 0.1em;
+  flex: none;
+  color: var(--qy-info);
+}
+
+.qy-message--success {
+  border-color: var(--qy-success-border);
+  background: var(--qy-success-tint);
+  color: var(--qy-success-text);
+}
+
+.qy-message--success > svg {
+  color: var(--qy-success);
+}
+
+.qy-message--error {
+  border-color: var(--qy-error-border);
+  background: var(--qy-error-tint);
+  color: var(--qy-error-text);
+}
+
+.qy-message--error > svg {
+  color: var(--qy-error);
+}
+
+/* ---- Empty state --------------------------------------------------------------------------- */
+
+.qy-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--qy-s-2);
+  padding: var(--qy-s-5) var(--qy-s-4);
+  text-align: center;
+}
+
+.qy-empty__icon {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: var(--qy-r-pill);
+  background: var(--qy-surface-3);
+  color: var(--qy-text-2);
+}
+
+.qy-empty__title {
+  font-size: var(--qy-fs-body);
+  font-weight: var(--qy-fw-bold);
+}
+
+.qy-empty__body {
+  font-size: var(--qy-fs-caption);
+  line-height: var(--qy-lh-label);
+  color: var(--qy-text-2);
+  max-width: 30ch;
+}
+
+/* ---- Loading: a skeleton keeps the layout, so nothing jumps when the screen arrives -------- */
+
+.qy-skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--qy-skeleton);
+  border-radius: var(--qy-r-sm);
+}
+
+.qy-skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, var(--qy-skeleton-sheen), transparent);
+  animation: qy-sheen 1.4s var(--qy-ease) infinite;
+}
+
+.qy-skeleton--title {
+  height: 1.5rem;
+  width: 45%;
+}
+
+.qy-skeleton--line {
+  height: 0.875rem;
+  width: 100%;
+}
+
+.qy-skeleton--line-short {
+  width: 60%;
+}
+
+.qy-skeleton--card {
+  height: 6rem;
+  border-radius: var(--qy-r-card);
+}
+
+@keyframes qy-sheen {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* ---- Links --------------------------------------------------------------------------------- */
+
+.qy-link {
+  color: var(--qy-primary);
+  font-weight: var(--qy-fw-bold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.qy-row-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--qy-s-3);
+  min-height: var(--qy-tap-lg);
+  padding-inline: var(--qy-s-1);
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--qy-r-field);
+}
+
+@media (hover: hover) {
+  .qy-row-link:hover {
+    background: var(--qy-surface-2);
+  }
+}
+
+.qy-row-link > svg {
+  flex: none;
+  color: var(--qy-text-3);
+}
+
+/* ---- Utility ------------------------------------------------------------------------------- */
 
 .qy-visually-hidden {
   position: absolute;
@@ -172,5 +922,7 @@ p {
   *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
   }
 }

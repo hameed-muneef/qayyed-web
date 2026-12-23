@@ -1,7 +1,16 @@
 /** Taking the book out as files: a CSV per table, the whole book as JSON, and the erase-everything card. */
 
+import { Download, FileJson, Share2, Trash2, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
-import { Button, MessageLine, Note, Section, TextField, type Message } from '../../settings/public';
+import {
+  Button,
+  EmptyState,
+  MessageLine,
+  Note,
+  Section,
+  TextField,
+  type Message,
+} from '../../settings/public';
 import { browserBookStorage, describeBook, eraseBook, type BookSnapshot } from '../book';
 import { saveBytes, shareOrSave, textBytes } from '../download';
 import { bookFile, fileNameForTable, tablesOf, type TableExport } from '../export';
@@ -48,30 +57,46 @@ export function TablesCard({
   };
 
   return (
-    <Section title={s.exportTablesTitle} hint={s.exportTablesExplain} testId="backup-tables">
+    <Section
+      title={s.exportTablesTitle}
+      hint={s.exportTablesExplain}
+      icon={<FileJson size={18} />}
+      testId="backup-tables"
+    >
       {tables.length === 0 ? (
-        <p className="qy-caption">{s.noTables}</p>
+        <EmptyState icon={<FileJson size={22} />} title={s.noTables} body={s.noTablesBody} />
       ) : (
-        <ul className="qy-stack" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+        <ul className="qy-stack qy-list-plain">
           {tables.map((table) => (
             <li
               key={table.key}
-              className="qy-stack"
-              style={{ gap: 6 }}
+              className="qy-card qy-card--flat qy-stack"
               data-testid={'backup-table-' + table.slug}
             >
-              <div className="qy-notice" style={{ justifyContent: 'space-between' }}>
+              <div className="qy-row">
                 <strong>{table.title}</strong>
-                <span className="qy-caption">
+                <span className="qy-chip">
                   {rowsText(table.rows)}
                   {table.skipped === 0 ? '' : ' · ' + String(table.skipped) + ' ' + s.skipped}
                 </span>
               </div>
-              <div className="qy-notice" style={{ gap: 8 }}>
-                <Button tone="tonal" onClick={() => download(table)} testId={'backup-download-' + table.slug}>
+              <div className="qy-actions">
+                <Button
+                  tone="tonal"
+                  size="sm"
+                  icon={<Download size={16} aria-hidden="true" />}
+                  onClick={() => download(table)}
+                  testId={'backup-download-' + table.slug}
+                >
                   {s.download}
                 </Button>
-                <Button tone="tonal" onClick={() => void share(table)} testId={'backup-share-' + table.slug}>
+                <Button
+                  tone="tonal"
+                  size="sm"
+                  icon={<Share2 size={16} aria-hidden="true" />}
+                  onClick={() => void share(table)}
+                  testId={'backup-share-' + table.slug}
+                >
                   {s.share}
                 </Button>
               </div>
@@ -79,15 +104,22 @@ export function TablesCard({
           ))}
         </ul>
       )}
-      <div>
-        <Button tone="tonal" onClick={downloadBook} testId="backup-export-json">
-          {s.exportJson}
-        </Button>
-      </div>
+      <Button
+        tone="tonal"
+        block
+        icon={<FileJson size={18} aria-hidden="true" />}
+        onClick={downloadBook}
+        testId="backup-export-json"
+      >
+        {s.exportJson}
+      </Button>
       {snapshot.unreadable.length === 0 ? null : (
-        <p className="qy-warning">
-          {s.unreadableWarning} <span dir="ltr">{snapshot.unreadable.join(' · ')}</span>
-        </p>
+        <div className="qy-notice qy-notice--warning">
+          <TriangleAlert aria-hidden="true" />
+          <div>
+            {s.unreadableWarning} <span dir="ltr">{snapshot.unreadable.join(' · ')}</span>
+          </div>
+        </div>
       )}
       <MessageLine message={message} testId="backup-tables-message" />
       <Note tone="warn">{s.exportJsonWarning}</Note>
@@ -110,15 +142,23 @@ export function EraseCard() {
     location.reload();
   };
 
+  const armed = word.trim() === 'حذف';
+
   return (
-    <Section title={s.eraseTitle} hint={s.eraseExplain} testId="backup-erase">
+    <Section title={s.eraseTitle} hint={s.eraseExplain} icon={<Trash2 size={18} />} testId="backup-erase">
       <TextField label={s.eraseWord} value={word} onChange={setWord} testId="backup-erase-word" />
       <MessageLine message={message} testId="backup-tables-message" />
-      <div>
-        <Button tone="rust" onClick={run} testId="backup-erase-run">
-          {s.erase}
-        </Button>
-      </div>
+      <Button
+        tone="rust"
+        block
+        disabled={!armed}
+        icon={<Trash2 size={18} aria-hidden="true" />}
+        onClick={run}
+        testId="backup-erase-run"
+      >
+        {s.erase}
+      </Button>
+      <Note tone="warn">{s.eraseHint}</Note>
     </Section>
   );
 }

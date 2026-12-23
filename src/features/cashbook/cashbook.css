@@ -41,7 +41,7 @@
 
 .qy-cash__form {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
   gap: 0.75rem;
   border: 1px solid var(--qy-border, #d8dee6);
   border-radius: 0.75rem;

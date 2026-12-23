@@ -1,3 +1,9 @@
+/* The app shell: the bar at the top, the screen in the middle, the five tabs at the bottom.
+ *
+ * The bar names where you are; a sub-screen gets a back control instead of the brand mark. The screen itself
+ * never repeats the page title, so the fold is spent on the work, not on a heading said twice.
+ */
+
 .qy-shell {
   min-height: 100dvh;
   display: flex;
@@ -8,54 +14,126 @@
   position: absolute;
   inset-inline-start: -9999px;
   top: 0;
-  padding: 8px 12px;
+  z-index: var(--qy-z-skip);
+  padding: var(--qy-s-2) var(--qy-s-3);
+  border-end-start-radius: var(--qy-r-sm);
   background: var(--qy-surface);
-  z-index: 10;
+  color: var(--qy-text);
+  font-weight: var(--qy-fw-bold);
 }
+
 .qy-skip:focus {
-  inset-inline-start: 8px;
+  inset-inline-start: var(--qy-s-2);
 }
+
+/* ---- Top bar -------------------------------------------------------------------------------- */
 
 .qy-topbar {
   position: sticky;
   top: 0;
-  z-index: 5;
+  z-index: var(--qy-z-bar);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--qy-s-3);
-  padding: 14px clamp(16px, 4vw, 32px);
+  gap: var(--qy-s-2);
+  min-height: 56px;
+  padding-block: var(--qy-s-2);
+  padding-inline: clamp(var(--qy-s-3), 4vw, var(--qy-s-5));
   background: linear-gradient(180deg, var(--qy-bar) 0%, var(--qy-bar-end) 100%);
   color: var(--qy-on-bar);
   border-bottom: 1px solid var(--qy-bar-border);
 }
 
-.qy-topbar__brand {
+.qy-topbar__lead {
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-weight: 800;
-  font-size: var(--qy-fs-section);
+  gap: var(--qy-s-2);
+  min-width: 0;
+}
+
+.qy-topbar__mark {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  border-radius: 0.625rem;
+  background: var(--qy-bar-surface);
+  border: 1px solid var(--qy-bar-border);
+  color: var(--qy-bar-accent);
+  font-size: var(--qy-fs-body-sm);
+  font-weight: var(--qy-fw-heavy);
+  line-height: 1;
+  padding-block-end: 2px;
+}
+
+.qy-topbar__back {
+  display: grid;
+  place-items: center;
+  width: var(--qy-tap);
+  height: var(--qy-tap);
+  flex: none;
+  margin-inline-start: calc(var(--qy-s-2) * -1);
+  border: 0;
+  border-radius: var(--qy-r-pill);
+  background: transparent;
+  color: var(--qy-on-bar);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .qy-topbar__back:hover {
+    background: var(--qy-bar-surface);
+  }
 }
 
 .qy-topbar__title {
+  font-size: var(--qy-fs-subsection);
+  font-weight: var(--qy-fw-bold);
+  color: var(--qy-on-bar);
+  min-width: 0;
+  /* The page name is the one thing a reader looks for in the bar. At the normal text size every title already
+     fits on one line, so nothing changes there; at a doubled root font size a long name takes a second line and
+     the bar grows by that line instead of cutting the name off with an ellipsis. */
+  line-height: var(--qy-lh-tight);
+  overflow-wrap: anywhere;
+}
+
+.qy-topbar__brand {
+  flex: none;
   font-size: var(--qy-fs-label);
+  font-weight: var(--qy-fw-heavy);
+  letter-spacing: 0.01em;
   color: var(--qy-on-bar-muted);
 }
+
+/* ---- Screen ---------------------------------------------------------------------------------- */
 
 .qy-main {
   flex: 1;
   width: 100%;
   max-width: 720px;
   margin: 0 auto;
-  padding: var(--qy-s-4) clamp(16px, 4vw, 32px) calc(var(--qy-tap-lg) + 40px);
+  padding-block: var(--qy-s-4);
+  padding-block-end: calc(64px + env(safe-area-inset-bottom) + var(--qy-s-6));
+  padding-inline: clamp(var(--qy-s-4), 4vw, var(--qy-s-6));
 }
+
+.qy-main:focus {
+  outline: none;
+}
+
+.qy-main [id] {
+  scroll-margin-top: 4.5rem;
+}
+
+/* ---- Bottom navigation ---------------------------------------------------------------------- */
 
 .qy-nav {
   position: fixed;
   inset-inline: 0;
   bottom: 0;
-  z-index: 6;
+  z-index: var(--qy-z-nav);
   display: grid;
   grid-auto-flow: column;
   /* minmax(0, 1fr), not 1fr: a grid column's automatic minimum is its content, so a long Arabic label at
@@ -63,6 +141,7 @@
   grid-auto-columns: minmax(0, 1fr);
   background: var(--qy-nav-bg);
   border-top: 1px solid var(--qy-nav-border);
+  box-shadow: var(--qy-shadow-nav);
   padding-bottom: env(safe-area-inset-bottom);
 }
 
@@ -71,36 +150,46 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  min-height: 56px;
+  gap: 2px;
+  min-height: 64px;
   /* Without this a flex/grid item refuses to shrink below its label's width. */
   min-width: 0;
-  padding: 6px 2px;
+  padding: var(--qy-s-1) 2px;
   color: var(--qy-nav-inactive);
   text-decoration: none;
-  font-size: var(--qy-fs-caption);
-  font-weight: 600;
+  font-size: var(--qy-fs-micro);
+  font-weight: var(--qy-fw-medium);
+  transition: color var(--qy-dur) var(--qy-ease);
 }
 
 .qy-nav__item[aria-current='page'] {
   color: var(--qy-nav-active);
+  font-weight: var(--qy-fw-bold);
+}
+
+.qy-nav__pill {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  /* At a doubled root font size the pill must not grow wider than its own column. */
+  max-width: 100%;
+  height: 1.75rem;
+  flex: none;
+  border-radius: var(--qy-r-pill);
+  transition: background-color var(--qy-dur) var(--qy-ease);
 }
 
 .qy-nav__item[aria-current='page'] .qy-nav__pill {
   background: var(--qy-nav-indicator);
 }
 
-.qy-nav__pill {
-  display: grid;
-  place-items: center;
-  width: 46px;
-  height: 26px;
+/* The icon follows the root font size, so a doubled text size does not leave a 20px icon beside 24px words. */
+.qy-nav__icon {
+  width: 1.375rem;
+  height: 1.375rem;
   flex: none;
-  border-radius: var(--qy-r-pill);
 }
 
-/* The label wraps to at most two lines and then clips, so a doubled font scale grows the bar's height
-   instead of its width. The full word stays in the DOM, so the link's accessible name is unchanged. */
 /* Icons alone when the labels cannot fit (see AppShell): the label is hidden from the eye, not from a
    screen reader, so the tab keeps its name and its order. */
 .qy-nav[data-compact='true'] .qy-nav__label {
@@ -121,73 +210,4 @@
   overflow-wrap: anywhere;
   text-align: center;
   line-height: 1.15;
-}
-
-.qy-notice {
-  display: flex;
-  gap: var(--qy-s-3);
-  align-items: flex-start;
-}
-
-.qy-warning {
-  border-inline-start: 3px solid var(--qy-amber);
-  background: var(--qy-amber-tint);
-  color: var(--qy-amber);
-  padding: var(--qy-s-2) var(--qy-s-3);
-  border-radius: var(--qy-r-field);
-  font-weight: 600;
-}
-
-.qy-list {
-  margin: 0;
-  padding-inline-start: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.qy-segmented {
-  display: inline-flex;
-  gap: 4px;
-  padding: 4px;
-  /* A segmented control is shared: at a doubled root font size its three labels are wider than the card,
-     so it wraps onto a second row instead of running past the edge. */
-  max-width: 100%;
-  flex-wrap: wrap;
-  background: var(--qy-surface-2);
-  border: 1px solid var(--qy-border);
-  border-radius: var(--qy-r-pill);
-}
-
-.qy-segmented button {
-  min-height: 40px;
-  min-width: 0;
-  max-width: 100%;
-  padding: 0 14px;
-  border: 0;
-  border-radius: var(--qy-r-pill);
-  background: transparent;
-  color: var(--qy-text-2);
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.qy-segmented button[aria-pressed='true'] {
-  background: var(--qy-primary);
-  color: var(--qy-on-primary);
-}
-
-.qy-row-link {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--qy-s-3);
-  min-height: var(--qy-tap-lg);
-  padding: 0 var(--qy-s-2);
-  color: inherit;
-  text-decoration: none;
-  border-radius: var(--qy-r-field);
-}
-.qy-row-link:hover {
-  background: var(--qy-surface-2);
 }

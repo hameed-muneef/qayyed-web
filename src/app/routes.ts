@@ -12,6 +12,8 @@ export interface RouteDef {
   readonly component: LazyExoticComponent<ComponentType>;
   /** Present only for the five bottom-nav destinations. */
   readonly nav?: { readonly labelKey: StringKey; readonly icon: NavIcon; readonly order: number };
+  /** The screen this one was opened from, so the bar can offer a way back instead of the brand mark. */
+  readonly parent?: RoutePath;
 }
 
 /**
@@ -53,6 +55,7 @@ export const ROUTES: readonly RouteDef[] = [
     path: '/settings/backup',
     titleKey: 'backup.title',
     component: lazy(() => import('../features/backup')),
+    parent: '/settings',
   },
   {
     path: '/onboarding',

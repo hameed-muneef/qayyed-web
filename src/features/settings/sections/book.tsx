@@ -1,5 +1,6 @@
 /** The book itself: business or personal, the way into the backup screens, and what this build is. */
 
+import { BookOpen, ChevronLeft, Database, Info } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from '../../../app/router';
 import { MessageLine, Note, Section, type Message } from '../fields';
@@ -26,7 +27,7 @@ export function BookSection() {
   };
 
   return (
-    <Section title={s.bookTitle} testId="settings-book">
+    <Section title={s.bookTitle} icon={<BookOpen size={18} />} testId="settings-book">
       <div className="qy-segmented" role="group" aria-label={s.bookMode}>
         <button
           type="button"
@@ -47,25 +48,26 @@ export function BookSection() {
       </div>
       <MessageLine message={message} testId="settings-book-message" />
       <Link className="qy-row-link" to="/settings/backup" data-testid="settings-to-backup">
-        <span>{s.dataBackup}</span>
-        <span aria-hidden="true">←</span>
+        <span className="qy-inline">
+          <Database size={18} aria-hidden="true" />
+          <span>{s.dataBackup}</span>
+        </span>
+        <ChevronLeft size={18} aria-hidden="true" />
       </Link>
-      <Note tone="warn">{s.dataEraseWarning}</Note>
-      <div>
-        <Link className="qy-btn qy-btn--tonal" to="/settings/backup">
-          {s.dataErase}
-        </Link>
-      </div>
+      <Note>{s.dataNote}</Note>
     </Section>
   );
 }
 
 export function AboutSection() {
   return (
-    <Section title={s.aboutTitle} testId="settings-about">
-      <p className="qy-caption">
-        {s.aboutVersion}: <span dir="ltr">{__APP_VERSION__}</span>
-      </p>
+    <Section title={s.aboutTitle} icon={<Info size={18} />} testId="settings-about">
+      <div className="qy-row">
+        <span className="qy-muted">{s.aboutVersion}</span>
+        <span className="qy-code" dir="ltr">
+          {__APP_VERSION__}
+        </span>
+      </div>
       <Note>{s.licenseNote}</Note>
     </Section>
   );

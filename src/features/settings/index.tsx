@@ -7,7 +7,6 @@
  */
 
 import { useEffect } from 'react';
-import { t } from '../../i18n';
 import { applyFontScale } from './font';
 import { useStored } from './hooks';
 import { LockGate } from './lock';
@@ -30,11 +29,8 @@ export default function SettingsScreen() {
 
   return (
     <LockGate>
-      <div className="qy-stack" data-testid="settings-screen">
-        <div className="qy-stack" style={{ gap: 4 }}>
-          <h2>{t('settings.title')}</h2>
-          <p className="qy-caption">{s.pageIntro}</p>
-        </div>
+      <div className="qy-stack qy-stack--loose" data-testid="settings-screen">
+        <p className="qy-page-intro">{s.pageIntro}</p>
         <AppearanceSection />
         <BusinessSection />
         <CurrenciesSection />

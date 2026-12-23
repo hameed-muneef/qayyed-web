@@ -1,7 +1,16 @@
 /** Making the encrypted backup: a password, a recovery key shown once, and the file itself. */
 
-import { Button, MessageLine, Section, TextField, type Message } from '../../settings/public';
-import { useStored } from '../../settings/public';
+import { Copy, Download, KeyRound, TriangleAlert } from 'lucide-react';
+import { useState } from 'react';
+import {
+  Button,
+  CheckboxField,
+  MessageLine,
+  Section,
+  TextField,
+  useStored,
+  type Message,
+} from '../../settings/public';
 import { browserBookStorage, describeBook, readBook } from '../book';
 import {
   BackupRefusal,
@@ -13,7 +22,6 @@ import {
 import { saveBytes } from '../download';
 import { backupStateStore, recordBackup, type BackupState } from '../state';
 import { refusal, s } from '../strings';
-import { useState } from 'react';
 
 function codeOf(error: unknown): BackupRefusalCode {
   return error instanceof BackupRefusal ? error.code : 'bad-header';
@@ -94,9 +102,15 @@ export function ExportCard({ refresh }: { readonly refresh: () => void }) {
   };
 
   return (
-    <Section title={s.exportTitle} hint={s.exportExplain} testId="backup-export">
+    <Section
+      title={s.exportTitle}
+      hint={s.exportExplain}
+      icon={<KeyRound size={18} />}
+      testId="backup-export"
+    >
       <TextField
         label={s.password}
+        hint={s.passwordHint}
         value={password}
         onChange={setPassword}
         type="password"
@@ -112,40 +126,51 @@ export function ExportCard({ refresh }: { readonly refresh: () => void }) {
         testId="backup-password-repeat"
       />
       {skipped.length === 0 ? null : (
-        <p className="qy-warning">
-          {s.unreadableWarning} <span dir="ltr">{skipped.join(' · ')}</span>
-        </p>
+        <div className="qy-notice qy-notice--warning">
+          <TriangleAlert aria-hidden="true" />
+          <div>
+            {s.unreadableWarning} <span dir="ltr">{skipped.join(' · ')}</span>
+          </div>
+        </div>
       )}
       <MessageLine message={message} testId="backup-message" />
-      <div>
-        <Button onClick={() => void make()} disabled={busy} testId="backup-make">
-          {busy ? s.making : s.makeBackup}
-        </Button>
-      </div>
+      <Button
+        block
+        icon={<Download size={18} aria-hidden="true" />}
+        onClick={() => void make()}
+        disabled={busy}
+        testId="backup-make"
+      >
+        {busy ? s.making : s.makeBackup}
+      </Button>
 
       {recoveryKey === null ? null : (
-        <div className="qy-stack" data-testid="backup-recovery">
+        <div className="qy-card qy-card--flat qy-stack" data-testid="backup-recovery">
           <h3>{s.recoveryTitle}</h3>
-          <p className="qy-warning" role="note">
-            {s.recoveryOnce}
-          </p>
-          <code dir="ltr" className="qy-card" style={{ wordBreak: 'break-all', letterSpacing: 1 }}>
+          <div className="qy-notice qy-notice--warning">
+            <TriangleAlert aria-hidden="true" />
+            <div>{s.recoveryOnce}</div>
+          </div>
+          <code className="qy-key" dir="ltr">
             <span data-testid="backup-recovery-key">{recoveryKey}</span>
           </code>
-          <div className="qy-notice" style={{ gap: 8, alignItems: 'center' }}>
-            <Button tone="tonal" onClick={copy} testId="backup-recovery-copy">
+          <div className="qy-actions">
+            <Button
+              tone="tonal"
+              size="sm"
+              icon={<Copy size={16} aria-hidden="true" />}
+              onClick={copy}
+              testId="backup-recovery-copy"
+            >
               {s.recoveryCopy}
             </Button>
-            <label className="qy-notice" style={{ gap: 6, alignItems: 'center' }}>
-              <input
-                type="checkbox"
-                checked={acknowledged}
-                data-testid="backup-recovery-ack"
-                onChange={(event) => setAcknowledged(event.target.checked)}
-              />
-              <span className="qy-label">{s.recoveryAck}</span>
-            </label>
           </div>
+          <CheckboxField
+            label={s.recoveryAck}
+            checked={acknowledged}
+            onChange={setAcknowledged}
+            testId="backup-recovery-ack"
+          />
         </div>
       )}
     </Section>

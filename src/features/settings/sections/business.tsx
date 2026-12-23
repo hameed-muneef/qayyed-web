@@ -1,5 +1,6 @@
 /** The shop's identity: its name, the country it sells in, its own currency and the currency it also shows. */
 
+import { Save, Store } from 'lucide-react';
 import { useState } from 'react';
 import { CURRENCIES, currencyOf } from '../../../domain/currencies';
 import { COUNTRIES, countryName } from '../countries';
@@ -46,7 +47,7 @@ export function BusinessSection() {
   const bookCurrency = currencyOf(baseCurrencyOf(profile));
 
   return (
-    <Section title={s.profileTitle} testId="settings-business">
+    <Section title={s.profileTitle} icon={<Store size={18} />} testId="settings-business">
       <TextField
         label={s.profileName}
         value={name}
@@ -70,23 +71,26 @@ export function BusinessSection() {
       />
       <SelectField
         label={s.profileDisplayCurrency}
+        hint={s.profileDisplayHint}
         value={fxBase}
         options={DISPLAY_CURRENCY_OPTIONS}
         onChange={setFxBase}
         testId="settings-business-display"
       />
-      <p className="qy-caption">{s.profileDisplayHint}</p>
       {profile.createdAt > 0 && bookCurrency !== undefined ? (
         <p className="qy-caption">
           {countryName(profile.country)} — {bookCurrency.nameAr}
         </p>
       ) : null}
       <MessageLine message={message} testId="settings-business-message" />
-      <div>
-        <Button onClick={save} testId="settings-business-save">
-          {s.profileSave}
-        </Button>
-      </div>
+      <Button
+        onClick={save}
+        block
+        icon={<Save size={18} aria-hidden="true" />}
+        testId="settings-business-save"
+      >
+        {s.profileSave}
+      </Button>
     </Section>
   );
 }

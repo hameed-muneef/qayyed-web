@@ -5,9 +5,18 @@
  * memory so the merchant can undo the swap while he is still on the screen.
  */
 
+import { FileUp, ShieldCheck, TriangleAlert, Undo2 } from 'lucide-react';
 import { useState, type ChangeEvent } from 'react';
-import { Button, MessageLine, Note, Section, TextField, type Message } from '../../settings/public';
-import { useStored } from '../../settings/public';
+import {
+  Button,
+  CheckboxField,
+  MessageLine,
+  Note,
+  Section,
+  TextField,
+  useStored,
+  type Message,
+} from '../../settings/public';
 import { browserBookStorage, describeBook, replaceBook, restoreSnapshot, type BookSnapshot } from '../book';
 import {
   BackupRefusal,
@@ -116,30 +125,44 @@ export function RestoreCard({ refresh }: { readonly refresh: () => void }) {
   const described = payload === null ? null : describeBook(payload.stores);
 
   return (
-    <Section title={s.restoreTitle} hint={s.restoreExplain} testId="backup-restore">
-      <label className="qy-field">
-        <span className="qy-label">{s.chooseFile}</span>
-        <input
-          type="file"
-          accept=".qyb,application/octet-stream"
-          data-testid="backup-file"
-          onChange={(event) => void onFile(event)}
-        />
-      </label>
-      {fileName === '' ? null : (
-        <p className="qy-caption" dir="ltr">
-          {fileName}
-        </p>
-      )}
+    <Section
+      title={s.restoreTitle}
+      hint={s.restoreExplain}
+      icon={<FileUp size={18} />}
+      testId="backup-restore"
+    >
+      <div className="qy-field">
+        <span className="qy-field__label">{s.chooseFile}</span>
+        <label className="qy-dropzone">
+          <input
+            type="file"
+            className="qy-dropzone__input"
+            accept=".qyb,application/octet-stream"
+            data-testid="backup-file"
+            onChange={(event) => void onFile(event)}
+          />
+          <FileUp size={22} aria-hidden="true" />
+          <span className="qy-dropzone__text" dir="auto">
+            {fileName === '' ? s.chooseFileCta : fileName}
+          </span>
+        </label>
+        <span className="qy-field__hint">{s.chooseFileHint}</span>
+      </div>
 
       {summary === null ? null : (
-        <div className="qy-card qy-stack" data-testid="backup-summary">
-          <p className="qy-caption">
-            {s.fileStores}: {summary.stores} · {rowsText(summary.rows)}
-          </p>
-          <p className="qy-caption">
-            {s.fileDate}: <span dir="ltr">{new Date(summary.createdAt).toISOString().slice(0, 10)}</span>
-          </p>
+        <div className="qy-card qy-card--flat qy-stack" data-testid="backup-summary">
+          <div className="qy-row">
+            <span className="qy-muted">{s.fileStores}</span>
+            <span className="qy-amount">{summary.stores}</span>
+          </div>
+          <div className="qy-row">
+            <span className="qy-muted">{s.fileRows}</span>
+            <span>{rowsText(summary.rows)}</span>
+          </div>
+          <div className="qy-row">
+            <span className="qy-muted">{s.fileDate}</span>
+            <span className="qy-amount">{new Date(summary.createdAt).toISOString().slice(0, 10)}</span>
+          </div>
         </div>
       )}
 
@@ -171,69 +194,78 @@ export function RestoreCard({ refresh }: { readonly refresh: () => void }) {
             dir="ltr"
             testId="backup-secret"
           />
-          <div>
-            <Button
-              tone="tonal"
-              onClick={() => void verify()}
-              disabled={busy || secret === ''}
-              testId="backup-verify"
-            >
-              {busy ? s.verifying : s.verify}
-            </Button>
-          </div>
+          <Button
+            tone="tonal"
+            block
+            icon={<ShieldCheck size={18} aria-hidden="true" />}
+            onClick={() => void verify()}
+            disabled={busy || secret === ''}
+            testId="backup-verify"
+          >
+            {busy ? s.verifying : s.verify}
+          </Button>
         </div>
       )}
 
       {payload === null ? null : (
-        <div className="qy-stack qy-card" data-testid="backup-verified">
+        <div className="qy-card qy-card--flat qy-stack" data-testid="backup-verified">
           <h3>{s.swapTitle}</h3>
-          <p className="qy-caption">
-            {s.fileStores}: {payload.stores.length} ·{' '}
-            {rowsText(
-              payload.stores.reduce(
-                (total, store) => total + (Array.isArray(store.data) ? store.data.length : 1),
-                0,
-              ),
-            )}
-          </p>
-          {described === null ? null : (
-            <p className="qy-caption">
-              {described.name === '' ? '—' : described.name} · {described.currency}
-            </p>
-          )}
-          <p className="qy-warning">{s.swapWarning}</p>
-          <label className="qy-notice" style={{ gap: 6, alignItems: 'center' }}>
-            <input
-              type="checkbox"
-              checked={confirm}
-              data-testid="backup-swap-confirm"
-              onChange={(event) => setConfirm(event.target.checked)}
-            />
-            <span className="qy-label">{s.swapConfirm}</span>
-          </label>
-          <div>
-            <Button tone="rust" onClick={swap} testId="backup-swap">
-              {s.swap}
-            </Button>
+          <div className="qy-row">
+            <span className="qy-muted">{s.fileStores}</span>
+            <span className="qy-amount">{payload.stores.length}</span>
           </div>
+          <div className="qy-row">
+            <span className="qy-muted">{s.fileRows}</span>
+            <span>
+              {rowsText(
+                payload.stores.reduce(
+                  (total, store) => total + (Array.isArray(store.data) ? store.data.length : 1),
+                  0,
+                ),
+              )}
+            </span>
+          </div>
+          {described === null ? null : (
+            <div className="qy-row">
+              <span className="qy-muted">{s.fileName}</span>
+              <span>
+                {described.name === '' ? '—' : described.name} · {described.currency}
+              </span>
+            </div>
+          )}
+          <div className="qy-notice qy-notice--warning">
+            <TriangleAlert aria-hidden="true" />
+            <div>{s.swapWarning}</div>
+          </div>
+          <CheckboxField
+            label={s.swapConfirm}
+            checked={confirm}
+            onChange={setConfirm}
+            testId="backup-swap-confirm"
+          />
+          <Button tone="rust" block onClick={swap} testId="backup-swap">
+            {s.swap}
+          </Button>
         </div>
       )}
 
       <MessageLine message={message} testId="backup-message" />
 
       {undo === null ? null : (
-        <div>
-          <Button tone="tonal" onClick={undoSwap} testId="backup-undo">
-            {s.undo}
-          </Button>
-        </div>
+        <Button
+          tone="tonal"
+          block
+          icon={<Undo2 size={18} aria-hidden="true" />}
+          onClick={undoSwap}
+          testId="backup-undo"
+        >
+          {s.undo}
+        </Button>
       )}
 
-      <div>
-        <Button tone="tonal" onClick={reset} testId="backup-reset">
-          {s.chooseFile}
-        </Button>
-      </div>
+      <Button tone="ghost" size="sm" onClick={reset} testId="backup-reset">
+        {s.chooseAnother}
+      </Button>
       <Note>{s.kotlinNote}</Note>
     </Section>
   );

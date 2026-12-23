@@ -1,5 +1,6 @@
 /** Which currencies the book keeps, and how many decimals each one is printed with. */
 
+import { Coins, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { CURRENCIES, currencyOf, exponentOf } from '../../../domain/currencies';
 import { Button, MessageLine, Section, SelectField, type Message } from '../fields';
@@ -42,23 +43,34 @@ export function CurrenciesSection() {
   };
 
   return (
-    <Section title={s.currenciesTitle} hint={s.currenciesHint} testId="settings-currencies">
-      <ul className="qy-stack" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+    <Section
+      title={s.currenciesTitle}
+      hint={s.currenciesHint}
+      icon={<Coins size={18} />}
+      testId="settings-currencies"
+    >
+      <ul className="qy-stack qy-list-plain">
         {current
           .filter((row) => row.enabled)
           .map((row) => {
             const currency = currencyOf(row.code);
             const isBase = row.code === base;
             return (
-              <li key={row.code} className="qy-stack" style={{ gap: 4 }}>
-                <div className="qy-notice" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span>
-                    <strong>{row.code}</strong> <span className="qy-muted">{currency?.nameAr ?? ''}</span>
+              <li
+                key={row.code}
+                className="qy-card qy-card--flat qy-stack"
+                data-testid={'settings-currency-' + row.code}
+              >
+                <div className="qy-row">
+                  <span className="qy-inline">
+                    <strong>{row.code}</strong>
+                    <span className="qy-muted">{currency?.nameAr ?? ''}</span>
                     {isBase ? <span className="qy-chip">{s.currenciesBase}</span> : null}
                   </span>
                   {isBase ? null : (
                     <Button
-                      tone="tonal"
+                      tone="ghost"
+                      size="sm"
                       onClick={() => toggle(row.code, false)}
                       testId={'settings-currency-off-' + row.code}
                     >
@@ -67,7 +79,7 @@ export function CurrenciesSection() {
                   )}
                 </div>
                 <label className="qy-field">
-                  <span className="qy-label">
+                  <span className="qy-field__label">
                     {s.currenciesDecimals} ({row.code})
                   </span>
                   <input
@@ -87,7 +99,7 @@ export function CurrenciesSection() {
       {off.length === 0 ? null : (
         <div className="qy-stack">
           <SelectField
-            label={s.currenciesTitle}
+            label={s.currenciesAddLabel}
             value={pick}
             options={[
               { value: '', label: '— اختر عملة —' },
@@ -99,20 +111,20 @@ export function CurrenciesSection() {
             onChange={setPick}
             testId="settings-currency-pick"
           />
-          <div>
-            <Button
-              tone="tonal"
-              disabled={pick === ''}
-              onClick={() => {
-                if (pick === '') return;
-                toggle(pick, true);
-                setPick('');
-              }}
-              testId="settings-currency-add"
-            >
-              {s.currenciesTurnOn}
-            </Button>
-          </div>
+          <Button
+            tone="tonal"
+            block
+            icon={<Plus size={18} aria-hidden="true" />}
+            disabled={pick === ''}
+            onClick={() => {
+              if (pick === '') return;
+              toggle(pick, true);
+              setPick('');
+            }}
+            testId="settings-currency-add"
+          >
+            {s.currenciesTurnOn}
+          </Button>
         </div>
       )}
 
