@@ -2,7 +2,8 @@ import { useMemo, type ReactNode } from 'react';
 import { ArrowDownLeft, ArrowUpRight, HandCoins, Users, Wallet } from 'lucide-react';
 import { formatIn, type Minor } from '../../domain/money';
 import { todayIso } from '../../lib/dates';
-import { t } from '../../i18n';
+import { t, type StringKey } from '../../i18n';
+import { useMode } from '../../i18n/mode';
 import { Link } from '../../app/router';
 import { allocationsStore, entriesStore, partiesStore } from '../debts/store';
 import { useStored } from '../debts/useStored';
@@ -99,6 +100,8 @@ function SummaryCard({
 }
 
 export default function HomeScreen() {
+  const mode = useMode();
+  const tx = (key: StringKey): string => t(key, mode);
   const parties = useStored(partiesStore);
   const entries = useStored(entriesStore);
   const allocations = useStored(allocationsStore);
@@ -137,7 +140,7 @@ export default function HomeScreen() {
     <div className="qy-stack" data-testid="home-screen">
       {damaged ? (
         <p className="qy-strip" role="alert" data-testid="home-damaged">
-          <span className="qy-strip__body">{t('home.damaged')}</span>
+          <span className="qy-strip__body">{tx('home.damaged')}</span>
         </p>
       ) : null}
 
@@ -145,11 +148,11 @@ export default function HomeScreen() {
         <Link to="/debts" className="qy-strip" data-testid="home-overdue">
           <HandCoins aria-hidden="true" />
           <span className="qy-strip__body">
-            <span className="qy-strip__title">{t('home.collectToday')}</span>
+            <span className="qy-strip__title">{tx('home.collectToday')}</span>
             <span>
               {String(overdue.length) +
                 ' ' +
-                (overdue.length === 1 ? t('home.overdueOne') : t('home.overdueMany'))}
+                (overdue.length === 1 ? tx('home.overdueOne') : tx('home.overdueMany'))}
             </span>
           </span>
         </Link>
@@ -161,12 +164,12 @@ export default function HomeScreen() {
             <span className="qy-hollow__icon" aria-hidden="true">
               <Users size={22} />
             </span>
-            <p className="qy-hollow__title">{t('home.emptyTitle')}</p>
-            <p className="qy-hollow__body">{t('home.emptyBody')}</p>
+            <p className="qy-hollow__title">{tx('home.emptyTitle')}</p>
+            <p className="qy-hollow__body">{tx('home.emptyBody')}</p>
           </div>
           <div className="qy-actions" style={{ justifyContent: 'center', marginTop: 'var(--qy-s-3)' }}>
             <Link to="/debts" className="qy-btn qy-btn--primary">
-              {t('home.addPerson')}
+              {tx('home.addPerson')}
             </Link>
           </div>
         </section>
@@ -174,28 +177,28 @@ export default function HomeScreen() {
         <>
           <SummaryCard
             tone="teal"
-            label={t('home.owedToMe')}
+            label={tx('home.owedToMe')}
             glyph={<ArrowDownLeft />}
             rows={receivable}
-            many={t('home.openMany')}
-            one={t('home.openOne')}
-            two={t('home.openTwo')}
+            many={tx('home.openMany')}
+            one={tx('home.openOne')}
+            two={tx('home.openTwo')}
           />
           <SummaryCard
             tone="rust"
-            label={t('home.iOwe')}
+            label={tx('home.iOwe')}
             glyph={<ArrowUpRight />}
             rows={payable}
-            many={t('home.openMany')}
-            one={t('home.openOne')}
-            two={t('home.openTwo')}
+            many={tx('home.openMany')}
+            one={tx('home.openOne')}
+            two={tx('home.openTwo')}
           />
           <div className="qy-split">
             <Link to="/debts" className="qy-btn qy-btn--primary qy-btn--cta" data-testid="home-new-debt">
-              {t('home.newDebt')}
+              {tx('home.newDebt')}
             </Link>
             <Link to="/debts" className="qy-btn qy-btn--teal qy-btn--cta" data-testid="home-new-payment">
-              {t('home.recordPayment')}
+              {tx('home.recordPayment')}
             </Link>
           </div>
         </>
@@ -203,13 +206,13 @@ export default function HomeScreen() {
 
       <section className="qy-surface" data-testid="home-recent">
         <div className="qy-card-head">
-          <h2 className="qy-card-head__title">{t('home.recent')}</h2>
+          <h2 className="qy-card-head__title">{tx('home.recent')}</h2>
           <Link to="/debts" className="qy-btn qy-btn--ghost qy-btn--sm">
-            {t('home.recentAll')}
+            {tx('home.recentAll')}
           </Link>
         </div>
         {recent.length === 0 ? (
-          <p className="qy-hollow__body">{t('home.noRows')}</p>
+          <p className="qy-hollow__body">{tx('home.noRows')}</p>
         ) : (
           <ul className="qy-tx-list">
             {recent.map(({ entry, party, allocated }) => {

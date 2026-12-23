@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { ChevronRight, Home, PieChart, Settings, Users, Wallet } from 'lucide-react';
-import { t } from '../i18n';
+import { t, type StringKey } from '../i18n';
+import { useMode } from '../i18n/mode';
 import { NAV_ROUTES, routeFor, type NavIcon } from './routes';
 import { Link, useRouter } from './router';
 import './shell.css';
@@ -29,6 +30,7 @@ function naturalWidth(label: HTMLElement): number {
 
 /** The shape of a screen while its code is still on the way: the same blocks, greyed, so nothing jumps. */
 function ScreenSkeleton() {
+  const mode = useMode();
   return (
     <div className="qy-stack" aria-busy="true" data-testid="screen-loading">
       <div className="qy-card qy-stack">
@@ -38,13 +40,17 @@ function ScreenSkeleton() {
       </div>
       <div className="qy-skeleton qy-skeleton--card" />
       <div className="qy-skeleton qy-skeleton--card" />
-      <span className="qy-visually-hidden">{t('common.loading')}</span>
+      <span className="qy-visually-hidden">{t('common.loading', mode)}</span>
     </div>
   );
 }
 
 export function AppShell() {
   const { path, navigate } = useRouter();
+  // The book this shell is drawing. Every label below is resolved with it, so switching the book renames the
+  // bar and the title without a screen having to know about it.
+  const mode = useMode();
+  const tx = (key: StringKey): string => t(key, mode);
   const route = routeFor(path);
   const Screen = route.component;
   const parent = route.parent;
@@ -104,7 +110,7 @@ export function AppShell() {
               you are. The icon is the launcher icon, not a header ornament, so it is not here. */}
           <span className="qy-topbar__brand">{t('app.name')}</span>
           <span className="qy-topbar__rule" aria-hidden="true" />
-          <h1 className="qy-topbar__title">{t(route.titleKey)}</h1>
+          <h1 className="qy-topbar__title">{tx(route.titleKey)}</h1>
         </div>
       </header>
 
@@ -116,7 +122,7 @@ export function AppShell() {
 
       <nav
         className="qy-nav"
-        aria-label={t('nav.label')}
+        aria-label={tx('nav.label')}
         data-compact={compact ? 'true' : 'false'}
         ref={navRef}
       >
@@ -133,7 +139,7 @@ export function AppShell() {
               <span className="qy-nav__pill">
                 <Icon className="qy-nav__icon" aria-hidden="true" />
               </span>
-              <span className="qy-nav__label">{t(item.nav?.labelKey ?? 'nav.home')}</span>
+              <span className="qy-nav__label">{tx(item.nav?.labelKey ?? 'nav.home')}</span>
             </Link>
           );
         })}

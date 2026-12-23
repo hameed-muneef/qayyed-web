@@ -3,7 +3,8 @@ import { formatIn, type Minor } from '../../domain/money';
 import type { LedgerEntry, Party } from '../../domain/types';
 import { statementOf, type StatementRow } from './selectors';
 import { currencyLabel, formatDay } from './format';
-import { S } from './strings';
+import { S, statementWords } from './strings';
+import { useMode } from '../../i18n/mode';
 
 /**
  * The statement, drawn as the document the Compose app exports.
@@ -25,25 +26,25 @@ interface Props {
 
 type Period = 'month' | 'all';
 
-/** The word beside a running balance, from Unsigned.kt: the role is named, never the reader. */
-function balanceWord(side: LedgerEntry['side'], balance: Minor): string {
-  if (balance === 0) return '';
-  if (side === 'RECEIVABLE') return balance > 0 ? 'دين عنده' : 'رصيد';
-  return balance > 0 ? 'دين للمورد' : 'دين على المورد';
-}
-
-function rowLabel(row: StatementRow, all: readonly LedgerEntry[]): string {
+function rowLabel(
+  row: StatementRow,
+  all: readonly LedgerEntry[],
+  words: ReturnType<typeof statementWords>,
+): string {
   const entry = row.entry;
-  if (entry.type === 'DEBT') return S.typeDebt;
-  if (entry.type === 'PAYMENT') return S.typePayment;
+  if (entry.type === 'DEBT') return words.debtLabel;
+  if (entry.type === 'PAYMENT') return words.paymentLabel;
   const target = all.find((candidate) => candidate.id === entry.reversesEntryId);
-  const word = target === undefined ? '' : target.type === 'DEBT' ? S.typeDebt : S.typePayment;
+  const word = target === undefined ? '' : target.type === 'DEBT' ? words.debtLabel : words.paymentLabel;
   return word === ''
     ? S.typeReversal
     : S.typeReversal + ' ' + word + ' ' + formatDay(target?.entryDate ?? '');
 }
 
 export function StatementTable({ party, entries }: Props) {
+  // Whose book this statement belongs to. The words follow it; the columns do not, because they are the
+  // document's own headers in both books.
+  const words = statementWords(useMode() === 'personal');
   const statement = useMemo(() => statementOf(entries, party.id), [entries, party.id]);
   const currencies = useMemo(() => {
     const seen: string[] = [];
@@ -81,8 +82,8 @@ export function StatementTable({ party, entries }: Props) {
         <div className="qy-stmt__chips" role="group" aria-label={S.statement}>
           {(
             [
-              { id: 'month', label: 'هذا الشهر' },
-              { id: 'all', label: 'كل الفترة' },
+              { id: 'month', label: S.stmt.periodMonth },
+              { id: 'all', label: S.stmt.periodAll },
             ] as const
           ).map((item) => (
             <button
@@ -97,7 +98,7 @@ export function StatementTable({ party, entries }: Props) {
           ))}
         </div>
         {currencies.length > 1 ? (
-          <div className="qy-stmt__chips" role="group" aria-label="العملة">
+          <div className="qy-stmt__chips" role="group" aria-label={S.stmt.currencyLabel}>
             {currencies.map((code) => (
               <button
                 key={code}
@@ -117,30 +118,30 @@ export function StatementTable({ party, entries }: Props) {
         <table className="qy-stmt__table">
           <thead>
             <tr>
-              <th scope="col">التاريخ</th>
-              <th scope="col">الرقم</th>
-              <th scope="col">البيان</th>
-              <th scope="col">ما تم دفعه</th>
-              <th scope="col">دين</th>
-              <th scope="col">الرصيد بعد الحركة</th>
-              <th scope="col">حالة الرصيد</th>
-              <th scope="col">إلغاء</th>
+              <th scope="col">{S.stmt.colDate}</th>
+              <th scope="col">{S.stmt.colReference}</th>
+              <th scope="col">{S.stmt.colStatement}</th>
+              <th scope="col">{S.stmt.colPaid}</th>
+              <th scope="col">{S.stmt.colDebt}</th>
+              <th scope="col">{S.stmt.colRunning}</th>
+              <th scope="col">{S.stmt.colBalanceWord}</th>
+              <th scope="col">{S.stmt.colCancel}</th>
             </tr>
           </thead>
           <tbody>
             <tr className="qy-stmt__open">
-              <td className="num" data-label="التاريخ" />
-              <td className="num" data-label="الرقم" />
-              <td className="wide" data-label="البيان">
+              <td className="num" data-label={S.stmt.colDate} />
+              <td className="num" data-label={S.stmt.colReference} />
+              <td className="wide" data-label={S.stmt.colStatement}>
                 رصيد سابق
               </td>
-              <td className="num" data-label="ما تم دفعه" />
-              <td className="num" data-label="دين" />
-              <td className="num" data-label="الرصيد بعد الحركة">
+              <td className="num" data-label={S.stmt.colPaid} />
+              <td className="num" data-label={S.stmt.colDebt} />
+              <td className="num" data-label={S.stmt.colRunning}>
                 {formatIn(active, opening)}
               </td>
-              <td data-label="حالة الرصيد">{balanceWord(side, opening)}</td>
-              <td data-label="إلغاء" />
+              <td data-label={S.stmt.colBalanceWord}>{words.rowWord(side, opening)}</td>
+              <td data-label={S.stmt.colCancel} />
             </tr>
             {rows.map((row) => {
               const entry = row.entry;
@@ -152,28 +153,28 @@ export function StatementTable({ party, entries }: Props) {
                   data-testid="statement-row"
                   className={row.reversed ? 'is-void' : undefined}
                 >
-                  <td className="num" data-label="التاريخ">
+                  <td className="num" data-label={S.stmt.colDate}>
                     {formatDay(entry.entryDate)}
                   </td>
-                  <td className="num" data-label="الرقم">
+                  <td className="num" data-label={S.stmt.colReference}>
                     {entry.reference}
                   </td>
-                  <td className="wide" data-label="البيان">
+                  <td className="wide" data-label={S.stmt.colStatement}>
                     {entry.description === null
-                      ? rowLabel(row, entries)
-                      : rowLabel(row, entries) + ' · ' + entry.description}
+                      ? rowLabel(row, entries, words)
+                      : rowLabel(row, entries, words) + ' · ' + entry.description}
                   </td>
-                  <td className="num" data-label="ما تم دفعه">
+                  <td className="num" data-label={S.stmt.colPaid}>
                     {isPayment ? formatIn(entry.currency, entry.amountMinor) : ''}
                   </td>
-                  <td className="num" data-label="دين">
+                  <td className="num" data-label={S.stmt.colDebt}>
                     {isDebt ? formatIn(entry.currency, entry.amountMinor) : ''}
                   </td>
-                  <td className="num" data-label="الرصيد بعد الحركة">
+                  <td className="num" data-label={S.stmt.colRunning}>
                     {formatIn(entry.currency, row.balance)}
                   </td>
-                  <td data-label="حالة الرصيد">{balanceWord(entry.side, row.balance)}</td>
-                  <td data-label="إلغاء">{entry.type === 'REVERSAL' ? S.typeReversal : ''}</td>
+                  <td data-label={S.stmt.colBalanceWord}>{words.rowWord(entry.side, row.balance)}</td>
+                  <td data-label={S.stmt.colCancel}>{entry.type === 'REVERSAL' ? S.typeReversal : ''}</td>
                 </tr>
               );
             })}
@@ -181,13 +182,13 @@ export function StatementTable({ party, entries }: Props) {
           <tfoot>
             <tr className="qy-stmt__total">
               <td className="wide only-wide" colSpan={5}>
-                {'الرصيد النهائي' + ' · ' + currencyLabel(active)}
+                {S.stmt.closing + ' · ' + currencyLabel(active)}
               </td>
-              <td className="num" data-label="الرصيد النهائي">
+              <td className="num" data-label={S.stmt.closing}>
                 {formatIn(active, closing)}
               </td>
               <td colSpan={2}>
-                <span className="qy-chip">{balanceWord(side, closing)}</span>
+                <span className="qy-chip">{words.closingLabel(side, closing)}</span>
               </td>
             </tr>
           </tfoot>

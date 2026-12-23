@@ -1,0 +1,57 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * The two books. The personal book says its own words for the same screens: the debt, not a customer or a
+ * supplier (Strings.kt, object P). Nothing else moves: every feature stays in both books, budgets included.
+ */
+
+async function switchTo(page: Page, mode: 'business' | 'personal'): Promise<void> {
+  await page.goto('/#/settings');
+  await page.getByTestId(`settings-mode-${mode}`).click();
+  await expect(page.getByTestId(`settings-mode-${mode}`)).toHaveAttribute('aria-pressed', 'true');
+}
+
+test('the business book names the two sides for a customer and a supplier', async ({ page }) => {
+  await page.goto('/#/');
+  await expect(page.getByTestId('home-screen')).toContainText('لك عند العملاء');
+  await expect(page.getByTestId('home-screen')).toContainText('عليك للموردين');
+
+  await page.goto('/#/debts');
+  await expect(page.getByTestId('debts-filters')).toContainText('العملاء');
+  await expect(page.getByTestId('debts-filters')).toContainText('الموردون');
+});
+
+test('the personal book names the debt instead, on the same screens', async ({ page }) => {
+  await switchTo(page, 'personal');
+
+  await page.goto('/#/');
+  await expect(page.getByTestId('home-screen')).toContainText('ديون لي');
+  await expect(page.getByTestId('home-screen')).toContainText('ديون علي');
+  await expect(page.getByTestId('home-screen')).not.toContainText('العملاء');
+
+  await page.goto('/#/debts');
+  await expect(page.getByTestId('debts-filters')).toContainText('عليهم دين');
+  await expect(page.getByTestId('debts-filters')).toContainText('لهم دين');
+  await expect(page.getByTestId('debts-filters')).not.toContainText('الموردون');
+});
+
+test('the personal book keeps every tab, budgets included', async ({ page }) => {
+  await switchTo(page, 'personal');
+  const nav = page.getByRole('navigation');
+  await expect(nav).toContainText('الرئيسية');
+  await expect(nav).toContainText('الديون');
+  await expect(nav).toContainText('الصندوق');
+  await expect(nav).toContainText('الميزانيات');
+  await page.goto('/#/budgets');
+  await expect(page.getByTestId('budgets-screen')).toBeVisible();
+});
+
+test('switching back to the business book brings the shop words back', async ({ page }) => {
+  await switchTo(page, 'personal');
+  await page.goto('/#/');
+  await expect(page.getByTestId('home-screen')).toContainText('ديون لي');
+
+  await switchTo(page, 'business');
+  await page.goto('/#/');
+  await expect(page.getByTestId('home-screen')).toContainText('لك عند العملاء');
+});

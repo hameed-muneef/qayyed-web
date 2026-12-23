@@ -8,7 +8,8 @@ import { useStored } from './useStored';
 import { balancesByParty, openDebts, searchParties } from './selectors';
 import { addParty } from './write';
 import { firstBroken } from './audit';
-import { REFUSALS, S, type RefusalCode } from './strings';
+import { partyWords, REFUSALS, S, type RefusalCode } from './strings';
+import { useMode } from '../../i18n/mode';
 import { currencyLabel, formatDay } from './format';
 import { PartyView } from './PartyView';
 import { EntryView } from './EntryView';
@@ -22,12 +23,16 @@ type View =
   | { readonly kind: 'party'; readonly partyId: string }
   | { readonly kind: 'entry'; readonly entryId: string; readonly partyId: string };
 
-const FILTERS: readonly { readonly id: Filter; readonly label: string }[] = [
-  { id: 'all', label: S.filters.all },
-  { id: 'customers', label: S.filters.customers },
-  { id: 'suppliers', label: S.filters.suppliers },
-  { id: 'archived', label: S.filters.archived },
-];
+/** The filter row, in this book's words: the personal book names the two lists for the debt. */
+function filtersFor(personal: boolean): readonly { readonly id: Filter; readonly label: string }[] {
+  const words = partyWords(personal);
+  return [
+    { id: 'all', label: S.filters.all },
+    { id: 'customers', label: words.debtors },
+    { id: 'suppliers', label: words.creditors },
+    { id: 'archived', label: S.filters.archived },
+  ];
+}
 
 export default function DebtsScreen() {
   const parties = useStored(partiesStore);
@@ -59,6 +64,8 @@ function DebtsList({
   readonly parties: readonly Party[];
   readonly onOpenParty: (partyId: string) => void;
 }) {
+  const mode = useMode();
+  const words = partyWords(mode === 'personal');
   const entries = useStored(entriesStore);
   const allocations = useStored(allocationsStore);
   const [tab, setTab] = useState<Tab>('parties');
@@ -123,8 +130,8 @@ function DebtsList({
 
       {tab === 'parties' ? (
         <>
-          <div className="qy-debts__filters">
-            {FILTERS.map((item) => (
+          <div className="qy-debts__filters" data-testid="debts-filters">
+            {filtersFor(mode === 'personal').map((item) => (
               <button
                 key={item.id}
                 type="button"
@@ -178,8 +185,8 @@ function DebtsList({
                   <span className="qy-debts__rowmain">
                     <span className="qy-debts__name">{party.name}</span>
                     <span className="qy-debts__tags">
-                      {party.isCustomer ? <span className="qy-debts__tag">{S.customerTag}</span> : null}
-                      {party.isSupplier ? <span className="qy-debts__tag">{S.supplierTag}</span> : null}
+                      {party.isCustomer ? <span className="qy-debts__tag">{words.partyDebtor}</span> : null}
+                      {party.isSupplier ? <span className="qy-debts__tag">{words.partyCreditor}</span> : null}
                       {party.archivedAt === null ? null : (
                         <span className="qy-debts__tag qy-debts__tag--warn">{S.archivedTag}</span>
                       )}
@@ -187,7 +194,7 @@ function DebtsList({
                   </span>
                   <span className="qy-debts__amounts">
                     {(balances.get(party.id) ?? []).length === 0 ? (
-                      <span className="qy-caption">{S.noBalance}</span>
+                      <span className="qy-caption">{words.noBalance}</span>
                     ) : (
                       (balances.get(party.id) ?? []).map((row) => (
                         <span
@@ -339,6 +346,7 @@ function AddPartyForm({
   readonly onClose: () => void;
   readonly onSaved: (party: Party) => void;
 }) {
+  const words = partyWords(useMode() === 'personal');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [isCustomer, setIsCustomer] = useState(true);
@@ -386,7 +394,7 @@ function AddPartyForm({
           checked={isCustomer}
           onChange={(event) => setIsCustomer(event.target.checked)}
         />
-        <span>{S.roleCustomer}</span>
+        <span>{words.partyDebtor}</span>
       </label>
       <label className="qy-debts__check">
         <input
@@ -394,7 +402,7 @@ function AddPartyForm({
           checked={isSupplier}
           onChange={(event) => setIsSupplier(event.target.checked)}
         />
-        <span>{S.roleSupplier}</span>
+        <span>{words.partyCreditor}</span>
       </label>
 
       {refusal === null ? null : (

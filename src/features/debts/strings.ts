@@ -5,6 +5,8 @@
  * Every refusal the write path can return has a line here, so a merchant never sees a code or a blank.
  */
 
+import type { LedgerEntry } from '../../domain/types';
+
 export const S = {
   title: 'الديون والأشخاص',
   subtitle: 'سجّل الدين والسداد، واعرف رصيد كل شخص بعملته.',
@@ -118,6 +120,28 @@ export const S = {
   ageDays: 'يوم',
   dueOn: 'الاستحقاق',
   overdue: 'متأخر',
+
+  // The statement document, word for word from StatementPdf.kt / Unsigned.kt. Kept here rather than in the
+  // component so the personal book can say its own words (PersonalWords) without touching the layout.
+  stmt: {
+    periodMonth: 'هذا الشهر',
+    periodAll: 'كل الفترة',
+    periodLabel: 'الفترة',
+    currencyLabel: 'العملة',
+    colDate: 'التاريخ',
+    colReference: 'الرقم',
+    colStatement: 'البيان',
+    colPaid: 'ما تم دفعه',
+    colDebt: 'دين',
+    colRunning: 'الرصيد بعد الحركة',
+    colBalanceWord: 'حالة الرصيد',
+    colCancel: 'إلغاء',
+    closing: 'الرصيد النهائي',
+    wordOwedToThem: 'دين عنده',
+    wordCredit: 'رصيد',
+    wordOwedToSupplier: 'دين للمورد',
+    wordOwedBySupplier: 'دين على المورد',
+  },
 } as const;
 
 export type RefusalCode =
@@ -147,6 +171,93 @@ export type RefusalCode =
   | 'allocationWrongAccount'
   | 'allocationMissing'
   | 'phoneTooLong';
+
+/**
+ * The personal book's words for the parts of a screen that name a customer or a supplier. Word for word from
+ * the Compose app (Strings.kt, object P, lines 1434–1477): the party lists are named for the debt, «عليهم دين»
+ * and «لهم دين», one person is «عليه دين» or «له دين», and a balance of exactly zero is «الحساب مصفى».
+ */
+export const PERSONAL = {
+  debtors: 'عليهم دين',
+  creditors: 'لهم دين',
+  partyDebtor: 'عليه دين',
+  partyCreditor: 'له دين',
+  settledAccount: 'الحساب مصفى',
+  walletBalance: 'رصيد المحفظة',
+  paymentWord: 'دفعة',
+} as const;
+
+/** The words a party list shows, in this book. Only the names change; every feature stays. */
+export function partyWords(personal: boolean): {
+  readonly debtors: string;
+  readonly creditors: string;
+  readonly partyDebtor: string;
+  readonly partyCreditor: string;
+  readonly noBalance: string;
+} {
+  if (!personal) {
+    return {
+      debtors: S.filters.customers,
+      creditors: S.filters.suppliers,
+      partyDebtor: S.customerTag,
+      partyCreditor: S.supplierTag,
+      noBalance: S.noBalance,
+    };
+  }
+  return {
+    debtors: PERSONAL.debtors,
+    creditors: PERSONAL.creditors,
+    partyDebtor: PERSONAL.partyDebtor,
+    partyCreditor: PERSONAL.partyCreditor,
+    noBalance: PERSONAL.settledAccount,
+  };
+}
+
+/**
+ * The words of one statement. Same shape as StatementExport.words(personal) in the Compose app
+ * (app/src/main/kotlin/app/qayyid/data/StatementExport.kt:144): the business book names the reader's side of
+ * each row, the personal book says only what the row is, because its party is neither a customer nor a
+ * supplier. A row at zero stands neither way and carries no word, in either book.
+ */
+export interface StatementWordSet {
+  readonly debtLabel: string;
+  readonly paymentLabel: string;
+  readonly walletLabel: string;
+  rowWord(side: LedgerEntry['side'], minor: number): string;
+  closingLabel(side: LedgerEntry['side'], minor: number): string;
+}
+
+export function statementWords(personal: boolean): StatementWordSet {
+  if (!personal) {
+    return {
+      debtLabel: S.typeDebt,
+      paymentLabel: S.typePayment,
+      walletLabel: S.stmt.closing,
+      rowWord: (side, minor) => businessWord(side, minor),
+      closingLabel: () => S.stmt.closing,
+    };
+  }
+  return {
+    debtLabel: S.stmt.colDebt,
+    paymentLabel: PERSONAL.paymentWord,
+    walletLabel: PERSONAL.walletBalance,
+    rowWord: (side, minor) => personalWord(side, minor),
+    closingLabel: (side, minor) => personalWord(side, minor) || PERSONAL.settledAccount,
+  };
+}
+
+/** The business book names the reader's side of the figure, exactly as Unsigned.kt does. */
+function businessWord(side: LedgerEntry['side'], minor: number): string {
+  if (minor === 0) return '';
+  if (side === 'RECEIVABLE') return minor > 0 ? S.stmt.wordOwedToThem : S.stmt.wordCredit;
+  return minor > 0 ? S.stmt.wordOwedToSupplier : S.stmt.wordOwedBySupplier;
+}
+
+/** The personal book names the debt's direction, read off the figure the way PersonalWords.kt does it. */
+function personalWord(side: LedgerEntry['side'], minor: number): string {
+  if (minor === 0) return '';
+  return (side === 'RECEIVABLE') === minor > 0 ? PERSONAL.partyDebtor : PERSONAL.partyCreditor;
+}
 
 /** One Arabic line per refusal. Plain words, and each says what to change. */
 export const REFUSALS: Record<RefusalCode, string> = {
