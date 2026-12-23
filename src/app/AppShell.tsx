@@ -1,17 +1,16 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
-import { ChevronRight, Home, PieChart, Settings, Users, Wallet } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
+import { Icon, NAV_ICON } from '../components/icon';
 import { t } from '../i18n';
-import { NAV_ROUTES, routeFor, type NavIcon } from './routes';
+import { NAV_ROUTES, routeFor } from './routes';
 import { Link, useRouter } from './router';
 import './shell.css';
 
-const ICONS: Record<NavIcon, typeof Home> = {
-  home: Home,
-  cashbook: Wallet,
-  budgets: PieChart,
-  debts: Users,
-  settings: Settings,
-};
+/**
+ * The bar's glyphs come from `components/icon.tsx`, not from here: the five destinations are the place a
+ * merchant learns the set, so their metaphors are decided once for the whole app. See NAV_ICON for why each
+ * one is the shape it is.
+ */
 
 /**
  * The width one label needs on a single line, measured on a copy so the real label keeps its layout.
@@ -101,7 +100,7 @@ export function AppShell() {
               data-testid="topbar-back"
               onClick={() => navigate(parent)}
             >
-              <ChevronRight size={22} aria-hidden="true" />
+              <Icon glyph={ChevronRight} size="xl" />
             </button>
           )}
           <h1 className="qy-topbar__title">{t(route.titleKey)}</h1>
@@ -122,7 +121,7 @@ export function AppShell() {
         ref={navRef}
       >
         {NAV_ROUTES.map((item) => {
-          const Icon = ICONS[item.nav?.icon ?? 'home'];
+          const glyph = NAV_ICON[item.nav?.icon ?? 'home'];
           const current = item.path === path;
           return (
             <Link
@@ -132,7 +131,7 @@ export function AppShell() {
               aria-current={current ? 'page' : undefined}
             >
               <span className="qy-nav__pill">
-                <Icon className="qy-nav__icon" aria-hidden="true" />
+                <Icon glyph={glyph} size="xl" className="qy-nav__icon" />
               </span>
               <span className="qy-nav__label">{t(item.nav?.labelKey ?? 'nav.home')}</span>
             </Link>

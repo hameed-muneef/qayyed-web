@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ArrowDownLeft, ArrowUpRight, Check, Plus, Undo2, Users, Wallet } from 'lucide-react';
+import { BookOpen, Check, Plus, Undo2 } from 'lucide-react';
+import { Icon, MOVEMENT_ICON } from '../../components/icon';
 import { absAmount, formatIn } from '../../domain/money';
 import { todayIso } from '../../lib/dates';
 import type { Allocation, LedgerEntry, Party } from '../../domain/types';
@@ -63,13 +64,9 @@ function movementWord(entry: LedgerEntry): string {
 }
 
 function movementIcon(entry: LedgerEntry): ReactNode {
-  if (entry.type === 'PAYMENT') return <Wallet size={18} aria-hidden="true" />;
-  if (entry.type === 'REVERSAL') return <Undo2 size={18} aria-hidden="true" />;
-  return entry.side === 'RECEIVABLE' ? (
-    <ArrowDownLeft size={18} aria-hidden="true" />
-  ) : (
-    <ArrowUpRight size={18} aria-hidden="true" />
-  );
+  if (entry.type === 'REVERSAL') return <Icon glyph={MOVEMENT_ICON.reversal} />;
+  if (entry.type === 'PAYMENT') return <Icon glyph={MOVEMENT_ICON.payment} />;
+  return <Icon glyph={entry.side === 'RECEIVABLE' ? MOVEMENT_ICON.receivable : MOVEMENT_ICON.payable} />;
 }
 
 /** One currency's two sides and what is left between them. Two currencies are never one card. */
@@ -185,8 +182,7 @@ export default function HomeScreen() {
       {saved === null ? null : (
         <section className="qy-card qy-stack" data-testid="home-saved" role="status">
           <p className="qy-inline">
-            <Check size={16} aria-hidden="true" />
-            {savedLine(saved.reference)}
+            <Icon glyph={Check} size="sm" /> {savedLine(saved.reference)}
           </p>
           <div className="qy-home__actions">
             <button
@@ -196,7 +192,7 @@ export default function HomeScreen() {
               disabled={!undoOpen}
               onClick={() => void undo()}
             >
-              <Undo2 size={18} aria-hidden="true" />
+              <Icon glyph={Undo2} />
               {H.undo}
             </button>
           </div>
@@ -229,7 +225,7 @@ export default function HomeScreen() {
           data-testid="home-new"
           onClick={() => setFormOpen(true)}
         >
-          <Plus size={18} aria-hidden="true" />
+          <Icon glyph={Plus} />
           {H.newTransaction}
         </button>
       )}
@@ -246,7 +242,7 @@ export default function HomeScreen() {
           <div className="qy-card qy-stack" data-testid="home-empty">
             <div className="qy-empty">
               <span className="qy-empty__icon" aria-hidden="true">
-                <Users size={22} />
+                <Icon glyph={BookOpen} size="xl" />
               </span>
               <p className="qy-empty__title">{H.emptyTitle}</p>
               <p className="qy-empty__body">{H.emptyBody}</p>
