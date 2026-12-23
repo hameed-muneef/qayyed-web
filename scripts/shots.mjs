@@ -311,6 +311,10 @@ try {
         await page.waitForTimeout(600);
         if (scale !== 1) {
           await page.addStyleTag({ content: `html{font-size:${16 * scale}px}` });
+          // The app marks a doubled text size on <html> so a layout can change shape, not only grow.
+          await page.evaluate((value) => {
+            document.documentElement.dataset.fontScale = String(value);
+          }, scale);
           await page.waitForTimeout(250);
         }
         if (shot.act !== undefined) await shot.act(page);
@@ -330,6 +334,9 @@ try {
         console.log(`${file}  ${box.w}x${box.h}`);
         if (scale !== 1) {
           await page.addStyleTag({ content: 'html{font-size:16px}' });
+          await page.evaluate(() => {
+            delete document.documentElement.dataset.fontScale;
+          });
         }
       }
       await ctx.close();

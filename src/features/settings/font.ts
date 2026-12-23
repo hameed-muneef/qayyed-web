@@ -13,7 +13,10 @@ export function applyFontScale(scale: number, root: HTMLElement | null = null): 
   if (element === null) return;
   if (scale === 1) {
     element.style.removeProperty('font-size');
+    delete element.dataset.fontScale;
     return;
   }
   element.style.fontSize = String(Math.round(FONT_BASE_PX * scale * 100) / 100) + 'px';
+  // A layout that must change shape at a larger text size (not only grow) answers this attribute.
+  element.dataset.fontScale = String(scale);
 }

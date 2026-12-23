@@ -264,9 +264,7 @@ export default function HomeScreen() {
                   : entry.type === 'PAYMENT'
                     ? S.typePayment
                     : S.typeReversal;
-              const meta = [kind, formatDay(entry.entryDate), entry.reference]
-                .filter((part) => part !== '')
-                .join(' · ');
+              const meta = [kind, formatDay(entry.entryDate)].filter((part) => part !== '');
               return (
                 <li key={entry.id}>
                   <div className={'qy-tx qy-tx--' + direction} data-testid="home-tx">
@@ -281,7 +279,12 @@ export default function HomeScreen() {
                     </span>
                     <span className="qy-tx__body">
                       <span className="qy-tx__title">{party?.name ?? S.title}</span>
-                      <span className="qy-tx__meta">{meta}</span>
+                      <span className="qy-tx__meta">
+                        {meta.map((part) => (
+                          <span key={part}>{part}</span>
+                        ))}
+                        <span className="qy-tx__ref">{entry.reference}</span>
+                      </span>
                     </span>
                     <span className="qy-tx__amount">
                       <bdi className="qy-cash__amount-text" dir="ltr">

@@ -278,11 +278,16 @@
 .qy-tx__meta {
   font-size: var(--qy-fs-micro);
   color: var(--qy-text-2);
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
+  /* The meta line carries the date and the reference: a figure the merchant reads off the screen. It wraps
+     onto another line rather than being clamped, and a reference is never split or cut. */
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--qy-s-2);
+  overflow: visible;
+}
+
+.qy-tx__ref {
+  white-space: nowrap;
 }
 
 .qy-tx__amount {
@@ -487,4 +492,32 @@
   font-size: var(--qy-fs-1);
   font-weight: 600;
   color: var(--qy-text-2);
+}
+
+/**
+ * A doubled font size is not the same screen with bigger letters: the row is re-laid out as three clear lines
+ * so nothing has to squeeze. The normal size keeps the horizontal row above.
+ */
+html[data-font-scale] .qy-tx {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  align-items: start;
+  gap: var(--qy-s-2) var(--qy-s-3);
+}
+
+html[data-font-scale] .qy-tx__icon {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+html[data-font-scale] .qy-tx__body {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+html[data-font-scale] .qy-tx__amount {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  justify-self: start;
+  margin-inline-start: 0;
 }
