@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { setBook } from '../../lib/storage';
+import { restoreBookRefusal } from './book';
 import {
   BackupRefusal,
   countRows,
@@ -121,5 +123,37 @@ describe('the backup container', () => {
         { key: 'qy.a.d', v: 1, data: 'text' },
       ]),
     ).toBe(4);
+  });
+});
+
+describe('the book a backup came from', () => {
+  it('is written into the file itself, not into its name', async () => {
+    setBook('personal');
+    const file = await writeBackup(
+      {
+        format: 'qybook/1',
+        app: 'qayyed-web',
+        createdAt: 1,
+        business: null,
+        stores: [{ key: 'qy.debts.parties', v: 1, data: [] }],
+      },
+      { password: 'secret-passphrase', iterations: FAST },
+    );
+    expect(readSummary(file.bytes).book).toBe('personal');
+    setBook('business');
+    // The bytes still say personal, although the business book is the one open.
+    expect(readSummary(file.bytes).book).toBe('personal');
+  });
+});
+
+describe('restoreBookRefusal', () => {
+  it('refuses a file from the other book, in both directions', () => {
+    expect(restoreBookRefusal('personal', 'business')).toBe('wrongBook');
+    expect(restoreBookRefusal('business', 'personal')).toBe('wrongBook');
+  });
+
+  it('allows a file from the book that is open', () => {
+    expect(restoreBookRefusal('business', 'business')).toBeNull();
+    expect(restoreBookRefusal('personal', 'personal')).toBeNull();
   });
 });

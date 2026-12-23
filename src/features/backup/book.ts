@@ -248,3 +248,17 @@ export function describeBook(stores: readonly StoredPayload[]): BookDescription 
     currency: typeof fields.defaultCurrency === 'string' ? fields.defaultCurrency : '',
   };
 }
+
+/**
+ * Whether a backup may be restored into the book that is open.
+ *
+ * The two books are isolated, so a personal file restored into the shop's book would put one book's rows under
+ * the other's keys. The answer is decided from the file's own header before anything is written: a restore
+ * that is refused leaves the open book exactly as it was.
+ */
+export function restoreBookRefusal(
+  backupBook: 'business' | 'personal',
+  openBook: 'business' | 'personal',
+): 'wrongBook' | null {
+  return backupBook === openBook ? null : 'wrongBook';
+}

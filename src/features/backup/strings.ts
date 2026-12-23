@@ -35,6 +35,9 @@ export const s = {
   recoveryCopied: 'نُسخ.',
   recoveryAck: 'كتبت المفتاح في مكان آمن',
 
+  // The two books are isolated: a file written in one book is refused by the other before anything is written.
+  wrongBook:
+    'هذه نسخة من الوضع الآخر. الدفتر المفتوح الآن دفتر مختلف، ولم يُكتب أي شيء. افتح الدفتر الذي جاءت منه النسخة ثم أعد المحاولة.',
   restoreTitle: 'استعادة',
   restoreExplain: 'اختر ملف نسخة، افحصه، ثم استبدل الدفتر.',
   chooseFile: 'ملف النسخة (.qyb)',

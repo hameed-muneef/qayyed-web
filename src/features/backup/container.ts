@@ -125,6 +125,12 @@ interface Header {
   readonly payload: { readonly bytes: number; readonly sha256: string; readonly chunks: number };
   readonly stores: number;
   readonly rows: number;
+  /**
+   * Which book the file was written from. It sits in the header, inside the bytes the file is bound to, so a
+   * renamed file cannot change it. A file written before the two books were split carries no field and is read
+   * as the business book: that is the book every pre-split install became (Mode.kt:8).
+   */
+  readonly book?: Mode;
 }
 
 export interface WriteOptions {
@@ -241,6 +247,8 @@ export async function writeBackup(payload: BackupPayload, options: WriteOptions)
     payload: { bytes: payloadBytes.length, sha256: toBase64(payloadDigest), chunks: chunks.length },
     stores: payload.stores.length,
     rows: countRows(payload.stores),
+    // The book is part of the file, not of its name: a renamed file still says which book it came from.
+    book: currentBook(),
   };
   const headerBytes = utf8.encode(JSON.stringify(header));
   if (headerBytes.length > MAX_HEADER_BYTES) throw new BackupRefusal('bad-header', 'header too large');
@@ -467,6 +475,8 @@ export interface BackupSummary {
   readonly createdAt: number;
   readonly stores: number;
   readonly rows: number;
+  /** The book the file was written from; a file from before the split is the business book. */
+  readonly book: Mode;
 }
 
 export function readSummary(bytes: Uint8Array): BackupSummary {
@@ -477,5 +487,6 @@ export function readSummary(bytes: Uint8Array): BackupSummary {
     createdAt: header.createdAt,
     stores: header.stores,
     rows: header.rows,
+    book: header.book === 'personal' ? 'personal' : 'business',
   };
 }

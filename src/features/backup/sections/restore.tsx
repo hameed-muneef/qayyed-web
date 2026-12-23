@@ -17,7 +17,15 @@ import {
   useStored,
   type Message,
 } from '../../settings/public';
-import { browserBookStorage, describeBook, replaceBook, restoreSnapshot, type BookSnapshot } from '../book';
+import { currentBook } from '../../../lib/storage';
+import {
+  browserBookStorage,
+  describeBook,
+  replaceBook,
+  restoreBookRefusal,
+  restoreSnapshot,
+  type BookSnapshot,
+} from '../book';
 import {
   BackupRefusal,
   readBackup,
@@ -66,8 +74,16 @@ export function RestoreCard({ refresh }: { readonly refresh: () => void }) {
       const buffer = await file.arrayBuffer();
       const read = new Uint8Array(buffer);
       const head = readSummary(read);
-      setBytes(read);
       setFileName(file.name);
+      // The file's own header says which book it came from. A file from the other book is refused here, before
+      // a key is asked for and before a single row could be written.
+      if (restoreBookRefusal(head.book, currentBook()) !== null) {
+        setBytes(null);
+        setSummary(null);
+        setMessage({ tone: 'error', text: s.wrongBook });
+        return;
+      }
+      setBytes(read);
       setSummary(head);
     } catch (error) {
       setBytes(null);
@@ -98,7 +114,13 @@ export function RestoreCard({ refresh }: { readonly refresh: () => void }) {
   };
 
   const swap = (): void => {
-    if (payload === null) return;
+    if (payload === null || summary === null) return;
+    // Asked again at the write itself: a summary that slipped through cannot put one book's rows under the
+    // other book's keys.
+    if (restoreBookRefusal(summary.book, currentBook()) !== null) {
+      setMessage({ tone: 'error', text: s.wrongBook });
+      return;
+    }
     if (!confirm) {
       setMessage({ tone: 'error', text: s.swapConfirm });
       return;
