@@ -187,6 +187,22 @@ export const PERSONAL = {
   paymentWord: 'دفعة',
 } as const;
 
+/**
+ * The debts area's own lines in the personal book, word for word from the Compose app's object P
+ * (Strings.kt:1470-1490). Only the names change; every feature stays, and a person is not a customer.
+ */
+export const PERSONAL_TEXT: Partial<Record<keyof typeof S, string>> = {
+  addPartyHint: 'سجّل ما لك وما عليك عند الشخص نفسه، وكل اتجاه في سطره.',
+  emptyParties: 'لا يوجد أشخاص بعد. أضف أول شخص وابدأ.',
+  roleCustomer: 'دين لك',
+  roleSupplier: 'دين عليك',
+};
+
+/** What this area says in the book that is open. */
+export function debtsWords(personal: boolean): typeof S {
+  return personal ? ({ ...S, ...PERSONAL_TEXT } as typeof S) : S;
+}
+
 /** The words a party list shows, in this book. Only the names change; every feature stays. */
 export function partyWords(personal: boolean): {
   readonly debtors: string;

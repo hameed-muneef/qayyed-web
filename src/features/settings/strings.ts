@@ -146,3 +146,17 @@ export const refusal: Record<SettingsRefusal, string> = {
   'pin-wrong': 'الرمز غير صحيح.',
   'pin-locked': 'القفل مؤقتًا بعد محاولات خاطئة.',
 };
+
+/**
+ * The settings area's own lines in the personal book (Strings.kt:1475-1476): the book has a name, not a shop.
+ * Everything else is the same sentence in both books.
+ */
+export const PERSONAL_SETTINGS: Partial<Record<keyof typeof s, string>> = {
+  pageIntro: 'اسم الدفتر وعملاته، المظهر، القفل، والنسخة الاحتياطية.',
+  profileTitle: 'الدفتر',
+  profileName: 'اسم الدفتر',
+};
+
+export function settingsWords(personal: boolean): typeof s {
+  return personal ? ({ ...s, ...PERSONAL_SETTINGS } as typeof s) : s;
+}

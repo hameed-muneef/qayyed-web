@@ -48,3 +48,14 @@ export const cashStrings = {
 } as const;
 
 export type CashStringKey = keyof typeof cashStrings;
+/**
+ * The cashbook's own lines in the personal book (Strings.kt:1491-1497): the automatic lines are named for the
+ * debt («تحصيل دين» / «سداد دين»), not for a customer or a supplier.
+ */
+export const PERSONAL_CASH: Partial<Record<keyof typeof cashStrings, string>> = {
+  intro: 'الدخل والمصروف اليومي: تُكتب هنا، ويُحسب الرصيد وإجمالي اليوم من الصفوف نفسها.',
+};
+
+export function cashWords(personal: boolean): typeof cashStrings {
+  return personal ? ({ ...cashStrings, ...PERSONAL_CASH } as typeof cashStrings) : cashStrings;
+}

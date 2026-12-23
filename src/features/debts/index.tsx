@@ -8,7 +8,7 @@ import { useStored } from './useStored';
 import { balancesByParty, openDebts, searchParties } from './selectors';
 import { addParty } from './write';
 import { firstBroken } from './audit';
-import { partyWords, REFUSALS, S, type RefusalCode } from './strings';
+import { debtsWords, partyWords, REFUSALS, S, type RefusalCode } from './strings';
 import { useMode } from '../../i18n/mode';
 import { currencyLabel, formatDay } from './format';
 import { PartyView } from './PartyView';
@@ -76,6 +76,8 @@ function DebtsList({
 }) {
   const mode = useMode();
   const words = partyWords(mode === 'personal');
+  // Every line below comes from this book's own copy: the personal book says «شخص», not «عميل».
+  const T = debtsWords(mode === 'personal');
   const entries = useStored(entriesStore);
   const allocations = useStored(allocationsStore);
   const [tab, setTab] = useState<Tab>('parties');
@@ -120,7 +122,7 @@ function DebtsList({
   return (
     <section className="qy-debts" data-testid="debts-screen">
       <header className="qy-debts__head">
-        <p className="qy-muted">{S.subtitle}</p>
+        <p className="qy-muted">{T.subtitle}</p>
       </header>
 
       {damaged ? (
@@ -368,7 +370,9 @@ function AddPartyForm({
   readonly onClose: () => void;
   readonly onSaved: (party: Party) => void;
 }) {
-  const words = partyWords(useMode() === 'personal');
+  const personal = useMode() === 'personal';
+  const words = partyWords(personal);
+  const T = debtsWords(personal);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [isCustomer, setIsCustomer] = useState(true);
@@ -398,7 +402,7 @@ function AddPartyForm({
       }}
     >
       <h3>{S.addParty}</h3>
-      <p className="qy-caption">{S.addPartyHint}</p>
+      <p className="qy-caption">{T.addPartyHint}</p>
 
       <label className="qy-debts__field">
         <span className="qy-label">{S.name}</span>

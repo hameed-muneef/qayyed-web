@@ -191,18 +191,15 @@ async function seed(page, theme, book = 'business') {
       const put = (key, data) => localStorage.setItem(key, JSON.stringify({ v: 1, data }));
       // The two books are isolated in storage, so the demo book is seeded under the book that is open.
       const book = payload.book;
-      put(`qy.${book}.debts.parties`, payload.parties);
-      put(`qy.${book}.debts.entries`, payload.entries);
-      put(`qy.${book}.debts.allocations`, payload.allocations);
-      put(`qy.${book}.debts.audit`, []);
-      put(`qy.${book}.debts.counters`, { entry: 6 });
-      put(`qy.${book}.budgets.books`, payload.budgets);
-      put('qy.settings.prefs', {
-        mode: book,
-        fontScale: 1,
-        reminder: { enabled: true, time: '08:00' },
-        pin: null,
-      });
+      // Both books hold the demo rows, so a shot only chooses which one is open.
+      for (const each of ['business', 'personal']) {
+        put(`qy.${each}.debts.parties`, payload.parties);
+        put(`qy.${each}.debts.entries`, payload.entries);
+        put(`qy.${each}.debts.allocations`, payload.allocations);
+        put(`qy.${each}.debts.audit`, []);
+        put(`qy.${each}.debts.counters`, { entry: 6 });
+        put(`qy.${each}.budgets.books`, payload.budgets);
+      }
       localStorage.setItem('qy.prefs.theme', payload.theme);
       document.documentElement.setAttribute('data-theme', payload.theme);
     },
@@ -244,29 +241,32 @@ try {
       });
       const page = await ctx.newPage();
       await seed(page, theme);
+      // The page has to be on the app's origin before its storage can be touched.
+      await page.goto(BASE + '/#/');
+      await page.waitForTimeout(300);
       for (const shot of shots) {
         if (only !== '' && !shot.name.includes(only)) continue;
-        // Each shot says which book it belongs to; the demo rows are written into that book. The page has to
-        // be on the app's origin before its storage can be touched.
-        await page.goto(BASE + '/#/');
+        // Each shot says which book is open; the seed writes the demo rows into both books. A hash change
+        // does not reload the page, so the book is set and the document reloaded before the shot.
         await page.evaluate(
           (payload) => {
-            const put = (key, data) => localStorage.setItem(key, JSON.stringify({ v: 1, data }));
-            for (const key of Object.keys(localStorage)) {
-              if (key.startsWith('qy.business.') || key.startsWith('qy.personal.')) {
-                localStorage.removeItem(key);
-              }
-            }
-            put('qy.settings.prefs', {
-              mode: payload.book,
-              fontScale: 1,
-              reminder: { enabled: true, time: '08:00' },
-              pin: null,
-            });
+            localStorage.setItem(
+              'qy.settings.prefs',
+              JSON.stringify({
+                v: 1,
+                data: {
+                  mode: payload.book,
+                  fontScale: 1,
+                  reminder: { enabled: true, time: '08:00' },
+                  pin: null,
+                },
+              }),
+            );
           },
           { book: shot.book ?? 'business' },
         );
-        await seed(page, theme, shot.book ?? 'business');
+        await page.reload();
+        await page.waitForTimeout(400);
         await page.goto(BASE + '/#' + shot.route);
         await page.waitForTimeout(600);
         if (scale !== 1) {

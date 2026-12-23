@@ -8,7 +8,8 @@ import { Button, MessageLine, Section, SelectField, TextField, type Message } fr
 import { useStored } from '../hooks';
 import { baseCurrencyOf, buildProfile } from '../rules';
 import { businessStore } from '../store';
-import { refusal, s } from '../strings';
+import { refusal, s, settingsWords } from '../strings';
+import { useMode } from '../../../i18n/mode';
 
 const COUNTRY_OPTIONS = [
   { value: '', label: '— اختر البلد —' },
@@ -26,6 +27,8 @@ const DISPLAY_CURRENCY_OPTIONS = [
 ];
 
 export function BusinessSection() {
+  // The book's own name: a shop in the business book, a book in the personal one (Strings.kt:1475-1476).
+  const T = settingsWords(useMode() === 'personal');
   const [profile, writeProfile] = useStored(businessStore);
   const [name, setName] = useState(profile.name);
   const [country, setCountry] = useState(profile.country);
@@ -47,9 +50,9 @@ export function BusinessSection() {
   const bookCurrency = currencyOf(baseCurrencyOf(profile));
 
   return (
-    <Section title={s.profileTitle} icon={<Store size={18} />} testId="settings-business">
+    <Section title={T.profileTitle} icon={<Store size={18} />} testId="settings-business">
       <TextField
-        label={s.profileName}
+        label={T.profileName}
         value={name}
         onChange={setName}
         maxLength={60}
