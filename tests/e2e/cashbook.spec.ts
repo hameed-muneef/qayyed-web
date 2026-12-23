@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { CURRENCIES } from '../../src/domain/currencies';
 
 const BOOK_KEY = 'qy.cashbook.entries';
 
@@ -26,6 +27,9 @@ test('an income and an expense move the balance, and cancelling offers an undo t
   await page.goto('/#/cashbook');
   await expect(page.getByRole('heading', { name: 'الصندوق' }).first()).toBeVisible();
   await expect(page.getByTestId('cashbook-empty')).toBeVisible();
+
+  // The currency is named here rather than assumed: what the form opens in is its own test.
+  await page.getByTestId('cashbook-currency').selectOption('SAR');
 
   await page.getByTestId('cashbook-amount').fill('250');
   await page.getByTestId('cashbook-category').fill('مبيعات');
@@ -62,6 +66,7 @@ test('an income and an expense move the balance, and cancelling offers an undo t
 
 test('the undo offer goes after ten seconds and the row stays cancelled', async ({ page }) => {
   await page.goto('/#/cashbook');
+  await page.getByTestId('cashbook-currency').selectOption('SAR');
   await page.getByTestId('cashbook-amount').fill('250');
   await page.getByTestId('cashbook-category').fill('مبيعات');
   await page.getByTestId('cashbook-save').click();
@@ -163,6 +168,7 @@ test('a signed amount is its own LTR island, in every currency, whatever the row
 
 test('the cards isolate a negative figure too, and the sign renders before the digits', async ({ page }) => {
   await page.goto('/#/cashbook');
+  await page.getByTestId('cashbook-currency').selectOption('SAR');
 
   // One expense and no income: the balance and today's figure are both negative.
   await page.getByTestId('cashbook-kind-expense').click();
@@ -271,4 +277,50 @@ test('a refused amount says which field and writes nothing', async ({ page }) =>
 
   await expect(page.getByTestId('cashbook-error')).toHaveText('اكتب مبلغًا صحيحًا أكبر من صفر.');
   await expect(page.getByTestId('cashbook-empty')).toBeVisible();
+});
+
+test('the form opens in the book currency from settings', async ({ page }) => {
+  // Settings says the shop works in Egyptian pounds; the form must not argue with it.
+  await page.addInitScript(() => {
+    window.localStorage.setItem(
+      'qy.settings.business',
+      JSON.stringify({
+        v: 1,
+        data: { name: 'بقالة النور', country: 'EG', createdAt: 1, defaultCurrency: 'EGP', fxBase: '' },
+      }),
+    );
+  });
+  await page.goto('/#/cashbook');
+  await expect(page.getByTestId('cashbook-currency')).toHaveValue('EGP');
+});
+
+test('with no book currency the form opens in the app first currency, never a hardcoded one', async ({
+  page,
+}) => {
+  await page.goto('/#/cashbook');
+  await expect(page.getByTestId('cashbook-currency')).toHaveValue(CURRENCIES[0]?.code ?? '');
+  await expect(page.getByTestId('cashbook-currency')).not.toHaveValue('SAR');
+});
+
+test('with no book currency but a remembered one, the form opens in the remembered currency', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem('qy.cashbook.lastCurrency', JSON.stringify({ v: 1, data: 'KWD' }));
+  });
+  await page.goto('/#/cashbook');
+  await expect(page.getByTestId('cashbook-currency')).toHaveValue('KWD');
+});
+
+test('a saved row remembers its currency for the next launch', async ({ page }) => {
+  await page.goto('/#/cashbook');
+  await page.getByTestId('cashbook-kind-expense').click();
+  await page.getByTestId('cashbook-currency').selectOption('KWD');
+  await page.getByTestId('cashbook-amount').fill('1.234');
+  await page.getByTestId('cashbook-category').fill('مواصلات');
+  await page.getByTestId('cashbook-save').click();
+  await expect(page.getByTestId('cashbook-balance-KWD')).toHaveText('-1.234');
+
+  await page.reload();
+  await expect(page.getByTestId('cashbook-currency')).toHaveValue('KWD');
 });

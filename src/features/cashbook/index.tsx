@@ -5,7 +5,7 @@ import { formatIn } from '../../domain/money';
 import { todayIso } from '../../lib/dates';
 import './cashbook.css';
 import { feedOf, currenciesOf, totalsFor, type DraftInput } from './selectors';
-import { cashbookStore } from './store';
+import { openingCurrency } from './currency';
 import { cashStrings as S } from './strings';
 import { useCashbook } from './useCashbook';
 
@@ -26,22 +26,18 @@ interface FormState {
   readonly dateIso: string;
 }
 
-const EMPTY_FORM: FormState = {
+/**
+ * The form before a currency is chosen. The currency is not here: it comes from openingCurrency(), which reads
+ * the book's currency from settings, then the currency this device used last, then the first in the app's list.
+ */
+const EMPTY_FORM: Omit<FormState, 'currency'> = {
   kind: 'INCOME',
   amountText: '',
-  currency: 'SAR',
   category: '',
   party: '',
   note: '',
   dateIso: todayIso(),
 };
-
-/** The currency the form opens in: whatever the book last used, so a merchant who works in one currency types none. */
-function openingCurrency(): string {
-  const rows = cashbookStore.get();
-  const newest = rows.length === 0 ? undefined : rows[rows.length - 1];
-  return newest === undefined ? EMPTY_FORM.currency : newest.currency;
-}
 
 /**
  * الصندوق: the balance and today's figure, the form that writes a row, and the rows themselves.
@@ -253,7 +249,7 @@ export default function CashbookScreen() {
       </form>
 
       <h2 className="qy-cash__heading">{S.listTitle}</h2>
-      {feed.length === 0 ? (
+      {readState === 'unreadable' ? null : feed.length === 0 ? (
         <p className="qy-muted" data-testid="cashbook-no-rows">
           {S.empty}
         </p>

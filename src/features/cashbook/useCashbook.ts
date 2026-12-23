@@ -4,6 +4,7 @@ import type { StoreReadState } from '../../lib/storage';
 import { todayIso } from '../../lib/dates';
 import { newId } from '../../lib/ids';
 import { cashbookStore, type CashRow } from './store';
+import { rememberCurrency } from './currency';
 import { readDraft, type DraftInput, type DraftResult } from './selectors';
 
 /** How long the undo offer stands after a cancel. The original app gives the same ten seconds. */
@@ -73,6 +74,8 @@ export function useCashbook(): CashbookApi {
         cancelledAt: null,
       },
     ]);
+    // The next form opens in this currency: a merchant who works in one currency never picks it again.
+    rememberCurrency(result.value.currency);
     return result;
   }, []);
 
