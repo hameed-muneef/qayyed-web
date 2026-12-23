@@ -116,14 +116,22 @@ function SummaryCard({
  * The cashbook's card (Screens.kt:1017-1044). A book that cannot be read is not a book with nothing in it: the
  * card says so in its title and on its face, and its body is one button into the cashbook instead of numbers.
  */
-function CashCard({ tx }: { readonly tx: (key: StringKey) => string }) {
+function CashCard({
+  tx,
+  bookCurrency,
+}: {
+  readonly tx: (key: StringKey) => string;
+  readonly bookCurrency: string;
+}) {
   const rows = useStored(cashbookStore);
   const unreadable = cashbookStore.readState() === 'unreadable';
   const today = todayIso();
   const totals = useMemo(() => {
     const seen: string[] = [];
     for (const row of rows) if (!seen.includes(row.currency)) seen.push(row.currency);
-    return seen.map((currency) => totalsFor(rows, currency, today));
+    // A book with no rows still has a balance: zero, in the book's own currency.
+    const list = seen.length === 0 ? [bookCurrency] : seen;
+    return list.filter((currency) => currency !== '').map((currency) => totalsFor(rows, currency, today));
   }, [rows, today]);
 
   return (
@@ -145,8 +153,6 @@ function CashCard({ tx }: { readonly tx: (key: StringKey) => string }) {
             {tx('home.openCash')}
           </Link>
         </>
-      ) : totals.length === 0 ? (
-        <p className="qy-caption">{tx('home.cashEmpty')}</p>
       ) : (
         <ul className="qy-summary__lines">
           {totals.map((total) => (
@@ -155,7 +161,9 @@ function CashCard({ tx }: { readonly tx: (key: StringKey) => string }) {
                 {formatIn(total.currency, total.balanceMinor)} {currencyLabel(total.currency)}
               </span>
               <span className="qy-caption">
-                {tx('home.cashToday')} {formatIn(total.currency, total.todayNetMinor)}
+                {tx('home.cashToday')} {formatIn(total.currency, total.todayNetMinor)} · {tx('home.cashIn')}{' '}
+                {formatIn(total.currency, total.todayInMinor)} · {tx('home.cashOut')}{' '}
+                {formatIn(total.currency, total.todayOutMinor)}
               </span>
             </li>
           ))}
@@ -337,7 +345,7 @@ export default function HomeScreen() {
         />
       ) : null}
 
-      <CashCard tx={tx} />
+      <CashCard tx={tx} bookCurrency={book.defaultCurrency} />
 
       <AgingCard
         debts={aging}
