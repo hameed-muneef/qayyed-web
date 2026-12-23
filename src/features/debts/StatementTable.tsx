@@ -94,6 +94,34 @@ export function StatementTable({ party, entries, period, onPeriod }: Props) {
   const money = (minor: Minor): string => formatIn(active, minor) + ' ' + currencyLabel(active);
   // The card and the table split the figure from the currency's whole name: the number is what the eye lands on.
   const unit = currencyLabel(active);
+  // The window before this one, read the same way: a merchant reads a month against the month before it.
+  const previousLine = ((): string => {
+    const anchor = period === 'month' ? month : (rows[rows.length - 1]?.entry.entryDate.slice(0, 7) ?? month);
+    const back = new Date(anchor + '-01T00:00:00Z');
+    back.setUTCMonth(back.getUTCMonth() - 1);
+    const key = back.toISOString().slice(0, 7);
+    const before = statement.filter((row) => row.entry.entryDate.startsWith(key) && row.entry.currency === active);
+    if (before.length === 0) return '';
+    let beforeDebt: Minor = 0 as Minor;
+    let beforePaid: Minor = 0 as Minor;
+    for (const row of before) {
+      if (row.reversed) continue;
+      if (row.entry.type === 'DEBT') beforeDebt = addAmounts(beforeDebt, row.entry.amountMinor);
+      if (row.entry.type === 'PAYMENT') beforePaid = addAmounts(beforePaid, row.entry.amountMinor);
+    }
+    return (
+      '  •  ' +
+      S.stmt.previousPeriod +
+      ' ' +
+      S.summaryDebt +
+      ' ' +
+      money(beforeDebt) +
+      ' • ' +
+      S.summaryPaid +
+      ' ' +
+      money(beforePaid)
+    );
+  })();
   const figure = (minor: Minor): string => formatIn(active, minor);
   // Money owed to the merchant is good news and reads green; money the merchant owes is the red one. A settled
   // account says so in words, not by a missing colour.
@@ -233,6 +261,17 @@ export function StatementTable({ party, entries, period, onPeriod }: Props) {
           cells: [money(debt), money(paid), money(closing)],
           chip,
         }}
+        auditTitle={S.stmt.auditTitle}
+        audit={rows
+          .filter((row) => row.reversed)
+          .map((row) => ({
+            label: row.entry.reference + ' · ' + formatDay(row.entry.entryDate),
+            value:
+              money(absAmount(row.entry.amountMinor)) +
+              (row.entry.description === null || row.entry.description.trim() === ''
+                ? ''
+                : ' — ' + row.entry.description.trim()),
+          }))}
         info={
           S.stmt.reconciliation +
           ': ' +
@@ -241,7 +280,8 @@ export function StatementTable({ party, entries, period, onPeriod }: Props) {
             S.summaryDebt + ' ' + money(debt),
             S.summaryPaid + ' ' + money(paid),
             S.stmt.closing + ' ' + money(closing),
-          ].join('  •  ')
+          ].join('  •  ') +
+          previousLine
         }
         footer={{ line: S.footerLine, page: S.stmt.page + ' 1 ' + S.stmt.pageOf + ' 1' }}
       />

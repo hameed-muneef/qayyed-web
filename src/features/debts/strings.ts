@@ -188,6 +188,8 @@ export const S = {
     /** The closing row's whole sentence: one label, and no second label in the middle of it. */
     balanceNowFull: 'صافي الدين الحالي',
     issuedOn: 'تاريخ الإصدار',
+  previousPeriod: 'الفترة السابقة',
+  auditTitle: 'سجل الإلغاء',
     reversedNote: 'القيود الملغاة وقيد العكس لا تؤثر في الرصيد.',
     currencyColumn: 'العملة',
     closing: 'الرصيد النهائي',

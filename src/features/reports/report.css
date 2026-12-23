@@ -322,6 +322,63 @@
   font-size: 0.8rem;
 }
 
+.qy-report__audit {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: var(--qy-s-3);
+  display: grid;
+  gap: 6px;
+}
+
+.qy-report__audit-title {
+  margin: 0;
+  font-size: 0.72rem;
+  color: #64748b;
+}
+
+.qy-report__audit-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+}
+
+.qy-report__audit-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--qy-s-3);
+  font-size: 0.78rem;
+  color: #0f172a;
+  border-top: 1px solid #e2e8f0;
+  padding-top: 4px;
+}
+
+.qy-report__audit-list li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.qy-report__audit-label {
+  color: #64748b;
+}
+
+.qy-report__audit-value {
+  text-align: left;
+}
+
+/* The black-and-white print: the same layout with no colour at all, borders and type only. */
+@media print {
+  html[data-print-mono='yes'] .qy-report {
+    filter: grayscale(1) contrast(1.08);
+  }
+
+  html[data-print-mono='yes'] .qy-report__chip::before {
+    background: #0f172a !important;
+  }
+}
+
 .qy-report__foot {
   display: flex;
   justify-content: space-between;

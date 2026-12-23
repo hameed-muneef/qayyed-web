@@ -53,6 +53,9 @@ export interface ReportSheetProps {
   readonly info?: string;
   /** A second quiet box above the reference box: the report's own aside, drawn as its own panel. */
   readonly infoExtra?: string;
+  /** The cancelled entries, one line each: the same quiet box the PDF draws above the reference box. */
+  readonly audit?: readonly { readonly label: string; readonly value: string }[];
+  readonly auditTitle?: string;
   /** The one footer both sheets wear: where the sheet came from, and the page it is. */
   readonly footer: { readonly line: string; readonly page: string };
   readonly actions?: ReactNode;
@@ -300,7 +303,24 @@ export function ReportSheet(props: ReportSheetProps) {
   return (
     <article className="qy-report" data-testid="report-sheet" data-zebra={props.zebra === false ? 'no' : 'yes'}>
       <ReportHeader {...props} />
-      {props.actions === undefined ? null : <div className="qy-report__actions">{props.actions}</div>}
+      <div className="qy-report__actions">
+        {props.actions}
+        <button
+          type="button"
+          className="qy-report__mono"
+          data-testid="report-print-mono"
+          onClick={() => {
+            // The print variant is the same sheet with the colour taken out: the reader keeps the layout and
+            // loses only the ink a black-and-white printer cannot show.
+            const root = document.documentElement;
+            if (root.dataset.printMono === 'yes') delete root.dataset.printMono;
+            else root.dataset.printMono = 'yes';
+            window.print();
+          }}
+        >
+          طباعة أبيض/أسود
+        </button>
+      </div>
       <SummaryCards cards={props.cards} />
       {props.bar === undefined ? null : <PaceBar bar={props.bar} />}
       <ReportTable
@@ -311,6 +331,19 @@ export function ReportSheet(props: ReportSheetProps) {
         rowTestId={props.rowTestId}
         titleIndex={props.titleIndex}
       />
+      {props.audit === undefined || props.audit.length === 0 ? null : (
+        <div className="qy-report__audit" data-testid="report-audit">
+          <p className="qy-report__audit-title">{props.auditTitle ?? ''}</p>
+          <ul className="qy-report__audit-list">
+            {props.audit.map((line) => (
+              <li key={line.label}>
+                <span className="qy-report__audit-label">{line.label}</span>
+                <span className="qy-report__audit-value">{line.value}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {props.infoExtra === undefined ? null : <p className="qy-report__info">{props.infoExtra}</p>}
       {props.info === undefined ? null : <p className="qy-report__info">{props.info}</p>}
       <ReportFooter footer={props.footer} />

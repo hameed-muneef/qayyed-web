@@ -202,6 +202,40 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
         { label: S.stmt.closing, value: money(headCurrency, Math.abs(headBalance)) },
       ],
       cancelledFigure: formatIn(headCurrency, Math.abs(cancelledMinor) as Minor),
+      auditTitle: S.stmt.auditTitle,
+      // One line per cancelled entry: its number, its day, what it was worth and why it went. The book keeps no
+      // actor on an entry, so the line does not invent one.
+      audit: rows
+        .filter((row) => row.reversed && row.entry.currency === headCurrency)
+        .map((row) => ({
+          label: row.entry.reference + ' · ' + formatDay(row.entry.entryDate),
+          value:
+            money(headCurrency, row.entry.amountMinor) +
+            (row.entry.description === null || row.entry.description.trim() === ''
+              ? ''
+              : ' — ' + row.entry.description.trim()),
+        })),
+      previousPeriod: ((): { label: string; value: string } | null => {
+        // The month before this one, read the same way: the sheet's own month, or the month the entries end in.
+        const last = dates[dates.length - 1] ?? todayIso();
+        const anchor = sheetPeriod === 'month' ? month : last.slice(0, 7);
+        const back = new Date(anchor + '-01T00:00:00Z');
+        back.setUTCMonth(back.getUTCMonth() - 1);
+        const key = back.toISOString().slice(0, 7);
+        const before = everything.filter((row) => row.entry.entryDate.startsWith(key));
+        if (before.length === 0) return null;
+        let debt = 0;
+        let paid = 0;
+        for (const row of before) {
+          if (row.entry.currency !== headCurrency || row.reversed) continue;
+          if (row.entry.type === 'DEBT') debt += row.entry.amountMinor;
+          if (row.entry.type === 'PAYMENT') paid += row.entry.amountMinor;
+        }
+        return {
+          label: S.stmt.previousPeriod,
+          value: S.summaryDebt + ' ' + money(headCurrency, debt) + ' • ' + S.summaryPaid + ' ' + money(headCurrency, paid),
+        };
+      })(),
       rows: [
         ['', S.stmt.carriedBalance, '—', '—', figure(headCurrency, openingMinor), '—'],
         ...rows.map((row): readonly string[] => {
