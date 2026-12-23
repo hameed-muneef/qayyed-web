@@ -789,6 +789,37 @@ test('the export writes the filtered rows as a CSV with a BOM, Arabic headers an
   await expect(page.getByTestId('cashbook-export-note')).toContainText('تم تجهيز ملف CSV');
 });
 
+test('a narrow screen at a doubled font does not scroll sideways', async ({ page }) => {
+  // 260px is a small phone, and the merchant can raise the app's font size: the kind buttons are wider than the page
+  // there, and a row that cannot wrap takes the whole document with it.
+  await page.setViewportSize({ width: 260, height: 800 });
+  await page.goto('/#/cashbook');
+  await page.addStyleTag({ content: 'html { font-size: 32px; }' });
+  await page.waitForTimeout(150);
+
+  const box = await page.evaluate(() => {
+    const doc = document.documentElement;
+    const widest: string[] = [];
+    for (const el of Array.from(document.body.querySelectorAll('*'))) {
+      if (el.classList.contains('qy-skip')) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0) continue;
+      const over = Math.max(rect.right - window.innerWidth, -rect.left);
+      if (over > 0.5) widest.push(el.tagName.toLowerCase() + '.' + String(el.className).slice(0, 30));
+    }
+    return { scrollWidth: doc.scrollWidth, clientWidth: doc.clientWidth, widest };
+  });
+
+  expect(box.widest).toEqual([]);
+  expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
+
+  // Both kind buttons are still on the screen and still usable, whichever way the row wrapped. The page is long at
+  // this font size, so the row is scrolled to before it is measured.
+  await page.getByTestId('cashbook-kind-expense').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('cashbook-kind-income')).toBeInViewport();
+  await expect(page.getByTestId('cashbook-kind-expense')).toBeInViewport();
+});
+
 test.describe('the filters at 360px, in Arabic, right to left', () => {
   test.use({ viewport: { width: 360, height: 640 } });
 
