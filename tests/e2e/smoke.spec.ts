@@ -19,7 +19,8 @@ test('the shell loads in Arabic, right to left, with no page errors', async ({ p
 test('every bottom-nav destination opens its screen', async ({ page }) => {
   await page.goto('/');
   for (const label of NAV) {
-    await page.getByRole('link', { name: label }).click();
+    // The bottom nav's own label, not a home card that also leads to the same screen.
+    await page.getByRole('link', { name: label, exact: true }).click();
     await expect(page.getByRole('heading', { name: label }).first()).toBeVisible();
   }
 });

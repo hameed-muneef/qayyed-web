@@ -113,10 +113,13 @@ test('the book switch changes the home words and is remembered', async ({ page }
   await seedBook(page);
   await expect(page.getByTestId('home-bar-name')).toHaveText('بقالة النور');
 
+  await expect(page.getByTestId('home-aging')).toContainText('العملاء');
+
   await page.getByTestId('home-mode-personal').click();
   await expect(page.getByTestId('home-bar-name')).toHaveText('الدفتر الشخصي');
   // The personal book names people, not customers and suppliers.
-  await expect(page.getByTestId('home-kpi')).toContainText('ديون لي');
+  await expect(page.getByTestId('home-aging')).toContainText('الأشخاص');
+  await expect(page.getByTestId('home-aging')).not.toContainText('العملاء');
 
   await page.reload();
   await expect(page.getByTestId('home-bar-name')).toHaveText('الدفتر الشخصي');
@@ -133,7 +136,9 @@ test('an unreadable book says so instead of showing a zero', async ({ page }) =>
   await page.reload();
 
   await expect(page.getByTestId('home-damaged')).toBeVisible();
-  await expect(page.getByTestId('home-empty')).toHaveCount(0);
+  // The screen says the book is unreadable and shows no rows it could not read.
+  await expect(page.getByTestId('home-empty')).toBeVisible();
+  await expect(page.getByTestId('home-recent')).toContainText('لا توجد حركات بعد.');
 });
 
 test('the home fits 360 and 390 wide, at the normal and the doubled root font size', async ({ page }) => {
@@ -226,6 +231,7 @@ test('the quick add never covers a figure at 360 or 390', async ({ page }) => {
   ]) {
     await page.setViewportSize(viewport);
     await seedBook(page);
+    await expect(page.getByTestId('home-quick-add')).toBeVisible();
     // Scrolled to the top, every KPI figure must be clear of the quick-add button: the button is in the page.
     const overlaps = await page.evaluate(() => {
       const button = document.querySelector('[data-testid="home-quick-add"]');
