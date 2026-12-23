@@ -21,12 +21,13 @@ or restore a backup instead of starting empty.
 
 ## Rules for this folder
 
-- Everything here is yours: screens, local components, selectors, write paths, and its own strings
+- Everything here is yours: screens, local components, selectors, and its own strings
   (`src/features/onboarding/strings.ts`, exported as a typed object). Nothing outside this folder reads them.
 - Shared code is read-only for you. `src/domain`, `src/lib`, `src/app`, `src/styles`, `src/i18n` and the
   config files are the contract (`docs/SHARED-CONTRACT.md`). If one of them must change, say so in the pull
   request instead of changing it quietly.
-- Your storage keys are `qy.onboarding.<name>` through `defineStore`. No other feature reads them.
+- First run writes the book identity through `src/features/settings/public.ts` using
+  `setBookIdentity(input: ProfileInput, now: number): Decision<Business>` and creates no keys of its own.
 - Money is `Minor` integers with the currency's own exponent. Parse with `parseAmountIn`, print with
   `formatIn`. No `Number` arithmetic on an amount outside `src/domain/money.ts`, and no float anywhere.
 - Calendar days are ISO strings through `src/lib/dates.ts`. Never build a day from `new Date()` inline.

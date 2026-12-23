@@ -20,14 +20,19 @@ A feature may import another feature **only** through that feature's `public.ts`
 here. `public.ts` is the whole contract: what it does not export is not public, and nothing else in that folder
 may be imported.
 
-| From                                           | To                                | What crosses                                                                                                                         | Direction                |
-| ---------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------ |
-| `src/features/cashbook`, `src/features/ledger` | `src/features/debts/public.ts`    | party selectors, entry selectors, allocation selectors, and the write functions the debts feature chooses to expose                  | read-only for the caller |
-| `src/features/budgets`                         | `src/features/cashbook/public.ts` | the spending selector (what was actually spent on a category over a period) and the category list, in the shape the cashbook defines | read-only for the caller |
-| `src/features/cashbook`                        | `src/features/settings/public.ts` | the book currency a new cash entry starts in, and any other settings field the cashbook is granted                                   | read-only for the caller |
+| From                                           | To                                | What crosses                                                                                                                         | Direction                             |
+| ---------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------- |
+| `src/features/cashbook`, `src/features/ledger` | `src/features/debts/public.ts`    | party selectors, entry selectors, allocation selectors, and the write functions the debts feature chooses to expose                  | read-only for the caller              |
+| `src/features/budgets`                         | `src/features/cashbook/public.ts` | the spending selector (what was actually spent on a category over a period) and the category list, in the shape the cashbook defines | read-only for the caller              |
+| `src/features/cashbook`                        | `src/features/settings/public.ts` | the book currency a new cash entry starts in, and any other settings field the cashbook is granted                                   | read-only for the caller              |
+| `src/features/onboarding`                      | `src/features/settings/public.ts` | book identity only                                                                                                                   | read and write only for book identity |
 
 What comes with it:
 
+- **Onboarding may read and write book identity only through `src/features/settings/public.ts`.** It uses
+  `setBookIdentity(input: ProfileInput, now: number): Decision<Business>`, the settings-owned wrapper over
+  `buildProfile` and `businessStore`; it writes only on an accepted `Decision`, and onboarding has no
+  storage keys of its own.
 - **Worker A never reads a `qy.debts.*` key and never writes to a debts store.** Every write goes through a
   function `src/features/debts/public.ts` exports.
 - **Worker B never reads a `qy.cashbook.*` key and never writes to a cashbook store.** Spending comes from the
