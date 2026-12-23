@@ -192,7 +192,10 @@ function BudgetCard({
     >
       <div className="qy-budgets__title">
         <span className="qy-budgets__edge" aria-hidden="true" />
-        <h3 className="qy-budgets__name">{budget.name}</h3>
+        <h3 className="qy-budgets__name">
+          {budget.name}
+          <span className="qy-budgets__cur">{currencyLabel(budget.currency)}</span>
+        </h3>
         {progress.state === null ? (
           <span className="qy-budgets__tag">{S.stateUnknown}</span>
         ) : (
@@ -204,7 +207,6 @@ function BudgetCard({
         <span>
           {S.period}: {S.from} <Day iso={budget.period.start} /> {S.to} <Day iso={budget.period.end} />
         </span>
-        <span>{currencyLabel(budget.currency)}</span>
         {/* The pace belongs to the period, so it is read with the period. */}
         {progress.pacePoints === null ? null : (
           <span

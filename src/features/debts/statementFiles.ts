@@ -29,6 +29,7 @@ export interface StatementFile {
   readonly rows: readonly (readonly string[])[];
   readonly totals: readonly StatementTotal[];
   readonly totalLabel: string;
+  readonly pageLabel: string;
   readonly balanceLabel: string;
   readonly reversedNote: string | null;
 }
@@ -138,12 +139,14 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
     for (const total of file.totals) {
       doc.setFont('NotoNaskh');
       doc.text(shaped(total.label), right, y, { align: 'right' });
-      doc.setFont('helvetica');
-      doc.text(total.currency, right, y + 9, { align: 'right' });
-      doc.setFont('NotoNaskh');
-      doc.text(shaped(total.debt), columnCentre(3), y, { align: 'center' });
-      doc.text(shaped(total.paid), columnCentre(4), y, { align: 'center' });
-      doc.text(shaped(total.balance), columnCentre(5), y, { align: 'center' });
+      for (const [index, value] of [
+        [3, total.debt],
+        [4, total.paid],
+        [5, total.balance],
+      ] as const) {
+        doc.setFont('NotoNaskh');
+        doc.text(shaped(value), columnCentre(index), y, { align: 'center' });
+      }
       y += 13;
     }
     if (file.reversedNote !== null) {
@@ -182,6 +185,23 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
     y += 10;
   }
   footer();
+
+  const pages = doc.getNumberOfPages();
+  for (let index = 1; index <= pages; index += 1) {
+    doc.setPage(index);
+    doc.setFont('NotoNaskh');
+    doc.setFontSize(8);
+    doc.setTextColor(130);
+    doc.text(shaped('قيّد'), right, pageHeight - 18, { align: 'right' });
+    // The word is Arabic and the numbers are not: each is drawn with the face that has its glyphs.
+    doc.setFont('NotoNaskh');
+    doc.text(shaped(file.pageLabel), pageWidth / 2 + 18, pageHeight - 18, { align: 'center' });
+    doc.setFont('helvetica');
+    doc.text(String(index) + ' / ' + String(pages), pageWidth / 2 - 10, pageHeight - 18, { align: 'center' });
+    doc.text(file.issued, margin, pageHeight - 18, { align: 'left' });
+    doc.setDrawColor(220);
+    doc.line(margin, pageHeight - 28, right, pageHeight - 28);
+  }
 
   return new Uint8Array(doc.output('arraybuffer') as ArrayBuffer);
 }

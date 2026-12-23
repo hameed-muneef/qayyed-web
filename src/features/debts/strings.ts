@@ -160,6 +160,7 @@ export const S = {
     colBalanceWord: 'حالة الرصيد',
     colCancel: 'إلغاء',
     totalRow: 'الإجمالي',
+    page: 'صفحة',
     balanceNow: 'الرصيد الحالي',
     issuedOn: 'تاريخ الإصدار',
     reversedNote: 'القيود الملغاة وقيد العكس لا تؤثر في الرصيد.',

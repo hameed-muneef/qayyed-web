@@ -114,6 +114,7 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       ]),
       totals,
       totalLabel: S.stmt.totalRow,
+      pageLabel: S.stmt.page,
       balanceLabel: S.stmt.balanceNow,
       reversedNote: rows.some((row) => row.reversed) ? S.stmt.reversedNote : null,
     };
