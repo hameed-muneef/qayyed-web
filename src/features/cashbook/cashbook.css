@@ -145,7 +145,6 @@
 }
 
 .qy-cash__row {
-  grid-template-columns: 40px minmax(0, 1fr) auto;
   cursor: default;
 }
 
