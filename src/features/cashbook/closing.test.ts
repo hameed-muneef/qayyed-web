@@ -176,6 +176,37 @@ describe('a payment method the book does not record', () => {
     expect(figuresFor(items, TODAY, 'SAR').expectedMinor).toBe(115_000);
     expect(METHOD_OF_ROW(items[0] as CashItem)).toBe('cash');
   });
+
+  it('reads the method a typed row states, so a transfer is out of the drawer without a helper', () => {
+    const items = [
+      item({ id: 'cash-in', kind: 'INCOME', amountMinor: 25_000, transactionType: 'cash' }),
+      item({ id: 'transfer', kind: 'INCOME', amountMinor: 90_000, transactionType: 'transfer' }),
+      item({ id: 'card-out', kind: 'EXPENSE', amountMinor: 10_000, transactionType: 'card' }),
+    ];
+
+    // The default resolver reads what the row states: only the cash row is expected in the drawer.
+    const figures = figuresFor(items, TODAY, 'SAR');
+    expect(figures.expectedMinor).toBe(25_000);
+    expect(figures.incomeMinor).toBe(25_000);
+    expect(figures.expenseMinor).toBe(0);
+    expect(figures.nonCashRows).toBe(2);
+    expect(figures.nonCashMinor).toBe(80_000);
+    expect(reflectedMethodOf(items[1] as CashItem)).toBe('non-cash');
+    expect(reflectedMethodOf(items[0] as CashItem)).toBe('cash');
+
+    // And a typed row never blocks the close: the merchant stated how it was paid.
+    expect(blockingEntries(items, TODAY, 'SAR')).toEqual([]);
+  });
+
+  it('still treats a mirrored payment as unknown, whatever its day holds', () => {
+    const mirrored = item({
+      kind: 'INCOME',
+      amountMinor: 50_000,
+      source: 'AUTO_CUSTOMER',
+      transactionType: 'PAYMENT',
+    });
+    expect(reflectedMethodOf(mirrored)).toBeNull();
+  });
 });
 
 describe('the difference and the status', () => {

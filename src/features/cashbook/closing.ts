@@ -40,23 +40,24 @@ export type ClosingStatus = 'BALANCED' | 'SHORTAGE' | 'SURPLUS';
 /**
  * How a row was paid, as far as the drawer is concerned: cash moves it, a transfer or a card does not.
  *
- * The ledger entry and the typed cash row both carry no payment method today (see the README's gaps), so this is an
- * input the closing takes rather than a field it reads. Until it arrives, every row counts as cash, which is the
- * only reading that never invents a method, and the screen says so.
+ * A typed row carries its own method and is read through `reflectedMethodOf`. The ledger's rows carry none, so they
+ * block their day rather than being counted on an assumption.
  */
 export type PaymentMethod = 'cash' | 'non-cash';
 
 /**
  * The payment method a row states, or null when the book does not record one.
  *
- * A row the merchant typed into the cashbook is cash: this is the cashbook, and the non-cash list of typed rows is
- * a later item. A mirrored payment is the ledger's row, and the ledger does not record how it was paid: LedgerEntry
- * has no payment method and no cash flag (README, gaps). So this returns null for every mirrored row today, and it
- * is the one place that will read the field when it lands.
+ * A row the merchant typed into the cashbook states its method (store.ts, `CashRow.method`), which arrives here as
+ * the item's transaction type; a row written before that field existed reads as cash, because that is what it
+ * counted as. A mirrored payment is the ledger's row, and the ledger does not record how it was paid: LedgerEntry
+ * has no payment method and no cash flag (README, gaps). So this returns null for every mirrored row, and the day it
+ * sits on cannot be closed.
  */
 export function reflectedMethodOf(item: CashItem): PaymentMethod | null {
-  if (item.source === 'MANUAL') return 'cash';
-  return null;
+  if (item.source !== 'MANUAL') return null;
+  if (item.transactionType === null) return 'cash';
+  return item.transactionType === 'cash' ? 'cash' : 'non-cash';
 }
 
 /** Every row as the drawer sees it: the method the row states, and cash for the rest. */

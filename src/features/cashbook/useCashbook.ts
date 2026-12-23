@@ -112,6 +112,7 @@ export function useCashbook(): CashbookApi {
         dateIso: result.value.dateIso,
         note: result.value.note,
         party: result.value.party,
+        method: result.value.method,
         cancelled: false,
         cancelledAt: null,
       },

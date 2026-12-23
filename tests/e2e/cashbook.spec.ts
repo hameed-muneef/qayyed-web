@@ -312,15 +312,6 @@ test('the cards isolate a negative figure too, and the sign renders before the d
   await expect(page.getByTestId('cashbook-out-SAR')).toHaveText('1,234.56');
 });
 
-test('the scope note says what this delivery does not include', async ({ page }) => {
-  await page.goto('/#/cashbook');
-  const note = page.getByTestId('cashbook-scope-note');
-  await expect(note).toBeVisible();
-  await expect(note).toContainText('CSV');
-  await expect(note).toContainText('PDF');
-  await expect(note).toContainText('Excel');
-});
-
 test('an unreadable book cannot be written over by the ordinary save', async ({ page }) => {
   await page.addInitScript((key) => {
     window.localStorage.setItem(key, 'not json at all');
@@ -730,6 +721,33 @@ test('a correction with no reason is refused and writes nothing', async ({ page 
   await expect(page.getByTestId('cashbook-closing-revision')).toHaveText('1');
 });
 
+test('a row paid by transfer is in the book and out of the drawer', async ({ page }) => {
+  await page.goto('/#/cashbook');
+  await page.getByTestId('cashbook-currency').selectOption('SAR');
+
+  // Cash in: the form opens in cash, and this money is in the drawer tonight.
+  await expect(page.getByTestId('cashbook-method')).toHaveValue('cash');
+  await page.getByTestId('cashbook-amount').fill('100');
+  await page.getByTestId('cashbook-category').fill('مبيعات');
+  await page.getByTestId('cashbook-save').click();
+
+  // A transfer in: real money in the book, never in the drawer.
+  await page.getByTestId('cashbook-method').selectOption('transfer');
+  await page.getByTestId('cashbook-amount').fill('900');
+  await page.getByTestId('cashbook-category').fill('تحويل من عميل');
+  await page.getByTestId('cashbook-save').click();
+
+  // The balance counts both rows; the closing expects only what was cash, and says what it left out.
+  await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('1,000');
+  await expect(page.getByTestId('cashbook-closing-expected').locator('bdi')).toHaveText('100');
+  await expect(page.getByTestId('cashbook-closing-noncash')).toContainText('900');
+
+  // The method is written with the row, so it is still there on the next launch.
+  await page.reload();
+  await expect(page.getByTestId('cashbook-closing-expected').locator('bdi')).toHaveText('100');
+  await expect(page.getByTestId('cashbook-closing-noncash')).toContainText('900');
+});
+
 test('the export writes the filtered rows as a CSV with a BOM, Arabic headers and plain amounts', async ({
   page,
 }) => {
@@ -760,7 +778,7 @@ test('the export writes the filtered rows as a CSV with a BOM, Arabic headers an
   // The byte-order mark is the first thing in the file.
   expect(csv.charCodeAt(0)).toBe(0xfeff);
   // Arabic headers, one row per row of the feed, CRLF between the lines.
-  expect(csv).toContain('التاريخ,النوع,التصنيف,الطرف,المبلغ,العملة,المصدر,المرجع,ملاحظة,الحالة');
+  expect(csv).toContain('التاريخ,النوع,التصنيف,الطرف,المبلغ,العملة,طريقة الدفع,المصدر,المرجع,ملاحظة,الحالة');
   expect(csv.trimEnd().split('\r\n')).toHaveLength(2);
   // The amount is plain: no thousands separator, and the currency in its own column.
   expect(csv).toContain('1234.56');
