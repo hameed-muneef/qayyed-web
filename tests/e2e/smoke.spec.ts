@@ -32,7 +32,8 @@ test('the theme choice applies at once and survives a reload', async ({ page }) 
   await page.goto('/#/settings');
   await page.getByRole('button', { name: 'داكن' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(page.getByTestId('theme-resolved')).toHaveText('dark');
+  // The applied theme is named in the app's own language, like every other state on the screen.
+  await expect(page.getByTestId('theme-resolved')).toHaveText('داكن');
 
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
