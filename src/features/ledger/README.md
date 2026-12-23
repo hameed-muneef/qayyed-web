@@ -7,13 +7,17 @@ Owner: **Worker A: cashbook and entries**. This folder is theirs alone.
 The home summary and the entry screens: what is owed to me and by me per currency, the collection list,
 the recent movements, and the forms that record a debt, a payment, or a cancellation.
 
-## What it will hold
+## What it holds
 
-- summary cards per currency, never two currencies summed
-- collection list by age of debt, with the reminder state
-- recent movements and the row that opens an entry
-- the new-transaction flow: pick the person, the side, the currency, the amount, the date
-- the amount field and the ten-second undo after a save
+- summary cards per currency, never two currencies summed, with both sides and the net (`summary.ts`)
+- the collection list: one row per person per currency, ordered by the age of the oldest debt
+- the recent movements, with a row a reversal cancelled named as cancelled rather than hidden
+- the new-transaction flow, in the screen and not on a route of its own: the kind, the person (or a new
+  one), the amount, the currency, the day, the due date and the description
+- the ten-second undo after a save, which writes a reversal rather than deleting the row
+
+Not here yet: the reminder state per row, and a route that opens one entry from the home. Both wait for the
+debts screens to expose them through `debts/public.ts`.
 
 ## It builds on
 

@@ -165,7 +165,9 @@ test('the home fits 360 and 390 wide, at the normal and the doubled root font si
     { width: 360, height: 800 },
     { width: 390, height: 844 },
   ]) {
-    for (const root of [16, 32]) {
+    // The app's own font-size preference is the lever: fontScale 2 puts the root at 32px, and every type size
+    // in the tokens is in rem, so the whole screen follows it.
+    for (const fontScale of [1, 2]) {
       await page.setViewportSize(viewport);
       await page.goto('/#/');
       await page.evaluate(
@@ -196,18 +198,28 @@ test('the home fits 360 and 390 wide, at the normal and the doubled root font si
             }),
           );
           localStorage.setItem('qy.debts.counters', JSON.stringify({ v: 1, data: { entry: 2 } }));
+          localStorage.setItem(
+            'qy.settings.prefs',
+            JSON.stringify({
+              v: 1,
+              data: {
+                mode: 'business',
+                fontScale: payload.fontScale,
+                reminder: { enabled: false, time: '08:00' },
+                pin: null,
+              },
+            }),
+          );
         },
-        { book: BOOK, party: PARTY, debt: DEBT, name: longName, huge },
+        { book: BOOK, party: PARTY, debt: DEBT, name: longName, huge, fontScale },
       );
       await page.reload();
-      await page.evaluate((size) => {
-        document.documentElement.style.fontSize = String(size) + 'px';
-      }, root);
-      await page.evaluate(
-        () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
-      );
 
       await expect(page.getByTestId('home-screen')).toBeVisible();
+      // The size the screen was drawn at is the size the test claims: a doubled font that never applied would
+      // make this journey prove nothing.
+      const rootPx = await page.evaluate(() => getComputedStyle(document.documentElement).fontSize);
+      expect(rootPx).toBe(fontScale === 1 ? '16px' : '32px');
 
       const box = await page.evaluate(() => {
         const doc = document.documentElement;
@@ -220,10 +232,11 @@ test('the home fits 360 and 390 wide, at the normal and the doubled root font si
         };
       });
 
-      expect(box.documentWidth, 'the page never scrolls sideways at ' + root + 'px').toBeLessThanOrEqual(
-        box.clientWidth + 1,
-      );
-      expect(box.homeWidth, 'the home stays inside itself at ' + root + 'px').toBeLessThanOrEqual(
+      expect(
+        box.documentWidth,
+        'the page never scrolls sideways at font scale ' + fontScale,
+      ).toBeLessThanOrEqual(box.clientWidth + 1);
+      expect(box.homeWidth, 'the home stays inside itself at font scale ' + fontScale).toBeLessThanOrEqual(
         box.homeClient + 1,
       );
 
@@ -234,7 +247,7 @@ test('the home fits 360 and 390 wide, at the normal and the doubled root font si
         const doc = document.documentElement;
         return { width: doc.scrollWidth, client: doc.clientWidth };
       });
-      expect(formBox.width, 'the form never scrolls sideways at ' + root + 'px').toBeLessThanOrEqual(
+      expect(formBox.width, 'the form never scrolls sideways at font scale ' + fontScale).toBeLessThanOrEqual(
         formBox.client + 1,
       );
     }
