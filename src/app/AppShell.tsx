@@ -89,11 +89,7 @@ export function AppShell() {
 
       <header className="qy-topbar">
         <div className="qy-topbar__lead">
-          {parent === undefined ? (
-            <span className="qy-topbar__mark" aria-hidden="true">
-              ق
-            </span>
-          ) : (
+          {parent === undefined ? null : (
             <button
               type="button"
               className="qy-topbar__back"
@@ -104,9 +100,15 @@ export function AppShell() {
               <ChevronRight size={22} aria-hidden="true" />
             </button>
           )}
+          {/* The app's own mark, the way TopBar() in Components.kt draws it: the icon in a rounded
+              well, then the name, then a hairline, then where you are. */}
+          <span className="qy-topbar__mark" aria-hidden="true">
+            <img src="/assets/logo_icon.png" alt="" width="34" height="34" />
+          </span>
+          <span className="qy-topbar__brand">{t('app.name')}</span>
+          <span className="qy-topbar__rule" aria-hidden="true" />
           <h1 className="qy-topbar__title">{t(route.titleKey)}</h1>
         </div>
-        <span className="qy-topbar__brand">{t('app.name')}</span>
       </header>
 
       <main id="main" className="qy-main" tabIndex={-1}>

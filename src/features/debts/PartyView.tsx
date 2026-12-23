@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
-import { formatIn, type Minor } from '../../domain/money';
-import { allocationsStore, entriesStore, partiesStore } from './store';
+import { formatIn } from '../../domain/money';
+import { entriesStore, partiesStore } from './store';
 import { useStored } from './useStored';
-import { liveAllocations, partyBalances, statementOf } from './selectors';
+import { partyBalances } from './selectors';
 import { setPartyArchived } from './write';
 import { REFUSALS, S, type RefusalCode } from './strings';
-import { currencyLabel, defaultCurrencyFor, formatDay } from './format';
+import { currencyLabel, defaultCurrencyFor } from './format';
 import { EntryForm } from './EntryForm';
+import { StatementTable } from './StatementTable';
 
 interface Props {
   readonly partyId: string;
@@ -20,15 +21,12 @@ type FormState = { readonly side: 'RECEIVABLE' | 'PAYABLE'; readonly type: 'DEBT
 export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
   const parties = useStored(partiesStore);
   const entries = useStored(entriesStore);
-  const allocations = useStored(allocationsStore);
   const [form, setForm] = useState<FormState>(null);
   const [refusal, setRefusal] = useState<RefusalCode | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   const party = parties.find((candidate) => candidate.id === partyId);
   const balances = useMemo(() => partyBalances(entries, partyId), [entries, partyId]);
-  const statement = useMemo(() => statementOf(entries, partyId), [entries, partyId]);
-  const live = useMemo(() => liveAllocations(entries, allocations), [entries, allocations]);
 
   if (party === undefined) {
     return (
@@ -167,69 +165,12 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
         />
       )}
 
-      <div className="qy-card qy-stack">
-        <h3>{S.statement}</h3>
-        {statement.length === 0 ? (
-          <p className="qy-debts__empty">{S.emptyStatement}</p>
-        ) : (
-          <div className="qy-debts__statement">
-            {statement
-              .slice()
-              .reverse()
-              .map((row) => {
-                const entry = row.entry;
-                const label =
-                  entry.type === 'DEBT'
-                    ? S.typeDebt
-                    : entry.type === 'PAYMENT'
-                      ? S.typePayment
-                      : S.typeReversal;
-                const allocated = live
-                  .filter((allocation) => allocation.debtEntryId === entry.id)
-                  .reduce<Minor>(
-                    (total, allocation) => (total + allocation.amountMinor) as Minor,
-                    0 as Minor,
-                  );
-                return (
-                  <div key={entry.id} className="qy-debts__srow">
-                    <div className="qy-debts__rowmain">
-                      <button
-                        type="button"
-                        className="qy-debts__linkish"
-                        onClick={() => onOpenEntry(entry.id)}
-                        data-testid="statement-row"
-                      >
-                        <span>{label}</span>{' '}
-                        <span className="qy-debts__date">{formatDay(entry.entryDate)}</span>
-                      </button>
-                      <span className="qy-debts__smeta">
-                        <span>{entry.side === 'RECEIVABLE' ? S.owedToYou : S.owedByYou}</span>
-                        {entry.reference === '' ? null : <span dir="ltr">{entry.reference}</span>}
-                        {entry.description === null ? null : <span>{entry.description}</span>}
-                        {row.reversed ? (
-                          <span className="qy-debts__tag qy-debts__tag--warn">{S.typeReversal}</span>
-                        ) : null}
-                        {allocated === 0 ? null : (
-                          <span>
-                            {S.allocatedTo}:{' '}
-                            <span className="qy-amount">{formatIn(entry.currency, allocated)}</span>
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                    <div className="qy-debts__money">
-                      <span className="qy-amount">{formatIn(entry.currency, entry.amountMinor)}</span>
-                      <span className="qy-caption">
-                        {S.runningBalance}:{' '}
-                        <span className="qy-amount">{formatIn(entry.currency, row.balance)}</span>
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-          </div>
-        )}
-      </div>
+      <section className="qy-surface qy-stack" data-testid="party-statement">
+        <div className="qy-card-head">
+          <h2 className="qy-card-head__title">{S.statement}</h2>
+        </div>
+        <StatementTable party={party} entries={entries} />
+      </section>
     </section>
   );
 }

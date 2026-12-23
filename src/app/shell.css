@@ -36,8 +36,8 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--qy-s-2);
-  min-height: 56px;
-  padding-block: var(--qy-s-2);
+  min-height: 58px;
+  padding-block: 6px;
   padding-inline: clamp(var(--qy-s-3), 4vw, var(--qy-s-5));
   background: linear-gradient(180deg, var(--qy-bar) 0%, var(--qy-bar-end) 100%);
   color: var(--qy-on-bar);
@@ -54,17 +54,27 @@
 .qy-topbar__mark {
   display: grid;
   place-items: center;
-  width: 2rem;
-  height: 2rem;
+  width: 38px;
+  height: 38px;
   flex: none;
-  border-radius: 0.625rem;
+  border-radius: 11px;
   background: var(--qy-bar-surface);
-  border: 1px solid var(--qy-bar-border);
-  color: var(--qy-bar-accent);
-  font-size: var(--qy-fs-body-sm);
-  font-weight: var(--qy-fw-heavy);
-  line-height: 1;
-  padding-block-end: 2px;
+  overflow: hidden;
+}
+
+.qy-topbar__mark img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Components.kt TopBar(): the name in the bar's accent, a hairline, then the page title. */
+.qy-topbar__rule {
+  width: 1px;
+  height: 18px;
+  flex: none;
+  background: var(--qy-bar-border);
 }
 
 .qy-topbar__back {
@@ -101,10 +111,16 @@
 
 .qy-topbar__brand {
   flex: none;
-  font-size: var(--qy-fs-label);
+  font-size: 17px;
   font-weight: var(--qy-fw-heavy);
   letter-spacing: 0.01em;
-  color: var(--qy-on-bar-muted);
+  color: var(--qy-bar-accent);
+}
+
+@media (max-width: 380px) {
+  .qy-topbar__brand {
+    font-size: var(--qy-fs-body-sm);
+  }
 }
 
 /* ---- Screen ---------------------------------------------------------------------------------- */
@@ -142,7 +158,7 @@
   background: var(--qy-nav-bg);
   border-top: 1px solid var(--qy-nav-border);
   box-shadow: var(--qy-shadow-nav);
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-bottom: calc(6px + env(safe-area-inset-bottom));
 }
 
 .qy-nav__item {
@@ -151,7 +167,8 @@
   align-items: center;
   justify-content: center;
   gap: 2px;
-  min-height: 64px;
+  min-height: 68px;
+  padding-block: 6px;
   /* Without this a flex/grid item refuses to shrink below its label's width. */
   min-width: 0;
   padding: var(--qy-s-1) 2px;

@@ -1,0 +1,438 @@
+/* The Compose app's surfaces, drawn in CSS.
+ *
+ * Every number here comes from the Kotlin code, not from taste:
+ *   card          Components.kt softCard(): radius 22, 1dp border, soft layered shadow, padding 16
+ *   section head  Surfaces.kt SectionTitle(): 13sp bold, secondary text, 4dp inset
+ *   summary card  Components.kt SummaryCard(): tonal wash, accent hairline frame, 12sp title, big amount
+ *   row           Screens.kt EntryRow(): 40dp icon square, title over a date line, signed amount
+ *   buttons       Components.kt BigButton() radius 24 / SoftButton() radius 14, 48dp floor
+ */
+
+/* ---- Card ---------------------------------------------------------------------------------- */
+
+.qy-surface {
+  position: relative;
+  background: var(--qy-surface);
+  border: 1px solid var(--qy-border);
+  border-radius: var(--qy-r-card);
+  box-shadow: var(--qy-shadow-1);
+  padding: var(--qy-s-4);
+  min-width: 0;
+}
+
+:root[data-theme='dark'] .qy-surface {
+  box-shadow: none;
+}
+
+.qy-surface--pad0 {
+  padding: 0;
+}
+
+.qy-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--qy-s-3);
+  margin-block-end: var(--qy-s-3);
+}
+
+.qy-card-head__title {
+  font-size: var(--qy-fs-label);
+  font-weight: var(--qy-fw-bold);
+  color: var(--qy-text-2);
+  letter-spacing: 0.01em;
+}
+
+/* ---- Summary card: the tonal wash with a coloured edge -------------------------------------- */
+
+.qy-summary {
+  --qy-sum-accent: var(--qy-teal);
+  --qy-sum-wash: var(--qy-teal-tint);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--qy-s-2);
+  padding: var(--qy-s-4) var(--qy-s-4) var(--qy-s-4) calc(var(--qy-s-4) + 6px);
+  padding-inline-start: calc(var(--qy-s-4) + 6px);
+  border: 1px solid color-mix(in srgb, var(--qy-sum-accent) 24%, transparent);
+  border-radius: var(--qy-r-card);
+  background: linear-gradient(180deg, var(--qy-sum-wash) 0%, var(--qy-surface) 100%);
+  box-shadow: var(--qy-shadow-1);
+  overflow: hidden;
+  min-width: 0;
+}
+
+/* The stripe: 5px on the inline-start edge, which is the right edge in Arabic. */
+.qy-summary::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 5px;
+  background: var(--qy-sum-accent);
+}
+
+:root[data-theme='dark'] .qy-summary {
+  background: linear-gradient(180deg, var(--qy-sum-wash) 0%, var(--qy-surface) 100%);
+  box-shadow: none;
+}
+
+.qy-summary--teal {
+  --qy-sum-accent: var(--qy-teal);
+  --qy-sum-wash: var(--qy-teal-tint);
+}
+
+.qy-summary--rust {
+  --qy-sum-accent: var(--qy-rust);
+  --qy-sum-wash: var(--qy-rust-tint);
+}
+
+.qy-summary--amber {
+  --qy-sum-accent: var(--qy-warning);
+  --qy-sum-wash: var(--qy-warning-tint);
+}
+
+.qy-summary--navy {
+  --qy-sum-accent: var(--qy-primary);
+  --qy-sum-wash: var(--qy-primary-tint);
+}
+
+.qy-summary__head {
+  display: flex;
+  align-items: center;
+  gap: var(--qy-s-2);
+  min-width: 0;
+}
+
+.qy-summary__label {
+  font-size: var(--qy-fs-caption);
+  font-weight: var(--qy-fw-medium);
+  color: var(--qy-text-2);
+  line-height: 1.35;
+}
+
+.qy-summary__glyph {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--qy-sum-accent) 16%, transparent);
+  color: var(--qy-sum-accent);
+}
+
+.qy-summary__glyph svg {
+  width: 18px;
+  height: 18px;
+}
+
+.qy-summary__figure {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  align-items: flex-start;
+}
+
+.qy-summary__amount {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+  /* The figure is Latin digits: LTR and isolated, so a minus or a thousands separator never jumps sides. */
+  direction: ltr;
+  justify-content: flex-start;
+  color: var(--qy-sum-accent);
+  font-size: 1.75rem;
+  font-weight: var(--qy-fw-heavy);
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  unicode-bidi: isolate;
+}
+
+.qy-summary__amount small {
+  font-size: var(--qy-fs-caption);
+  font-weight: var(--qy-fw-medium);
+  color: var(--qy-text-2);
+}
+
+/* A second and third currency: one line each, never summed across currencies. */
+.qy-summary__lines {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  margin: 2px 0 0;
+  padding: 4px 0 0;
+  list-style: none;
+  border-top: 1px solid color-mix(in srgb, var(--qy-sum-accent) 18%, transparent);
+}
+
+.qy-summary__line {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 6px;
+  font-size: var(--qy-fs-label);
+  font-weight: var(--qy-fw-bold);
+  color: var(--qy-sum-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.qy-summary__line span:first-child {
+  /* The figure alone is LTR; the row keeps the page's direction so it starts on the right like every line. */
+  direction: ltr;
+}
+
+.qy-summary__line span:last-child {
+  font-size: var(--qy-fs-micro);
+  font-weight: var(--qy-fw-medium);
+  color: var(--qy-text-2);
+}
+
+.qy-summary__foot {
+  font-size: var(--qy-fs-micro);
+  color: var(--qy-text-2);
+}
+
+/* ---- Rows: the transaction line ------------------------------------------------------------ */
+
+.qy-tx-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qy-tx {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--qy-s-3);
+  width: 100%;
+  padding-block: 10px;
+  padding-inline: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.qy-tx + .qy-tx {
+  border-top: 1px solid var(--qy-border);
+}
+
+.qy-tx__icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--qy-surface-3);
+  color: var(--qy-text-2);
+}
+
+.qy-tx__icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.qy-tx--in .qy-tx__icon {
+  background: var(--qy-teal-tint);
+  color: var(--qy-teal);
+}
+
+.qy-tx--out .qy-tx__icon {
+  background: var(--qy-rust-tint);
+  color: var(--qy-rust);
+}
+
+.qy-tx__body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.qy-tx__title {
+  font-size: var(--qy-fs-body-sm);
+  font-weight: var(--qy-fw-bold);
+  color: var(--qy-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qy-tx__meta {
+  font-size: var(--qy-fs-micro);
+  color: var(--qy-text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qy-tx__amount {
+  direction: ltr;
+  font-size: var(--qy-fs-body-sm);
+  font-weight: var(--qy-fw-heavy);
+  font-variant-numeric: tabular-nums;
+  unicode-bidi: isolate;
+  white-space: nowrap;
+}
+
+.qy-tx--in .qy-tx__amount {
+  color: var(--qy-teal);
+}
+
+.qy-tx--out .qy-tx__amount {
+  color: var(--qy-rust);
+}
+
+/* ---- The two actions under the summary cards ------------------------------------------------ */
+
+.qy-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--qy-s-2);
+}
+
+.qy-split > .qy-btn {
+  width: 100%;
+  padding-inline: var(--qy-s-3);
+  font-size: var(--qy-fs-body-sm);
+}
+
+/* ---- Notice: the amber strip the home screen puts above the cards --------------------------- */
+
+.qy-strip {
+  display: flex;
+  align-items: center;
+  gap: var(--qy-s-3);
+  padding: 12px var(--qy-s-3);
+  border: 1px solid var(--qy-warning-border);
+  border-radius: var(--qy-r-tile);
+  background: var(--qy-warning-tint);
+  color: var(--qy-warning-text);
+  font-size: var(--qy-fs-label);
+  font-weight: var(--qy-fw-medium);
+  line-height: 1.4;
+}
+
+.qy-strip svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.qy-strip__body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.qy-strip__title {
+  font-weight: var(--qy-fw-bold);
+}
+
+/* ---- Empty state inside a card -------------------------------------------------------------- */
+
+.qy-hollow {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: var(--qy-s-4) var(--qy-s-3);
+  text-align: center;
+  color: var(--qy-text-2);
+}
+
+.qy-hollow__icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--qy-surface-3);
+  color: var(--qy-text-2);
+}
+
+.qy-hollow__title {
+  font-size: var(--qy-fs-body-sm);
+  font-weight: var(--qy-fw-bold);
+  color: var(--qy-text);
+}
+
+.qy-hollow__body {
+  font-size: var(--qy-fs-caption);
+  line-height: 1.5;
+}
+
+/* ---- Segmented control: two choices, one of them on --------------------------------------- */
+
+.qy-seg {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--qy-border);
+  border-radius: var(--qy-r-tile);
+  background: var(--qy-surface-2);
+}
+
+.qy-seg__item {
+  min-height: 44px;
+  padding-inline: var(--qy-s-3);
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--qy-text-2);
+  font: inherit;
+  font-size: var(--qy-fs-body-sm);
+  font-weight: var(--qy-fw-bold);
+  cursor: pointer;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.qy-seg__item[aria-pressed='true'] {
+  background: var(--qy-surface);
+  border-color: var(--qy-border);
+  color: var(--qy-text);
+  box-shadow: var(--qy-shadow-1);
+}
+
+/* ---- Chip: a small word that carries a state ---------------------------------------------- */
+
+.qy-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  padding: 1px 8px;
+  border: 1px solid var(--qy-border);
+  border-radius: var(--qy-r-pill);
+  background: var(--qy-surface-2);
+  color: var(--qy-text-2);
+  font-size: var(--qy-fs-micro);
+  font-weight: var(--qy-fw-medium);
+}
+
+.qy-chip--warn {
+  border-color: var(--qy-warning-border);
+  background: var(--qy-warning-tint);
+  color: var(--qy-warning-text);
+}
+
+/* A strip that only informs: the same shape as the amber one, in neutral colours. */
+.qy-strip--quiet {
+  border-color: var(--qy-border);
+  background: var(--qy-surface-2);
+  color: var(--qy-text-2);
+  font-weight: var(--qy-fw-regular);
+}

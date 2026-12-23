@@ -91,7 +91,6 @@ function DebtsList({
   return (
     <section className="qy-debts" data-testid="debts-screen">
       <header className="qy-debts__head">
-        <h2>{S.title}</h2>
         <p className="qy-muted">{S.subtitle}</p>
       </header>
 

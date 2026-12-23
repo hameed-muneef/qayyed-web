@@ -1,0 +1,260 @@
+import { useMemo, type ReactNode } from 'react';
+import { ArrowDownLeft, ArrowUpRight, HandCoins, Users, Wallet } from 'lucide-react';
+import { formatIn, type Minor } from '../../domain/money';
+import { todayIso } from '../../lib/dates';
+import { t } from '../../i18n';
+import { Link } from '../../app/router';
+import { allocationsStore, entriesStore, partiesStore } from '../debts/store';
+import { useStored } from '../debts/useStored';
+import { liveAllocations, openDebts } from '../debts/selectors';
+import { currencyLabel, formatDay } from '../debts/format';
+import { S } from '../debts/strings';
+
+/**
+ * The home screen: the book's questions answered in the order a merchant asks them.
+ *
+ * Same shape as HomeScreen() in the Compose app (Screens.kt:464): the collection strip when something is
+ * overdue, a summary card per direction with its own colour edge, the two actions, then the last rows of
+ * the book. Every figure is computed from the stored ledger and never summed across currencies, because a
+ * total that mixed two currencies is a number the merchant cannot spend.
+ */
+
+interface CurrencyTotal {
+  readonly currency: string;
+  readonly total: Minor;
+  readonly count: number;
+}
+
+function totalsOf(
+  rows: readonly { readonly entry: { readonly currency: string }; readonly remaining: Minor }[],
+): CurrencyTotal[] {
+  const byCurrency = new Map<string, { total: Minor; count: number }>();
+  for (const row of rows) {
+    const seen = byCurrency.get(row.entry.currency) ?? { total: 0 as Minor, count: 0 };
+    byCurrency.set(row.entry.currency, {
+      total: (seen.total + row.remaining) as Minor,
+      count: seen.count + 1,
+    });
+  }
+  return [...byCurrency.entries()]
+    .map(([currency, value]) => ({ currency, total: value.total, count: value.count }))
+    .sort((a, b) => b.total - a.total);
+}
+
+/** Arabic counts a small number with its own plural: «دين مفتوح», «دينان مفتوحان», «3 ديون مفتوحة». */
+function openCountText(count: number, many: string, one: string, two: string): string {
+  if (count === 1) return one;
+  if (count === 2) return two;
+  return String(count) + ' ' + many;
+}
+
+function SummaryCard({
+  tone,
+  label,
+  glyph,
+  rows,
+  many,
+  one,
+  two,
+}: {
+  readonly tone: 'teal' | 'rust';
+  readonly label: string;
+  readonly glyph: ReactNode;
+  readonly rows: readonly CurrencyTotal[];
+  readonly many: string;
+  readonly one: string;
+  readonly two: string;
+}) {
+  const first = rows[0];
+  if (first === undefined) return null;
+  const rest = rows.slice(1);
+  const invoices = rows.reduce((sum, row) => sum + row.count, 0);
+  return (
+    <section className={'qy-summary qy-summary--' + tone} data-testid={'home-card-' + tone}>
+      <div className="qy-summary__head">
+        <span className="qy-summary__glyph" aria-hidden="true">
+          {glyph}
+        </span>
+        <span className="qy-summary__label">{label}</span>
+      </div>
+      <div className="qy-summary__figure">
+        <p className="qy-summary__amount">
+          {formatIn(first.currency, first.total)}
+          <small>{currencyLabel(first.currency)}</small>
+        </p>
+        <p className="qy-summary__foot">{openCountText(invoices, many, one, two)}</p>
+      </div>
+      {rest.length === 0 ? null : (
+        <ul className="qy-summary__lines">
+          {rest.map((row) => (
+            <li key={row.currency} className="qy-summary__line">
+              <span>{formatIn(row.currency, row.total)}</span>
+              <span>{currencyLabel(row.currency)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+export default function HomeScreen() {
+  const parties = useStored(partiesStore);
+  const entries = useStored(entriesStore);
+  const allocations = useStored(allocationsStore);
+  const today = todayIso();
+
+  const damaged =
+    partiesStore.readState() === 'unreadable' ||
+    entriesStore.readState() === 'unreadable' ||
+    allocationsStore.readState() === 'unreadable';
+
+  const open = useMemo(() => openDebts(entries, allocations, today), [entries, allocations, today]);
+  const receivable = useMemo(
+    () => totalsOf(open.filter((row) => row.entry.side === 'RECEIVABLE')),
+    [open],
+  );
+  const payable = useMemo(() => totalsOf(open.filter((row) => row.entry.side === 'PAYABLE')), [open]);
+  const overdue = useMemo(() => open.filter((row) => row.overdue), [open]);
+
+  const live = useMemo(() => liveAllocations(entries, allocations), [entries, allocations]);
+  const recent = useMemo(
+    () =>
+      entries
+        .slice()
+        .sort((a, b) => b.createdAt - a.createdAt)
+        .slice(0, 6)
+        .map((entry) => ({
+          entry,
+          party: parties.find((candidate) => candidate.id === entry.partyId) ?? null,
+          allocated: live
+            .filter((allocation) => allocation.debtEntryId === entry.id)
+            .reduce<Minor>((sum, allocation) => (sum + allocation.amountMinor) as Minor, 0 as Minor),
+        })),
+    [entries, parties, live],
+  );
+
+  const nothingYet = entries.length === 0;
+
+  return (
+    <div className="qy-stack" data-testid="home-screen">
+      {damaged ? (
+        <p className="qy-strip" role="alert" data-testid="home-damaged">
+          <span className="qy-strip__body">{t('home.damaged')}</span>
+        </p>
+      ) : null}
+
+      {overdue.length > 0 ? (
+        <Link to="/debts" className="qy-strip" data-testid="home-overdue">
+          <HandCoins aria-hidden="true" />
+          <span className="qy-strip__body">
+            <span className="qy-strip__title">{t('home.collectToday')}</span>
+            <span>
+              {String(overdue.length) +
+                ' ' +
+                (overdue.length === 1 ? t('home.overdueOne') : t('home.overdueMany'))}
+            </span>
+          </span>
+        </Link>
+      ) : null}
+
+      {nothingYet ? (
+        <section className="qy-surface" data-testid="home-empty">
+          <div className="qy-hollow">
+            <span className="qy-hollow__icon" aria-hidden="true">
+              <Users size={22} />
+            </span>
+            <p className="qy-hollow__title">{t('home.emptyTitle')}</p>
+            <p className="qy-hollow__body">{t('home.emptyBody')}</p>
+          </div>
+          <div className="qy-actions" style={{ justifyContent: 'center', marginTop: 'var(--qy-s-3)' }}>
+            <Link to="/debts" className="qy-btn qy-btn--primary">
+              {t('home.addPerson')}
+            </Link>
+          </div>
+        </section>
+      ) : (
+        <>
+          <SummaryCard
+            tone="teal"
+            label={t('home.owedToMe')}
+            glyph={<ArrowDownLeft />}
+            rows={receivable}
+            many={t('home.openMany')}
+            one={t('home.openOne')}
+            two={t('home.openTwo')}
+          />
+          <SummaryCard
+            tone="rust"
+            label={t('home.iOwe')}
+            glyph={<ArrowUpRight />}
+            rows={payable}
+            many={t('home.openMany')}
+            one={t('home.openOne')}
+            two={t('home.openTwo')}
+          />
+          <div className="qy-split">
+            <Link to="/debts" className="qy-btn qy-btn--primary qy-btn--cta" data-testid="home-new-debt">
+              {t('home.newDebt')}
+            </Link>
+            <Link to="/debts" className="qy-btn qy-btn--teal qy-btn--cta" data-testid="home-new-payment">
+              {t('home.recordPayment')}
+            </Link>
+          </div>
+        </>
+      )}
+
+      <section className="qy-surface" data-testid="home-recent">
+        <div className="qy-card-head">
+          <h2 className="qy-card-head__title">{t('home.recent')}</h2>
+          <Link to="/debts" className="qy-btn qy-btn--ghost qy-btn--sm">
+            {t('home.recentAll')}
+          </Link>
+        </div>
+        {recent.length === 0 ? (
+          <p className="qy-hollow__body">{t('home.noRows')}</p>
+        ) : (
+          <ul className="qy-tx-list">
+            {recent.map(({ entry, party, allocated }) => {
+              const direction = entry.side === 'RECEIVABLE' ? 'in' : 'out';
+              const sign = entry.type === 'DEBT' ? '+' : '−';
+              const kind =
+                entry.type === 'DEBT' ? S.typeDebt : entry.type === 'PAYMENT' ? S.typePayment : S.typeReversal;
+              const meta = [kind, formatDay(entry.entryDate), entry.reference]
+                .filter((part) => part !== '')
+                .join(' · ');
+              return (
+                <li key={entry.id}>
+                  <div className={'qy-tx qy-tx--' + direction} data-testid="home-tx">
+                    <span className="qy-tx__icon" aria-hidden="true">
+                      {entry.type === 'PAYMENT' ? (
+                        <Wallet />
+                      ) : entry.side === 'RECEIVABLE' ? (
+                        <ArrowDownLeft />
+                      ) : (
+                        <ArrowUpRight />
+                      )}
+                    </span>
+                    <span className="qy-tx__body">
+                      <span className="qy-tx__title">{party?.name ?? S.title}</span>
+                      <span className="qy-tx__meta">{meta}</span>
+                    </span>
+                    <span className="qy-tx__amount">
+                      {sign + formatIn(entry.currency, entry.amountMinor)}
+                    </span>
+                  </div>
+                  {allocated > 0 ? (
+                    <p className="qy-caption" style={{ marginBlockEnd: 6 }}>
+                      {S.allocatedTo + ': ' + formatIn(entry.currency, allocated)}
+                    </p>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+    </div>
+  );
+}

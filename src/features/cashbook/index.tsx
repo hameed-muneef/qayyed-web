@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { ArrowDownLeft, ArrowUpRight } from 'lucide-react';
 import { CURRENCIES } from '../../domain/currencies';
 import type { CashKind } from '../../domain/types';
 import { formatIn } from '../../domain/money';
@@ -85,10 +86,9 @@ export default function CashbookScreen() {
 
   return (
     <section className="qy-cash" dir="rtl">
-      <h1 className="qy-cash__heading">{S.heading}</h1>
       <p className="qy-muted">{S.intro}</p>
-      <p className="qy-cash__scope" data-testid="cashbook-scope-note">
-        {S.scopeNote}
+      <p className="qy-strip qy-strip--quiet" data-testid="cashbook-scope-note">
+        <span className="qy-strip__body">{S.scopeNote}</span>
       </p>
 
       {readState === 'unreadable' ? (
@@ -105,7 +105,7 @@ export default function CashbookScreen() {
         <div className="qy-cash__totals">
           {totals.map((total) => (
             <article className="qy-cash__card" key={total.currency}>
-              <h3>
+              <h3 className="qy-cash__cardhead">
                 {S.balance} · {total.currency}
               </h3>
               <p className="qy-cash__figure">
@@ -146,9 +146,10 @@ export default function CashbookScreen() {
       >
         <div className="qy-cash__field">
           <span>{S.formTitleIncome + ' / ' + S.formTitleExpense}</span>
-          <div className="qy-cash__kind">
+          <div className="qy-seg" role="group" aria-label={S.heading}>
             <button
               type="button"
+              className="qy-seg__item"
               aria-pressed={form.kind === 'INCOME'}
               data-testid="cashbook-kind-income"
               onClick={() => set('kind', 'INCOME')}
@@ -157,6 +158,7 @@ export default function CashbookScreen() {
             </button>
             <button
               type="button"
+              className="qy-seg__item"
               aria-pressed={form.kind === 'EXPENSE'}
               data-testid="cashbook-kind-expense"
               onClick={() => set('kind', 'EXPENSE')}
@@ -236,7 +238,12 @@ export default function CashbookScreen() {
         </label>
 
         <div className="qy-cash__actions">
-          <button type="submit" data-testid="cashbook-save" aria-disabled={readState === 'unreadable'}>
+          <button
+            type="submit"
+            className="qy-btn qy-btn--primary qy-btn--block qy-btn--cta"
+            data-testid="cashbook-save"
+            aria-disabled={readState === 'unreadable'}
+          >
             {S.save}
           </button>
         </div>
@@ -248,7 +255,9 @@ export default function CashbookScreen() {
         )}
       </form>
 
-      <h2 className="qy-cash__heading">{S.listTitle}</h2>
+      <div className="qy-card-head">
+        <h2 className="qy-card-head__title">{S.listTitle}</h2>
+      </div>
       {readState === 'unreadable' ? null : feed.length === 0 ? (
         <p className="qy-muted" data-testid="cashbook-no-rows">
           {S.empty}
@@ -257,16 +266,38 @@ export default function CashbookScreen() {
         <div className="qy-cash__rows">
           {feed.map((line) => (
             <article
-              className="qy-cash__row"
+              className={
+                'qy-tx qy-cash__row ' +
+                (line.item.kind === 'INCOME' ? 'qy-tx--in' : 'qy-tx--out')
+              }
               key={line.item.id}
               data-testid={`cashbook-row-${line.item.id}`}
               data-cancelled={line.item.cancelled}
             >
-              <span>{line.item.dateIso}</span>
-              <span className="qy-cash__tag">{line.item.kind === 'INCOME' ? S.income : S.expense}</span>
-              <span>{line.item.category}</span>
-              {line.item.partyName === null ? null : <span>{line.item.partyName}</span>}
-              <span className="qy-cash__row-amount" data-kind={line.item.kind}>
+              <span className="qy-tx__icon" aria-hidden="true">
+                {line.item.kind === 'INCOME' ? <ArrowDownLeft /> : <ArrowUpRight />}
+              </span>
+              <span className="qy-tx__body">
+                <span className="qy-tx__title">{line.item.category}</span>
+                <span className="qy-tx__meta">
+                  {[line.item.dateIso, line.item.kind === 'INCOME' ? S.income : S.expense, line.item.partyName, line.item.note]
+                    .filter((part) => part !== null && part !== '')
+                    .join(' · ')}
+                </span>
+                {line.item.cancelled ? (
+                  <span className="qy-chip qy-chip--warn">{S.cancelledRow}</span>
+                ) : (
+                  <button
+                    type="button"
+                    className="qy-btn qy-btn--ghost qy-btn--sm qy-cash__rowact"
+                    data-testid={`cashbook-cancel-${line.item.id}`}
+                    onClick={() => cancel(line.item.id)}
+                  >
+                    {S.cancelRow}
+                  </button>
+                )}
+              </span>
+              <span className="qy-tx__amount" data-kind={line.item.kind}>
                 <bdi
                   className="qy-cash__amount-text"
                   dir="ltr"
@@ -276,20 +307,6 @@ export default function CashbookScreen() {
                 </bdi>{' '}
                 <span className="qy-cash__currency">{line.item.currency}</span>
               </span>
-              {line.item.note === null ? null : <span className="qy-muted">{line.item.note}</span>}
-              {line.item.cancelled ? (
-                <span className="qy-cash__tag">{S.cancelledRow}</span>
-              ) : (
-                <span className="qy-cash__actions">
-                  <button
-                    type="button"
-                    data-testid={`cashbook-cancel-${line.item.id}`}
-                    onClick={() => cancel(line.item.id)}
-                  >
-                    {S.cancelRow}
-                  </button>
-                </span>
-              )}
             </article>
           ))}
         </div>
@@ -298,10 +315,20 @@ export default function CashbookScreen() {
       {undoableId === null ? null : (
         <div className="qy-cash__undo" role="status" data-testid="cashbook-undo-offer">
           <span>{S.cancelledJustNow}</span>
-          <button type="button" data-testid="cashbook-undo" onClick={undoCancel}>
+          <button
+            type="button"
+            className="qy-btn qy-btn--tonal qy-btn--sm"
+            data-testid="cashbook-undo"
+            onClick={undoCancel}
+          >
             {S.undoAction}
           </button>
-          <button type="button" data-testid="cashbook-undo-dismiss" onClick={dismissUndo}>
+          <button
+            type="button"
+            className="qy-btn qy-btn--ghost qy-btn--sm"
+            data-testid="cashbook-undo-dismiss"
+            onClick={dismissUndo}
+          >
             {S.undoDismiss}
           </button>
         </div>

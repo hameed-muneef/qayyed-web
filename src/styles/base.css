@@ -1,5 +1,6 @@
 @import './tokens.css';
 @import './fonts.css';
+@import './surfaces.css';
 
 /* Qayyed base: the primitives every screen is built from.
  *
@@ -62,8 +63,26 @@ input[type='radio'] {
   border-radius: var(--qy-r-sm);
 }
 
+/* Compose draws no underline anywhere: a title, a button and a tab are told apart by colour, weight and
+   the surface behind them. The web follows the same rule, including for a link that acts as a button. */
 a {
   color: inherit;
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: none;
+}
+
+.qy-btn,
+.qy-nav__item,
+.qy-card-head__title,
+h1,
+h2,
+h3,
+h4,
+button {
+  text-decoration: none;
 }
 
 /* ---- Type ---------------------------------------------------------------------------------- */
@@ -322,7 +341,8 @@ strong {
   padding-block: 0.5rem;
   padding-inline: var(--qy-s-5);
   border: 1px solid var(--qy-btn-border);
-  border-radius: var(--qy-r-pill);
+  /* Components.kt: BigButton is RoundedCornerShape(24), SoftButton is 14. A button is not a pill. */
+  border-radius: var(--qy-r-field);
   background: var(--qy-btn-bg);
   color: var(--qy-btn-fg);
   font-size: var(--qy-fs-body);
@@ -358,19 +378,19 @@ strong {
 }
 
 .qy-btn--primary {
-  --qy-btn-bg: var(--qy-primary);
-  --qy-btn-fg: var(--qy-on-primary);
+  --qy-btn-bg: var(--qy-btn-solid);
+  --qy-btn-fg: var(--qy-btn-solid-on);
 }
 
 .qy-btn--teal {
-  --qy-btn-bg: var(--qy-teal);
-  --qy-btn-fg: var(--qy-on-teal);
+  --qy-btn-bg: var(--qy-btn-solid-teal);
+  --qy-btn-fg: var(--qy-btn-solid-on);
 }
 
 .qy-btn--rust,
 .qy-btn--danger {
-  --qy-btn-bg: var(--qy-rust);
-  --qy-btn-fg: var(--qy-on-rust);
+  --qy-btn-bg: var(--qy-btn-solid-rust);
+  --qy-btn-fg: var(--qy-btn-solid-on);
 }
 
 .qy-btn--success {
@@ -378,10 +398,11 @@ strong {
   --qy-btn-fg: var(--qy-on-success);
 }
 
+/* SoftButton: an outline, not a white pill. It reads as the second action next to the filled one. */
 .qy-btn--tonal {
-  --qy-btn-bg: var(--qy-surface-2);
+  --qy-btn-bg: transparent;
   --qy-btn-fg: var(--qy-text);
-  --qy-btn-border: var(--qy-border);
+  --qy-btn-border: var(--qy-border-strong);
 }
 
 .qy-btn--ghost {
@@ -399,6 +420,13 @@ strong {
 
 .qy-btn--block {
   width: 100%;
+}
+
+/* The one loud action on a screen: BigButton's 24 radius and SemiBold label. */
+.qy-btn--cta {
+  border-radius: 24px;
+  font-weight: var(--qy-fw-heavy);
+  font-size: var(--qy-fs-body-sm);
 }
 
 /* Disabled is a real colour pair, not a faded button: the label stays readable and the state is unmistakable. */

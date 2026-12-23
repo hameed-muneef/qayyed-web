@@ -9,7 +9,7 @@ export const S = {
   title: 'الديون والأشخاص',
   subtitle: 'سجّل الدين والسداد، واعرف رصيد كل شخص بعملته.',
 
-  tabs: { parties: 'الأشخاص', open: 'الديون المفتوحة', log: 'السجل' },
+  tabs: { parties: 'الأشخاص', open: 'المفتوحة', log: 'السجل' },
   filters: { all: 'الكل', customers: 'العملاء', suppliers: 'الموردون', archived: 'المؤرشفون' },
 
   search: 'ابحث بالاسم أو الهاتف',

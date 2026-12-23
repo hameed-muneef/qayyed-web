@@ -24,7 +24,7 @@ export const ROUTES: readonly RouteDef[] = [
   {
     path: '/',
     titleKey: 'home.title',
-    component: lazy(() => import('../features/ledger')),
+    component: lazy(() => import('../features/home')),
     nav: { labelKey: 'nav.home', icon: 'home', order: 0 },
   },
   {

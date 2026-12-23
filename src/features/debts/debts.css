@@ -14,26 +14,37 @@
 }
 
 .qy-debts__tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--qy-s-2);
+  display: grid;
+  grid-auto-flow: column;
+  /* minmax(0,1fr): a doubled font shrinks the columns instead of pushing the page sideways. */
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--qy-border);
+  border-radius: var(--qy-r-tile);
+  background: var(--qy-surface-2);
 }
 
+/* The three views of the book: one segmented control, the chosen one on a real surface. */
 .qy-debts__tab {
-  min-height: var(--qy-tap);
-  padding: 0 var(--qy-s-4);
-  border-radius: var(--qy-r-pill);
-  border: 1px solid var(--qy-border);
-  background: var(--qy-surface);
-  color: var(--qy-text);
-  font-weight: 700;
+  min-height: 42px;
+  padding-inline: var(--qy-s-2);
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--qy-text-2);
+  font-size: var(--qy-fs-label);
+  font-weight: var(--qy-fw-bold);
   cursor: pointer;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .qy-debts__tab[aria-selected='true'] {
-  background: var(--qy-primary);
-  border-color: var(--qy-primary);
-  color: var(--qy-on-primary);
+  background: var(--qy-surface);
+  border-color: var(--qy-border);
+  color: var(--qy-text);
+  box-shadow: var(--qy-shadow-1);
 }
 
 .qy-debts__row {
@@ -137,7 +148,27 @@
 .qy-debts__filters {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--qy-s-2);
+  gap: 6px;
+}
+
+/* A filter is a chip, not a button: it filters the list under it and does nothing else. */
+.qy-debts__filters button {
+  min-height: 34px;
+  padding-inline: 12px;
+  border: 1px solid var(--qy-border);
+  border-radius: var(--qy-r-pill);
+  background: var(--qy-surface);
+  color: var(--qy-text-2);
+  font-size: var(--qy-fs-caption);
+  font-weight: var(--qy-fw-bold);
+  cursor: pointer;
+}
+
+.qy-debts__filters button[aria-pressed='true'],
+.qy-debts__filters button[aria-selected='true'] {
+  border-color: var(--qy-primary);
+  background: var(--qy-primary);
+  color: var(--qy-on-primary);
 }
 
 .qy-debts__search {
@@ -295,4 +326,207 @@
 .qy-debts__empty {
   padding: var(--qy-s-4) 0;
   color: var(--qy-text-2);
+}
+
+/* ---- Statement: the exported document, on screen -------------------------------------------- */
+
+.qy-stmt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qy-s-3);
+  min-width: 0;
+}
+
+.qy-stmt__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--qy-s-2);
+}
+
+.qy-stmt__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.qy-chip--pick {
+  min-height: 32px;
+  padding-inline: 12px;
+  font-size: var(--qy-fs-caption);
+  cursor: pointer;
+}
+
+.qy-chip--pick[aria-pressed='true'] {
+  border-color: var(--qy-primary);
+  background: var(--qy-primary);
+  color: var(--qy-on-primary);
+  font-weight: var(--qy-fw-bold);
+}
+
+/* Eight columns at 360px: the table keeps its columns and scrolls inside the card. */
+.qy-stmt__scroll {
+  overflow-x: auto;
+  border: 1px solid var(--qy-border);
+  border-radius: var(--qy-r-tile);
+  background: var(--qy-surface);
+  -webkit-overflow-scrolling: touch;
+}
+
+.qy-stmt__table {
+  width: 100%;
+  min-width: 660px;
+  border-collapse: collapse;
+  font-size: var(--qy-fs-caption);
+}
+
+.qy-stmt__table th {
+  padding: 8px 6px;
+  background: var(--qy-bar);
+  color: var(--qy-on-bar);
+  font-size: var(--qy-fs-micro);
+  font-weight: var(--qy-fw-bold);
+  text-align: start;
+  white-space: nowrap;
+}
+
+.qy-stmt__table td {
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--qy-border);
+  vertical-align: top;
+  text-align: start;
+}
+
+.qy-stmt__table tbody tr:nth-child(even) td {
+  background: var(--qy-surface-2);
+}
+
+.qy-stmt__table td.num {
+  direction: ltr;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.qy-stmt__table tbody tr.is-void td {
+  color: var(--qy-text-3);
+  text-decoration: line-through;
+}
+
+.qy-stmt__note {
+  display: block;
+  margin-block-start: 2px;
+  font-size: var(--qy-fs-micro);
+  color: var(--qy-text-2);
+}
+
+.qy-stmt__open td {
+  font-weight: var(--qy-fw-bold);
+  color: var(--qy-text-2);
+}
+
+.qy-stmt__total td {
+  padding: 10px 6px;
+  border-top: 2px solid var(--qy-border-strong);
+  background: var(--qy-primary-tint);
+  font-weight: var(--qy-fw-heavy);
+}
+
+/* On paper the table gets the page, not a scroll box. */
+@media print {
+  .qy-stmt__scroll {
+    overflow: visible;
+    border: 0;
+  }
+
+  .qy-stmt__table {
+    min-width: 0;
+  }
+}
+
+/* Under 640px eight columns cannot be read side by side, so each row becomes a card that keeps every
+   field, with its column name in front of the value. The table itself is what prints and what a wider
+   screen shows: same DOM, same data, nothing dropped. */
+@media (max-width: 639px) {
+  .qy-stmt__scroll {
+    overflow: visible;
+    border: 0;
+    background: transparent;
+  }
+
+  .qy-stmt__table,
+  .qy-stmt__table tbody,
+  .qy-stmt__table tfoot {
+    display: block;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .qy-stmt__table thead {
+    display: none;
+  }
+
+  .qy-stmt__table tr {
+    display: grid;
+    /* minmax(0,1fr): a track may shrink below its content, which is what keeps a doubled font inside
+       the card instead of pushing the page sideways. */
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 2px var(--qy-s-3);
+    margin-block-end: var(--qy-s-2);
+    padding: 10px var(--qy-s-3);
+    border: 1px solid var(--qy-border);
+    border-radius: var(--qy-r-tile);
+    background: var(--qy-surface);
+  }
+
+  .qy-stmt__table tbody tr:nth-child(even) td {
+    background: transparent;
+  }
+
+  .qy-stmt__table td {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2px var(--qy-s-2);
+    min-width: 0;
+    padding: 2px 0;
+    border: 0;
+    background: transparent;
+    overflow-wrap: anywhere;
+  }
+
+  /* A figure wraps rather than widening the card when the phone's text is doubled. */
+  .qy-stmt__table td.num {
+    white-space: normal;
+  }
+
+  .qy-stmt__table td::before {
+    content: attr(data-label);
+    flex: none;
+    font-size: var(--qy-fs-micro);
+    font-weight: var(--qy-fw-medium);
+    color: var(--qy-text-2);
+  }
+
+  .qy-stmt__table td.wide,
+  .qy-stmt__table td[colspan] {
+    grid-column: 1 / -1;
+  }
+
+  .qy-stmt__table td:empty {
+    display: none;
+  }
+
+  .qy-stmt__table tfoot tr {
+    border-color: var(--qy-border-strong);
+    background: var(--qy-primary-tint);
+  }
+
+  .qy-stmt__table tfoot td {
+    border: 0;
+    background: transparent;
+    font-weight: var(--qy-fw-heavy);
+  }
 }
