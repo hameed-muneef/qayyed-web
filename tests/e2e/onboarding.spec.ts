@@ -186,7 +186,7 @@ test('every stage reads at font scale 2.0 on a 360px screen', async ({ page }) =
   await page.evaluate(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
   });
-  await page.screenshot({ path: '/downloads/onboarding-1-welcome-360-2x.png' });
+  await page.screenshot({ path: test.info().outputPath('onboarding-1-welcome-360-2x.png') });
 
   await page.getByTestId('onboarding-start').click();
   await noSidewaysScroll();
@@ -198,7 +198,7 @@ test('every stage reads at font scale 2.0 on a 360px screen', async ({ page }) =
   await page.evaluate(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
   });
-  await page.screenshot({ path: '/downloads/onboarding-2-mode-360-2x.png' });
+  await page.screenshot({ path: test.info().outputPath('onboarding-2-mode-360-2x.png') });
 
   await page.getByTestId('onboarding-mode-business').click();
   await page.getByTestId('onboarding-name').fill('متجر النور');
@@ -209,7 +209,7 @@ test('every stage reads at font scale 2.0 on a 360px screen', async ({ page }) =
   await page.evaluate(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
   });
-  await page.screenshot({ path: '/downloads/onboarding-3-identity-360-2x.png' });
+  await page.screenshot({ path: test.info().outputPath('onboarding-3-identity-360-2x.png') });
 
   await page.getByTestId('onboarding-submit').click();
   await expect(page.getByTestId('onboarding-done')).toBeVisible();
@@ -218,5 +218,5 @@ test('every stage reads at font scale 2.0 on a 360px screen', async ({ page }) =
   await page.evaluate(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
   });
-  await page.screenshot({ path: '/downloads/onboarding-4-done-360-2x.png' });
+  await page.screenshot({ path: test.info().outputPath('onboarding-4-done-360-2x.png') });
 });
