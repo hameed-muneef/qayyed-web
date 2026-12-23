@@ -446,7 +446,23 @@ export default function HomeScreen() {
     () => [...new Set(entries.map((entry) => entry.currency))].sort(),
     [entries],
   );
-  const weekCurrency = book.defaultCurrency !== '' ? book.defaultCurrency : (currencies[0] ?? '');
+  // The chart draws one currency, and the book's own display currency is the one it belongs to. A book that has
+  // not chosen one yet draws the currency its ledger uses most, so the chart is the book's movement and not the
+  // currency that happens to sort first.
+  const weekCurrency = useMemo(() => {
+    if (book.defaultCurrency !== '') return book.defaultCurrency;
+    const counts = new Map<string, number>();
+    for (const entry of entries) counts.set(entry.currency, (counts.get(entry.currency) ?? 0) + 1);
+    let best = '';
+    let top = 0;
+    for (const [currency, count] of counts) {
+      if (count > top) {
+        best = currency;
+        top = count;
+      }
+    }
+    return best;
+  }, [book.defaultCurrency, entries]);
 
   // The aging card is built from the money owed to this book, aged from the day each debt was entered.
   const aging = useMemo<readonly AgedDebt[]>(
