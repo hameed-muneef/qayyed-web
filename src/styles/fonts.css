@@ -1,0 +1,52 @@
+/* Tajawal, the face the Compose app draws every screen in.
+ *
+ * The files are the Kotlin app's own: app/src/main/res/font/tajawal_{regular,medium,bold,extrabold}.ttf,
+ * copied byte for byte into public/fonts/. Self-hosted on purpose: the identity of the app is the face it
+ * draws, so the web build ships the same bytes rather than a package's re-cut, and a missing file fails
+ * loudly instead of falling back to the phone's system font.
+ *
+ * Weights follow Theme.kt exactly: 400 regular, 500 medium, 600 medium (SemiBold is drawn from the medium
+ * file in Compose), 700 bold, 800 extrabold.
+ */
+
+@font-face {
+  font-family: 'Tajawal';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url('/fonts/tajawal_regular.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Tajawal';
+  font-style: normal;
+  font-weight: 500;
+  font-display: block;
+  src: url('/fonts/tajawal_medium.ttf') format('truetype');
+}
+
+/* Compose maps SemiBold onto the medium file (Theme.kt), so the web does the same instead of
+   synthesising a weight the family never had. */
+@font-face {
+  font-family: 'Tajawal';
+  font-style: normal;
+  font-weight: 600;
+  font-display: block;
+  src: url('/fonts/tajawal_medium.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Tajawal';
+  font-style: normal;
+  font-weight: 700;
+  font-display: block;
+  src: url('/fonts/tajawal_bold.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Tajawal';
+  font-style: normal;
+  font-weight: 800;
+  font-display: block;
+  src: url('/fonts/tajawal_extrabold.ttf') format('truetype');
+}

@@ -1,0 +1,1547 @@
+/* The Compose app's surfaces, drawn in CSS.
+ *
+ * Every number here comes from the Kotlin code, not from taste:
+ *   card          Components.kt softCard(): radius 22, 1dp border, soft layered shadow, padding 16
+ *   section head  Surfaces.kt SectionTitle(): 13sp bold, secondary text, 4dp inset
+ *   summary card  Components.kt SummaryCard(): tonal wash, accent hairline frame, 12sp title, big amount
+ *   row           Screens.kt EntryRow(): 40dp icon square, title over a date line, signed amount
+ *   buttons       Components.kt BigButton() radius 24 / SoftButton() radius 14, 48dp floor
+ */
+
+/* ---- Card ---------------------------------------------------------------------------------- */
+
+.qy-surface {
+  position: relative;
+  background: var(--qy-surface);
+  border: 1px solid var(--qy-border);
+  border-radius: var(--qy-r-card);
+  box-shadow: var(--qy-shadow-1);
+  padding: var(--qy-s-4);
+  min-width: 0;
+}
+
+:root[data-theme='dark'] .qy-surface {
+  box-shadow: none;
+}
+
+.qy-surface--pad0 {
+  padding: 0;
+}
+
+.qy-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--qy-s-2) var(--qy-s-3);
+  margin-block-end: var(--qy-s-3);
+}
+
+.qy-card-head__title {
+  font-size: var(--qy-fs-label);
+  font-weight: var(--qy-fw-bold);
+  color: var(--qy-text-2);
+  letter-spacing: 0.01em;
+}
+
+/* ---- Summary card: the tonal wash with a coloured edge -------------------------------------- */
+
+.qy-summary {
+  --qy-sum-accent: var(--qy-teal);
+  --qy-sum-wash: var(--qy-teal-tint);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--qy-s-2);
+  padding: var(--qy-s-4) var(--qy-s-4) var(--qy-s-4) calc(var(--qy-s-4) + 6px);
+  padding-inline-start: calc(var(--qy-s-4) + 6px);
+  border: 1px solid color-mix(in srgb, var(--qy-sum-accent) 24%, transparent);
+  border-radius: var(--qy-r-card);
+  background: linear-gradient(180deg, var(--qy-sum-wash) 0%, var(--qy-surface) 100%);
+  box-shadow: var(--qy-shadow-1);
+  overflow: hidden;
+  min-width: 0;
+}
+
+/* The stripe: 5px on the inline-start edge, which is the right edge in Arabic. */
+.qy-summary::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 5px;
+  background: var(--qy-sum-accent);
+}
+
+:root[data-theme='dark'] .qy-summary {
+  background: linear-gradient(180deg, var(--qy-sum-wash) 0%, var(--qy-surface) 100%);
+  box-shadow: none;
+}
+
+.qy-summary--teal {
+  --qy-sum-accent: var(--qy-teal);
+  --qy-sum-wash: var(--qy-teal-tint);
+}
+
+.qy-summary--rust {
+  --qy-sum-accent: var(--qy-rust);
+  --qy-sum-wash: var(--qy-rust-tint);
+}
+
+.qy-summary--amber {
+  --qy-sum-accent: var(--qy-warning);
+  --qy-sum-wash: var(--qy-warning-tint);
+}
+
+.qy-summary--navy {
+  --qy-sum-accent: var(--qy-primary);
+  --qy-sum-wash: var(--qy-primary-tint);
+}
+
+.qy-summary__head {
+  display: flex;
+  align-items: center;
+  gap: var(--qy-s-2);
+  min-width: 0;
+}
+
+.qy-summary__label {
+  font-size: var(--qy-fs-caption);
+  font-weight: var(--qy-fw-medium);
+  color: var(--qy-text-2);
+  line-height: 1.35;
+}
+
+.qy-summary__glyph {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--qy-sum-accent) 16%, transparent);
+  color: var(--qy-sum-accent);
+}
+
+.qy-summary__glyph svg {
+  width: 18px;
+  height: 18px;
+}
+
+.qy-summary__figure {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  align-items: flex-start;
+}
+
+.qy-summary__amount {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+  /* The figure is Latin digits: LTR and isolated, so a minus or a thousands separator never jumps sides. */
+  direction: ltr;
+  justify-content: flex-start;
+  color: var(--qy-sum-accent);
+  font-size: 1.75rem;
+  font-weight: var(--qy-fw-heavy);
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  unicode-bidi: isolate;
+}
+
+.qy-summary__amount small {
+  font-size: var(--qy-fs-caption);
+  font-weight: var(--qy-fw-medium);
+  color: var(--qy-text-2);
+}
+
+/* A second and third currency: one line each, never summed across currencies. */
+.qy-summary__lines {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  margin: 2px 0 0;
+  padding: 4px 0 0;
+  list-style: none;
+  border-top: 1px solid color-mix(in srgb, var(--qy-sum-accent) 18%, transparent);
+}
+
+.qy-summary__line {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 6px;
+  font-size: var(--qy-fs-label);
+  font-weight: var(--qy-fw-bold);
+  color: var(--qy-sum-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.qy-summary__line span:first-child {
+  /* The figure alone is LTR; the row keeps the page's direction so it starts on the right like every line. */
+  direction: ltr;
+}
+
+.qy-summary__line span:last-child {
+  font-size: var(--qy-fs-micro);
+  font-weight: var(--qy-fw-medium);
+  color: var(--qy-text-2);
+}
+
+.qy-summary__foot {
+  font-size: var(--qy-fs-micro);
+  color: var(--qy-text-2);
+}
+
+/* ---- Rows: the transaction line ------------------------------------------------------------ */
+
+.qy-tx-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qy-tx {
+  /* Flex with a wrap: the figure sits at the end of the line when there is room for it, and drops to its
+     own line when the phone's text is doubled rather than squeezing the name to two letters. */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px var(--qy-s-3);
+  width: 100%;
+  padding-block: 10px;
+  padding-inline: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.qy-tx + .qy-tx {
+  border-top: 1px solid var(--qy-border);
+}
+
+.qy-tx__icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--qy-surface-3);
+  color: var(--qy-text-2);
+}
+
+.qy-tx__icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.qy-tx--in .qy-tx__icon {
+  background: var(--qy-teal-tint);
+  color: var(--qy-teal);
+}
+
+.qy-tx--out .qy-tx__icon {
+  background: var(--qy-rust-tint);
+  color: var(--qy-rust);
+}
+
+.qy-tx__body {
+  display: flex;
+  flex: 1 1 4rem;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.qy-tx__title {
+  font-size: var(--qy-fs-body-sm);
+  font-weight: var(--qy-fw-bold);
+  color: var(--qy-text);
+  /* Two lines rather than a cut name: at a doubled font a party's name needs the room, and "محمد…" is
+     not a name the merchant can act on. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.qy-tx__meta {
+  font-size: var(--qy-fs-micro);
+  color: var(--qy-text-2);
+  /* The meta line carries the date and the reference: a figure the merchant reads off the screen. It wraps
+     onto another line rather than being clamped, and a reference is never split or cut. */
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--qy-s-2);
+  overflow: visible;
+}
+
+.qy-tx__ref {
+  white-space: nowrap;
+}
+
+.qy-tx__amount {
+  flex: none;
+  margin-inline-start: auto;
+  font-size: var(--qy-fs-body-sm);
+  font-weight: var(--qy-fw-heavy);
+  font-variant-numeric: tabular-nums;
+  unicode-bidi: isolate;
+  white-space: nowrap;
+}
+
+.qy-tx--in .qy-tx__amount {
+  color: var(--qy-teal);
+}
+
+.qy-tx--out .qy-tx__amount {
+  color: var(--qy-rust);
+}
+
+/* ---- The two actions under the summary cards ------------------------------------------------ */
+
+.qy-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--qy-s-2);
+}
+
+.qy-split > .qy-btn {
+  width: 100%;
+  padding-inline: var(--qy-s-3);
+  font-size: var(--qy-fs-body-sm);
+}
+
+/* ---- Notice: the amber strip the home screen puts above the cards --------------------------- */
+
+.qy-strip {
+  display: flex;
+  align-items: center;
+  gap: var(--qy-s-3);
+  padding: 12px var(--qy-s-3);
+  border: 1px solid var(--qy-warning-border);
+  border-radius: var(--qy-r-tile);
+  background: var(--qy-warning-tint);
+  color: var(--qy-warning-text);
+  font-size: var(--qy-fs-label);
+  font-weight: var(--qy-fw-medium);
+  line-height: 1.4;
+}
+
+.qy-strip svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.qy-strip__body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.qy-strip__title {
+  font-weight: var(--qy-fw-bold);
+}
+
+/* ---- Empty state inside a card -------------------------------------------------------------- */
+
+.qy-hollow {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: var(--qy-s-4) var(--qy-s-3);
+  text-align: center;
+  color: var(--qy-text-2);
+}
+
+.qy-hollow__icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--qy-surface-3);
+  color: var(--qy-text-2);
+}
+
+.qy-hollow__title {
+  font-size: var(--qy-fs-body-sm);
+  font-weight: var(--qy-fw-bold);
+  color: var(--qy-text);
+}
+
+.qy-hollow__body {
+  font-size: var(--qy-fs-caption);
+  line-height: 1.5;
+}
+
+/* ---- Segmented control: two choices, one of them on --------------------------------------- */
+
+.qy-seg {
+  /* A row of choices that keeps every label whole: at a doubled text size the choices take another row instead of
+     breaking a word into letters. */
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--qy-border);
+  border-radius: var(--qy-r-tile);
+  background: var(--qy-surface-2);
+}
+
+.qy-seg__item {
+  flex: 1 1 auto;
+  min-inline-size: max-content;
+  white-space: nowrap;
+  min-height: 44px;
+  padding-inline: var(--qy-s-3);
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--qy-text-2);
+  font: inherit;
+  font-size: var(--qy-fs-body-sm);
+  font-weight: var(--qy-fw-bold);
+  cursor: pointer;
+}
+
+.qy-seg__item[aria-pressed='true'] {
+  background: var(--qy-surface);
+  border-color: var(--qy-border);
+  color: var(--qy-text);
+  box-shadow: var(--qy-shadow-1);
+}
+
+/* ---- Chip: a small word that carries a state ---------------------------------------------- */
+
+.qy-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  padding: 1px 8px;
+  border: 1px solid var(--qy-border);
+  border-radius: var(--qy-r-pill);
+  background: var(--qy-surface-2);
+  color: var(--qy-text-2);
+  font-size: var(--qy-fs-micro);
+  font-weight: var(--qy-fw-medium);
+}
+
+.qy-chip--warn {
+  border-color: var(--qy-warning-border);
+  background: var(--qy-warning-tint);
+  color: var(--qy-warning-text);
+}
+
+/* A strip that only informs: the same shape as the amber one, in neutral colours. */
+.qy-strip--quiet {
+  border-color: var(--qy-border);
+  background: var(--qy-surface-2);
+  color: var(--qy-text-2);
+  font-weight: var(--qy-fw-regular);
+}
+
+/* A figure inside an Arabic row: its own left-to-right island, so the sign stays before the digits and a
+   thousands separator never jumps sides. Shared by the cashbook rows and the home screen's rows. */
+.qy-cash__amount-text {
+  display: inline-block;
+  unicode-bidi: isolate;
+  direction: ltr;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The personal book's statistics block: four figures per currency, two to a line at 360px. */
+.qy-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--qy-s-3) var(--qy-s-4);
+  padding-block: var(--qy-s-3);
+  border-top: 1px solid var(--qy-border);
+}
+
+.qy-stats:first-of-type {
+  border-top: 0;
+}
+
+.qy-stats__figure {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.qy-stats__value {
+  font-size: var(--qy-fs-body-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.qy-stats__currency {
+  grid-column: 1 / -1;
+  font-size: var(--qy-fs-caption);
+  font-weight: 600;
+  color: var(--qy-text-2);
+}
+
+/**
+ * A doubled font size is not the same screen with bigger letters: the row is re-laid out as three clear lines
+ * so nothing has to squeeze. The normal size keeps the horizontal row above.
+ */
+html[data-font-scale] .qy-tx {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  align-items: start;
+  gap: var(--qy-s-2) var(--qy-s-3);
+}
+
+html[data-font-scale] .qy-tx__icon {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+html[data-font-scale] .qy-tx__body {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+html[data-font-scale] .qy-tx__amount {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  justify-self: start;
+  margin-inline-start: 0;
+}
+
+/* The aging card: a small table that keeps its columns at any text size. */
+/* The aging card: a bronze hero card — a two-part summary over four bars. Every figure stays on one line at
+   any text size, and the bar takes the full width so a row never has to squeeze its amount. */
+.qy-surface--amber {
+  background: var(--qy-amber-tint);
+  border-color: var(--qy-warning-border);
+}
+
+.qy-aging__picker {
+  font: inherit;
+  font-size: var(--qy-fs-caption);
+  color: var(--qy-text);
+  background: var(--qy-surface);
+  border: 1px solid var(--qy-border);
+  border-radius: var(--qy-r-chip);
+  padding: 4px 8px;
+  max-inline-size: 45%;
+}
+
+.qy-aging__summary {
+  display: grid;
+  /* Two parts side by side, one above the other as soon as the text is too large for both to fit. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: var(--qy-s-3);
+  padding-block: var(--qy-s-2);
+  border-bottom: 1px solid var(--qy-warning-border);
+}
+
+.qy-aging__summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.qy-aging__figure {
+  font-size: var(--qy-fs-body-sm);
+  font-weight: var(--qy-fw-bold);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.qy-aging__rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.qy-aging__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  inline-size: 100%;
+  padding: 10px 0;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--qy-warning-border);
+  text-align: start;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.qy-aging__name {
+  flex: 1 1 45%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.qy-aging__range {
+  color: var(--qy-text-2);
+  font-size: var(--qy-fs-caption);
+}
+
+.qy-aging__bar {
+  order: 3;
+  flex: 1 1 100%;
+  block-size: 6px;
+  border-radius: 3px;
+  /* The track is the page's hairline: an empty band reads as empty, not as a bar of money. */
+  background: var(--qy-border);
+  overflow: hidden;
+}
+
+.qy-aging__fill {
+  display: block;
+  block-size: 100%;
+  background: var(--qy-amber);
+}
+
+.qy-aging__count {
+  order: 2;
+  color: var(--qy-text-2);
+  font-size: var(--qy-fs-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.qy-aging__amount {
+  order: 2;
+  font-weight: var(--qy-fw-bold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.qy-aging__people {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.qy-aging__people li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: var(--qy-fs-caption);
+  color: var(--qy-text-2);
+}
+
+.qy-aging__people li span:last-child {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.qy-aging__total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding-block: var(--qy-s-2) 2px;
+}
+
+.qy-aging__total strong {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The held line under a totals card: money the shop is holding for people, in the "we owe this back" colour, and
+   outside the figure above it — a deposit is already a payment inside that figure. */
+.qy-summary__held {
+  list-style: none;
+  margin: 0;
+  padding-block-start: var(--qy-s-2);
+  border-block-start: 1px solid var(--qy-border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.qy-summary__heldhead {
+  font-size: var(--qy-fs-caption);
+  color: var(--qy-rust-text, var(--qy-text-2));
+  font-weight: var(--qy-fw-bold);
+}
+
+/* The week card: two bars a day, one currency, and the two counts of people still on each side. */
+.qy-week__tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qy-s-3);
+}
+
+.qy-week__tile {
+  flex: 1 1 40%;
+  min-inline-size: max-content;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--qy-s-3);
+  border-radius: var(--qy-r-2);
+}
+
+.qy-week__tile--teal {
+  background: var(--qy-teal-tint, rgba(20, 120, 110, 0.12));
+}
+
+.qy-week__tile--rust {
+  background: var(--qy-rust-tint, rgba(170, 80, 40, 0.12));
+}
+
+.qy-week__count {
+  font-size: var(--qy-fs-body-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.qy-week__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qy-s-3);
+}
+
+.qy-week__key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--qy-fs-caption);
+  color: var(--qy-text-2);
+}
+
+.qy-week__key::before {
+  content: '';
+  inline-size: 9px;
+  block-size: 9px;
+  border-radius: 3px;
+}
+
+.qy-week__key--teal::before {
+  background: var(--qy-teal, #14786e);
+}
+
+.qy-week__key--navy::before {
+  background: var(--qy-navy, #1b396b);
+}
+
+.qy-week__chart {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  block-size: 72px;
+  padding-block-end: 14px;
+  border-bottom: 1px solid var(--qy-border);
+}
+
+.qy-week__day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  block-size: 100%;
+  flex: 1 1 0;
+}
+
+.qy-week__bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  inline-size: 100%;
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+.qy-week__bar {
+  inline-size: 7px;
+  border-start-start-radius: 4px;
+  border-start-end-radius: 4px;
+}
+
+.qy-week__bar--teal {
+  background: var(--qy-teal, #14786e);
+}
+
+.qy-week__bar--navy {
+  background: var(--qy-navy, #1b396b);
+}
+
+.qy-week__letter {
+  font-size: var(--qy-fs-micro, 9px);
+  color: var(--qy-text-2);
+}
+
+/* The wallet's amount field: the currency sits inside it, so the figure on screen always says what it is. */
+.qy-wallet__amount {
+  display: flex;
+  align-items: center;
+  gap: var(--qy-s-2);
+  position: relative;
+}
+
+.qy-wallet__amount .qy-input {
+  flex: 1 1 auto;
+  padding-inline-end: 56px;
+}
+
+.qy-wallet__currency {
+  position: absolute;
+  inset-inline-end: var(--qy-s-3);
+  font-size: var(--qy-fs-caption);
+  color: var(--qy-text-2);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ---- One card system ------------------------------------------------------------------------- */
+/* Every card on the home screen is this one shell: one radius, one padding, one header row with the title at the
+   start and the action at the end, and one figure style inside. A card that needs a different shape is a bug. */
+.qy-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qy-s-4);
+}
+
+.qy-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--qy-s-3);
+  min-width: 0;
+  padding: var(--qy-s-4);
+  background: var(--qy-surface);
+  border: 1px solid var(--qy-border);
+  border-radius: var(--qy-r-card);
+  box-shadow: var(--qy-shadow-1);
+}
+
+:root[data-theme='dark'] .qy-card {
+  box-shadow: none;
+}
+
+/* The two summary cards keep their colour: the edge stripe and a wash behind the figure. */
+.qy-card--teal {
+  --qy-card-accent: var(--qy-teal);
+  background: linear-gradient(180deg, var(--qy-teal-tint) 0%, var(--qy-surface) 62%);
+  border-color: color-mix(in srgb, var(--qy-teal) 26%, transparent);
+}
+
+.qy-card--rust {
+  --qy-card-accent: var(--qy-rust);
+  background: linear-gradient(180deg, var(--qy-rust-tint) 0%, var(--qy-surface) 62%);
+  border-color: color-mix(in srgb, var(--qy-rust) 26%, transparent);
+}
+
+.qy-card--teal::before,
+.qy-card--rust::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 5px;
+  border-start-start-radius: var(--qy-r-card);
+  border-end-start-radius: var(--qy-r-card);
+  background: var(--qy-card-accent);
+}
+
+.qy-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--qy-s-2) var(--qy-s-3);
+  min-inline-size: 0;
+  /* The header takes a second line when the text is large enough that the title and the action cannot share one:
+     a wrapped header is a layout, a clipped title is a missing word. */
+  flex-wrap: wrap;
+}
+
+.qy-card__title {
+  min-inline-size: 0;
+  font-size: var(--qy-fs-label);
+  font-weight: var(--qy-fw-bold);
+  color: var(--qy-text-2);
+  letter-spacing: 0.01em;
+}
+
+/* The one action shape: a pill at the end of the header, the same height and radius on every card. */
+.qy-card__action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  min-block-size: 34px;
+  padding-inline: var(--qy-s-3);
+  border: 1px solid var(--qy-border);
+  border-radius: 999px;
+  background: var(--qy-surface-2);
+  color: var(--qy-text-2);
+  font-size: var(--qy-fs-caption);
+  font-weight: var(--qy-fw-bold);
+  white-space: nowrap;
+}
+
+.qy-card__action svg {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+.qy-card__action:hover {
+  color: var(--qy-text);
+}
+
+/* One figure: the number in one size and weight everywhere, its currency smaller and a fixed gap away. */
+.qy-figure {
+  display: inline-flex;
+  align-items: baseline;
+  align-self: flex-start;
+  gap: 6px;
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-variant-numeric: tabular-nums;
+}
+
+.qy-figure__value {
+  font-size: 1.5rem;
+  font-weight: var(--qy-fw-heavy);
+  line-height: 1.15;
+  color: var(--qy-card-accent, var(--qy-text));
+}
+
+.qy-figure__cur {
+  font-size: var(--qy-fs-caption);
+  font-weight: var(--qy-fw-medium);
+  color: var(--qy-text-2);
+}
+
+/* Equal cells with a hairline between them: one line of figures reads as a row, never as a stacked sentence. */
+.qy-cells {
+  display: grid;
+  /* The column floor is in rem, so a doubled text size turns three cells into one by itself, without asking the
+     app which scale it is on. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.5rem), 1fr));
+  gap: var(--qy-s-3);
+}
+
+.qy-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+  padding-inline-start: var(--qy-s-3);
+  border-inline-start: 1px solid var(--qy-border);
+}
+
+.qy-cell:first-child {
+  padding-inline-start: 0;
+  border-inline-start: 0;
+}
+
+.qy-cell__label {
+  font-size: var(--qy-fs-caption);
+  color: var(--qy-text-2);
+}
+
+.qy-cell__value {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-size: var(--qy-fs-body-sm);
+  font-weight: var(--qy-fw-bold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.qy-cell__value small {
+  font-size: var(--qy-fs-caption);
+  font-weight: var(--qy-fw-medium);
+  color: var(--qy-text-2);
+}
+
+/* A labelled row: the word at the start, the figure at the end, on one baseline. */
+.qy-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--qy-s-3);
+  min-inline-size: 0;
+}
+
+/* The last card has to clear the bar: the page keeps the bar's height and the phone's own inset. */
+.qy-home {
+  padding-block-end: calc(24px + env(safe-area-inset-bottom, 0px));
+}
+
+/* The quick-add sits in the page, at the end of the home, and never over a figure: a floating button on a 360-wide
+   screen lands on top of a KPI card and hides the number it was meant to help the merchant act on. */
+.qy-home .qy-fab {
+  position: static;
+  inline-size: 100%;
+  justify-content: center;
+  margin-block-start: var(--qy-s-2);
+  box-shadow: none;
+}
+
+/* At a doubled text size the header takes a second line instead of squeezing the title. */
+html[data-font-scale] .qy-card__head {
+  flex-wrap: wrap;
+}
+
+html[data-font-scale] .qy-card__title {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+html[data-font-scale] .qy-cells {
+  grid-template-columns: 1fr;
+}
+
+html[data-font-scale] .qy-cell {
+  padding-inline-start: 0;
+  border-inline-start: 0;
+}
+
+/* A list of secondary figures inside a card: a hairline above it, one row per currency. */
+.qy-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qy-s-1);
+  margin: 0;
+  padding: var(--qy-s-2) 0 0;
+  list-style: none;
+  border-top: 1px solid var(--qy-border);
+}
+
+/* Four figures on a phone: two by two, so a label never has to squeeze into a quarter of the width. */
+.qy-cells--two {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+}
+
+.qy-cells--two .qy-cell:nth-child(odd) {
+  padding-inline-start: 0;
+  border-inline-start: 0;
+}
+
+.qy-cells--two .qy-cell:nth-child(n + 3) {
+  padding-block-start: var(--qy-s-2);
+}
+
+/* At a doubled text size nothing may push the page sideways: one column, labels that wrap, and a pill whose words
+   take a second line inside it rather than growing past the screen. */
+html[data-font-scale] .qy-cells,
+html[data-font-scale] .qy-cells--two {
+  grid-template-columns: 1fr;
+}
+
+html[data-font-scale] .qy-cell {
+  padding-inline-start: 0;
+  border-inline-start: 0;
+  padding-block-start: var(--qy-s-2);
+}
+
+html[data-font-scale] .qy-cell:first-child {
+  padding-block-start: 0;
+}
+
+html[data-font-scale] .qy-cell__label {
+  white-space: normal;
+}
+
+html[data-font-scale] .qy-card__action {
+  white-space: normal;
+  text-align: center;
+}
+
+html[data-font-scale] .qy-figure__value {
+  font-size: 1.25rem;
+}
+
+/* A wrapped header keeps both of its lines at the start, so the pill sits under the title it belongs to. */
+html[data-font-scale] .qy-card__head {
+  justify-content: flex-start;
+}
+
+/* ---- The week chart -------------------------------------------------------------------------- */
+/* Seven fixed columns, each with its own letter and date under it, and a track on the floor so an empty day reads as
+   an empty column rather than a dash. */
+.qy-week__chart {
+  display: grid;
+  /* The chart's height comes from its own content: bars, letter and date. A fixed height here cut the labels off
+     the bottom of the card. */
+  block-size: auto;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--qy-s-1);
+  align-items: end;
+  padding-block-end: var(--qy-s-1);
+  border-bottom: 1px solid var(--qy-border);
+}
+
+.qy-week__day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.qy-week__bars {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  inline-size: 100%;
+  block-size: 72px;
+  border-bottom: 1px solid color-mix(in srgb, var(--qy-border) 70%, transparent);
+}
+
+.qy-week__bar {
+  inline-size: 7px;
+  max-inline-size: 45%;
+  border-start-start-radius: 4px;
+  border-start-end-radius: 4px;
+  flex: none;
+}
+
+.qy-week__bar--teal {
+  background: var(--qy-teal, #14786e);
+}
+
+.qy-week__bar--navy {
+  background: var(--qy-navy, #1b396b);
+}
+
+.qy-week__letter {
+  font-size: var(--qy-fs-caption);
+  font-weight: var(--qy-fw-bold);
+  color: var(--qy-text-2);
+  line-height: 1.2;
+}
+
+.qy-week__date {
+  font-size: var(--qy-fs-micro);
+  color: var(--qy-text-2);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- The home screen's own layout: hero, grid, lists ----------------------------------------- */
+/* Two cards to a row while they fit, one when the text is doubled: the floor is in rem, so the grid answers the text
+   size by itself and nothing is ever clipped to stay in a column. */
+.qy-hero,
+.qy-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  gap: var(--qy-s-3);
+  /* Each card is as tall as what it holds: stretching a short card to match a tall neighbour is dead space. */
+  align-items: start;
+}
+
+.qy-hero > .qy-card,
+.qy-grid > .qy-card {
+  padding: var(--qy-s-3);
+  gap: var(--qy-s-2);
+}
+
+/* The money cards carry the most weight on the page: the largest figure, the accent colour. */
+.qy-hero .qy-card__title {
+  font-size: var(--qy-fs-caption);
+}
+
+.qy-hero .qy-figure__value {
+  font-size: 1.75rem;
+}
+
+.qy-hero .qy-card__action {
+  min-block-size: 28px;
+  padding-inline: var(--qy-s-2);
+  font-size: var(--qy-fs-micro);
+}
+
+/* The small cards are quieter: a smaller figure and a tighter head, so the eye still lands on the hero first. */
+.qy-grid .qy-card__title {
+  font-size: var(--qy-fs-caption);
+}
+
+.qy-grid .qy-figure__value {
+  font-size: 1.25rem;
+}
+
+.qy-grid .qy-card__action {
+  min-block-size: 28px;
+  padding-inline: var(--qy-s-2);
+  font-size: var(--qy-fs-micro);
+}
+
+.qy-grid .qy-lines {
+  border-top: 0;
+  padding-block-start: 0;
+}
+
+.qy-grid .qy-cells {
+  gap: var(--qy-s-2);
+}
+
+.qy-grid .qy-cell__value {
+  font-size: var(--qy-fs-label);
+}
+
+/* A utility row: one line of state and its action, the width of the page, and no card around it. */
+.qy-utility {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--qy-s-2) var(--qy-s-3);
+  padding: var(--qy-s-2) var(--qy-s-3);
+  border: 1px solid var(--qy-border);
+  border-radius: 999px;
+  background: var(--qy-surface-2);
+}
+
+.qy-utility__title {
+  font-size: var(--qy-fs-caption);
+  font-weight: var(--qy-fw-bold);
+  color: var(--qy-text-2);
+}
+
+/* ---- The home bar ---------------------------------------------------------------------------- */
+.qy-homebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qy-s-2);
+}
+
+.qy-homebar__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--qy-s-3);
+}
+
+.qy-homebar__name {
+  font-size: var(--qy-fs-section);
+  font-weight: var(--qy-fw-heavy);
+  color: var(--qy-text);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.qy-homebar__tools {
+  display: flex;
+  align-items: center;
+  gap: var(--qy-s-1);
+  flex: none;
+}
+
+.qy-homebar__icon {
+  display: grid;
+  place-items: center;
+  inline-size: 36px;
+  block-size: 36px;
+  border: 1px solid var(--qy-border);
+  border-radius: 999px;
+  background: var(--qy-surface);
+  color: var(--qy-text-2);
+}
+
+.qy-homebar__mode {
+  align-self: flex-start;
+}
+
+/* ---- The KPI grid ---------------------------------------------------------------------------- */
+.qy-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  gap: var(--qy-s-3);
+}
+
+.qy-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qy-s-2);
+  min-inline-size: 0;
+  padding: var(--qy-s-3);
+  border: 1px solid var(--qy-border);
+  border-radius: var(--qy-r-card);
+  background: var(--qy-surface);
+  color: inherit;
+  box-shadow: var(--qy-shadow-1);
+}
+
+:root[data-theme='dark'] .qy-kpi {
+  box-shadow: none;
+}
+
+/* A wide card takes the row to itself: the net and the week are the two the eye should land on. */
+.qy-kpi--wide {
+  grid-column: 1 / -1;
+}
+
+.qy-kpi--teal {
+  background: linear-gradient(180deg, var(--qy-teal-tint) 0%, var(--qy-surface) 70%);
+  border-color: color-mix(in srgb, var(--qy-teal) 26%, transparent);
+}
+
+.qy-kpi--rust {
+  background: linear-gradient(180deg, var(--qy-rust-tint) 0%, var(--qy-surface) 70%);
+  border-color: color-mix(in srgb, var(--qy-rust) 26%, transparent);
+}
+
+.qy-kpi--amber {
+  background: linear-gradient(180deg, var(--qy-amber-tint) 0%, var(--qy-surface) 70%);
+  border-color: color-mix(in srgb, var(--qy-amber) 26%, transparent);
+}
+
+.qy-kpi__label {
+  font-size: var(--qy-fs-caption);
+  font-weight: var(--qy-fw-bold);
+  color: var(--qy-text-2);
+}
+
+.qy-kpi__body {
+  display: flex;
+  align-items: center;
+  gap: var(--qy-s-3);
+  min-inline-size: 0;
+}
+
+.qy-kpi__figure {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-inline-size: 0;
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-variant-numeric: tabular-nums;
+}
+
+.qy-kpi .qy-figure__value {
+  font-size: 1.5rem;
+  font-weight: var(--qy-fw-heavy);
+  color: var(--qy-text);
+}
+
+.qy-kpi--teal .qy-figure__value {
+  color: var(--qy-teal);
+}
+
+.qy-kpi--rust .qy-figure__value {
+  color: var(--qy-rust);
+}
+
+.qy-kpi--wide .qy-figure__value {
+  font-size: 1.875rem;
+}
+
+.qy-kpi__note {
+  font-size: var(--qy-fs-caption);
+  color: var(--qy-text-2);
+}
+
+/* The budget ring: the arc is the spent share, the hole carries the number. */
+.qy-kpi__ring {
+  flex: none;
+}
+
+.qy-ring {
+  display: grid;
+  place-items: center;
+  inline-size: 52px;
+  block-size: 52px;
+  border-radius: 50%;
+}
+
+.qy-ring__hole {
+  display: grid;
+  place-items: center;
+  inline-size: 38px;
+  block-size: 38px;
+  border-radius: 50%;
+  background: var(--qy-surface);
+  font-size: var(--qy-fs-caption);
+  font-weight: var(--qy-fw-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- The quick-add button and the sheets ----------------------------------------------------- */
+.qy-fab {
+  position: fixed;
+  inset-block-end: calc(84px + env(safe-area-inset-bottom, 0px));
+  inset-inline-start: var(--qy-s-4);
+  z-index: var(--qy-z-skip);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 48px;
+  padding-inline: var(--qy-s-4);
+  border: 0;
+  border-radius: 999px;
+  background: var(--qy-primary);
+  color: var(--qy-on-primary);
+  font-size: var(--qy-fs-label);
+  font-weight: var(--qy-fw-bold);
+  box-shadow: var(--qy-shadow-2, 0 8px 20px rgba(15, 23, 42, 0.24));
+}
+
+.qy-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: var(--qy-z-overlay, 60);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: var(--qy-overlay);
+  padding: var(--qy-s-3);
+}
+
+.qy-sheet__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qy-s-3);
+  inline-size: 100%;
+  max-inline-size: 520px;
+  max-block-size: 80vh;
+  overflow: auto;
+  padding: var(--qy-s-4);
+  border-start-start-radius: var(--qy-r-card);
+  border-start-end-radius: var(--qy-r-card);
+  background: var(--qy-surface);
+  box-shadow: var(--qy-shadow-2, 0 12px 32px rgba(15, 23, 42, 0.28));
+}
+
+.qy-sheet__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--qy-s-3);
+}
+
+.qy-quick {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--qy-s-3);
+}
+
+.qy-quick__tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--qy-s-2);
+  min-block-size: 96px;
+  padding: var(--qy-s-3);
+  border: 1px solid var(--qy-border);
+  border-radius: var(--qy-r-card);
+  background: var(--qy-surface-2);
+  color: var(--qy-text);
+  font-weight: var(--qy-fw-bold);
+}
+
+.qy-quick__tile--teal {
+  background: var(--qy-teal-tint);
+  color: var(--qy-teal);
+  border-color: color-mix(in srgb, var(--qy-teal) 24%, transparent);
+}
+
+.qy-quick__tile--rust {
+  background: var(--qy-rust-tint);
+  color: var(--qy-rust);
+  border-color: color-mix(in srgb, var(--qy-rust) 24%, transparent);
+}
+
+.qy-quick__tile--amber {
+  background: var(--qy-amber-tint);
+  color: var(--qy-amber);
+  border-color: color-mix(in srgb, var(--qy-amber) 24%, transparent);
+}
+
+.qy-quick__label {
+  font-size: var(--qy-fs-label);
+}
+
+.qy-row--button {
+  inline-size: 100%;
+  border: 0;
+  background: none;
+  padding: var(--qy-s-2) 0;
+  text-align: start;
+  color: var(--qy-text);
+}
+
+/* ---- The quiet bar and the week's own figures ------------------------------------------------ */
+
+/* The home bar is the page's only bar: the book's name, the mode, privacy and search, on the page's own surface. */
+.qy-homebar {
+  padding-block-end: var(--qy-s-3);
+  border-block-end: 1px solid var(--qy-border);
+}
+
+.qy-week__amount {
+  font-size: 10px;
+  font-weight: var(--qy-fw-bold);
+  font-variant-numeric: tabular-nums;
+  unicode-bidi: isolate;
+  white-space: nowrap;
+}
+
+.qy-week__amount--teal {
+  color: var(--qy-teal);
+}
+
+.qy-week__amount--navy {
+  color: var(--qy-rust);
+}
+
+.qy-week__amount--flat {
+  color: var(--qy-text-2);
+}
+
+.qy-aging__badge {
+  margin-inline-start: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--qy-rust) 12%, transparent);
+  color: var(--qy-rust);
+  font-size: 10px;
+  font-weight: var(--qy-fw-bold);
+}
+
+/* The currency is a fixed small step after the figure, never touching the digits. */
+.qy-cash__amount-text small,
+.qy-tx__amount small {
+  margin-inline-start: 4px;
+  font-size: 11px;
+  font-weight: var(--qy-fw-medium);
+  color: var(--qy-text-2);
+}
+
+/* The party's phone with the two ways to use it. */
+.qy-debts__reach {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qy-s-2);
+}

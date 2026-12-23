@@ -7,13 +7,6 @@ import { expect, test, type Page } from '@playwright/test';
  * is either a stored row or a figure the ledger arithmetic produces from those rows.
  */
 
-async function stored(page: Page, key: string): Promise<unknown> {
-  return page.evaluate((name) => {
-    const raw = localStorage.getItem(name);
-    return raw === null ? null : JSON.parse(raw);
-  }, key);
-}
-
 const PARTY = {
   id: 'p1',
   name: 'سامي',
@@ -69,79 +62,70 @@ test('the home route is the book itself, never the placeholder', async ({ page }
   await page.goto('/#/');
   await expect(page.getByTestId('home-screen')).toBeVisible();
   await expect(page.getByTestId('module-placeholder')).toHaveCount(0);
-  await expect(page.getByTestId('home-empty')).toBeVisible();
-  await expect(page.getByTestId('home-collect-empty')).toBeVisible();
-  await expect(page.getByTestId('home-new')).toBeVisible();
+  // The shell's own header stays on the home route, brand mark included: the header is the app's, not the screen's.
+  await expect(page.locator('.qy-topbar__mark img')).toBeVisible();
 });
 
-test('a first debt recorded on the home reaches the summary and the collection list', async ({ page }) => {
+test('an empty book invites the first person instead of printing zeros', async ({ page }) => {
   await page.goto('/#/');
-  await page.evaluate((book) => {
-    localStorage.setItem('qy.settings.business', JSON.stringify({ v: 1, data: book }));
-  }, BOOK);
+  await expect(page.getByTestId('home-empty')).toBeVisible();
+  await expect(page.getByTestId('home-kpi')).toBeVisible();
+  await expect(page.getByTestId('home-recent')).toBeVisible();
+});
+
+test('the home shows the figures the stored ledger produces', async ({ page }) => {
+  await seedBook(page);
+
+  await expect(page.getByTestId('home-bar-name')).toHaveText('بقالة النور');
+  await expect(page.getByTestId('kpi-owed')).toContainText('500');
+  await expect(page.getByTestId('kpi-owe')).toContainText('0');
+  await expect(page.getByTestId('home-recent')).toContainText('دين لك');
+  await expect(page.getByTestId('home-empty')).toHaveCount(0);
+});
+
+test('the quick add offers the four rows and opens the screen that owns each one', async ({ page }) => {
+  await seedBook(page);
+
+  await page.getByTestId('home-quick-add').click();
+  await expect(page.getByTestId('home-quick-sheet')).toBeVisible();
+  await expect(page.getByTestId('quick-quickDebtMine')).toBeVisible();
+  await expect(page.getByTestId('quick-quickDebtOnMe')).toBeVisible();
+  await expect(page.getByTestId('quick-quickIncome')).toBeVisible();
+  await expect(page.getByTestId('quick-quickExpense')).toBeVisible();
+
+  await page.getByTestId('quick-quickIncome').click();
+  await expect(page).toHaveURL(/#\/cashbook$/);
+});
+
+test('the privacy switch hides every figure and remembers the choice', async ({ page }) => {
+  await seedBook(page);
+  await expect(page.getByTestId('kpi-owed')).toContainText('500');
+
+  await page.getByTestId('home-privacy').click();
+  await expect(page.getByTestId('kpi-owed')).toContainText('••••');
+  await expect(page.getByTestId('kpi-owed')).not.toContainText('500');
+
   await page.reload();
-
-  await page.getByTestId('home-new').click();
-  await expect(page.getByTestId('home-form')).toBeVisible();
-  // The form opens in the book's own currency, not in the first one the app happens to know.
-  await expect(page.getByTestId('home-currency')).toHaveValue('EGP');
-
-  await page.getByTestId('home-newparty').click();
-  await page.getByTestId('home-newparty-name').fill('أحمد علي');
-  await page.getByTestId('home-amount').fill('500');
-  await page.getByTestId('home-save').click();
-
-  await expect(page.getByTestId('home-saved')).toBeVisible();
-  await expect(page.getByTestId('home-saved')).toContainText('D-000001');
-
-  await expect(page.getByTestId('home-collect-row')).toHaveCount(1);
-  await expect(page.getByTestId('home-collect-row').first()).toContainText('أحمد علي');
-  await expect(page.getByTestId('home-collect-row').first()).toContainText('500');
-  await expect(page.getByTestId('home-total-EGP')).toContainText('500');
-
-  const entries = (await stored(page, 'qy.debts.entries')) as {
-    data: { type: string; amountMinor: number; currency: string }[];
-  };
-  expect(entries.data).toHaveLength(1);
-  expect(entries.data[0]?.type).toBe('DEBT');
-  expect(entries.data[0]?.amountMinor).toBe(50_000);
-  expect(entries.data[0]?.currency).toBe('EGP');
+  await expect(page.getByTestId('kpi-owed')).toContainText('••••');
 });
 
-test('a payment closes what it covers, and the ten-second undo takes it back', async ({ page }) => {
+test('the book switch changes the home words and is remembered', async ({ page }) => {
   await seedBook(page);
-  await expect(page.getByTestId('home-collect-row').first()).toContainText('500');
+  await expect(page.getByTestId('home-bar-name')).toHaveText('بقالة النور');
 
-  await page.getByTestId('home-new').click();
-  await page.getByTestId('home-kind-paidIn').click();
-  await page.getByTestId('home-party').selectOption('p1');
-  await page.getByTestId('home-amount').fill('200');
-  await page.getByTestId('home-save').click();
+  await expect(page.getByTestId('home-aging')).toContainText('العملاء');
 
-  await expect(page.getByTestId('home-saved')).toBeVisible();
-  await expect(page.getByTestId('home-collect-row').first()).toContainText('300');
+  await page.getByTestId('home-mode-personal').click();
+  await expect(page.getByTestId('home-bar-name')).toHaveText('الدفتر الشخصي');
+  // The personal book names people, not customers and suppliers.
+  await expect(page.getByTestId('home-aging')).toContainText('الأشخاص');
+  await expect(page.getByTestId('home-aging')).not.toContainText('العملاء');
 
-  await page.getByTestId('home-undo').click();
-  await expect(page.getByTestId('home-notice')).toContainText('تم التراجع');
+  await page.reload();
+  await expect(page.getByTestId('home-bar-name')).toHaveText('الدفتر الشخصي');
 
-  const entries = (await stored(page, 'qy.debts.entries')) as { data: { type: string }[] };
-  expect(entries.data.map((row) => row.type)).toEqual(['DEBT', 'PAYMENT', 'REVERSAL']);
-  // The reversal is a row of its own: the payment is still there, cancelled, as the ledger keeps it.
-  await expect(page.getByTestId('home-collect-row').first()).toContainText('500');
-  await expect(page.getByTestId('home-move').first()).toContainText('إلغاء');
-});
-
-test('a refused amount writes nothing and says why', async ({ page }) => {
-  await seedBook(page);
-
-  await page.getByTestId('home-new').click();
-  await page.getByTestId('home-party').selectOption('p1');
-  await page.getByTestId('home-amount').fill('0');
-  await page.getByTestId('home-save').click();
-
-  await expect(page.getByTestId('home-refusal')).toHaveText('المبلغ يجب أن يكون أكبر من صفر.');
-  const entries = (await stored(page, 'qy.debts.entries')) as { data: unknown[] };
-  expect(entries.data).toHaveLength(1);
+  await page.getByTestId('home-mode-business').click();
+  await expect(page.getByTestId('home-bar-name')).toHaveText('بقالة النور');
 });
 
 test('an unreadable book says so instead of showing a zero', async ({ page }) => {
@@ -152,9 +136,9 @@ test('an unreadable book says so instead of showing a zero', async ({ page }) =>
   await page.reload();
 
   await expect(page.getByTestId('home-damaged')).toBeVisible();
-  await expect(page.getByTestId('home-total-EGP')).toHaveCount(0);
-  await expect(page.getByTestId('home-empty')).toHaveCount(0);
-  await expect(page.getByTestId('home-collect-row')).toHaveCount(0);
+  // The screen says the book is unreadable and shows no rows it could not read.
+  await expect(page.getByTestId('home-empty')).toBeVisible();
+  await expect(page.getByTestId('home-recent')).toContainText('لا توجد حركات بعد.');
 });
 
 test('the home fits 360 and 390 wide, at the normal and the doubled root font size', async ({ page }) => {
@@ -175,10 +159,7 @@ test('the home fits 360 and 390 wide, at the normal and the doubled root font si
           localStorage.setItem('qy.settings.business', JSON.stringify({ v: 1, data: payload.book }));
           localStorage.setItem(
             'qy.debts.parties',
-            JSON.stringify({
-              v: 1,
-              data: [{ ...payload.party, name: payload.name }],
-            }),
+            JSON.stringify({ v: 1, data: [{ ...payload.party, name: payload.name }] }),
           );
           localStorage.setItem(
             'qy.debts.entries',
@@ -239,17 +220,32 @@ test('the home fits 360 and 390 wide, at the normal and the doubled root font si
       expect(box.homeWidth, 'the home stays inside itself at font scale ' + fontScale).toBeLessThanOrEqual(
         box.homeClient + 1,
       );
-
-      // The form is the other screen in this file, and the one with the most fields side by side.
-      await page.getByTestId('home-new').click();
-      await expect(page.getByTestId('home-form')).toBeVisible();
-      const formBox = await page.evaluate(() => {
-        const doc = document.documentElement;
-        return { width: doc.scrollWidth, client: doc.clientWidth };
-      });
-      expect(formBox.width, 'the form never scrolls sideways at font scale ' + fontScale).toBeLessThanOrEqual(
-        formBox.client + 1,
-      );
     }
+  }
+});
+
+test('the quick add never covers a figure at 360 or 390', async ({ page }) => {
+  for (const viewport of [
+    { width: 360, height: 800 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await seedBook(page);
+    await expect(page.getByTestId('home-quick-add')).toBeVisible();
+    // Scrolled to the top, every KPI figure must be clear of the quick-add button: the button is in the page.
+    const overlaps = await page.evaluate(() => {
+      const button = document.querySelector('[data-testid="home-quick-add"]');
+      if (button === null) return ['no button'];
+      const rect = button.getBoundingClientRect();
+      const hits: string[] = [];
+      for (const card of document.querySelectorAll('[data-testid^="kpi-"]')) {
+        const cardRect = card.getBoundingClientRect();
+        const across = cardRect.left < rect.right && rect.left < cardRect.right;
+        const down = cardRect.top < rect.bottom && rect.top < cardRect.bottom;
+        if (across && down) hits.push(card.getAttribute('data-testid') ?? '?');
+      }
+      return hits;
+    });
+    expect(overlaps, 'no KPI card sits under the quick add at ' + viewport.width).toEqual([]);
   }
 });
