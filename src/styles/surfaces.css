@@ -1282,6 +1282,8 @@ html[data-font-scale] .qy-card__head {
 .qy-kpi {
   display: flex;
   flex-direction: column;
+  /* The whole card is the way in, so the card is an anchor: its text is not a link to be underlined. */
+  text-decoration: none;
   gap: var(--qy-s-2);
   min-inline-size: 0;
   padding: var(--qy-s-3);
