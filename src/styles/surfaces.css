@@ -521,3 +521,38 @@ html[data-font-scale] .qy-tx__amount {
   justify-self: start;
   margin-inline-start: 0;
 }
+
+/* The aging card: a small table that keeps its columns at any text size. */
+.qy-aging {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--qy-fs-2);
+}
+
+.qy-aging th {
+  text-align: start;
+  font-weight: var(--qy-fw-bold);
+  color: var(--qy-text-2);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--qy-border);
+}
+
+.qy-aging td {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--qy-border);
+}
+
+.qy-aging td.num {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.qy-aging tr:last-child td {
+  border-bottom: 0;
+}
+
+.qy-aging__currency {
+  color: var(--qy-text-2);
+  font-size: var(--qy-fs-1);
+}

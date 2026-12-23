@@ -29,6 +29,9 @@ export const personalAr: Partial<Record<StringKey, string>> = {
   'home.periodMonth': 'هذا الشهر',
   'home.periodYear': 'هذه السنة',
 
+  // P.agingTitle (Strings.kt:1488).
+  'home.agingTitle': 'عمر ديون الأشخاص',
+
   // P.debtsTab names the personal book's screen; the bar shows the same word as the tab.
   'debts.title': 'الديون',
 

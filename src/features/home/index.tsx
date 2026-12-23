@@ -7,7 +7,9 @@ import { useMode } from '../../i18n/mode';
 import { Link } from '../../app/router';
 import { allocationsStore, entriesStore, partiesStore } from '../debts/store';
 import { cashbookStore } from '../cashbook/store';
+import { businessStore } from '../settings/store';
 import { periodStart, StatisticsCard, type Period, type StatsRow } from './StatisticsCard';
+import { AgingCard, agingRows } from './AgingCard';
 import { useStored } from '../debts/useStored';
 import { liveAllocations, openDebts } from '../debts/selectors';
 import { currencyLabel, formatDay } from '../debts/format';
@@ -137,6 +139,7 @@ export default function HomeScreen() {
   );
 
   const [period, setPeriod] = useState<Period>('month');
+  const book = useStored(businessStore);
   const cash = useStored(cashbookStore);
   const stats = useMemo(() => {
     const from = periodStart(period, today);
@@ -168,8 +171,22 @@ export default function HomeScreen() {
         debtOnMe: (seen.debtOnMe + (entry.side === 'PAYABLE' ? entry.amountMinor : 0)) as Minor,
       });
     }
-    return [...byCurrency.values()].sort((a, b) => (a.currency < b.currency ? -1 : 1));
-  }, [cash, entries, period, today]);
+    const found = [...byCurrency.values()].sort((a, b) => (a.currency < b.currency ? -1 : 1));
+    // The book's own currency stays on screen at zero: a period with no movement is a real zero, and hiding it
+    // would leave the merchant without the figure they came to read.
+    if (found.length === 0 && book.defaultCurrency !== '') return [row(book.defaultCurrency)];
+    return found;
+  }, [cash, entries, period, today, book.defaultCurrency]);
+
+  // The aging card is built from the money owed to this book, aged from the day each debt was entered.
+  const aging = useMemo(
+    () =>
+      agingRows(
+        open.filter((row) => row.entry.side === 'RECEIVABLE'),
+        today,
+      ),
+    [open, today],
+  );
 
   const nothingYet = entries.length === 0;
 
@@ -239,9 +256,23 @@ export default function HomeScreen() {
             </Link>
           </div>
           {mode === 'personal' ? (
-            <StatisticsCard period={period} onPeriod={setPeriod} rows={stats} tx={tx} />
+            <StatisticsCard
+              period={period}
+              onPeriod={setPeriod}
+              rows={stats}
+              tx={tx}
+              cashUnreadable={cashbookStore.readState() === 'unreadable'}
+            />
           ) : null}
         </>
+      )}
+
+      {nothingYet ? null : (
+        <AgingCard
+          rows={aging}
+          tx={tx}
+          partyColumn={mode === 'personal' ? tx('home.agingColPeople') : tx('home.agingColCustomers')}
+        />
       )}
 
       <section className="qy-surface" data-testid="home-recent">

@@ -35,11 +35,14 @@ export function StatisticsCard({
   onPeriod,
   rows,
   tx,
+  cashUnreadable,
 }: {
   readonly period: Period;
   readonly onPeriod: (next: Period) => void;
   readonly rows: readonly StatsRow[];
   readonly tx: (key: StringKey) => string;
+  /** The cashbook cannot be read: its two figures are hidden, the two debt figures stay (Screens.kt:926-931). */
+  readonly cashUnreadable: boolean;
 }) {
   const periodLine =
     period === 'week'
@@ -52,12 +55,18 @@ export function StatisticsCard({
     { id: 'month', label: tx('home.statsMonth') },
     { id: 'year', label: tx('home.statsYear') },
   ];
-  const figures: readonly { readonly key: StringKey; readonly value: (row: StatsRow) => Minor }[] = [
-    { key: 'home.statsCashOut', value: (row) => row.cashOut },
-    { key: 'home.statsCashIn', value: (row) => row.cashIn },
-    { key: 'home.statsDebtMine', value: (row) => row.debtMine },
-    { key: 'home.statsDebtOnMe', value: (row) => row.debtOnMe },
+  const all: readonly {
+    readonly key: StringKey;
+    readonly value: (row: StatsRow) => Minor;
+    readonly cash: boolean;
+  }[] = [
+    { key: 'home.statsCashOut', value: (row) => row.cashOut, cash: true },
+    { key: 'home.statsCashIn', value: (row) => row.cashIn, cash: true },
+    { key: 'home.statsDebtMine', value: (row) => row.debtMine, cash: false },
+    { key: 'home.statsDebtOnMe', value: (row) => row.debtOnMe, cash: false },
   ];
+  // A book whose cashbook cannot be read still knows its debts: the cash figures are left out, not zeroed.
+  const figures = cashUnreadable ? all.filter((figure) => !figure.cash) : all;
 
   return (
     <section className="qy-surface qy-stack" data-testid="home-stats">
@@ -78,6 +87,11 @@ export function StatisticsCard({
         ))}
       </div>
       <p className="qy-caption">{periodLine}</p>
+      {cashUnreadable ? (
+        <p className="qy-strip" role="status" data-testid="home-stats-cash-unreadable">
+          <span className="qy-strip__body">{tx('home.statsCashUnreadable')}</span>
+        </p>
+      ) : null}
       {rows.length === 0 ? (
         <p className="qy-hollow__body">{tx('home.statsEmpty')}</p>
       ) : (
