@@ -523,36 +523,143 @@ html[data-font-scale] .qy-tx__amount {
 }
 
 /* The aging card: a small table that keeps its columns at any text size. */
-.qy-aging {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--qy-fs-2);
+/* The aging card: a bronze hero card — a two-part summary over four bars. Every figure stays on one line at
+   any text size, and the bar takes the full width so a row never has to squeeze its amount. */
+.qy-surface--amber {
+  background: var(--qy-amber-tint);
+  border-color: var(--qy-warning-border);
 }
 
-.qy-aging th {
-  text-align: start;
+.qy-aging__picker {
+  font: inherit;
+  font-size: var(--qy-fs-1);
+  color: var(--qy-text);
+  background: var(--qy-surface);
+  border: 1px solid var(--qy-border);
+  border-radius: var(--qy-r-chip);
+  padding: 4px 8px;
+  max-inline-size: 45%;
+}
+
+.qy-aging__summary {
+  display: grid;
+  /* Two parts side by side, one above the other as soon as the text is too large for both to fit. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--qy-s-3);
+  padding-block: var(--qy-s-2);
+  border-bottom: 1px solid var(--qy-warning-border);
+}
+
+.qy-aging__summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.qy-aging__figure {
+  font-size: var(--qy-fs-3);
   font-weight: var(--qy-fw-bold);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.qy-aging__rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.qy-aging__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  inline-size: 100%;
+  padding: 10px 0;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--qy-warning-border);
+  text-align: start;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.qy-aging__name {
+  flex: 1 1 45%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.qy-aging__range {
   color: var(--qy-text-2);
-  padding: 6px 0;
-  border-bottom: 1px solid var(--qy-border);
+  font-size: var(--qy-fs-1);
 }
 
-.qy-aging td {
-  padding: 8px 0;
-  border-bottom: 1px solid var(--qy-border);
+.qy-aging__bar {
+  order: 3;
+  flex: 1 1 100%;
+  block-size: 6px;
+  border-radius: 3px;
+  background: var(--qy-warning-border);
+  overflow: hidden;
 }
 
-.qy-aging td.num {
-  text-align: end;
+.qy-aging__fill {
+  display: block;
+  block-size: 100%;
+  background: var(--qy-amber);
+}
+
+.qy-aging__count {
+  order: 2;
+  color: var(--qy-text-2);
+  font-size: var(--qy-fs-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.qy-aging__amount {
+  order: 2;
+  font-weight: var(--qy-fw-bold);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.qy-aging tr:last-child td {
-  border-bottom: 0;
+.qy-aging__people {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
-.qy-aging__currency {
-  color: var(--qy-text-2);
+.qy-aging__people li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
   font-size: var(--qy-fs-1);
+  color: var(--qy-text-2);
+}
+
+.qy-aging__people li span:last-child {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.qy-aging__total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding-block: var(--qy-s-2) 2px;
+}
+
+.qy-aging__total strong {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }

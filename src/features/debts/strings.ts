@@ -105,11 +105,13 @@ export const S = {
   logEntity: 'العنصر',
   logAt: 'الوقت',
 
+  // The log names the party the way the book does: a customer in the shop's book (Strings.kt:1014-1015,198),
+  // a person in the personal one (Strings.kt:1547-1549).
   actions: {
-    partyAdded: 'إضافة شخص',
-    partyUpdated: 'تعديل شخص',
-    partyArchived: 'أرشفة شخص',
-    partyRestored: 'استعادة شخص',
+    partyAdded: 'إضافة عميل جديد',
+    partyUpdated: 'تعديل بيانات العميل',
+    partyArchived: 'حذف العميل',
+    partyRestored: 'استعادة العميل',
     entryAdded: 'قيد جديد',
     entryReversed: 'إلغاء قيد',
     allocationSaved: 'توزيع سداد',
@@ -191,7 +193,17 @@ export const PERSONAL = {
  * The debts area's own lines in the personal book, word for word from the Compose app's object P
  * (Strings.kt:1470-1490). Only the names change; every feature stays, and a person is not a customer.
  */
-export const PERSONAL_TEXT: Partial<Record<keyof typeof S, string>> = {
+export const PERSONAL_TEXT: Partial<Record<keyof typeof S, unknown>> = {
+  actions: {
+    partyAdded: 'شخص جديد',
+    partyUpdated: 'تعديل بيانات الشخص',
+    partyArchived: 'حذف الشخص',
+    partyRestored: 'استعادة الشخص',
+    entryAdded: 'قيد جديد',
+    entryReversed: 'إلغاء قيد',
+    allocationSaved: 'توزيع سداد',
+    allocationVoided: 'إلغاء توزيع',
+  },
   // P.debtsTab (Strings.kt:1435): the personal book's screen is «الديون», not «الديون والأشخاص».
   title: 'الديون',
   // P.partyDebtor / P.partyCreditor (1442-1443): the party on a statement, in the debt's own words.
@@ -205,7 +217,7 @@ export const PERSONAL_TEXT: Partial<Record<keyof typeof S, string>> = {
 
 /** What this area says in the book that is open. */
 export function debtsWords(personal: boolean): typeof S {
-  return personal ? ({ ...S, ...PERSONAL_TEXT } as typeof S) : S;
+  return personal ? ({ ...S, ...PERSONAL_TEXT } as unknown as typeof S) : S;
 }
 
 /** The words a party list shows, in this book. Only the names change; every feature stays. */

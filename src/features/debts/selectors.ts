@@ -15,7 +15,7 @@ import {
   sameAccount,
   type AccountKey,
 } from '../../domain/ledger';
-import { daysBetween } from '../../lib/dates';
+import { daysBetween, isIsoDate } from '../../lib/dates';
 import type { Allocation, LedgerEntry, Party, Side } from '../../domain/types';
 
 export interface AccountBalanceRow {
@@ -93,7 +93,8 @@ export interface OpenDebt {
   readonly entry: LedgerEntry;
   readonly allocated: Minor;
   readonly remaining: Minor;
-  readonly ageDays: number;
+  /** Whole days since the entry, or null when its date cannot be read. */
+  readonly ageDays: number | null;
   readonly overdue: boolean;
 }
 
@@ -169,7 +170,11 @@ export function openDebts(
       entry,
       allocated,
       remaining,
-      ageDays: Math.max(0, daysBetween(entry.entryDate, today)),
+      // A date that cannot be read is not zero days old: it is unknown, and the aging card says so.
+      ageDays:
+        isIsoDate(entry.entryDate) && isIsoDate(today)
+          ? Math.max(0, daysBetween(entry.entryDate, today))
+          : null,
       overdue: entry.dueDate !== null && entry.dueDate < today,
     });
   }

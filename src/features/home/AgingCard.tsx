@@ -1,121 +1,238 @@
+import { useState } from 'react';
 import { formatIn, type Minor } from '../../domain/money';
-import { currencyLabel } from '../debts/format';
 import type { StringKey } from '../../i18n';
+import { currencyLabel } from '../debts/format';
 
 /**
- * The aging card: how long the money owed to the book has been owed.
+ * The debt-age card (Screens.kt:1170-1501 · Store.kt:187-238 on main).
  *
- * It is built from the open receivables only, and each debt is aged from the date it was entered, not from its
- * due date (Screens.kt:1245,1310 · Store.kt:199-239 on main). The balance of a debt is its remaining part after
- * the live allocations are placed first-in-first-out, which is what openDebts() already answers.
+ * Age is measured per open debt: from its due date when it has one, otherwise from the day it was entered,
+ * and never below zero days. Buckets are 0–30, 31–60, 61–90 and 91+ (CollectionReminders.kt:95-99).
  *
- * Buckets are per currency and never added across currencies. A debt whose stored date cannot be read is not
- * counted as new: it gets its own row and a note saying which field to correct (Strings.kt:170).
+ * One currency at a time: a currency is picked at the top, and the picker only appears when the book holds more
+ * than one. Money whose date cannot be read is not counted as new — it has its own neutral row, and its amount
+ * sits inside the total so the rows and the total agree.
  */
 
 export type AgingBucket = 'd0' | 'd30' | 'd60' | 'd90' | 'unknown';
 
-export interface AgingRow {
-  readonly bucket: AgingBucket;
+export interface AgedDebt {
+  readonly partyName: string;
   readonly currency: string;
+  readonly remaining: Minor;
+  readonly entryDate: string;
+  readonly dueDate: string | null;
+}
+
+export interface BucketLine {
+  readonly bucket: AgingBucket;
+  readonly count: number;
+  readonly total: Minor;
+  readonly share: number;
+  readonly people: readonly { readonly name: string; readonly amount: Minor }[];
+}
+
+export interface AgingReport {
+  readonly currency: string;
+  readonly lines: readonly BucketLine[];
+  /** Debts younger than two months: the first two buckets. */
+  readonly recent: Minor;
+  /** Debts two months old or more. */
+  readonly old: Minor;
   readonly total: Minor;
   readonly count: number;
 }
 
-/** Which bucket one debt falls in, from the days between the day it was entered and today. */
-export function bucketOf(entryDate: string, today: string): AgingBucket {
-  const entered = Date.parse(entryDate + 'T00:00:00');
+/** How old one debt is, in whole days: its due date when it has one, otherwise the day it was entered. */
+export function ageInDays(debt: AgedDebt, today: string): number | null {
+  const from = debt.dueDate === null || debt.dueDate === '' ? debt.entryDate : debt.dueDate;
+  const start = Date.parse(from + 'T00:00:00');
   const now = Date.parse(today + 'T00:00:00');
-  if (!Number.isFinite(entered) || !Number.isFinite(now)) return 'unknown';
-  const days = Math.floor((now - entered) / 86_400_000);
-  if (days < 0) return 'unknown';
+  if (!Number.isFinite(start) || !Number.isFinite(now)) return null;
+  return Math.max(0, Math.floor((now - start) / 86_400_000));
+}
+
+export function bucketOfDays(days: number | null): AgingBucket {
+  if (days === null) return 'unknown';
   if (days <= 30) return 'd0';
   if (days <= 60) return 'd30';
   if (days <= 90) return 'd60';
   return 'd90';
 }
 
-/** The order the rows are shown in, oldest money last. */
 const ORDER: readonly AgingBucket[] = ['d0', 'd30', 'd60', 'd90', 'unknown'];
 
-export function agingRows(
-  debts: readonly {
-    readonly entry: { readonly entryDate: string; readonly currency: string };
-    readonly remaining: Minor;
-  }[],
-  today: string,
-): readonly AgingRow[] {
-  const byKey = new Map<string, { bucket: AgingBucket; currency: string; total: Minor; count: number }>();
-  for (const debt of debts) {
-    const bucket = bucketOf(debt.entry.entryDate, today);
-    const key = bucket + '|' + debt.entry.currency;
-    const seen = byKey.get(key);
-    byKey.set(key, {
-      bucket,
-      currency: debt.entry.currency,
-      total: ((seen?.total ?? 0) + debt.remaining) as Minor,
-      count: (seen?.count ?? 0) + 1,
-    });
-  }
-  return [...byKey.values()].sort((a, b) => {
-    if (a.currency !== b.currency) return a.currency < b.currency ? -1 : 1;
-    return ORDER.indexOf(a.bucket) - ORDER.indexOf(b.bucket);
-  });
+/** Every currency the open debts use, in the order they first appear. */
+export function agingCurrencies(debts: readonly AgedDebt[]): readonly string[] {
+  const seen: string[] = [];
+  for (const debt of debts) if (!seen.includes(debt.currency)) seen.push(debt.currency);
+  return seen;
 }
 
+/** The report for one currency. Another currency is a different report, never added to this one. */
+export function agingReport(debts: readonly AgedDebt[], currency: string, today: string): AgingReport {
+  const rows = debts.filter((debt) => debt.currency === currency);
+  const total = rows.reduce((sum, debt) => sum + debt.remaining, 0) as Minor;
+  const byBucket = new Map<AgingBucket, { total: Minor; people: { name: string; amount: Minor }[] }>();
+  for (const debt of rows) {
+    const bucket = bucketOfDays(ageInDays(debt, today));
+    const seen = byBucket.get(bucket) ?? { total: 0 as Minor, people: [] };
+    byBucket.set(bucket, {
+      total: (seen.total + debt.remaining) as Minor,
+      people: [...seen.people, { name: debt.partyName, amount: debt.remaining }],
+    });
+  }
+  const lines: BucketLine[] = ORDER.filter((bucket) => byBucket.has(bucket)).map((bucket) => {
+    const seen = byBucket.get(bucket) ?? { total: 0 as Minor, people: [] };
+    return {
+      bucket,
+      count: seen.people.length,
+      total: seen.total,
+      share: total === 0 ? 0 : Math.round((seen.total / total) * 100),
+      people: seen.people,
+    };
+  });
+  const sumOf = (buckets: readonly AgingBucket[]): Minor =>
+    lines.filter((line) => buckets.includes(line.bucket)).reduce((sum, line) => sum + line.total, 0) as Minor;
+  return {
+    currency,
+    lines,
+    recent: sumOf(['d0', 'd30']),
+    old: sumOf(['d60', 'd90']),
+    total,
+    count: rows.length,
+  };
+}
+
+const LABEL: Record<AgingBucket, StringKey> = {
+  d0: 'home.age0',
+  d30: 'home.age1',
+  d60: 'home.age2',
+  d90: 'home.age3',
+  unknown: 'home.ageUnknown',
+};
+
+const RANGE: Record<AgingBucket, StringKey> = {
+  d0: 'home.ageDays0',
+  d30: 'home.ageDays1',
+  d60: 'home.ageDays2',
+  d90: 'home.ageDays3',
+  unknown: 'home.ageUnknown',
+};
+
 export function AgingCard({
-  rows,
+  debts,
+  today,
   tx,
   partyColumn,
 }: {
-  readonly rows: readonly AgingRow[];
+  readonly debts: readonly AgedDebt[];
+  readonly today: string;
   readonly tx: (key: StringKey) => string;
   readonly partyColumn: string;
 }) {
-  const label = (bucket: AgingBucket): string => {
-    if (bucket === 'd0') return tx('home.age0');
-    if (bucket === 'd30') return tx('home.age1');
-    if (bucket === 'd60') return tx('home.age2');
-    if (bucket === 'd90') return tx('home.age3');
-    return tx('home.ageUnknown');
-  };
+  const currencies = agingCurrencies(debts);
+  const [picked, setPicked] = useState<string>('');
+  const currency = currencies.includes(picked) ? picked : (currencies[0] ?? '');
+  const [open, setOpen] = useState<AgingBucket | null>(null);
+  const report = agingReport(debts, currency, today);
 
   return (
-    <section className="qy-surface qy-stack" data-testid="home-aging">
+    <section className="qy-surface qy-surface--amber qy-stack" data-testid="home-aging">
       <div className="qy-card-head">
         <h2 className="qy-card-head__title">{tx('home.agingTitle')}</h2>
+        {currencies.length > 1 ? (
+          <select
+            className="qy-select qy-select--sm"
+            aria-label={tx('home.agingCurrency')}
+            data-testid="aging-currency"
+            value={currency}
+            onChange={(event) => {
+              setPicked(event.target.value);
+              setOpen(null);
+            }}
+          >
+            {currencies.map((code) => (
+              <option key={code} value={code}>
+                {currencyLabel(code)}
+              </option>
+            ))}
+          </select>
+        ) : null}
       </div>
-      <p className="qy-caption">{tx('home.agingNote')}</p>
-      {rows.length === 0 ? (
+
+      {debts.length === 0 ? (
         <p className="qy-hollow__body">{tx('home.agingNone')}</p>
       ) : (
-        <table className="qy-aging">
-          <thead>
-            <tr>
-              <th scope="col">{tx('home.agingColPeriod')}</th>
-              <th scope="col">{partyColumn}</th>
-              <th scope="col">{tx('home.agingColAmount')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.bucket + row.currency} data-testid="aging-row">
-                <td>{label(row.bucket)}</td>
-                <td>{String(row.count)}</td>
-                <td className="num">
-                  {/* The currency is on every row: two currencies are never added together, so a bare figure
-                      would leave the reader guessing which one it is. */}
-                  <span className="qy-aging__currency">{currencyLabel(row.currency)}</span>{' '}
-                  {formatIn(row.currency, row.total)}
-                </td>
-              </tr>
+        <>
+          <div className="qy-aging__summary">
+            <div>
+              <span className="qy-caption">{tx('home.agingRecent')}</span>
+              <strong className="qy-aging__figure">
+                {formatIn(currency, report.recent)} {currencyLabel(currency)}
+              </strong>
+            </div>
+            <div>
+              <span className="qy-caption">{tx('home.agingOld')}</span>
+              <strong className="qy-aging__figure">
+                {report.old === 0
+                  ? tx('home.agingNone')
+                  : `${formatIn(currency, report.old)} ${currencyLabel(currency)}`}
+              </strong>
+            </div>
+          </div>
+
+          <ul className="qy-aging__rows">
+            {report.lines.map((line) => (
+              <li key={line.bucket}>
+                <button
+                  type="button"
+                  className="qy-aging__row"
+                  aria-expanded={open === line.bucket}
+                  data-testid="aging-row"
+                  onClick={() => setOpen(open === line.bucket ? null : line.bucket)}
+                >
+                  <span className="qy-aging__name">
+                    {tx(LABEL[line.bucket])}
+                    <span className="qy-aging__range">
+                      {line.bucket === 'unknown' ? '' : tx(RANGE[line.bucket])}
+                    </span>
+                  </span>
+                  <span className="qy-aging__bar" aria-hidden="true">
+                    <span className="qy-aging__fill" style={{ inlineSize: line.share + '%' }} />
+                  </span>
+                  <span className="qy-aging__count">{String(line.count)}</span>
+                  <span className="qy-aging__amount">
+                    {formatIn(currency, line.total)} {currencyLabel(currency)}
+                  </span>
+                </button>
+                {open === line.bucket ? (
+                  <ul className="qy-aging__people">
+                    {line.people.map((person) => (
+                      <li key={person.name + String(person.amount)}>
+                        <span>{person.name}</span>
+                        <span>{formatIn(currency, person.amount)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </li>
             ))}
-          </tbody>
-        </table>
+          </ul>
+
+          <div className="qy-aging__total">
+            <span>{tx('home.agingTotal')}</span>
+            <strong>
+              {formatIn(currency, report.total)} {currencyLabel(currency)}
+            </strong>
+          </div>
+
+          {report.lines.some((line) => line.bucket === 'unknown') ? (
+            <p className="qy-caption">{tx('home.ageUnknownNote')}</p>
+          ) : null}
+          <p className="qy-visually-hidden">{partyColumn}</p>
+        </>
       )}
-      {rows.some((row) => row.bucket === 'unknown') ? (
-        <p className="qy-caption">{tx('home.ageUnknownNote')}</p>
-      ) : null}
     </section>
   );
 }

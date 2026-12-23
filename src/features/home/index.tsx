@@ -9,7 +9,7 @@ import { allocationsStore, entriesStore, partiesStore } from '../debts/store';
 import { cashbookStore } from '../cashbook/store';
 import { businessStore } from '../settings/store';
 import { periodStart, StatisticsCard, type Period, type StatsRow } from './StatisticsCard';
-import { AgingCard, agingRows } from './AgingCard';
+import { AgingCard, type AgedDebt } from './AgingCard';
 import { useStored } from '../debts/useStored';
 import { liveAllocations, openDebts } from '../debts/selectors';
 import { currencyLabel, formatDay } from '../debts/format';
@@ -179,13 +179,18 @@ export default function HomeScreen() {
   }, [cash, entries, period, today, book.defaultCurrency]);
 
   // The aging card is built from the money owed to this book, aged from the day each debt was entered.
-  const aging = useMemo(
+  const aging = useMemo<readonly AgedDebt[]>(
     () =>
-      agingRows(
-        open.filter((row) => row.entry.side === 'RECEIVABLE'),
-        today,
-      ),
-    [open, today],
+      open
+        .filter((row) => row.entry.side === 'RECEIVABLE')
+        .map((row) => ({
+          partyName: parties.find((party) => party.id === row.entry.partyId)?.name ?? '',
+          currency: row.entry.currency,
+          remaining: row.remaining,
+          entryDate: row.entry.entryDate,
+          dueDate: row.entry.dueDate,
+        })),
+    [open, parties],
   );
 
   const nothingYet = entries.length === 0;
@@ -269,7 +274,8 @@ export default function HomeScreen() {
 
       {nothingYet ? null : (
         <AgingCard
-          rows={aging}
+          debts={aging}
+          today={today}
           tx={tx}
           partyColumn={mode === 'personal' ? tx('home.agingColPeople') : tx('home.agingColCustomers')}
         />

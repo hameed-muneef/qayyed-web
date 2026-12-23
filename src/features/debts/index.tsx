@@ -289,9 +289,11 @@ function OpenDebtsView({
                 <span className="qy-debts__name">{party?.name ?? debt.entry.partyId}</span>
                 <span className="qy-debts__smeta">
                   <span>{formatDay(debt.entry.entryDate)}</span>
-                  <span>
-                    {debt.ageDays} {S.ageDays}
-                  </span>
+                  {debt.ageDays === null ? null : (
+                    <span>
+                      {debt.ageDays} {S.ageDays}
+                    </span>
+                  )}
                   {debt.entry.dueDate === null ? null : (
                     <span>
                       {S.dueOn} {formatDay(debt.entry.dueDate)}

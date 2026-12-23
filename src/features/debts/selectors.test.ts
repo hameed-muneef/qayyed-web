@@ -132,6 +132,13 @@ describe('open debts and allocation remainders', () => {
     expect(rows[1]?.ageDays).toBe(20);
   });
 
+  it('a debt whose date cannot be read has no age rather than zero days', () => {
+    const broken = entry({ id: 'd9', type: 'DEBT', amountMinor: minor(700), entryDate: 'bad date' });
+    const rows = openDebts([broken], [], '2026-12-21');
+    expect(rows[0]?.ageDays).toBeNull();
+    expect(rows[0]?.remaining).toBe(700);
+  });
+
   it('a fully covered debt leaves the list, and a cancelled one never enters it', () => {
     const covered = allocation({
       id: 'a2',
