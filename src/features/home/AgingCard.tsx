@@ -28,6 +28,8 @@ export interface AgedDebt {
 export interface BucketLine {
   readonly bucket: AgingBucket;
   readonly count: number;
+  /** How many of the band's debts are past their due date (or past the grace when they carry no date). */
+  readonly overdue: number;
   readonly total: Minor;
   readonly share: number;
   readonly people: readonly { readonly name: string; readonly amount: Minor }[];
@@ -51,6 +53,25 @@ export function ageInDays(debt: AgedDebt, today: string): number | null {
   const now = Date.parse(today + 'T00:00:00');
   if (!Number.isFinite(start) || !Number.isFinite(now)) return null;
   return Math.max(0, Math.floor((now - start) / 86_400_000));
+}
+
+/** The grace a debt without a due date gets before it counts as late (CollectionReminders.kt's 30 days). */
+export const OVERDUE_GRACE_DAYS = 30;
+
+/**
+ * Late is the debt's own due date, not its age: a debt due last week is late even though it is young, and a debt
+ * with no due date is late only once the grace has passed.
+ */
+export function isOverdue(debt: AgedDebt, today: string): boolean {
+  if (debt.dueDate !== null && debt.dueDate !== '') {
+    return isIsoDate(debt.dueDate) && debt.dueDate < today;
+  }
+  const age = ageInDays(debt, today);
+  return age !== null && age > OVERDUE_GRACE_DAYS;
+}
+
+function isIsoDate(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value + 'T00:00:00'));
 }
 
 export function bucketOfDays(days: number | null): AgingBucket {
@@ -77,20 +98,22 @@ export function agingCurrencies(debts: readonly AgedDebt[]): readonly string[] {
 export function agingReport(debts: readonly AgedDebt[], currency: string, today: string): AgingReport {
   const rows = debts.filter((debt) => debt.currency === currency);
   const total = rows.reduce((sum, debt) => sum + debt.remaining, 0) as Minor;
-  const byBucket = new Map<AgingBucket, { total: Minor; people: { name: string; amount: Minor }[] }>();
+  const byBucket = new Map<AgingBucket, { total: Minor; people: { name: string; amount: Minor }[]; overdue: number }>();
   for (const debt of rows) {
     const bucket = bucketOfDays(ageInDays(debt, today));
-    const seen = byBucket.get(bucket) ?? { total: 0 as Minor, people: [] };
+    const seen = byBucket.get(bucket) ?? { total: 0 as Minor, people: [], overdue: 0 };
     byBucket.set(bucket, {
       total: (seen.total + debt.remaining) as Minor,
       people: [...seen.people, { name: debt.partyName, amount: debt.remaining }],
+      overdue: seen.overdue + (isOverdue(debt, today) ? 1 : 0),
     });
   }
   const lines: BucketLine[] = ORDER.filter((bucket) => byBucket.has(bucket)).map((bucket) => {
-    const seen = byBucket.get(bucket) ?? { total: 0 as Minor, people: [] };
+    const seen = byBucket.get(bucket) ?? { total: 0 as Minor, people: [], overdue: 0 };
     return {
       bucket,
       count: seen.people.length,
+      overdue: seen.overdue,
       total: seen.total,
       share: total === 0 ? 0 : Math.round((seen.total / total) * 100),
       people: seen.people,
@@ -130,7 +153,7 @@ export function AgingCard({
   const currencies = agingCurrencies(debts);
   const [picked, setPicked] = useState<string>('');
   const currency = currencies.includes(picked) ? picked : (currencies[0] ?? '');
-  const [open, setOpen] = useState<AgingBucket | null>(null);
+
   const report = agingReport(debts, currency, today);
   const money = useMoney();
 
@@ -144,10 +167,7 @@ export function AgingCard({
             aria-label={tx('home.agingCurrency')}
             data-testid="aging-currency"
             value={currency}
-            onChange={(event) => {
-              setPicked(event.target.value);
-              setOpen(null);
-            }}
+            onChange={(event) => setPicked(event.target.value)}
           >
             {currencies.map((code) => (
               <option key={code} value={code}>
@@ -167,19 +187,14 @@ export function AgingCard({
               const line = report.lines.find((row) => row.bucket === bucket);
               const total = line?.total ?? (0 as Minor);
               const share = line?.share ?? 0;
-              const people = line?.people ?? [];
+              const late = (line?.overdue ?? 0) > 0;
               return (
                 <li key={bucket}>
-                  <button
-                    type="button"
-                    className="qy-aging__row"
-                    aria-expanded={open === bucket}
-                    data-testid="aging-row"
-                    onClick={() => setOpen(open === bucket ? null : bucket)}
-                  >
+                  {/* No names on the home page: the band says how much, and the party's own screen says who. */}
+                  <div className="qy-aging__row" data-testid="aging-row">
                     <span className="qy-aging__name">
                       {tx(RANGE[bucket])}
-                      {bucket === 'd90' && total > 0 ? (
+                      {late ? (
                         <span className="qy-aging__badge">{tx('home.agingOverdue')}</span>
                       ) : null}
                     </span>
@@ -190,17 +205,7 @@ export function AgingCard({
                       {money(currency, total)}
                       <small>{currencyLabel(currency)}</small>
                     </span>
-                  </button>
-                  {open === bucket && people.length > 0 ? (
-                    <ul className="qy-aging__people">
-                      {people.map((person) => (
-                        <li key={person.name + String(person.amount)}>
-                          <span>{person.name}</span>
-                          <span>{money(currency, person.amount)}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
+                  </div>
                 </li>
               );
             })}

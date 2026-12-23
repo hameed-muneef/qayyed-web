@@ -1,3 +1,4 @@
+import { MessageCircle, Phone } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { todayIso } from '../../lib/dates';
 import { formatIn } from '../../domain/money';
@@ -78,9 +79,31 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
           )}
         </div>
         {party.phone === null ? null : (
-          <p className="qy-caption" dir="ltr">
-            {party.phone}
-          </p>
+          <div className="qy-debts__reach">
+            <p className="qy-caption" dir="ltr">
+              {party.phone}
+            </p>
+            <div className="qy-debts__actions qy-debts__actions--grid">
+              <a
+                className="qy-btn qy-btn--tonal"
+                href={'tel:' + party.phone.replace(/[^+\d]/g, '')}
+                data-testid="party-call"
+              >
+                <Phone size={18} aria-hidden="true" />
+                {S.call}
+              </a>
+              <a
+                className="qy-btn qy-btn--tonal"
+                href={'https://wa.me/' + party.phone.replace(/\D/g, '')}
+                target="_blank"
+                rel="noreferrer"
+                data-testid="party-whatsapp"
+              >
+                <MessageCircle size={18} aria-hidden="true" />
+                {S.whatsapp}
+              </a>
+            </div>
+          </div>
         )}
         {party.archivedAt === null ? null : <p className="qy-caption">{S.archivedNotice}</p>}
 

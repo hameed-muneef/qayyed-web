@@ -17,7 +17,7 @@ import { EntryView } from './EntryView';
 import './debts.css';
 
 type Filter = 'all' | 'customers' | 'suppliers' | 'archived' | 'debtor' | 'creditor' | 'settled';
-type Tab = 'parties' | 'open' | 'log';
+type Tab = 'mine' | 'theirs' | 'parties' | 'log';
 
 type View =
   | { readonly kind: 'list' }
@@ -81,7 +81,7 @@ function DebtsList({
   const T = debtsWords(mode === 'personal');
   const entries = useStored(entriesStore);
   const allocations = useStored(allocationsStore);
-  const [tab, setTab] = useState<Tab>('parties');
+  const [tab, setTab] = useState<Tab>('mine');
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const [adding, setAdding] = useState(false);
@@ -137,8 +137,9 @@ function DebtsList({
       <div className="qy-debts__tabs" role="tablist" aria-label={S.title}>
         {(
           [
+            { id: 'mine', label: S.tabs.owedToYou },
+            { id: 'theirs', label: S.tabs.owedByYou },
             { id: 'parties', label: S.tabs.parties },
-            { id: 'open', label: S.tabs.open },
             { id: 'log', label: S.tabs.log },
           ] as const
         ).map((item) => (
@@ -262,12 +263,25 @@ function DebtsList({
         </>
       ) : null}
 
-      {tab === 'open' ? (
-        <OpenDebtsView debts={debts} parties={parties} damaged={damaged} onOpenParty={onOpenParty} />
+      {tab === 'mine' || tab === 'theirs' ? (
+        <OpenDebtsView
+          debts={debts.filter((debt) => debt.entry.side === (tab === 'mine' ? 'RECEIVABLE' : 'PAYABLE'))}
+          parties={parties}
+          damaged={damaged}
+          onOpenParty={onOpenParty}
+        />
       ) : null}
       {tab === 'log' ? <LogView /> : null}
     </section>
   );
+}
+
+/** The age bands the owner reads, in days: 0–30, 31–60, 61–90, then everything older. */
+function ageBand(days: number): string {
+  if (days <= 30) return S.band0;
+  if (days <= 60) return S.band1;
+  if (days <= 90) return S.band2;
+  return S.band3;
 }
 
 function OpenDebtsView({
@@ -304,8 +318,8 @@ function OpenDebtsView({
                 <span className="qy-debts__smeta">
                   <span>{formatDay(debt.entry.entryDate)}</span>
                   {debt.ageDays === null ? null : (
-                    <span>
-                      {debt.ageDays} {S.ageDays}
+                    <span className="qy-debts__tag" data-testid="age-band">
+                      <bdi dir="ltr">{ageBand(debt.ageDays)}</bdi>
                     </span>
                   )}
                   {debt.entry.dueDate === null ? null : (

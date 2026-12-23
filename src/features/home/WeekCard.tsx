@@ -109,9 +109,6 @@ export function WeekCard({
   const money = useMoney();
   const days = weekDays(entries, currency, today);
   const max = days.reduce((top, day) => Math.max(top, day.collected, day.raised), 0);
-  const subtitle = personal
-    ? peopleOweMeCount(debtors) + ' · ' + peopleIOweCount(creditors)
-    : customersWithDebtCount(debtors) + ' · ' + suppliersWithDebtCount(creditors);
 
   return (
     <section className="qy-card" data-testid="home-week">
@@ -120,9 +117,6 @@ export function WeekCard({
           {tx('home.weekTitle') + (showCurrency ? ' · ' + currencyLabel(currency) : '')}
         </h2>
       </div>
-      <p className="qy-caption" data-testid="home-week-people">
-        {subtitle}
-      </p>
       <div className="qy-cells">
         <div className="qy-cell" data-testid="home-week-debtors">
           <span className="qy-cell__label">{tx(personal ? 'home.weekDebtorsPersonal' : 'home.weekDebtorsBusiness')}</span>

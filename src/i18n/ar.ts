@@ -142,6 +142,10 @@ export const ar = {
   'home.ageUnknownNote':
     'مبالغ لم يُقرأ تاريخها، وهي محسوبة في الإجمالي. صحّح تاريخ الحركة لتدخل في عمرها الصحيح.',
   'home.recent': 'آخر العمليات',
+  'home.rowDebtOwed': 'دين لك',
+  'home.rowDebtOwe': 'دين عليك',
+  'home.rowPayment': 'سداد',
+  'home.rowReversal': 'قيد عكسي',
   'home.recentAll': 'كل الديون',
   'home.collectToday': 'تحصيل اليوم',
   'home.overdueOne': 'دين متأخر عن موعده',

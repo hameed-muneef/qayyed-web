@@ -275,3 +275,34 @@ body {
 .qy-fab {
   margin-inline-start: max(0px, calc((100vw - 28rem) / 2));
 }
+
+
+/* The shell's bar in the page's own identity: a light surface, a hairline, the ink. */
+.qy-topbar {
+  background: var(--qy-surface);
+  color: var(--qy-text);
+  border-block-end: 1px solid var(--qy-border);
+}
+
+.qy-topbar__brand {
+  color: var(--qy-primary);
+}
+
+.qy-topbar__title {
+  color: var(--qy-text);
+}
+
+.qy-topbar__rule {
+  background: var(--qy-border);
+}
+
+.qy-topbar__back {
+  color: var(--qy-text);
+}
+
+/* Four tabs have to fit a 360px screen without wrapping or scrolling. */
+.qy-debts__tab {
+  white-space: nowrap;
+  font-size: 12px;
+  padding-inline: 8px;
+}

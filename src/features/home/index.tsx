@@ -397,15 +397,18 @@ export default function HomeScreen() {
           <p className="qy-hollow__body">{tx('home.noRows')}</p>
         ) : (
           <ul className="qy-tx-list">
-            {recent.map(({ entry, party, allocated }) => {
+            {recent.map(({ entry, allocated }) => {
               const direction = entry.side === 'RECEIVABLE' ? 'in' : 'out';
+              // The home page names no one: a row says what happened, when, and how much.
               const kind =
                 entry.type === 'DEBT'
-                  ? S.typeDebt
+                  ? entry.side === 'RECEIVABLE'
+                    ? tx('home.rowDebtOwed')
+                    : tx('home.rowDebtOwe')
                   : entry.type === 'PAYMENT'
-                    ? S.typePayment
-                    : S.typeReversal;
-              const meta = [kind, formatDay(entry.entryDate)].filter((part) => part !== '');
+                    ? tx('home.rowPayment')
+                    : tx('home.rowReversal');
+              const meta = [formatDay(entry.entryDate)].filter((part) => part !== '');
               return (
                 <li key={entry.id}>
                   <div className={'qy-tx qy-tx--' + direction} data-testid="home-tx">
@@ -419,7 +422,7 @@ export default function HomeScreen() {
                       )}
                     </span>
                     <span className="qy-tx__body">
-                      <span className="qy-tx__title">{party?.name ?? S.title}</span>
+                      <span className="qy-tx__title">{kind}</span>
                       <span className="qy-tx__meta">
                         {meta.map((part) => (
                           <span key={part}>{part}</span>

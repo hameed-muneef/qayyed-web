@@ -117,8 +117,11 @@ test('the week card counts the people on each side and draws the last seven days
   const week = page.getByTestId('home-week');
   await expect(week).toBeVisible();
   await expect(week).toContainText('آخر 7 أيام');
-  await expect(week).toContainText('عميل واحد عليه دين');
-  await expect(week).toContainText('مورد واحد له دين');
+  // The counts are said once, in the two labelled cells, not twice.
+  await expect(week.getByTestId('home-week-debtors')).toContainText('1');
+  await expect(week.getByTestId('home-week-creditors')).toContainText('1');
+  await expect(week.getByTestId('home-week-debtors')).toContainText('عملاء');
+  await expect(week.getByTestId('home-week-creditors')).toContainText('موردون');
   await expect(week.getByTestId('home-week-chart')).toBeVisible();
   await expect(week.getByTestId('home-week-empty')).toHaveCount(0);
   // Seven days, the last of them today.
@@ -142,6 +145,6 @@ test('the personal book says its own words for the same two cards', async ({ pag
   await expect(grid).not.toContainText('العملاء');
 
   const week = page.getByTestId('home-week');
-  await expect(week).toContainText('شخص واحد عليه دين');
-  await expect(week).toContainText('شخص واحد له دين');
+  await expect(week.getByTestId('home-week-debtors')).toContainText('عليهم دين');
+  await expect(week.getByTestId('home-week-creditors')).toContainText('لهم دين');
 });

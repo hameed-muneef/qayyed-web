@@ -23,6 +23,7 @@ test('the business book names the two sides for a customer and a supplier', asyn
   await expect(page.getByTestId('home-screen')).toContainText('أضف أول عميل');
 
   await page.goto('/#/debts');
+  await page.getByRole('tab', { name: 'الأشخاص' }).click();
   await expect(page.getByTestId('debts-filters')).toContainText('العملاء');
   await expect(page.getByTestId('debts-filters')).toContainText('الموردون');
 });
@@ -36,6 +37,7 @@ test('the personal book names the debt instead, on the same screens', async ({ p
   await expect(page.getByTestId('home-screen')).not.toContainText('أضف أول عميل');
 
   await page.goto('/#/debts');
+  await page.getByRole('tab', { name: 'الأشخاص' }).click();
   // PeopleScreen.kt:168 filters by the debt: «عليه دين» / «له دين» / «الحساب مصفى».
   await expect(page.getByTestId('debts-filters')).toContainText('عليه دين');
   await expect(page.getByTestId('debts-filters')).toContainText('له دين');

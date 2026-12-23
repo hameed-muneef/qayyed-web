@@ -1484,29 +1484,6 @@ html[data-font-scale] .qy-card__head {
 
 /* ---- The quiet bar and the week's own figures ------------------------------------------------ */
 
-/* The shell's header in the page's own identity: a light surface, a hairline, the ink. */
-.qy-topbar {
-  background: var(--qy-surface);
-  color: var(--qy-text);
-  border-block-end: 1px solid var(--qy-border);
-}
-
-.qy-topbar__brand {
-  color: var(--qy-primary);
-}
-
-.qy-topbar__title {
-  color: var(--qy-text);
-}
-
-.qy-topbar__rule {
-  background: var(--qy-border);
-}
-
-.qy-topbar__back {
-  color: var(--qy-text);
-}
-
 /* The home bar is the page's only bar: the book's name, the mode, privacy and search, on the page's own surface. */
 .qy-homebar {
   padding-block-end: var(--qy-s-3);
@@ -1550,4 +1527,11 @@ html[data-font-scale] .qy-card__head {
   font-size: 11px;
   font-weight: var(--qy-fw-medium);
   color: var(--qy-text-2);
+}
+
+/* The party's phone with the two ways to use it. */
+.qy-debts__reach {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qy-s-2);
 }

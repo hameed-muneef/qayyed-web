@@ -13,6 +13,8 @@ async function stored(page: Page, key: string): Promise<unknown> {
 }
 
 async function addParty(page: Page, name: string, role: 'customer' | 'supplier'): Promise<void> {
+  // The screen opens on what is owed to the book; a new party is added from the people tab.
+  await page.getByRole('tab', { name: 'الأشخاص' }).click();
   await page.getByRole('button', { name: 'شخص جديد' }).click();
   await page.getByLabel('الاسم').fill(name);
   if (role === 'supplier') {
@@ -85,6 +87,8 @@ test('the customer and supplier lists, and archive then restore', async ({ page 
   await addParty(page, 'شركة اليمن', 'supplier');
   await page.getByRole('button', { name: 'رجوع' }).click();
 
+  // Back on the list: the people tab holds the customer and supplier filters.
+  await page.getByRole('tab', { name: 'الأشخاص' }).click();
   await page.getByRole('button', { name: 'العملاء', exact: true }).click();
   await expect(page.getByTestId('party-row')).toHaveCount(1);
   await expect(page.getByTestId('party-row').first()).toContainText('أحمد');
@@ -103,6 +107,7 @@ test('the customer and supplier lists, and archive then restore', async ({ page 
   expect(archived.data.filter((row) => row.archivedAt !== null)).toHaveLength(1);
 
   await page.getByRole('button', { name: 'رجوع' }).click();
+  await page.getByRole('tab', { name: 'الأشخاص' }).click();
   await page.getByRole('button', { name: 'المؤرشفون', exact: true }).click();
   await expect(page.getByTestId('party-row')).toHaveCount(1);
 
@@ -123,6 +128,7 @@ test('damaged debts data is named, not shown as zero', async ({ page }) => {
 
   await expect(page.getByTestId('damaged-data')).toBeVisible();
   // No invented empty book, and no button that would write over the damaged rows.
+  await page.getByRole('tab', { name: 'الأشخاص' }).click();
   await expect(page.getByText('لا يوجد أشخاص بعد')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'شخص جديد' })).toHaveCount(0);
 });
