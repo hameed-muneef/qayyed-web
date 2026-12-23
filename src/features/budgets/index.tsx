@@ -206,6 +206,11 @@ export default function BudgetsScreen() {
 }
 
 /** The budget as the sheet the merchant prints: the same components the statement uses. */
+/** The figure alone and the currency's whole name: the card draws them at their own weights. */
+function splitMoney(text: string, unit: string): string {
+  return text.replace(' ' + unit, '');
+}
+
 function BudgetReportView({
   budget,
   progress,
@@ -224,6 +229,8 @@ function BudgetReportView({
   if (budget === null || progress === null) return null;
   const report = budgetReport(budget, progress, today);
   const paceLine = report.underBar;
+  const bare = (text: string): string => splitMoney(text, report.currencyLabel);
+
   return (
     <ReportSheet
       brand={brand}
@@ -232,12 +239,12 @@ function BudgetReportView({
       subtitle={report.name}
       facts={report.facts}
       cards={[
-        { label: report.labels.planned, value: report.cards.planned, accent: 'ink' },
-        { label: report.labels.spent, value: report.cards.spent, accent: 'teal' },
+        { label: report.labels.planned, value: bare(report.cards.planned), unit: report.currencyLabel },
+        { label: report.labels.spent, value: bare(report.cards.spent), unit: report.currencyLabel },
         {
           label: report.labels.remaining,
-          value: report.cards.remaining,
-          accent: 'teal',
+          value: bare(report.cards.remaining),
+          unit: report.currencyLabel,
           chip: { text: report.cards.chipText, tone: report.cards.chipTone },
         },
       ]}
@@ -259,11 +266,18 @@ function BudgetReportView({
       }))}
       totals={{
         label: report.totals.label,
-        cells: ['', report.totals.planned, report.totals.spent, report.totals.remaining, '', report.totals.percent],
+        cells: [
+          report.totals.planned,
+          report.totals.spent,
+          report.totals.remaining,
+          report.totals.over === '—' ? '—' : report.totals.over,
+          report.totals.percent,
+        ],
+        span: 2,
         chip: { text: report.totals.state, tone: report.totals.tone },
       }}
-      info={report.info.map((item) => item.label + ': ' + item.value).join('  •  ')}
-      footer={{ line: report.footerLine, page: report.pageLabel + ' 1', signature: report.signature, issue: report.facts[2]?.value ?? '' }}
+      info={S.infoPrefix + ' ' + report.info.map((item) => item.label + ': ' + item.value).join('  •  ')}
+      footer={{ line: report.footerLine, page: report.pageLabel + ' 1 ' + report.pageOf + ' 1' }}
       actions={
         <>
           <button

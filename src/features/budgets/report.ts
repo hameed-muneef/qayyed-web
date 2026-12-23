@@ -11,7 +11,7 @@ import { currencyLabel, formatDay } from './format';
  * prints and the sheet a merchant sees can never disagree.
  */
 
-export type ReportTone = 'ok' | 'due' | 'info' | 'grey' | 'teal';
+export type ReportTone = 'ok' | 'due' | 'info' | 'grey' | 'teal' | 'near';
 
 export interface BudgetReportRow {
   readonly category: string;
@@ -52,6 +52,7 @@ export interface BudgetReport {
     readonly planned: string;
     readonly spent: string;
     readonly remaining: string;
+    readonly over: string;
     readonly percent: string;
     readonly state: string;
     readonly tone: ReportTone;
@@ -60,12 +61,14 @@ export interface BudgetReport {
   readonly footerLine: string;
   readonly signature: string;
   readonly pageLabel: string;
+  /** The word between the page number and the count: «صفحة 1 من 1». */
+  readonly pageOf: string;
 }
 
 /** The words the app already uses for a state, and the colour that goes with each one. */
 export function stateWord(state: BudgetState | null): { text: string; tone: ReportTone } {
   if (state === 'ON_PACE') return { text: S.stateOnPace, tone: 'ok' };
-  if (state === 'AHEAD') return { text: S.stateAhead, tone: 'due' };
+  if (state === 'AHEAD') return { text: S.stateAhead, tone: 'near' };
   if (state === 'OVER') return { text: S.stateOver, tone: 'due' };
   if (state === 'ENDED') return { text: S.stateEnded, tone: 'info' };
   if (state === 'NOT_STARTED') return { text: S.stateNotStarted, tone: 'grey' };
@@ -90,7 +93,7 @@ export function lineWord(
   if (state === 'ENDED') return { text: S.stateEnded, tone: 'info' };
   if (percent > 100) return { text: S.stateOver, tone: 'due' };
   if (percent === 100) return { text: S.stateComplete, tone: 'info' };
-  if (percent >= 80) return { text: S.stateNear, tone: 'due' };
+  if (percent >= 80) return { text: S.stateNear, tone: 'near' };
   if (state === 'NOT_STARTED') return { text: S.stateNotStarted, tone: 'grey' };
   return { text: S.stateOnPace, tone: 'ok' };
 }
@@ -108,18 +111,21 @@ export function budgetReport(budget: Budget, progress: BudgetProgress, today: st
   const spentPercent = spent === null ? 0 : percentOf(spent, progress.planned);
   const elapsedPercent = Math.min(Math.max(spentPercent - (progress.pacePoints ?? 0), 0), 100);
 
+  let overspentTotal = 0;
   const rows: BudgetReportRow[] = progress.lines.map((row) => {
     const word = lineWord(row.line.budgetedMinor, row.spent, row.state);
     const over = (row.spent === null ? 0 : Math.max(row.spent - row.line.budgetedMinor, 0)) as Minor;
+    overspentTotal += over;
     return {
       category: row.line.category,
+      // A dash, not a sentence: the column is about who answers for the line, and nobody does.
       responsible: row.line.responsible === '' ? S.noResponsible : row.line.responsible,
       planned: money(row.line.budgetedMinor),
       spent: row.spent === null ? S.unavailableMark : money(row.spent),
       // What is left never goes below zero: the overspend has a column of its own, so nothing is hidden.
       remaining:
         row.remaining === null ? S.unavailableMark : row.remaining > 0 ? money(row.remaining) : money(0 as Minor),
-      over: over === 0 ? '' : money(over),
+      over: over === 0 ? '—' : money(over),
       percent: row.spent === null || row.line.budgetedMinor === 0 ? S.unavailableMark : String(row.percent) + '%',
       state: word.text,
       tone: word.tone,
@@ -202,6 +208,8 @@ export function budgetReport(budget: Budget, progress: BudgetProgress, today: st
       planned: money(progress.planned),
       spent: spent === null ? S.unavailableMark : money(spent),
       remaining: remaining === null ? S.unavailableMark : money(absAmount(remaining)),
+      // Every column is summed: a reader checking the total should not have to add a column himself.
+      over: overspentTotal === 0 ? '—' : money(overspentTotal as Minor),
       percent: String(spentPercent) + '%',
       state: state.text,
       tone: state.tone,
@@ -210,5 +218,6 @@ export function budgetReport(budget: Budget, progress: BudgetProgress, today: st
     footerLine: S.footerLine,
     signature: S.reportSignature,
     pageLabel: S.pageLabel,
+    pageOf: S.pageOf,
   };
 }

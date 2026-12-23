@@ -92,6 +92,9 @@ export function StatementTable({ party, entries, period, onPeriod }: Props) {
     if (row.entry.type === 'PAYMENT') paid = addAmounts(paid, row.entry.amountMinor);
   }
   const money = (minor: Minor): string => formatIn(active, minor) + ' ' + currencyLabel(active);
+  // The card and the table split the figure from the currency's whole name: the number is what the eye lands on.
+  const unit = currencyLabel(active);
+  const figure = (minor: Minor): string => formatIn(active, minor);
   // Money owed to the merchant is good news and reads green; money the merchant owes is the red one. A settled
   // account says so in words, not by a missing colour.
   // The sheet is addressed to the party: what they owe the shop is red and says so, what the shop owes them is
@@ -104,8 +107,17 @@ export function StatementTable({ party, entries, period, onPeriod }: Props) {
         : { text: S.stateDueToYou, tone: 'ok' as const };
 
   const dates = inCurrency.map((row) => row.entry.entryDate).filter((date) => date !== '').sort();
+  // The period reads as a sentence: «من … إلى …», the way the header states it.
   const periodText =
-    dates.length === 0 ? S.stmt.periodAll : (dates[0] ?? '') + ' — ' + (dates[dates.length - 1] ?? '');
+    dates.length === 0
+      ? S.stmt.periodAll
+      : S.stmt.periodFrom +
+        ' ' +
+        formatDay(dates[0] ?? '') +
+        ' ' +
+        S.stmt.periodTo +
+        ' ' +
+        formatDay(dates[dates.length - 1] ?? '');
 
   // The account as it stood before the first row on the sheet, so the running column has a starting point the
   // reader can check the first figure against.
@@ -131,7 +143,7 @@ export function StatementTable({ party, entries, period, onPeriod }: Props) {
         : entry.reference + ' · ' + (note === '' ? kind : kind + ' · ' + note);
     return {
       cells: [
-        entry.entryDate,
+        formatDay(entry.entryDate),
         description,
         isDebt ? money(entry.amountMinor) : '-',
         isPayment ? money(entry.amountMinor) : '-',
@@ -198,12 +210,12 @@ export function StatementTable({ party, entries, period, onPeriod }: Props) {
           ...(party.phone === null ? [] : [{ label: S.phoneLabel, value: party.phone }]),
           { label: S.stmt.referenceLabel, value: statementReference(party.id, periodText, todayIso()) },
           { label: S.period, value: periodText },
-          { label: S.stmt.issuedOn, value: todayIso() },
+          { label: S.stmt.issuedOn, value: formatDay(todayIso()) },
         ]}
         cards={[
-          { label: S.summaryDebt, value: money(debt), accent: 'ink' },
-          { label: S.summaryPaid, value: money(paid), accent: 'ink' },
-          { label: S.summaryBalance, value: money(absAmount(closing)), accent: 'teal', chip, tinted: true },
+          { label: S.summaryDebt, value: figure(debt), unit: unit },
+          { label: S.summaryPaid, value: figure(paid), unit: unit },
+          { label: S.summaryBalance, value: figure(absAmount(closing)), unit, chip },
         ]}
         columns={[
           S.stmt.colDate,
@@ -224,28 +236,14 @@ export function StatementTable({ party, entries, period, onPeriod }: Props) {
         info={
           S.stmt.reconciliation +
           ': ' +
-          S.stmt.opening +
-          ' ' +
-          formatIn(active, opening) +
-          ' + ' +
-          S.summaryDebt +
-          ' ' +
-          formatIn(active, debt) +
-          ' − ' +
-          S.summaryPaid +
-          ' ' +
-          formatIn(active, paid) +
-          ' = ' +
-          S.stmt.closing +
-          ' ' +
-          formatIn(active, closing)
+          [
+            S.stmt.opening + ' ' + money(opening),
+            S.summaryDebt + ' ' + money(debt),
+            S.summaryPaid + ' ' + money(paid),
+            S.stmt.closing + ' ' + money(closing),
+          ].join('  •  ')
         }
-        footer={{
-          line: S.footerLine,
-          page: S.stmt.page + ' 1',
-          signature: S.signature,
-          issue: todayIso(),
-        }}
+        footer={{ line: S.footerLine, page: S.stmt.page + ' 1 ' + S.stmt.pageOf + ' 1' }}
       />
     </div>
   );

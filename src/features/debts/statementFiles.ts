@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { currencyLabel } from './format';
+import { currencyLabel, formatDay } from './format';
 import { formatIn, type Minor } from '../../domain/money';
 import { Sheet, type SheetBand, type SheetCard, type SheetColumn, type SheetFact } from '../reports/sheet';
 
@@ -91,7 +91,7 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
   facts.push(
     { label: file.referenceLabel, value: file.reference },
     { label: file.periodLabel, value: file.period },
-    { label: file.issuedLabel, value: file.issued },
+    { label: file.issuedLabel, value: formatDay(file.issued) },
   );
 
   const sheet = await Sheet.create(
@@ -102,7 +102,6 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
       subtitle: null,
       facts,
       qr: { payload: 'QAYYED|STATEMENT|' + file.reference + '|' + file.issued, caption: file.qrCaption },
-      headAccent: 'teal',
     },
     { line: file.footerLine, pageLabel: file.pageLabel, signature: file.signature, issue: file.issued },
   );
@@ -117,8 +116,7 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
       label: file.summaryLabels[2],
       value: bare(file.summary.balance),
       unit: money,
-      accent: 'teal',
-      tinted: true,
+      accent: 'ink',
       chip:
         file.summary.state === ''
           ? undefined

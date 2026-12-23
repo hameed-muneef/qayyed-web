@@ -7,7 +7,7 @@ import './report.css';
  * recognises the screen and the screen recognises the sheet.
  */
 
-export type ReportTone = 'ok' | 'due' | 'info' | 'grey' | 'teal' | 'warn';
+export type ReportTone = 'ok' | 'due' | 'info' | 'grey' | 'teal' | 'warn' | 'near';
 
 export interface ReportFact {
   readonly label: string;
@@ -16,11 +16,10 @@ export interface ReportFact {
 
 export interface ReportCard {
   readonly label: string;
+  /** The figure alone: the currency's whole name is drawn beside it, smaller and quieter. */
   readonly value: string;
-  readonly accent?: 'ink' | 'teal';
+  readonly unit?: string;
   readonly chip?: { readonly text: string; readonly tone: ReportTone };
-  /** The card the report is about wears the accent wash; the others stay white. */
-  readonly tinted?: boolean;
 }
 
 export interface ReportRow {
@@ -52,14 +51,15 @@ export interface ReportSheetProps {
     readonly chip?: { readonly text: string; readonly tone: ReportTone };
   };
   readonly info?: string;
-  readonly footer: { readonly line: string; readonly page: string; readonly signature: string; readonly issue: string };
+  /** The one footer both sheets wear: where the sheet came from, and the page it is. */
+  readonly footer: { readonly line: string; readonly page: string };
   readonly actions?: ReactNode;
   /** Rows are striped unless the report asks for plain hairlines. */
   readonly zebra?: boolean;
   readonly rowTestId?: string;
   /** Which cell reads as the row's title on a phone; the rest become labelled facts. */
   readonly titleIndex?: number;
-  /** A statement's head is the dark teal band; a budget report keeps the quiet one. */
+  /** Kept for the callers that used to choose a quiet head: every report now wears the navy band. */
   readonly headTone?: 'plain' | 'teal';
 }
 
@@ -99,14 +99,12 @@ export function SummaryCards({ cards }: { readonly cards: readonly ReportCard[] 
   return (
     <div className="qy-report__cards">
       {cards.map((card) => (
-        <div
-          key={card.label}
-          className="qy-report__card"
-          data-accent={card.accent ?? 'ink'}
-          data-tinted={card.tinted === true ? 'yes' : 'no'}
-        >
+        <div key={card.label} className="qy-report__card">
           <p className="qy-report__card-label">{card.label}</p>
-          <p className="qy-report__card-value">{card.value}</p>
+          <p className="qy-report__card-value">
+            <span className="qy-report__figure">{card.value}</span>
+            {card.unit === undefined ? null : <span className="qy-report__unit">{card.unit}</span>}
+          </p>
           {card.chip === undefined ? null : (
             <span className="qy-report__chip" data-tone={card.chip.tone}>
               {card.chip.text}
@@ -121,8 +119,9 @@ export function SummaryCards({ cards }: { readonly cards: readonly ReportCard[] 
 export function PaceBar({ bar }: { readonly bar: NonNullable<ReportSheetProps['bar']> }) {
   return (
     <div className="qy-report__pace">
+      {/* The caption and its share read as one phrase on the right, the way the paper draws them. */}
       <p className="qy-report__pace-head">
-        <span>{bar.caption}</span>
+        <span>{bar.caption}:</span>
         <span className="qy-report__pace-percent">{bar.percent}%</span>
       </p>
       <div className="qy-report__bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={bar.percent} aria-label={bar.caption}>
@@ -130,6 +129,18 @@ export function PaceBar({ bar }: { readonly bar: NonNullable<ReportSheetProps['b
       </div>
       <p className="qy-report__pace-sub">{bar.subline}</p>
     </div>
+  );
+}
+
+/** A cell that is a figure and the currency's whole name: the two are drawn at their own weights. */
+function Cell({ text }: { readonly text: string }) {
+  const match = /^([\d][\d.,]*)\s+([\u0600-\u06FF].*)$/.exec(text);
+  if (match === null) return <>{text}</>;
+  return (
+    <>
+      <span className="qy-report__figure">{match[1]}</span>
+      <span className="qy-report__unit">{match[2]}</span>
+    </>
   );
 }
 
@@ -177,7 +188,7 @@ export function ReportTable({
                     </td>
                   ) : (
                     <td key={columnIndex} className={columnIndex === 0 ? 'qy-report__wide' : 'qy-report__num'}>
-                      {cell}
+                      <Cell text={cell} />
                     </td>
                   ),
                 )}
@@ -192,7 +203,7 @@ export function ReportTable({
             </td>
             {totals.cells.map((cell, index) => (
               <td key={index} className="qy-report__num">
-                {cell === null ? null : cell}
+                {cell === null ? null : <Cell text={cell} />}
               </td>
             ))}
             <td>
@@ -228,7 +239,9 @@ export function ReportTable({
                     cell === '' ? null : (
                       <div key={cellIndex}>
                         <dt>{columns[cellIndex + titleIndex + 1]}</dt>
-                        <dd>{cell}</dd>
+                        <dd>
+                          <Cell text={cell} />
+                        </dd>
                       </div>
                     ),
                   )}
@@ -244,6 +257,27 @@ export function ReportTable({
             )}
           </li>
         ))}
+        {/* The table's foot row, kept on a phone: the same label, the same figures, the same chip. */}
+        <li className="qy-report__item" data-total="yes">
+          <p className="qy-report__item-title">{totals.label}</p>
+          <dl className="qy-report__item-facts">
+            {totals.cells.map((cell, cellIndex) =>
+              cell === null || cell === '' ? null : (
+                <div key={cellIndex}>
+                  <dt>{columns[totals.span === undefined ? cellIndex : cellIndex + totals.span]}</dt>
+                  <dd>
+                    <Cell text={cell} />
+                  </dd>
+                </div>
+              ),
+            )}
+          </dl>
+          {totals.chip === undefined ? null : (
+            <span className="qy-report__chip" data-tone={totals.chip.tone}>
+              {totals.chip.text}
+            </span>
+          )}
+        </li>
       </ul>
     </>
   );
@@ -252,11 +286,9 @@ export function ReportTable({
 export function ReportFooter({ footer }: { readonly footer: ReportSheetProps['footer'] }) {
   return (
     <footer className="qy-report__foot">
-      <span>{footer.signature}</span>
       <span>
         {footer.line} • {footer.page}
       </span>
-      <span>{footer.issue}</span>
     </footer>
   );
 }

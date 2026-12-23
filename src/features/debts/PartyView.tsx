@@ -12,7 +12,7 @@ import { depositToWallet, setPartyArchived } from './write';
 import { walletBalances } from './wallet';
 import { debtsWords, PERSONAL, REFUSALS, S, type RefusalCode } from './strings';
 import { useMode } from '../../i18n/mode';
-import { currencyLabel, defaultCurrencyFor, statementReference } from './format';
+import { currencyLabel, defaultCurrencyFor, formatDay, statementReference } from './format';
 import { EntryForm } from './EntryForm';
 import { StatementTable } from './StatementTable';
 import { businessStore } from '../settings/store';
@@ -129,12 +129,15 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       next.setUTCDate(0);
       return next.toISOString().slice(0, 10);
     };
+    // The period is written the way the header states it: «من … إلى …».
+    const span = (from: string, to: string): string =>
+      S.stmt.periodFrom + ' ' + formatDay(from) + ' ' + S.stmt.periodTo + ' ' + formatDay(to);
     const period =
       sheetPeriod === 'month'
-        ? month + '-01 — ' + (today.startsWith(month) ? today : monthEnd())
+        ? span(month + '-01', today.startsWith(month) ? today : monthEnd())
         : dates.length === 0
           ? S.stmt.periodAll
-          : (dates[0] ?? '') + ' — ' + (dates[dates.length - 1] ?? '');
+          : span(dates[0] ?? '', dates[dates.length - 1] ?? '');
     const issued = today;
     const headCurrency = totals[0]?.currency ?? 'YER';
     // Only the period's own entries: the opening balance is a line of its own, so counting it here as well
@@ -215,7 +218,7 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
           const paidCell = entry.type === 'PAYMENT' ? figure(entry.currency, entry.amountMinor) : '-';
           const state = entry.type === 'REVERSAL' ? S.stmt.rowReversal : row.reversed ? S.rowCancelled : S.rowActive;
           return [
-            entry.entryDate,
+            formatDay(entry.entryDate),
             description,
             debtCell,
             paidCell,

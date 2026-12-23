@@ -15,32 +15,33 @@ import { base64, shaped } from '../cashbook/reportFiles';
  */
 
 export const SHEET = {
-  primary: [13, 148, 136],
+  /** The one accent: the navy the heads, the titles and the bar share. */
+  primary: [30, 58, 95],
   ink: [15, 23, 42],
   text2: [100, 116, 139],
   border: [226, 232, 240],
-  headBg: [241, 245, 249],
+  /** The bar's empty track, and the light grey the totals and the reference box sit on. */
+  headBg: [226, 232, 240],
   rowAlt: [248, 250, 252],
   bandBg: [248, 250, 252],
-  infoBg: [240, 253, 250],
+  infoBg: [248, 250, 252],
   surface: [255, 255, 255],
-  okTint: [220, 252, 231],
-  okText: [21, 128, 61],
-  dueTint: [254, 226, 226],
+  /** A state is a dot and a word: grey is normal, amber is a warning, red is trouble. */
+  okText: [100, 116, 139],
   dueText: [220, 38, 38],
-  infoTint: [219, 234, 254],
-  infoText: [37, 99, 235],
-  greyTint: [241, 245, 249],
+  warnText: [180, 83, 9],
+  infoText: [100, 116, 139],
   greyText: [100, 116, 139],
-  tealTint: [204, 251, 241],
-  tealText: [15, 118, 110],
-  footerGrey: [148, 163, 184],
-  cardBg: [240, 253, 250],
-  cardBorder: [204, 251, 241],
+  tealText: [100, 116, 139],
+  /** A cancelled row is faded and struck: it is still on the page, and it is not money any more. */
+  faded: [148, 163, 184],
+  footerGrey: [100, 116, 139],
+  /** The vertical hairlines inside the navy head, light enough to read as a seam and not as a second colour. */
+  headRule: [70, 93, 124],
 } as const;
 
 type Colour = readonly [number, number, number];
-export type Tone = 'ok' | 'due' | 'info' | 'grey' | 'teal' | 'warn';
+export type Tone = 'ok' | 'due' | 'info' | 'grey' | 'teal' | 'warn' | 'near';
 
 export interface SheetFact {
   readonly label: string;
@@ -102,13 +103,14 @@ export interface SheetFooter {
   readonly issue: string;
 }
 
-const TONES: Record<Tone, { bg: Colour; fg: Colour; bordered: boolean }> = {
-  ok: { bg: SHEET.okTint, fg: SHEET.okText, bordered: false },
-  due: { bg: SHEET.dueTint, fg: SHEET.dueText, bordered: false },
-  info: { bg: SHEET.infoTint, fg: SHEET.infoText, bordered: false },
-  grey: { bg: SHEET.greyTint, fg: SHEET.greyText, bordered: true },
-  teal: { bg: SHEET.tealTint, fg: SHEET.tealText, bordered: false },
-  warn: { bg: [254, 249, 195], fg: [161, 98, 7], bordered: false },
+const TONES: Record<Tone, { fg: Colour }> = {
+  ok: { fg: SHEET.okText },
+  due: { fg: SHEET.dueText },
+  info: { fg: SHEET.infoText },
+  grey: { fg: SHEET.greyText },
+  teal: { fg: SHEET.tealText },
+  warn: { fg: SHEET.warnText },
+  near: { fg: SHEET.warnText },
 };
 
 export async function loadLogo(): Promise<string | null> {
@@ -183,6 +185,31 @@ export class Sheet {
     this.doc.text(text, x + 0.3, baseline, { align });
   }
 
+  /** A figure or a date measured in the face it is drawn in: helvetica for Latin, Naskh for Arabic. */
+  private measureValue(text: string, size: number): number {
+    const arabic = /[\u0600-\u06FF]/.test(text);
+    const latin = /[\x20-\x7E]/.test(text);
+    if (arabic && latin) {
+      const runs = text.match(/[\u0600-\u06FF][\u0600-\u06FF\s\u060C\u061B\u061F]*|[^\u0600-\u06FF]+/g) ?? [text];
+      let width = 0;
+      for (const run of runs) {
+        const runArabic = /[\u0600-\u06FF]/.test(run);
+        this.doc.setFont(runArabic ? 'NotoNaskh' : 'helvetica');
+        this.doc.setFontSize(size);
+        width += this.doc.getTextWidth(runArabic ? shaped(run) : run);
+      }
+      return width;
+    }
+    this.doc.setFont(arabic ? 'NotoNaskh' : 'helvetica');
+    this.doc.setFontSize(size);
+    return this.doc.getTextWidth(arabic ? shaped(text) : text);
+  }
+
+  /** A label and its value, as wide as the pair is drawn. */
+  private pairWidth(label: string, value: string, size: number): number {
+    return this.measure(shaped(label), size) + 10 + this.measureValue(value, size);
+  }
+
   private measure(text: string, size: number): number {
     this.doc.setFont('NotoNaskh');
     this.doc.setFontSize(size);
@@ -197,10 +224,17 @@ export class Sheet {
     const labelWidth = this.doc.getTextWidth(shaped(label));
     this.doc.text(shaped(label), x, baseline, { align: 'right' });
     const arabic = /[\u0600-\u06FF]/.test(value);
-    this.doc.setFont(arabic ? 'NotoNaskh' : 'helvetica');
+    const latin = /[\x20-\x7E]/.test(value);
     this.doc.setFontSize(size);
     this.ink(SHEET.ink);
-    this.doc.text(arabic ? shaped(value) : value, x - labelWidth - 6, baseline, { align: 'right' });
+    // A value that is Arabic and a date at once («من 01/12/2026 إلى 20/12/2026») is drawn run by run: one face
+    // would rewrite the digits and the reader would lose the dates.
+    if (arabic && latin) {
+      this.mixed(value, x - labelWidth - 10, baseline, size);
+      return;
+    }
+    this.doc.setFont(arabic ? 'NotoNaskh' : 'helvetica');
+    this.doc.text(arabic ? shaped(value) : value, x - labelWidth - 10, baseline, { align: 'right' });
   }
 
   /** A real QR, drawn from its own modules: it scans, and it carries nothing that identifies a person. */
@@ -231,10 +265,17 @@ export class Sheet {
    * A cell that is a figure followed by the currency's whole name. The two are drawn in their own faces, the
    * number in Latin and the name in Arabic, because the shaper reorders digits it meets.
    */
-  private moneyCell(text: string, x: number, baseline: number, size: number, align: 'right' | 'center'): void {
+  private moneyCell(
+    text: string,
+    x: number,
+    baseline: number,
+    size: number,
+    align: 'right' | 'center',
+    colour: Colour = SHEET.ink,
+  ): void {
     // An empty money cell carries a light dash, not a hole: a dash is drawn as a line so it is always visible.
     if (text === '-' || text === '—') {
-      this.stroke(SHEET.text2);
+      this.stroke(colour);
       this.doc.setLineWidth(0.6);
       const half = 3.5;
       const centre = align === 'right' ? x - half : x;
@@ -246,46 +287,61 @@ export class Sheet {
       const plain = /^[\x20-\x7E]*$/.test(text);
       this.doc.setFont(plain ? 'helvetica' : 'NotoNaskh');
       this.doc.setFontSize(size);
-      this.ink(SHEET.ink);
+      this.ink(colour);
       this.doc.text(plain ? text : shaped(text), x, baseline, { align });
       return;
     }
     const [, figure = '', unit = ''] = match;
+    // The figure carries the cell; the currency's whole name rides beside it, smaller and quieter.
+    const unitSize = Math.max(size - 1.5, 6);
     this.doc.setFont('NotoNaskh');
-    this.doc.setFontSize(size);
-    const unitWidth = this.doc.getTextWidth(shaped(unit)) + 4;
+    this.doc.setFontSize(unitSize);
+    const unitWidth = this.doc.getTextWidth(shaped(unit)) + 5;
     this.doc.setFont('helvetica');
     this.doc.setFontSize(size);
-    this.ink(SHEET.ink);
     const figureWidth = this.doc.getTextWidth(figure);
     const total = unitWidth + figureWidth;
-    // Right to left: the figure first, the currency's name in the space left of it.
     const start = align === 'right' ? x - total : x - total / 2;
+    this.ink(colour);
     this.doc.text(figure, start + total, baseline, { align: 'right' });
     this.doc.setFont('NotoNaskh');
-    this.doc.setFontSize(size);
-    this.doc.text(shaped(unit), start + unitWidth - 4, baseline, { align: 'right' });
+    this.doc.setFontSize(unitSize);
+    this.ink(colour === SHEET.ink ? SHEET.text2 : colour);
+    this.doc.text(shaped(unit), start + unitWidth - 5, baseline, { align: 'right' });
   }
 
   /**
    * A description that is a reference and a sentence: the Latin run keeps its own face and its own direction,
    * and the Arabic runs are shaped. Each run is measured, so the line reads right to left without gaps.
    */
-  private mixed(text: string, x: number, baseline: number, size: number): void {
+  private mixed(
+    text: string,
+    x: number,
+    baseline: number,
+    size: number,
+    colour: Colour = SHEET.ink,
+    limit = 0,
+  ): void {
     const runs = text.match(/[\u0600-\u06FF][\u0600-\u06FF\s\u060C\u061B\u061F]*|[^\u0600-\u06FF]+/g) ?? [text];
     let cursor = x;
     for (const run of runs) {
       const arabic = /[\u0600-\u06FF]/.test(run);
       this.doc.setFont(arabic ? 'NotoNaskh' : 'helvetica');
       this.doc.setFontSize(size);
-      this.ink(SHEET.ink);
+      this.ink(colour);
       const piece = arabic ? shaped(run) : run.replace(/\s+$/, '');
       if (piece.trim() === '') {
         cursor -= this.doc.getTextWidth(piece);
         continue;
       }
+      const width = this.doc.getTextWidth(piece);
+      // A description that does not fit its column stops at the column's edge: it never writes over its neighbour.
+      if (limit > 0 && cursor - width < limit) {
+        this.doc.text('…', cursor, baseline, { align: 'right' });
+        return;
+      }
       this.doc.text(piece, cursor, baseline, { align: 'right' });
-      cursor -= this.doc.getTextWidth(piece) + 1;
+      cursor -= width + 1;
     }
   }
 
@@ -307,11 +363,11 @@ export class Sheet {
     }
 
     let widest = 0;
-    for (const fact of facts) widest = Math.max(widest, this.measure(shaped(fact.label), 8.5) + 6 + this.measure(fact.value, 8.5));
+    for (const fact of facts) widest = Math.max(widest, this.pairWidth(fact.label, fact.value, 8.5));
     widest = Math.max(widest, this.measure(shaped(title), 16));
     if (subtitle !== null) widest = Math.max(widest, this.measure(shaped(subtitle), 10.5));
     const left = this.margin + Math.max(widest, 150);
-    this.ink(SHEET.ink);
+    this.ink(SHEET.primary);
     this.strong(shaped(title), left, 50, 16, 'right');
     if (subtitle !== null) {
       this.doc.setFont('NotoNaskh');
@@ -341,9 +397,9 @@ export class Sheet {
     const width = (this.usable - gap * (cards.length - 1)) / cards.length;
     cards.forEach((card, index) => {
       const left = this.right - width - index * (width + gap);
-      const amber = card.tint === 'amber';
-      this.fill(amber ? [255, 251, 235] : card.tinted === true ? SHEET.cardBg : SHEET.surface);
-      this.stroke(amber ? [245, 158, 11] : card.tinted === true ? SHEET.primary : SHEET.border);
+      // Every card is the same white panel with the same hairline: the figures differ, the frame does not.
+      this.fill(SHEET.surface);
+      this.stroke(SHEET.border);
       this.doc.setLineWidth(0.8);
       this.doc.roundedRect(left, top, width, height, 8, 8, 'FD');
       this.doc.setFont('NotoNaskh');
@@ -354,35 +410,23 @@ export class Sheet {
       // The figure in its own face, the currency's whole name smaller to its left: a card reads as one number.
       const unit = card.unit === undefined ? '' : card.unit;
       this.doc.setFont('NotoNaskh');
-      this.doc.setFontSize(8.5);
-      const unitWidth = unit === '' ? 0 : this.doc.getTextWidth(shaped(unit)) + 5;
+      this.doc.setFontSize(8);
+      const unitWidth = unit === '' ? 0 : this.doc.getTextWidth(shaped(unit)) + 6;
       // A card whose figure is not a figure («غير متاح») keeps the Arabic face, so the words still print.
       const arabicValue = /[\u0600-\u06FF]/.test(card.value);
       this.doc.setFont(arabicValue ? 'NotoNaskh' : 'helvetica');
       this.doc.setFontSize(arabicValue ? 12 : 17);
       const right = left + width - 12;
-      this.ink(card.accent === 'teal' ? SHEET.primary : SHEET.ink);
+      this.ink(SHEET.ink);
       this.doc.text(arabicValue ? shaped(card.value) : card.value, right - unitWidth, top + 40, { align: 'right' });
       if (unit !== '') {
         this.doc.setFont('NotoNaskh');
-        this.doc.setFontSize(8.5);
+        this.doc.setFontSize(8);
+        this.ink(SHEET.text2);
         this.doc.text(shaped(unit), right, top + 40, { align: 'right' });
       }
 
-      if (card.chip !== undefined) {
-        const tone = TONES[card.chip.tone];
-        this.doc.setFont('NotoNaskh');
-        this.doc.setFontSize(7.5);
-        const label = shaped(card.chip.text);
-        const chipWidth = this.doc.getTextWidth(label) + 14;
-        const chipLeft = left + (width - chipWidth) / 2;
-        this.fill(tone.bg);
-        this.stroke(tone.bordered ? SHEET.border : tone.bg);
-        this.doc.setLineWidth(0.7);
-        this.doc.roundedRect(chipLeft, top + 46, chipWidth, 13, 6.5, 6.5, 'FD');
-        this.ink(tone.fg);
-        this.doc.text(label, chipLeft + chipWidth / 2, top + 55.5, { align: 'center' });
-      }
+      if (card.chip !== undefined) this.dotChip(card.chip.text, left + width / 2, top + 44, card.chip.tone);
     });
     return top + height + 14;
   }
@@ -404,41 +448,45 @@ export class Sheet {
     return this.columnBoxes(columns).map((box) => box.centre);
   }
 
-  private pill(text: string, centre: number, top: number, tone: Tone): void {
+  /**
+   * A state on the sheet is a small filled dot and its word, in the tone's own ink: no badge, no wash.
+   * The dot is drawn first because the line reads right to left.
+   */
+  private dotChip(text: string, centre: number, top: number, tone: Tone): void {
     const palette = TONES[tone];
     this.doc.setFont('NotoNaskh');
-    this.doc.setFontSize(7.5);
+    this.doc.setFontSize(8);
     const label = shaped(text);
-    const width = this.doc.getTextWidth(label) + 14;
-    const left = centre - width / 2;
-    this.fill(palette.bg);
-    this.stroke(palette.bordered ? SHEET.border : palette.bg);
-    this.doc.setLineWidth(0.7);
-    this.doc.roundedRect(left, top + 5, width, 15, 7, 7, 'FD');
+    const width = this.doc.getTextWidth(label);
+    const total = width + 9;
+    const left = centre - total / 2;
+    this.fill(palette.fg);
+    this.doc.circle(left + total - 2.5, top + 10, 2.1, 'F');
     this.ink(palette.fg);
-    this.doc.text(label, centre, top + 16, { align: 'center' });
+    this.doc.text(label, left + total - 9, top + 13, { align: 'right' });
   }
 
   private tableHead(): void {
     const tall = this.columns.some((column) => column.unit !== undefined);
     const height = tall ? 32 : 26;
-    const accent = this.header.headAccent === 'teal';
-    if (accent) this.fill(SHEET.primary);
-    else this.fill(SHEET.headBg);
+    // The head is the navy band on both sheets: the columns are the same instrument, so they wear the same ink.
+    this.fill(SHEET.primary);
     this.doc.rect(this.margin, this.y, this.usable, height, 'F');
-    this.stroke(SHEET.border);
-    this.doc.setLineWidth(0.8);
-    this.doc.line(this.margin, this.y + height, this.right, this.y + height);
-    const centres = this.columnCentres(this.columns);
-    if (accent) this.ink([255, 255, 255]);
-    else this.ink(SHEET.ink);
+    const boxes = this.columnBoxes(this.columns);
+    this.stroke(SHEET.headRule);
+    this.doc.setLineWidth(0.6);
+    for (const box of boxes.slice(0, -1)) {
+      this.doc.line(box.left, this.y, box.left, this.y + height);
+    }
+    this.ink([255, 255, 255]);
     this.columns.forEach((column, index) => {
-      this.strong(shaped(column.title), centres[index] ?? 0, this.y + (tall ? 15 : 17), 8.5, 'center');
+      this.strong(shaped(column.title), boxes[index]?.centre ?? 0, this.y + (tall ? 15 : 17), 8.5, 'center');
       if (column.unit !== undefined) {
         this.doc.setFont('NotoNaskh');
         this.doc.setFontSize(7);
-        this.ink(SHEET.text2);
-        this.doc.text(shaped(column.unit), centres[index] ?? 0, this.y + 26, { align: 'center' });
+        // The unit sits on the navy band, so it takes a light ink of its own or it disappears into it.
+        this.ink([214, 222, 234]);
+        this.doc.text(shaped(column.unit), boxes[index]?.centre ?? 0, this.y + 26, { align: 'center' });
       }
     });
     this.y += height;
@@ -474,30 +522,33 @@ export class Sheet {
       const boxes = this.columnBoxes(columns);
       const centres = boxes.map((box) => box.centre);
       const baseline = this.y + 15;
+      const gone = struck[index] === true;
+      // A cancelled row is still on the page and no longer money: its ink fades before its words are struck.
+      const inkColour = gone ? SHEET.faded : SHEET.ink;
       row.forEach((text, columnIndex) => {
         const column = columns[columnIndex];
         if (column === undefined) return;
         const box = boxes[columnIndex];
         if (column.align === 'right') {
-          this.mixed(text, (box?.left ?? 0) + (box?.width ?? 0) - 10, baseline, 9);
+          this.mixed(text, (box?.left ?? 0) + (box?.width ?? 0) - 10, baseline, 9, inkColour, (box?.left ?? 0) + 6);
           return;
         }
         if (columnIndex === columns.length - 1) {
-          // The state word is plain unless something happened to the row: a page of green pills says nothing.
+          // The state word is plain unless something happened to the row: a page of coloured badges says nothing.
           const tone = tones[index] ?? null;
           if (tone === null || text.trim() === '') {
             this.doc.setFont('NotoNaskh');
             this.doc.setFontSize(9);
-            this.ink(SHEET.text2);
+            this.ink(gone ? SHEET.faded : SHEET.text2);
             this.doc.text(shaped(text), box?.centre ?? 0, baseline, { align: 'center' });
           }
           return;
         }
-        this.moneyCell(text, box?.centre ?? 0, baseline, 9, 'center');
+        this.moneyCell(text, box?.centre ?? 0, baseline, 9, 'center', inkColour);
       });
-      if (struck[index] === true) {
+      if (gone) {
         // Only the words are struck: a rule across the whole row reads as a page divider, not as a cancellation.
-        this.stroke(SHEET.footerGrey);
+        this.stroke(SHEET.faded);
         this.doc.setLineWidth(0.6);
         row.forEach((text, columnIndex) => {
           const box = boxes[columnIndex];
@@ -506,13 +557,19 @@ export class Sheet {
           this.doc.line(box.left + box.width / 2 - width / 2, this.y + 12, box.left + box.width / 2 + width / 2, this.y + 12);
         });
       }
+      // The seams between the columns, the same hairline the rows are ruled with.
       this.stroke(SHEET.border);
       this.doc.setLineWidth(0.5);
+      for (const box of boxes.slice(0, -1)) {
+        this.doc.line(box.left, this.y, box.left, this.y + this.rowHeight);
+      }
       this.doc.line(this.margin, this.y + this.rowHeight, this.right, this.y + this.rowHeight);
       this.y += this.rowHeight;
       const tone = tones[index] ?? null;
       const state = row[columns.length - 1] ?? '';
-      if (tone !== null && state.trim() !== '') this.pill(state, centres[columns.length - 1] ?? 0, this.y - this.rowHeight, tone);
+      if (tone !== null && state.trim() !== '') {
+        this.dotChip(state, centres[columns.length - 1] ?? 0, this.y - this.rowHeight + 3, tone);
+      }
     });
   }
 
@@ -535,7 +592,7 @@ export class Sheet {
         this.moneyCell(text, centres[index] ?? 0, this.y + 16, index === 5 ? 11.5 : 10, 'center');
       }
       if (band.chip !== undefined) {
-        this.pill(band.chip.text, centres[this.columns.length - 1] ?? 0, this.y + 3, band.chip.tone);
+        this.dotChip(band.chip.text, centres[this.columns.length - 1] ?? 0, this.y + 5, band.chip.tone);
       }
       this.y += 26;
     });
@@ -553,6 +610,7 @@ export class Sheet {
     this.doc.text(captionText, this.right, this.y + 12, { align: 'right' });
     this.doc.setFont('helvetica');
     this.ink(SHEET.primary);
+    this.doc.text(':', this.right - captionWidth - 2, this.y + 12, { align: 'right' });
     this.doc.text(String(percent) + '%', this.right - captionWidth - 8, this.y + 12, { align: 'right' });
     this.y += 20;
     const height = 10;
@@ -560,8 +618,10 @@ export class Sheet {
     this.doc.roundedRect(this.margin, this.y, this.usable, height, height / 2, height / 2, 'F');
     const filled = Math.min(Math.max(percent, 0), 100);
     if (filled > 0) {
+      // The share is read from the right, like the sentence above it.
       const width = Math.max((filled * this.usable) / 100, height);
       this.fill(SHEET.primary);
+      this.doc.rect(this.right - width, this.y, width, height, 'F');
       this.doc.roundedRect(this.right - width, this.y, width, height, height / 2, height / 2, 'F');
     }
     this.y += height + 12;
@@ -580,7 +640,7 @@ export class Sheet {
     if (lines.length === 0) return;
     // One line when the pairs are short enough to sit side by side, stacked when they are not: the box is as
     // wide as its content, so a short reconciliation never becomes a tall empty panel.
-    const widths = lines.map((item) => this.measure(shaped(item.label), 9) + 6 + this.measure(item.value, 9));
+    const widths = lines.map((item) => this.pairWidth(item.label, item.value, 9));
     const gap = 18;
     const sideBySide =
       widths.reduce((sum, width) => sum + width, 0) + gap * (lines.length - 1) + 28 <= this.usable;
@@ -596,11 +656,12 @@ export class Sheet {
       : Math.min(Math.max(...widths) + 28, this.usable);
     this.y += 6;
     this.fill(SHEET.infoBg);
-    this.stroke(SHEET.infoBg);
+    this.stroke(SHEET.border);
+    this.doc.setLineWidth(0.8);
     // The box sits on the left, away from the corner the reference code owns.
     const boxLeft = this.margin;
-    this.doc.roundedRect(boxLeft, this.y, width, height, 6, 6, 'F');
-    this.ink(SHEET.primary);
+    this.doc.roundedRect(boxLeft, this.y, width, height, 6, 6, 'FD');
+    this.ink(SHEET.ink);
     if (sideBySide) {
       let cursor = boxLeft + width - 14;
       lines.forEach((item, index) => {
@@ -615,6 +676,45 @@ export class Sheet {
     this.y += height;
   }
 
+  /** The reference box: full width, a hairline, the grey the totals sit on, and nothing clipped. */
+  infoBox(items: readonly { readonly label: string; readonly value: string }[], title = ''): void {
+    const lines = items.filter((item) => item.value !== '');
+    if (lines.length === 0) return;
+    const height = 26;
+    if (this.y + 8 + height > this.height - 38) {
+      this.doc.addPage();
+      this.start([]);
+    }
+    this.y += 8;
+    this.fill(SHEET.infoBg);
+    this.stroke(SHEET.border);
+    this.doc.setLineWidth(0.8);
+    this.doc.roundedRect(this.margin, this.y, this.usable, height, 6, 6, 'FD');
+    // The pairs run from the right edge in reading order, separated by a dot.
+    let cursor = this.right - 14;
+    if (title.trim() !== '') {
+      this.doc.setFont('NotoNaskh');
+      this.doc.setFontSize(9);
+      this.ink(SHEET.text2);
+      const word = shaped(title);
+      const width = this.doc.getTextWidth(word);
+      this.doc.text(word, cursor, this.y + 17, { align: 'right' });
+      cursor -= width + 14;
+    }
+    lines.forEach((item, index) => {
+      this.pair(item.label, item.value, cursor, this.y + 17, 9);
+      cursor -= this.pairWidth(item.label, item.value, 9);
+      if (index < lines.length - 1) {
+        this.doc.setFont('helvetica');
+        this.doc.setFontSize(9);
+        this.ink(SHEET.text2);
+        this.doc.text('•', cursor - 10, this.y + 17, { align: 'right' });
+        cursor -= 26;
+      }
+    });
+    this.y += height;
+  }
+
   finish(): Uint8Array {
     const pages = this.doc.getNumberOfPages();
     for (let index = 1; index <= pages; index += 1) {
@@ -623,44 +723,37 @@ export class Sheet {
       this.stroke(SHEET.border);
       this.doc.setLineWidth(0.7);
       this.doc.line(this.margin, this.height - 34, this.right, this.height - 34);
-      this.doc.setFont('NotoNaskh');
-      this.doc.setFontSize(8);
-      this.ink(SHEET.footerGrey);
 
-      // Left: the label a printed copy is signed beside, and the rule to sign on.
-      const signature = shaped(this.footerInfo.signature);
-      const signatureWidth = this.doc.getTextWidth(signature);
-      this.doc.text(signature, this.margin + signatureWidth, baseline, { align: 'right' });
-      this.doc.setLineWidth(0.6);
-      this.doc.line(this.margin + signatureWidth + 8, baseline + 2, this.margin + signatureWidth + 98, baseline + 2);
-
-      // Centre: where the sheet came from, then the page it is. Each piece is measured in its own face.
-      const source = shaped(this.footerInfo.line);
-      const pageWord = shaped(this.footerInfo.pageLabel);
-      const numbers = String(index) + ' / ' + String(pages);
-      const sourceWidth = this.doc.getTextWidth(source);
-      const wordWidth = this.doc.getTextWidth(pageWord);
-      this.doc.setFont('helvetica');
-      const numbersWidth = this.doc.getTextWidth(numbers);
-      const bulletWidth = this.doc.getTextWidth('•');
+      // One line under the rule, centred: where the sheet came from, then the page it is of how many. Each
+      // piece is measured in its own face, so the Arabic word and the figure beside it never swap places.
       const gap = 7;
-      const total = sourceWidth + gap + bulletWidth + gap + wordWidth + 3 + numbersWidth;
+      const pieces: { readonly text: string; readonly face: 'arabic' | 'latin'; readonly after: number }[] = [
+        { text: this.footerInfo.line, face: 'arabic', after: gap },
+        { text: '•', face: 'latin', after: gap },
+        { text: this.footerInfo.pageLabel, face: 'arabic', after: 3 },
+        { text: String(index), face: 'latin', after: 3 },
+        { text: 'من', face: 'arabic', after: 3 },
+        { text: String(pages), face: 'latin', after: 0 },
+      ];
+      const widths = pieces.map((piece) => {
+        this.doc.setFont(piece.face === 'arabic' ? 'NotoNaskh' : 'helvetica');
+        this.doc.setFontSize(8);
+        return this.doc.getTextWidth(piece.face === 'arabic' ? shaped(piece.text) : piece.text);
+      });
+      const total = widths.reduce((sum, width, pieceIndex) => sum + width + (pieces[pieceIndex]?.after ?? 0), 0);
       let cursor = this.width / 2 + total / 2;
-      this.doc.setFont('NotoNaskh');
-      this.doc.text(source, cursor, baseline, { align: 'right' });
-      cursor -= sourceWidth + gap;
-      this.doc.setFont('helvetica');
-      this.doc.text('•', cursor, baseline, { align: 'right' });
-      cursor -= bulletWidth + gap;
-      this.doc.setFont('NotoNaskh');
-      this.doc.text(pageWord, cursor, baseline, { align: 'right' });
-      cursor -= wordWidth + 3;
-      this.doc.setFont('helvetica');
-      this.doc.text(numbers, cursor, baseline, { align: 'right' });
+      this.ink(SHEET.footerGrey);
+      pieces.forEach((piece, pieceIndex) => {
+        this.doc.setFont(piece.face === 'arabic' ? 'NotoNaskh' : 'helvetica');
+        this.doc.setFontSize(8);
+        this.doc.text(piece.face === 'arabic' ? shaped(piece.text) : piece.text, cursor, baseline, { align: 'right' });
+        cursor -= (widths[pieceIndex] ?? 0) + piece.after;
+      });
 
       // Right: the reference code, in the corner a scanner finds it, so a printed page can be traced back.
       if (this.header.qr !== undefined) this.drawQr(this.header.qr, this.right - 50, this.height - 56, 44);
     }
     return new Uint8Array(this.doc.output('arraybuffer') as ArrayBuffer);
   }
+
 }

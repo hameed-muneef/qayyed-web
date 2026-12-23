@@ -19,7 +19,6 @@ export async function budgetReportPdf(
       title: report.title,
       subtitle: report.name,
       facts: report.facts,
-      headAccent: 'teal',
     },
     { line: report.footerLine, pageLabel: report.pageLabel, signature: report.signature, issue: report.facts[2]?.value ?? '' },
   );
@@ -29,14 +28,13 @@ export async function budgetReportPdf(
   const bare = (text: string): string => text.replace(' ' + moneyUnit, '');
   const cards: SheetCard[] = [
     { label: report.labels.planned, value: bare(report.cards.planned), unit: moneyUnit, accent: 'ink' },
-    { label: report.labels.spent, value: bare(report.cards.spent), unit: moneyUnit, accent: 'teal' },
+    { label: report.labels.spent, value: bare(report.cards.spent), unit: moneyUnit, accent: 'ink' },
     {
       label: report.labels.remaining,
       value: bare(report.cards.remaining),
       unit: moneyUnit,
-      accent: 'teal',
-      tinted: true,
-      tint: 'amber',
+      accent: 'ink',
+      // The state is a dot and its word: the card itself stays the same white panel as its two neighbours.
       chip: { text: report.cards.chipText, tone: report.cards.chipTone },
     },
   ];
@@ -82,6 +80,7 @@ export async function budgetReportPdf(
         2: figure(report.totals.planned),
         3: figure(report.totals.spent),
         4: figure(report.totals.remaining),
+        5: report.totals.over === '—' ? '—' : figure(report.totals.over),
         6: report.totals.percent,
       },
       chip: { text: report.totals.state, tone: report.totals.tone },
@@ -89,7 +88,7 @@ export async function budgetReportPdf(
   ];
   sheet.bands(bands);
   // The box is context, and context that pushes the report onto a second page is not worth its lines.
-  sheet.info(report.info);
+  sheet.infoBox(report.info, S.infoPrefix);
   return sheet.finish();
 }
 

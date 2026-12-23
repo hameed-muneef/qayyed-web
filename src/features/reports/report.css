@@ -7,6 +7,14 @@
  */
 
 .qy-report {
+  /* The sheet answers to its own width, not the window's: the app's shell is phone-wide even on a desktop. */
+  container-type: inline-size;
+  /* Arabic joined letters: no tracking and no ligature games, or «تاريخ الإصدار» comes apart on screen. */
+  direction: rtl;
+  letter-spacing: 0 !important;
+  font-variant-ligatures: normal;
+  /* Nothing leaves its card: a long shop name or a long figure wraps instead of crossing the frame. */
+  overflow-wrap: anywhere;
   background: var(--qy-surface);
   border: 1px solid var(--qy-border);
   border-radius: var(--qy-r-lg, 16px);
@@ -59,7 +67,7 @@
 .qy-report__title {
   font-size: 1.25rem;
   font-weight: 700;
-  color: var(--qy-text);
+  color: #1e3a5f;
 }
 
 .qy-report__subtitle {
@@ -111,11 +119,7 @@
   background: #ffffff;
 }
 
-/* The card the report is about: the accent wash and the accent border, nothing else changed. */
-.qy-report__card[data-tinted='yes'] {
-  background: #f0fdfa;
-  border-color: #0d9488;
-}
+/* Every card is the same white panel: the figures differ, the frame does not. */
 
 .qy-report__card-label {
   font-size: 0.74rem;
@@ -124,15 +128,29 @@
 }
 
 .qy-report__card-value {
-  font-size: 1.05rem;
-  white-space: nowrap;
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: 1.5rem;
+  line-height: 1.2;
   font-weight: 700;
-  color: var(--qy-text);
+  color: #0f172a;
   font-variant-numeric: tabular-nums;
+  /* A long figure wraps instead of leaving the card it belongs to. */
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
-.qy-report__card[data-accent='teal'] .qy-report__card-value {
-  color: var(--qy-primary);
+/* The number carries the card; the currency's whole name rides beside it, smaller and quieter. */
+.qy-report__unit {
+  font-size: 0.72rem;
+  font-weight: 400;
+  color: #64748b;
+}
+
+.qy-report__figure {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .qy-report__item[data-note='yes'] {
@@ -162,39 +180,39 @@
   color: var(--qy-text-2);
 }
 
+/* A state is a small filled dot and its word, in one ink: grey is normal, amber warns, red is trouble. */
 .qy-report__chip {
-  display: inline-block;
-  border-radius: 999px;
-  padding: 2px 10px;
-  font-size: 0.72rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
   font-weight: 600;
-  border: 1px solid transparent;
+  color: #64748b;
 }
 
-.qy-report__chip[data-tone='ok'] {
-  background: #dcfce7;
-  color: #15803d;
+.qy-report__chip::before {
+  content: '';
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+
+.qy-report__chip[data-tone='ok'],
+.qy-report__chip[data-tone='info'],
+.qy-report__chip[data-tone='grey'],
+.qy-report__chip[data-tone='teal'] {
+  color: #64748b;
+}
+
+.qy-report__chip[data-tone='near'],
+.qy-report__chip[data-tone='warn'] {
+  color: #b45309;
 }
 
 .qy-report__chip[data-tone='due'] {
-  background: #fee2e2;
   color: #dc2626;
-}
-
-.qy-report__chip[data-tone='info'] {
-  background: #dbeafe;
-  color: #2563eb;
-}
-
-.qy-report__chip[data-tone='grey'] {
-  background: #f1f5f9;
-  color: #64748b;
-  border-color: var(--qy-border);
-}
-
-.qy-report__chip[data-tone='teal'] {
-  background: #ccfbf1;
-  color: #0f766e;
 }
 
 .qy-report__pace {
@@ -204,27 +222,28 @@
 
 .qy-report__pace-head {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-start;
+  gap: 6px;
   font-size: 0.85rem;
   color: var(--qy-text);
 }
 
 .qy-report__pace-percent {
-  color: var(--qy-primary);
+  color: #1e3a5f;
   font-variant-numeric: tabular-nums;
 }
 
 .qy-report__bar {
   block-size: 10px;
   border-radius: 999px;
-  background: #f1f5f9;
+  background: #e2e8f0;
   overflow: hidden;
 }
 
 .qy-report__bar > span {
   display: block;
   block-size: 100%;
-  background: var(--qy-primary);
+  background: #1e3a5f;
   border-radius: 999px;
 }
 
@@ -255,8 +274,15 @@
 
 .qy-report__table td {
   padding: 10px 8px;
-  border-block-end: 1px solid var(--qy-border);
+  border-block-end: 1px solid #e2e8f0;
+  border-inline-end: 1px solid #e2e8f0;
   color: var(--qy-text);
+}
+
+/* The seams run the whole table, the way the reference sheet draws its grid. */
+.qy-report__table th:last-child,
+.qy-report__table td:last-child {
+  border-inline-end: 0;
 }
 
 .qy-report__table tr[data-alt='yes'] td {
@@ -287,8 +313,9 @@
 }
 
 .qy-report__info {
-  background: #f0fdfa;
-  color: var(--qy-primary);
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #0f172a;
   border-radius: 10px;
   padding: var(--qy-s-3);
   font-size: 0.8rem;
@@ -306,7 +333,7 @@
 }
 
 /* On a phone the three cards stack, one to a row, instead of squeezing into a third of the width. */
-@media (max-width: 560px) {
+@container (max-width: 560px) {
   .qy-report__cards {
     grid-template-columns: 1fr;
   }
@@ -414,7 +441,8 @@
   align-self: start;
 }
 
-@media (max-width: 560px) {
+/* The table needs room for its columns; where the sheet has less, every row becomes its own card. */
+@container (max-width: 620px) {
   .qy-report__scroll {
     display: none;
   }
@@ -424,16 +452,18 @@
   }
 }
 
-.qy-report__table[data-head='teal'] thead th {
-  background: #0d9488;
+.qy-report__table thead th {
+  background: #1e3a5f;
   color: #ffffff;
   font-weight: 700;
-  border-inline-end: 1px solid rgba(255, 255, 255, 0.28);
+  border-inline-end: 1px solid rgba(255, 255, 255, 0.22);
 }
 
-.qy-report__table[data-head='teal'] thead th:last-child {
+.qy-report__table thead th:last-child {
   border-inline-end: 0;
 }
+
+
 
 .qy-report__table tr[data-struck='yes'] td {
   text-decoration: line-through;
@@ -441,10 +471,7 @@
   color: var(--qy-text-2);
 }
 
-.qy-report__chip[data-tone='warn'] {
-  background: #fef9c3;
-  color: #a16207;
-}
+
 
 @page {
   size: A4 landscape;
@@ -470,8 +497,22 @@
     display: none;
   }
 
+  /* On paper the sheet is always wide: the table is the report, never the phone's per-row cards. */
   .qy-report__scroll {
+    display: block;
     overflow: visible;
+  }
+
+  .qy-report__list {
+    display: none;
+  }
+
+  .qy-report__cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .qy-report__card {
+    justify-items: end;
   }
 
 .qy-report__table thead {
@@ -481,4 +522,38 @@
   .qy-report__table tr {
     break-inside: avoid;
   }
+}
+
+/* The foot row on a phone: the same quiet band the table's tfoot draws, so the totals still stand out. */
+.qy-report__item[data-total='yes'] {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.qy-report__item[data-total='yes'] .qy-report__item-title {
+  font-weight: 700;
+}
+
+.qy-report__item[data-total='yes'] dd {
+  font-weight: 700;
+}
+
+/* A cancelled entry is still on the sheet and no longer money: its ink fades under its own strike. */
+.qy-report__table tr[data-struck='yes'] td {
+  color: #94a3b8;
+}
+
+.qy-report__table tr[data-struck='yes'] .qy-report__unit {
+  color: #94a3b8;
+}
+
+/* The sheet's own buttons wear the sheet's ink, not the app's. */
+.qy-report__actions .qy-btn--primary {
+  background: #1e3a5f;
+  border-color: #1e3a5f;
+  color: #ffffff;
+}
+
+.qy-report__actions .qy-btn--ghost {
+  color: #1e3a5f;
 }

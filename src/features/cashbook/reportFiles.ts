@@ -12,24 +12,22 @@ import { REPORT_COLUMNS, type ReportLine } from './report';
  */
 
 /**
- * Arabic as the PDF draws it: joined forms, right to left. The shaper also turns أ/إ/آ into presentation forms a
- * font may not carry, so those three letters are held aside and put back as themselves.
+ * Arabic as the PDF draws it: joined forms, right to left.
+ *
+ * The shaper reads «أ», «إ» and «آ» as letters that join to what follows them, which is wrong: they join only to
+ * the letter before, so «الإصدار» came out as one glued run and printed broken. Each of the three is therefore
+ * its own break: the text is split at them, every piece is shaped on its own, and the letter is put back as
+ * itself between the pieces.
  */
 export function shaped(text: string): string {
   // A string with no Arabic in it is left alone: the shaper rewrites digits and hyphens too, and a date drawn
   // through it loses everything after its first group.
   if (!/[\u0600-\u06FF]/.test(text)) return text;
-  const held = text
-    .replace(/\u0623/g, '\uE001')
-    .replace(/\u0625/g, '\uE002')
-    .replace(/\u0622/g, '\uE003');
-  return ArabicShaper.convertArabic(held)
-    .split('\uE001')
-    .join('\u0623')
-    .split('\uE002')
-    .join('\u0625')
-    .split('\uE003')
-    .join('\u0622');
+  const breaks = /([\u0623\u0625\u0622])/;
+  return text
+    .split(breaks)
+    .map((part) => (breaks.test(part) ? part : ArabicShaper.convertArabic(part)))
+    .join('');
 }
 
 export function base64(bytes: ArrayBuffer): string {
