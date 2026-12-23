@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 
 /** The shop's own settings: profile, currencies, rates, font size, the lock and the reminder. */
 

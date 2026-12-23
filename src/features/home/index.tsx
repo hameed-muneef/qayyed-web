@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { ArrowDownLeft, ArrowUpRight, HandCoins, Users, Wallet } from 'lucide-react';
 import { formatIn, type Minor } from '../../domain/money';
 import { todayIso } from '../../lib/dates';
@@ -6,6 +6,8 @@ import { t, type StringKey } from '../../i18n';
 import { useMode } from '../../i18n/mode';
 import { Link } from '../../app/router';
 import { allocationsStore, entriesStore, partiesStore } from '../debts/store';
+import { cashbookStore } from '../cashbook/store';
+import { periodStart, StatisticsCard, type Period, type StatsRow } from './StatisticsCard';
 import { useStored } from '../debts/useStored';
 import { liveAllocations, openDebts } from '../debts/selectors';
 import { currencyLabel, formatDay } from '../debts/format';
@@ -134,6 +136,41 @@ export default function HomeScreen() {
     [entries, parties, live],
   );
 
+  const [period, setPeriod] = useState<Period>('month');
+  const cash = useStored(cashbookStore);
+  const stats = useMemo(() => {
+    const from = periodStart(period, today);
+    const byCurrency = new Map<string, StatsRow>();
+    const row = (currency: string): StatsRow =>
+      byCurrency.get(currency) ?? {
+        currency,
+        cashOut: 0 as Minor,
+        cashIn: 0 as Minor,
+        debtMine: 0 as Minor,
+        debtOnMe: 0 as Minor,
+      };
+    for (const item of cash) {
+      if (item.cancelled || item.dateIso < from || item.dateIso > today) continue;
+      const seen = row(item.currency);
+      byCurrency.set(item.currency, {
+        ...seen,
+        cashOut: (seen.cashOut + (item.kind === 'EXPENSE' ? item.amountMinor : 0)) as Minor,
+        cashIn: (seen.cashIn + (item.kind === 'INCOME' ? item.amountMinor : 0)) as Minor,
+      });
+    }
+    for (const entry of entries) {
+      if (entry.type !== 'DEBT') continue;
+      if (entry.entryDate < from || entry.entryDate > today) continue;
+      const seen = row(entry.currency);
+      byCurrency.set(entry.currency, {
+        ...seen,
+        debtMine: (seen.debtMine + (entry.side === 'RECEIVABLE' ? entry.amountMinor : 0)) as Minor,
+        debtOnMe: (seen.debtOnMe + (entry.side === 'PAYABLE' ? entry.amountMinor : 0)) as Minor,
+      });
+    }
+    return [...byCurrency.values()].sort((a, b) => (a.currency < b.currency ? -1 : 1));
+  }, [cash, entries, period, today]);
+
   const nothingYet = entries.length === 0;
 
   return (
@@ -201,6 +238,9 @@ export default function HomeScreen() {
               {tx('home.recordPayment')}
             </Link>
           </div>
+          {mode === 'personal' ? (
+            <StatisticsCard period={period} onPeriod={setPeriod} rows={stats} tx={tx} />
+          ) : null}
         </>
       )}
 

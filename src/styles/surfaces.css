@@ -456,3 +456,35 @@
   direction: ltr;
   font-variant-numeric: tabular-nums;
 }
+
+/* The personal book's statistics block: four figures per currency, two to a line at 360px. */
+.qy-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--qy-s-3) var(--qy-s-4);
+  padding-block: var(--qy-s-3);
+  border-top: 1px solid var(--qy-border);
+}
+
+.qy-stats:first-of-type {
+  border-top: 0;
+}
+
+.qy-stats__figure {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.qy-stats__value {
+  font-size: var(--qy-fs-3);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.qy-stats__currency {
+  grid-column: 1 / -1;
+  font-size: var(--qy-fs-1);
+  font-weight: 600;
+  color: var(--qy-text-2);
+}

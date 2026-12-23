@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { CURRENCIES } from '../../src/domain/currencies';
 
 const BOOK_KEY = 'qy.business.cashbook.entries';
@@ -6,7 +6,7 @@ const BOOK_KEY = 'qy.business.cashbook.entries';
 /** The sign the app prints, whichever one it is: it must be the first character and never the last. */
 const SIGNS = ['-', '\u2212', '+'];
 
-async function amountIsland(page: import('@playwright/test').Page, category: string) {
+async function amountIsland(page: import('./fixtures').Page, category: string) {
   return page
     .getByTestId(/^cashbook-row-/)
     .filter({ hasText: category })

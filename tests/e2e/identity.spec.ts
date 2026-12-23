@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 
 /**
  * The app's identity, checked against the Compose app it is a port of: the face it draws, the mark it

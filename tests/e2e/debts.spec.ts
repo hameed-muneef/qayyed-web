@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 
 /**
  * The debts journeys, asserted on what the book actually stores, not on what the screen happens to show.

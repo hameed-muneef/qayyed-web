@@ -16,6 +16,22 @@ export const personalAr: Partial<Record<StringKey, string>> = {
   'home.owedToMe': 'ديون لي',
   'home.iOwe': 'ديون علي',
 
+  // P.statisticsTitle (Strings.kt:1458): the personal home's own statistics block.
+  'home.statsTitle': 'إحصائيات',
+  'home.statsCashOut': 'المصروف',
+  'home.statsCashIn': 'المدخولات',
+  'home.statsDebtMine': 'ديون لي',
+  'home.statsDebtOnMe': 'ديون علي',
+  'home.statsWeek': 'أسبوع',
+  'home.statsMonth': 'شهر',
+  'home.statsYear': 'سنة',
+  'home.periodWeek': 'هذا الأسبوع',
+  'home.periodMonth': 'هذا الشهر',
+  'home.periodYear': 'هذه السنة',
+
+  // P.debtsTab names the personal book's screen; the bar shows the same word as the tab.
+  'debts.title': 'الديون',
+
   // P.cashClosingCollections (Strings.kt:1430): the strip is named for the debt in the personal book.
   'home.collectToday': 'تحصيل دين',
 

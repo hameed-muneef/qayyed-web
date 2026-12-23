@@ -11,6 +11,11 @@ export const s = {
   pageTitle: 'الإعدادات',
   pageIntro: 'اسم المتجر وعملاته، المظهر، القفل، والنسخة الاحتياطية.',
   cancel: 'إلغاء',
+  // First run (Strings.kt:51-53): the answer decides which book is created first.
+  firstRunTitle: 'كيف ستستخدم قيّد؟',
+  firstRunNote: 'الاختيار يحدد الدفتر الذي يُنشأ أولًا. لك دفتران، وتنتقل بينهما متى شئت من الإعدادات.',
+  firstRunBusiness: 'الوضع التجاري',
+  firstRunPersonal: 'الوضع الشخصي',
   // The two books are isolated, so opening a book this device has never opened asks first instead of creating
   // an empty one behind the merchant's back (MainActivity.kt:491-504).
   noPersonalBook: 'مفيش دفتر شخصي على الجهاز. إنشاء دفتر فاضي؟',

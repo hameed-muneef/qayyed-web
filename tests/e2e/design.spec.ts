@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 
 /**
  * The design contract, checked the way a thumb meets it: 360px wide, at the normal root font size and at

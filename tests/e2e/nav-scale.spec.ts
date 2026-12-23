@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 
 const NAV_LABELS = ['الرئيسية', 'الصندوق', 'الميزانيات', 'الديون', 'الإعدادات'];
 
