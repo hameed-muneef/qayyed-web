@@ -394,7 +394,7 @@ function AddPartyForm({
           checked={isCustomer}
           onChange={(event) => setIsCustomer(event.target.checked)}
         />
-        <span>{words.partyDebtor}</span>
+        <span>{words.roleDebtor}</span>
       </label>
       <label className="qy-debts__check">
         <input
@@ -402,7 +402,7 @@ function AddPartyForm({
           checked={isSupplier}
           onChange={(event) => setIsSupplier(event.target.checked)}
         />
-        <span>{words.partyCreditor}</span>
+        <span>{words.roleCreditor}</span>
       </label>
 
       {refusal === null ? null : (

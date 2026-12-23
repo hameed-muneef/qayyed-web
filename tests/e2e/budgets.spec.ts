@@ -43,7 +43,7 @@ test('a budget is saved with its cap, its period and its lines', async ({ page }
   await expect(page.getByTestId('budget-spent')).toContainText('غير محسوب');
   await expect(page.getByTestId('budget-remaining')).toContainText('غير محسوب');
 
-  const books = (await stored(page, 'qy.budgets.books')) as { data: StoredBudget[] };
+  const books = (await stored(page, 'qy.business.budgets.books')) as { data: StoredBudget[] };
   expect(books.data).toHaveLength(1);
   const budget = books.data[0];
   expect(budget?.name).toBe('ميزانية البيت');
@@ -64,12 +64,12 @@ test('a duplicate category is refused and the stored budget does not change', as
   await page.getByRole('button', { name: 'حفظ', exact: true }).click();
 
   await expect(page.getByTestId('refusal')).toHaveText('هذا الصنف موجود في الميزانية مرتين.');
-  expect(await stored(page, 'qy.budgets.books')).toBeNull();
+  expect(await stored(page, 'qy.business.budgets.books')).toBeNull();
 
   // Fix the second line and save: the refusal was not a dead end.
   await page.getByLabel('الصنف').nth(1).fill('كهرباء');
   await page.getByRole('button', { name: 'حفظ', exact: true }).click();
-  const books = (await stored(page, 'qy.budgets.books')) as { data: StoredBudget[] };
+  const books = (await stored(page, 'qy.business.budgets.books')) as { data: StoredBudget[] };
   expect(books.data[0]?.lines.map((line) => line.category)).toEqual(['بقالة', 'كهرباء']);
 });
 
@@ -84,7 +84,7 @@ test('an existing budget is edited and the store keeps the new cap', async ({ pa
   await page.getByLabel('المبلغ المخطَّط').first().fill('3500.00');
   await page.getByRole('button', { name: 'حفظ', exact: true }).click();
 
-  const books = (await stored(page, 'qy.budgets.books')) as { data: StoredBudget[] };
+  const books = (await stored(page, 'qy.business.budgets.books')) as { data: StoredBudget[] };
   expect(books.data).toHaveLength(1);
   expect(books.data[0]?.lines[0]?.budgetedMinor).toBe(350000);
 });
@@ -92,7 +92,7 @@ test('an existing budget is edited and the store keeps the new cap', async ({ pa
 test('damaged budget data is named, not shown as an empty book', async ({ page }) => {
   await page.goto('/#/budgets');
   await page.evaluate(() => {
-    localStorage.setItem('qy.budgets.books', JSON.stringify({ v: 1, data: [{ nonsense: true }] }));
+    localStorage.setItem('qy.business.budgets.books', JSON.stringify({ v: 1, data: [{ nonsense: true }] }));
   });
   await page.reload();
 

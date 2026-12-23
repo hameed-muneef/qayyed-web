@@ -193,6 +193,8 @@ export function partyWords(personal: boolean): {
   readonly creditors: string;
   readonly partyDebtor: string;
   readonly partyCreditor: string;
+  readonly roleDebtor: string;
+  readonly roleCreditor: string;
   readonly noBalance: string;
 } {
   if (!personal) {
@@ -201,6 +203,8 @@ export function partyWords(personal: boolean): {
       creditors: S.filters.suppliers,
       partyDebtor: S.customerTag,
       partyCreditor: S.supplierTag,
+      roleDebtor: S.roleCustomer,
+      roleCreditor: S.roleSupplier,
       noBalance: S.noBalance,
     };
   }
@@ -209,6 +213,9 @@ export function partyWords(personal: boolean): {
     creditors: PERSONAL.creditors,
     partyDebtor: PERSONAL.partyDebtor,
     partyCreditor: PERSONAL.partyCreditor,
+    // The role a new person is given, in the personal book's words (Strings.kt:38-39).
+    roleDebtor: 'دين لك',
+    roleCreditor: 'دين عليك',
     noBalance: PERSONAL.settledAccount,
   };
 }

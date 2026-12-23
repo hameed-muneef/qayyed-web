@@ -45,7 +45,7 @@ test('a debt, a payment placed on it, and the balance the merchant reads', async
   await expect(page.getByTestId('payment-remaining')).toHaveText('0');
 
   // What the book stores is the outcome: two entries, one allocation of 200.00.
-  const entries = (await stored(page, 'qy.debts.entries')) as {
+  const entries = (await stored(page, 'qy.business.debts.entries')) as {
     data: { type: string; amountMinor: number; reference: string }[];
   };
   expect(entries.data).toHaveLength(2);
@@ -53,7 +53,7 @@ test('a debt, a payment placed on it, and the balance the merchant reads', async
   expect(entries.data.map((row) => row.type)).toEqual(['DEBT', 'PAYMENT']);
   expect(entries.data.map((row) => row.amountMinor)).toEqual([50000, 20000]);
 
-  const allocations = (await stored(page, 'qy.debts.allocations')) as {
+  const allocations = (await stored(page, 'qy.business.debts.allocations')) as {
     data: { amountMinor: number; voidedAt: number | null }[];
   };
   expect(allocations.data).toHaveLength(1);
@@ -74,7 +74,7 @@ test('a refused amount writes nothing and says why', async ({ page }) => {
   await page.getByRole('button', { name: 'حفظ القيد' }).click();
   await expect(page.getByTestId('refusal')).toHaveText('المبلغ يجب أن يكون أكبر من صفر.');
 
-  const entries = await stored(page, 'qy.debts.entries');
+  const entries = await stored(page, 'qy.business.debts.entries');
   expect(entries).toBeNull();
 });
 
@@ -97,7 +97,9 @@ test('the customer and supplier lists, and archive then restore', async ({ page 
   await page.getByRole('button', { name: 'أرشفة' }).click();
   await expect(page.getByText('هذا الشخص مؤرشف')).toBeVisible();
 
-  const archived = (await stored(page, 'qy.debts.parties')) as { data: { archivedAt: number | null }[] };
+  const archived = (await stored(page, 'qy.business.debts.parties')) as {
+    data: { archivedAt: number | null }[];
+  };
   expect(archived.data.filter((row) => row.archivedAt !== null)).toHaveLength(1);
 
   await page.getByRole('button', { name: 'رجوع' }).click();
@@ -106,14 +108,16 @@ test('the customer and supplier lists, and archive then restore', async ({ page 
 
   await page.getByTestId('party-row').first().click();
   await page.getByRole('button', { name: 'استعادة' }).click();
-  const restored = (await stored(page, 'qy.debts.parties')) as { data: { archivedAt: number | null }[] };
+  const restored = (await stored(page, 'qy.business.debts.parties')) as {
+    data: { archivedAt: number | null }[];
+  };
   expect(restored.data.every((row) => row.archivedAt === null)).toBe(true);
 });
 
 test('damaged debts data is named, not shown as zero', async ({ page }) => {
   await page.goto('/#/debts');
   await page.evaluate(() => {
-    localStorage.setItem('qy.debts.entries', 'not json at all');
+    localStorage.setItem('qy.business.debts.entries', 'not json at all');
   });
   await page.reload();
 

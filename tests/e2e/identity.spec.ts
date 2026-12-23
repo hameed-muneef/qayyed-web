@@ -70,9 +70,9 @@ async function seed(page: Page): Promise<void> {
   await page.addInitScript((payload) => {
     const put = (key: string, data: unknown): void =>
       localStorage.setItem(key, JSON.stringify({ v: 1, data }));
-    put('qy.debts.parties', payload.parties);
-    put('qy.debts.entries', payload.entries);
-    put('qy.debts.allocations', payload.allocations);
+    put('qy.business.debts.parties', payload.parties);
+    put('qy.business.debts.entries', payload.entries);
+    put('qy.business.debts.allocations', payload.allocations);
   }, SEED);
 }
 

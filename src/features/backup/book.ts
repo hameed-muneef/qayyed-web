@@ -22,6 +22,8 @@ export interface BookStorage {
 }
 
 /** Keys the app may hold: qy.<area>.<name>, lower case, and nothing else. */
+import { currentBook } from '../../lib/storage';
+
 export const KEY_PATTERN = /^qy\.[a-z0-9]+(\.[a-z0-9]+)+$/;
 
 /**
@@ -31,8 +33,27 @@ export const KEY_PATTERN = /^qy\.[a-z0-9]+(\.[a-z0-9]+)+$/;
  */
 export const DEVICE_PREFIXES: readonly string[] = ['qy.backup.', 'qy.prefs.'];
 
+/**
+ * A store's name without the book it belongs to: qy.business.debts.entries is the store `debts.entries`,
+ * the same store the personal book keeps at qy.personal.debts.entries. The backup names its tables and
+ * reads the book's own settings by that name, so the two books have the same shape.
+ */
+export function storeNameOf(key: string): string {
+  return key.startsWith('qy.business.') || key.startsWith('qy.personal.')
+    ? 'qy.' + key.split('.').slice(2).join('.')
+    : key;
+}
+
+/** The book a key belongs to: business, personal, or null for an install-level key. */
+export function bookOfKey(key: string): 'business' | 'personal' | null {
+  if (key.startsWith('qy.business.')) return 'business';
+  if (key.startsWith('qy.personal.')) return 'personal';
+  return null;
+}
+
 export function isDeviceKey(key: string): boolean {
-  return DEVICE_PREFIXES.some((prefix) => key.startsWith(prefix));
+  const name = storeNameOf(key);
+  return DEVICE_PREFIXES.some((prefix) => name.startsWith(prefix));
 }
 
 export const MAX_BOOK_BYTES = 8 * 1024 * 1024;
@@ -100,6 +121,8 @@ export function readBook(storage: BookStorage, now: number = Date.now()): BookSn
   let rowCount = 0;
   const keys = [...storage.keys()].filter((key) => KEY_PATTERN.test(key)).sort();
   for (const key of keys) {
+    // One book's backup never carries the other book's rows: they are two isolated books.
+    if (bookOfKey(key) !== null && bookOfKey(key) !== currentBook()) continue;
     if (isDeviceKey(key)) continue;
     const raw = storage.getItem(key);
     if (raw === null) continue;
@@ -128,7 +151,7 @@ export function bookKeys(storage: BookStorage): readonly string[] {
 /** True when the book holds anything the merchant typed: settings alone do not count. */
 export function bookHasRows(storage: BookStorage): boolean {
   return readBook(storage).stores.some(
-    (store) => rowsIn(store.data) > 0 && !store.key.startsWith('qy.settings.'),
+    (store) => rowsIn(store.data) > 0 && !storeNameOf(store.key).startsWith('qy.settings.'),
   );
 }
 
@@ -209,12 +232,12 @@ export interface BookDescription {
  * store simply means a book that has not been named yet.
  */
 export function describeBook(stores: readonly StoredPayload[]): BookDescription | null {
-  const business = stores.find((store) => store.key === 'qy.settings.business');
+  const business = stores.find((store) => storeNameOf(store.key) === 'qy.settings.business');
   if (business === undefined) return null;
   const data = business.data;
   if (typeof data !== 'object' || data === null) return null;
   const fields = data as { name?: unknown; defaultCurrency?: unknown; country?: unknown };
-  const prefs = stores.find((store) => store.key === 'qy.settings.prefs');
+  const prefs = stores.find((store) => storeNameOf(store.key) === 'qy.settings.prefs');
   const mode =
     prefs !== undefined && typeof prefs.data === 'object' && prefs.data !== null
       ? (prefs.data as { mode?: unknown }).mode

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { CURRENCIES } from '../../src/domain/currencies';
 
-const BOOK_KEY = 'qy.cashbook.entries';
+const BOOK_KEY = 'qy.business.cashbook.entries';
 
 /** The sign the app prints, whichever one it is: it must be the first character and never the last. */
 const SIGNS = ['-', '\u2212', '+'];
@@ -305,7 +305,7 @@ test('with no book currency but a remembered one, the form opens in the remember
   page,
 }) => {
   await page.addInitScript(() => {
-    window.localStorage.setItem('qy.cashbook.lastCurrency', JSON.stringify({ v: 1, data: 'KWD' }));
+    window.localStorage.setItem('qy.business.cashbook.lastCurrency', JSON.stringify({ v: 1, data: 'KWD' }));
   });
   await page.goto('/#/cashbook');
   await expect(page.getByTestId('cashbook-currency')).toHaveValue('KWD');

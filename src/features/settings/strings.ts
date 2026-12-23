@@ -11,6 +11,11 @@ export const s = {
   pageTitle: 'الإعدادات',
   pageIntro: 'اسم المتجر وعملاته، المظهر، القفل، والنسخة الاحتياطية.',
   cancel: 'إلغاء',
+  // The two books are isolated, so opening a book this device has never opened asks first instead of creating
+  // an empty one behind the merchant's back (MainActivity.kt:491-504).
+  noPersonalBook: 'مفيش دفتر شخصي على الجهاز. إنشاء دفتر فاضي؟',
+  noBusinessBook: 'مفيش دفتر تجاري على الجهاز. إنشاء دفتر فاضي؟',
+  createEmptyBook: 'إنشاء دفتر فاضي',
 
   profileTitle: 'المتجر',
   profileName: 'اسم المتجر',

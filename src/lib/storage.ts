@@ -86,6 +86,22 @@ export function bookKey(key: string): string {
   return 'qy.' + book + '.' + rest;
 }
 
+/** Whether a book has ever been opened on this device: it has at least one key of its own. */
+export function bookExists(mode: Book): boolean {
+  try {
+    const local = globalThis.localStorage;
+    if (local === undefined || local === null) return false;
+    const prefix = 'qy.' + mode + '.';
+    for (let index = 0; index < local.length; index += 1) {
+      const key = local.key(index);
+      if (key !== null && key.startsWith(prefix)) return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 export function createMemoryBackend(): StorageBackend {
   const map = new Map<string, string>();
   return {

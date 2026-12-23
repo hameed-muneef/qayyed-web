@@ -10,6 +10,7 @@
  * encrypted backup and nowhere else.
  */
 
+import { storeNameOf } from './book';
 import { exponentOf } from '../../domain/currencies';
 import { amountTextPlain, minor } from '../../domain/money';
 import type { BackupBusiness, StoredPayload } from './container';
@@ -99,8 +100,9 @@ export function fieldLabel(field: string): string {
   return LABELS[field] ?? field;
 }
 
+/** The table's name is the store's name, without the book it lives in: settings-business in both books. */
 function slugOf(key: string): string {
-  return key.replace(/^qy\./, '').replace(/\./g, '-');
+  return storeNameOf(key).replace(/^qy\./, '').replace(/\./g, '-');
 }
 
 function amountCell(value: number, row: Record<string, unknown>): string {
