@@ -163,7 +163,7 @@ export function AgingCard({
         <h2 className="qy-card__title">{tx('home.agingTitle')}</h2>
         {currencies.length > 1 ? (
           <select
-            className="qy-select qy-select--sm"
+            className="qy-select qy-select--currency"
             aria-label={tx('home.agingCurrency')}
             data-testid="aging-currency"
             value={currency}

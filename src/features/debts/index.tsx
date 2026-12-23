@@ -268,11 +268,30 @@ function DebtsList({
           parties={parties}
           damaged={damaged}
           onOpenParty={onOpenParty}
+          today={today}
         />
       ) : null}
       {tab === 'log' ? <LogView /> : null}
     </section>
   );
+}
+
+/** Seven days is "soon": a week is the horizon a merchant can still act on. */
+const SOON_DAYS = 7;
+
+function debtGroup(debt: { readonly overdue: boolean; readonly entry: { readonly dueDate: string | null } }, today: string): 'overdue' | 'soon' | 'later' {
+  if (debt.overdue) return 'overdue';
+  const due = debt.entry.dueDate;
+  if (due === null) return 'later';
+  const soon = new Date(today + 'T00:00:00');
+  soon.setDate(soon.getDate() + SOON_DAYS);
+  const limit =
+    String(soon.getFullYear()) +
+    '-' +
+    String(soon.getMonth() + 1).padStart(2, '0') +
+    '-' +
+    String(soon.getDate()).padStart(2, '0');
+  return due <= limit ? 'soon' : 'later';
 }
 
 /** The age bands the owner reads, in days: 0–30, 31–60, 61–90, then everything older. */
@@ -288,58 +307,74 @@ function OpenDebtsView({
   parties,
   damaged,
   onOpenParty,
+  today,
 }: {
   readonly debts: ReturnType<typeof openDebts>;
   readonly parties: readonly Party[];
   readonly damaged: boolean;
   readonly onOpenParty: (partyId: string) => void;
+  readonly today: string;
 }) {
+  const groups = (
+    [
+      { id: 'overdue', label: S.groupOverdue },
+      { id: 'soon', label: S.groupSoon },
+      { id: 'later', label: S.groupLater },
+    ] as const
+  )
+    .map((group) => ({ ...group, rows: debts.filter((debt) => debtGroup(debt, today) === group.id) }))
+    .filter((group) => group.rows.length > 0);
+
   return (
     <div className="qy-card qy-stack">
       <p className="qy-caption">{S.openDebtsHint}</p>
       {debts.length === 0 ? (
-        damaged ? null : (
-          <p className="qy-debts__empty">{S.emptyOpenDebts}</p>
-        )
+        damaged ? null : <p className="qy-debts__empty">{S.emptyOpenDebts}</p>
       ) : (
-        debts.map((debt) => {
-          const party = parties.find((candidate) => candidate.id === debt.entry.partyId);
-          return (
-            <button
-              key={debt.entry.id}
-              type="button"
-              className="qy-debts__row"
-              data-testid="open-debt-row"
-              onClick={() => onOpenParty(debt.entry.partyId)}
-            >
-              <span className="qy-debts__rowmain">
-                <span className="qy-debts__name">{party?.name ?? debt.entry.partyId}</span>
-                <span className="qy-debts__smeta">
-                  <span>{formatDay(debt.entry.entryDate)}</span>
-                  {debt.ageDays === null ? null : (
-                    <span className="qy-debts__tag" data-testid="age-band">
-                      <bdi dir="ltr">{ageBand(debt.ageDays)}</bdi>
+        groups.map((group) => (
+          <div key={group.id} className="qy-debts__group" data-testid={'debt-group-' + group.id}>
+            <h3 className="qy-debts__grouphead">
+              {group.label}
+              <span className="qy-debts__groupcount">{String(group.rows.length)}</span>
+            </h3>
+            {group.rows.map((debt) => {
+              const party = parties.find((candidate) => candidate.id === debt.entry.partyId);
+              return (
+                <button
+                  key={debt.entry.id}
+                  type="button"
+                  className="qy-debts__row"
+                  data-testid="open-debt-row"
+                  onClick={() => onOpenParty(debt.entry.partyId)}
+                >
+                  <span className="qy-debts__rowmain">
+                    <span className="qy-debts__name">{party?.name ?? debt.entry.partyId}</span>
+                    <span className="qy-debts__smeta">
+                      <span>{formatDay(debt.entry.entryDate)}</span>
+                      {debt.ageDays === null ? null : (
+                        <span className="qy-debts__tag" data-testid="age-band">
+                          <bdi dir="ltr">{ageBand(debt.ageDays)}</bdi>
+                        </span>
+                      )}
+                      {debt.entry.dueDate === null ? null : (
+                        <span>
+                          {S.dueOn} {formatDay(debt.entry.dueDate)}
+                        </span>
+                      )}
                     </span>
-                  )}
-                  {debt.entry.dueDate === null ? null : (
-                    <span>
-                      {S.dueOn} {formatDay(debt.entry.dueDate)}
-                    </span>
-                  )}
-                  {debt.overdue ? (
-                    <span className="qy-debts__tag qy-debts__tag--warn">{S.overdue}</span>
-                  ) : null}
-                </span>
-              </span>
-              <span className="qy-debts__money">
-                <span className="qy-caption">{S.debtRemaining}</span>
-                <span>
-                  <bdi className="qy-figure" dir="ltr"><span className="qy-amount">{formatIn(debt.entry.currency, debt.remaining)}</span><span className="qy-cur">{currencyLabel(debt.entry.currency)}</span></bdi>
-                </span>
-              </span>
-            </button>
-          );
-        })
+                  </span>
+                  <span className="qy-debts__money">
+                    <span className="qy-caption">{S.debtRemaining}</span>
+                    <bdi className="qy-figure" dir="ltr">
+                      <span className="qy-amount">{formatIn(debt.entry.currency, debt.remaining)}</span>
+                      <span className="qy-cur">{currencyLabel(debt.entry.currency)}</span>
+                    </bdi>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ))
       )}
     </div>
   );

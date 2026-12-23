@@ -141,6 +141,9 @@ export const ar = {
   'home.agingCurrency': 'العملة',
   'home.ageUnknownNote':
     'مبالغ لم يُقرأ تاريخها، وهي محسوبة في الإجمالي. صحّح تاريخ الحركة لتدخل في عمرها الصحيح.',
+  'home.sectionKey': 'الأرقام الأساسية',
+  'home.sectionDetails': 'التفاصيل',
+  'home.sectionRecent': 'آخر الحركات',
   'home.recent': 'آخر العمليات',
   'home.rowDebtOwed': 'دين لك',
   'home.rowDebtOwe': 'دين عليك',

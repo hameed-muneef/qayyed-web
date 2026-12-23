@@ -270,6 +270,8 @@ export default function HomeScreen() {
         </section>
       ) : null}
 
+      <h2 className="qy-section__title">{tx('home.sectionKey')}</h2>
+
       {/* The grid a merchant reads first: the net, the two sides of the debt, the cash, the budget and the last week.
           Each card is the way into the screen that explains it. */}
       <section className="qy-kpi-grid" data-testid="home-kpi">
@@ -366,6 +368,8 @@ export default function HomeScreen() {
       {/* The month's own breakdown is no longer a card here: the grid's six figures are the same money read once,
           and the cashbook keeps the period-by-period table for the merchant who wants it. */}
 
+      <h2 className="qy-section__title">{tx('home.sectionDetails')}</h2>
+
       <AgingCard
         debts={aging}
         today={today}
@@ -385,6 +389,8 @@ export default function HomeScreen() {
       />
 
       <BackupCard tx={tx} />
+
+      <h2 className="qy-section__title">{tx('home.sectionRecent')}</h2>
 
       <section className="qy-card" data-testid="home-recent">
         <div className="qy-card__head">

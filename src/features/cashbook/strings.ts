@@ -10,6 +10,7 @@ export const cashStrings = {
   filterLabel: 'المدة',
   templates: 'قوالب سريعة',
   exportOpen: 'تصدير',
+  fromDebt: 'مرتبط بدين',
   exportTitle: 'تصدير الصندوق',
   exportPreview: 'معاينة',
   colIn: 'المدخلات',

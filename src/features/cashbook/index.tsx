@@ -387,21 +387,19 @@ export default function CashbookScreen() {
         </label>
 
         <label className="qy-cash__field">
-          {S.currency}
+          <span>{S.currency}</span>
           <select
-            dir="ltr"
+            className="qy-select qy-select--currency"
             data-testid="cashbook-currency"
             value={form.currency}
             onChange={(event) => set('currency', event.target.value)}
           >
             {CURRENCIES.map((currency) => (
               <option key={currency.code} value={currency.code}>
-                {currency.code}
+                {currencyLabel(currency.code)} — {currency.nameAr}
               </option>
             ))}
           </select>
-          {/* The code alone in the control, the name under it: at a doubled text size the two together do not
-              fit on one line, and a truncated currency is worse than a shorter one. */}
           <span className="qy-cash__hint" data-testid="cashbook-currency-name">
             {CURRENCIES.find((currency) => currency.code === form.currency)?.nameAr ?? form.currency}
           </span>
@@ -500,6 +498,14 @@ export default function CashbookScreen() {
                     .filter((part) => part !== null && part !== '')
                     .join(' · ')}
                 </span>
+                {line.item.source === undefined || line.item.source === 'MANUAL' ? null : (
+                  <span className="qy-chip" data-testid="cashbook-row-debt">
+                    {S.fromDebt}
+                    {line.item.partyName === null || line.item.partyName === ''
+                      ? ''
+                      : ' · ' + line.item.partyName}
+                  </span>
+                )}
                 {line.item.cancelled ? (
                   <span className="qy-chip qy-chip--warn">{S.cancelledRow}</span>
                 ) : (

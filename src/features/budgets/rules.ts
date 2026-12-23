@@ -256,6 +256,12 @@ export interface BudgetProgress {
   readonly remaining: Minor | null;
   /** Spending in the budget's currency and period that no line names. null when the cashbook cannot be read. */
   readonly unclassified: Minor | null;
+  /** What is left to spend a day for the rest of the period. null when the period is over or the cashbook is dark. */
+  readonly availableToday: Minor | null;
+  /** Spending share minus elapsed-time share, in points: positive means spending faster than the month. */
+  readonly pacePoints: number | null;
+  /** How far past the plan the spending went, in money. null when it is inside the plan. */
+  readonly overBy: Minor | null;
   readonly state: BudgetState | null;
   readonly nearLimit: boolean;
   readonly overLimit: boolean;
@@ -313,12 +319,28 @@ export function budgetProgress(
     }
   }
 
+  const daysLeft = Math.max(0, periodDays(budget.period) - elapsedDays(budget.period, today));
+  const availableToday =
+    remaining === null || daysLeft <= 0 || today > budget.period.end
+      ? null
+      : (Math.round(Number(remaining) / daysLeft / 100) * 100) as unknown as Minor;
+  const timeShare = Math.round((elapsedDays(budget.period, today) * 100) / periodDays(budget.period));
+  const spentShare = planned === 0 || spentKnown === false ? null : Math.round((Number(spent) * 100) / Number(planned));
+  const pacePoints = spentShare === null ? null : spentShare - timeShare;
+  const overBy =
+    remaining === null || compareAmounts(remaining, 0 as Minor) >= 0
+      ? null
+      : (Math.abs(Number(remaining)) as unknown as Minor);
+
   return {
     lines,
     planned,
     spent: spentKnown ? spent : null,
     remaining,
     unclassified,
+    availableToday,
+    pacePoints,
+    overBy,
     state,
     nearLimit: lines.some((row) => row.nearLimit),
     overLimit: lines.some((row) => row.overLimit),

@@ -245,6 +245,32 @@ function BudgetCard({
         </div>
       </div>
 
+      <p className="qy-budgets__pace" data-testid="budget-pace">
+        {progress.availableToday === null ? null : (
+          <span>
+            {S.availableToday}{' '}
+            <bdi className="qy-figure" dir="ltr">
+              <span className="qy-amount">{formatIn(budget.currency, progress.availableToday)}</span>
+              <span className="qy-cur">{currencyLabel(budget.currency)}</span>
+            </bdi>
+          </span>
+        )}
+        {progress.pacePoints === null ? null : (
+          <span className={progress.pacePoints > 0 ? 'qy-budgets__tag qy-budgets__tag--warn' : 'qy-budgets__tag'}>
+            {progress.pacePoints > 2 ? S.paceAhead : progress.pacePoints < -2 ? S.paceBehind : S.paceOnTime}
+          </span>
+        )}
+        {progress.overBy === null ? null : (
+          <span className="qy-budgets__tag qy-budgets__tag--over">
+            {S.overBy}{' '}
+            <bdi className="qy-figure" dir="ltr">
+              <span className="qy-amount">{formatIn(budget.currency, progress.overBy)}</span>
+              <span className="qy-cur">{currencyLabel(budget.currency)}</span>
+            </bdi>
+          </span>
+        )}
+      </p>
+
       {progress.unclassified === null || progress.unclassified === 0 ? null : (
         <p className="qy-budgets__unclassified" data-testid="budget-unclassified">
           <span className="qy-caption">{S.unclassified}</span>
@@ -415,7 +441,12 @@ function BudgetEditor({
 
         <label className="qy-budgets__field">
           <span className="qy-label">{S.currency}</span>
-          <select value={currency} onChange={(event) => setCurrency(event.target.value)}>
+          <select
+            className="qy-select qy-select--currency"
+            data-testid="budget-currency"
+            value={currency}
+            onChange={(event) => setCurrency(event.target.value)}
+          >
             {CURRENCIES.map((row) => (
               <option key={row.code} value={row.code}>
                 {row.nameAr} ({row.short})

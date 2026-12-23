@@ -74,7 +74,12 @@ export function EntryForm({ party, side, type, defaultCurrency, onSaved, onCance
 
         <label className="qy-debts__field">
           <span className="qy-label">{S.currency}</span>
-          <select value={currency} onChange={(event) => setCurrency(event.target.value)}>
+          <select
+            className="qy-select qy-select--currency"
+            data-testid="entry-currency"
+            value={currency}
+            onChange={(event) => setCurrency(event.target.value)}
+          >
             {CURRENCIES.map((row) => (
               <option key={row.code} value={row.code}>
                 {row.nameAr} ({row.short})

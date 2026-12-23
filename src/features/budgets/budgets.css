@@ -412,3 +412,13 @@
   padding-block: var(--qy-s-1);
   border-block-start: 1px dashed var(--qy-border);
 }
+
+/* The pace line: what is left to spend a day, how the month is running, and how far past the plan. */
+.qy-budgets__pace {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--qy-s-2);
+  font-size: 12px;
+  color: var(--qy-text-2);
+}

@@ -973,3 +973,58 @@ strong {
   color: var(--qy-text-2);
   white-space: nowrap;
 }
+
+/* A currency is picked from a list that is easy to read and easy to hit: 44px tall, its own border, a clear
+   chevron on the inline-start side, and the code with its name in every option. */
+.qy-select--currency,
+select.qy-select {
+  min-block-size: 44px;
+  padding-block: 10px;
+  padding-inline: 14px 40px;
+  border: 1px solid var(--qy-border);
+  border-radius: var(--qy-r-field, 12px);
+  background-color: var(--qy-surface);
+  color: var(--qy-text);
+  font-size: 15px;
+  font-weight: var(--qy-fw-medium);
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--qy-text-2) 50%),
+    linear-gradient(135deg, var(--qy-text-2) 50%, transparent 50%);
+  background-position:
+    calc(16px) calc(50% + 1px),
+    calc(21px) calc(50% + 1px);
+  background-size:
+    5px 5px,
+    5px 5px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+
+.qy-select--currency:focus-visible {
+  outline: 2px solid var(--qy-primary);
+  outline-offset: 2px;
+}
+
+/* A quiet heading that separates one part of a screen from the next. Not a card, not a rule. */
+.qy-section__title {
+  margin: var(--qy-s-2) 0 calc(var(--qy-s-1) * -1);
+  font-size: 12px;
+  font-weight: var(--qy-fw-bold);
+  letter-spacing: 0.02em;
+  color: var(--qy-text-2);
+}
+
+/* One rhythm on every screen: the same space between sections, the same hairline between rows. */
+.qy-home,
+.qy-debts,
+.qy-cash,
+.qy-budgets {
+  gap: var(--qy-s-4);
+}
+
+.qy-home .qy-card,
+.qy-debts .qy-card,
+.qy-cash .qy-card,
+.qy-budgets .qy-card {
+  padding: var(--qy-s-4);
+}

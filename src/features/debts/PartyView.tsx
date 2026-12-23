@@ -4,7 +4,9 @@ import { todayIso } from '../../lib/dates';
 import { formatIn } from '../../domain/money';
 import { allocationsStore, entriesStore, partiesStore } from './store';
 import { useStored } from './useStored';
-import { partyBalances } from './selectors';
+import { partyBalances, statementOf } from './selectors';
+import { saveBytes } from '../backup/download';
+import type { Minor } from '../../domain/money';
 import { depositToWallet, setPartyArchived } from './write';
 import { walletBalances } from './wallet';
 import { debtsWords, PERSONAL, REFUSALS, S, type RefusalCode } from './strings';
@@ -30,10 +32,55 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
   const [form, setForm] = useState<FormState>(null);
   const [refusal, setRefusal] = useState<RefusalCode | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   const allocations = useStored(allocationsStore);
   const party = parties.find((candidate) => candidate.id === partyId);
   const balances = useMemo(() => partyBalances(entries, partyId), [entries, partyId]);
+  // What the statement leaves with: per currency, what was paid, what was charged, and where it stands.
+  const preview = useMemo(() => {
+    const statement = statementOf(entries, partyId);
+    const codes: string[] = [];
+    for (const row of statement) if (!codes.includes(row.entry.currency)) codes.push(row.entry.currency);
+    return codes.map((currency) => {
+      let paid = 0;
+      let debt = 0;
+      for (const row of statement) {
+        if (row.entry.currency !== currency) continue;
+        if (row.entry.type === 'PAYMENT') paid += row.entry.amountMinor;
+        if (row.entry.type === 'DEBT') debt += row.entry.amountMinor;
+      }
+      const net = balances.find((row) => row.currency === currency)?.balance ?? 0;
+      return { currency, paid: paid as Minor, debt: debt as Minor, net: Math.abs(net) as Minor };
+    });
+  }, [entries, partyId, balances]);
+
+  const exportStatement = (format: 'csv' | 'txt'): void => {
+    const rows = preview.map((row) => [currencyLabel(row.currency), String(row.paid), String(row.debt), String(row.net)]);
+    const head = [S.currency, S.stmt.colPaid, S.stmt.colDebt, S.colNet];
+    const body =
+      format === 'csv'
+        ? [head, ...rows].map((row) => row.map((cell) => '"' + cell.split('"').join('""') + '"').join(',')).join('\n')
+        : [head.join(' | '), ...rows.map((row) => row.join(' | '))].join('\n');
+    const bytes = new TextEncoder().encode('\ufeff' + body);
+    const name = 'qayyed-statement-' + (party?.name ?? '').replace(/\s+/g, '-');
+    saveBytes(bytes, name + (format === 'csv' ? '.csv' : '.txt'), format === 'csv' ? 'text/csv;charset=utf-8' : 'text/plain;charset=utf-8');
+  };
+
+  const shareStatement = async (): Promise<void> => {
+    const text = [S.exportTitle + ' · ' + (party?.name ?? ''), ...preview.map((row) => currencyLabel(row.currency) + ': ' + row.net)]
+      .join('\n');
+    const nav = navigator as Navigator & { share?: (data: { text: string; title: string }) => Promise<void> };
+    if (typeof nav.share === 'function') {
+      try {
+        await nav.share({ title: S.exportTitle, text });
+      } catch {
+        // A cancelled share is not an error.
+      }
+      return;
+    }
+    saveBytes(new TextEncoder().encode(text), 'qayyed-statement.txt', 'text/plain;charset=utf-8');
+  };
   // The prepaid wallet: what this person has handed over that no debt is using yet (Store.kt:295-388).
   const held = useMemo(
     () => walletBalances(entries, allocations).filter((row) => row.partyId === partyId),
@@ -211,9 +258,82 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       <section className="qy-surface qy-stack" data-testid="party-statement">
         <div className="qy-card-head">
           <h2 className="qy-card-head__title">{S.statement}</h2>
+          <button
+            type="button"
+            className="qy-btn qy-btn--tonal qy-btn--sm"
+            data-testid="party-export-open"
+            onClick={() => setExporting(true)}
+          >
+            {S.exportOpen}
+          </button>
         </div>
         <StatementTable party={party} entries={entries} />
       </section>
+
+      {exporting ? (
+        <div
+          className="qy-sheet"
+          role="dialog"
+          aria-modal="true"
+          aria-label={S.exportTitle}
+          data-testid="party-export-sheet"
+        >
+          <div className="qy-sheet__panel">
+            <div className="qy-sheet__head">
+              <h2 className="qy-card__title">{S.exportTitle}</h2>
+              <button type="button" className="qy-btn qy-btn--ghost" onClick={() => setExporting(false)}>
+                {S.exportClose}
+              </button>
+            </div>
+
+            <table className="qy-export__preview" data-testid="party-export-preview">
+              <thead>
+                <tr>
+                  <th scope="col">{S.currency}</th>
+                  <th scope="col">{S.stmt.colPaid}</th>
+                  <th scope="col">{S.stmt.colDebt}</th>
+                  <th scope="col">{S.colNet}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {preview.map((row) => (
+                  <tr key={row.currency}>
+                    <td>{currencyLabel(row.currency)}</td>
+                    <td>
+                      <bdi className="qy-figure" dir="ltr">
+                        <span className="qy-amount">{formatIn(row.currency, row.paid)}</span>
+                      </bdi>
+                    </td>
+                    <td>
+                      <bdi className="qy-figure" dir="ltr">
+                        <span className="qy-amount">{formatIn(row.currency, row.debt)}</span>
+                      </bdi>
+                    </td>
+                    <td>
+                      <bdi className="qy-figure" dir="ltr">
+                        <span className="qy-amount">{formatIn(row.currency, row.net)}</span>
+                      </bdi>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            <div className="qy-export__formats">
+              <button type="button" className="qy-btn qy-btn--tonal" data-testid="party-export-csv" onClick={() => exportStatement('csv')}>
+                CSV
+              </button>
+              <button type="button" className="qy-btn qy-btn--tonal" data-testid="party-export-txt" onClick={() => exportStatement('txt')}>
+                {S.exportTxt}
+              </button>
+            </div>
+
+            <button type="button" className="qy-btn qy-btn--primary" data-testid="party-export-share" onClick={() => void shareStatement()}>
+              {S.exportShare}
+            </button>
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -312,7 +432,7 @@ function WalletCard({
           <label className="qy-field">
             <span className="qy-caption">{S.currency}</span>
             <select
-              className="qy-input"
+              className="qy-select qy-select--currency"
               data-testid="wallet-currency"
               value={currency}
               onChange={(event) => setCurrency(event.target.value)}
