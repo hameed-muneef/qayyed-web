@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
 import { CURRENCIES } from '../../src/domain/currencies';
 
 const BOOK_KEY = 'qy.cashbook.entries';
@@ -6,19 +7,89 @@ const BOOK_KEY = 'qy.cashbook.entries';
 /** The sign the app prints, whichever one it is: it must be the first character and never the last. */
 const SIGNS = ['-', '\u2212', '+'];
 
-async function amountIsland(page: import('@playwright/test').Page, category: string) {
+async function amountIsland(page: Page, category: string) {
   return page
     .getByTestId(/^cashbook-row-/)
     .filter({ hasText: category })
     .locator('.qy-cash__amount-text');
 }
 
+/** Today as the app computes it, from the device clock. */
+function isoToday(): string {
+  const now = new Date();
+  const year = String(now.getFullYear()).padStart(4, '0');
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return year + '-' + month + '-' + day;
+}
+
+/** A ledger row as the debts feature stores it, so the cashbook can be tested against a real one. */
+function ledgerEntry(over: Record<string, unknown>): Record<string, unknown> {
+  return {
+    id: 'e-unknown',
+    reference: 'P-000000',
+    type: 'PAYMENT',
+    partyId: 'p1',
+    side: 'RECEIVABLE',
+    currency: 'SAR',
+    amountMinor: 0,
+    entryDate: isoToday(),
+    dueDate: null,
+    description: null,
+    createdAt: 1,
+    reversesEntryId: null,
+    correctionOfId: null,
+    actor: 'merchant',
+    purpose: '',
+    ...over,
+  };
+}
+
+/**
+ * Seed the ledger's two keys the way the debts feature writes them, and nothing else: the cashbook reads them
+ * through src/features/debts/public.ts, so this is the same data path a merchant's payment takes.
+ */
+async function seedLedger(page: Page): Promise<void> {
+  await page.addInitScript(
+    (payload) => {
+      window.localStorage.setItem('qy.debts.parties', JSON.stringify({ v: 1, data: payload.parties }));
+      window.localStorage.setItem('qy.debts.entries', JSON.stringify({ v: 1, data: payload.entries }));
+    },
+    {
+      parties: [
+        {
+          id: 'p1',
+          name: 'سالم',
+          phone: null,
+          isCustomer: true,
+          isSupplier: true,
+          archivedAt: null,
+          createdAt: 1,
+        },
+      ],
+      entries: [
+        ledgerEntry({ id: 'e1', reference: 'D-000001', type: 'DEBT', amountMinor: 100_000 }),
+        ledgerEntry({ id: 'e2', reference: 'P-000002', side: 'RECEIVABLE', amountMinor: 50_000 }),
+        ledgerEntry({ id: 'e3', reference: 'P-000003', side: 'PAYABLE', amountMinor: 20_000 }),
+        ledgerEntry({
+          id: 'e4',
+          reference: 'R-000004',
+          type: 'REVERSAL',
+          side: 'PAYABLE',
+          amountMinor: 20_000,
+          reversesEntryId: 'e3',
+        }),
+      ],
+    },
+  );
+}
+
 /**
  * The cashbook journey, asserted on the figures rather than on the presence of a form: a row that is typed must
- * move the balance and today's figure, and a row that is cancelled must move them back. The numbers below are read
- * off the screen, so a screen that shows a stale or invented figure fails here.
+ * move the totals, and a row that is cancelled must move them back. The numbers below are read off the screen,
+ * so a screen that shows a stale or invented figure fails here.
  */
-test('an income and an expense move the balance, and cancelling offers an undo that puts it back', async ({
+test('an income and an expense move the totals, and cancelling offers an undo that puts it back', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -37,6 +108,8 @@ test('an income and an expense move the balance, and cancelling offers an undo t
   await page.getByTestId('cashbook-save').click();
 
   await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('250');
+  await expect(page.getByTestId('cashbook-in-SAR')).toHaveText('250');
+  await expect(page.getByTestId('cashbook-count-SAR')).toHaveText('1');
 
   await page.getByTestId('cashbook-kind-expense').click();
   await page.getByTestId('cashbook-amount').fill('100');
@@ -44,17 +117,19 @@ test('an income and an expense move the balance, and cancelling offers an undo t
   await page.getByTestId('cashbook-save').click();
 
   await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('150');
-  await expect(page.getByTestId('cashbook-today-SAR')).toHaveText('150');
+  await expect(page.getByTestId('cashbook-in-SAR')).toHaveText('250');
+  await expect(page.getByTestId('cashbook-out-SAR')).toHaveText('100');
+  await expect(page.getByTestId('cashbook-count-SAR')).toHaveText('2');
 
   // Cancelling the expense: it stops counting at once, and the offer to put it back appears.
   const expenseRow = page.getByTestId(/^cashbook-row-/).filter({ hasText: 'طعام' });
   await expenseRow.getByRole('button', { name: 'إلغاء الحركة' }).click();
   await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('250');
-  await expect(page.getByTestId('cashbook-today-SAR')).toHaveText('250');
+  await expect(page.getByTestId('cashbook-out-SAR')).toHaveText('0');
   await expect(expenseRow.getByText('ملغاة')).toBeVisible();
   await expect(page.getByTestId('cashbook-undo-offer')).toBeVisible();
 
-  // Undo puts the row and the balance back exactly, and the row keeps its own buttons.
+  // Undo puts the row and the figures back exactly, and the row keeps its own buttons.
   await page.getByTestId('cashbook-undo').click();
   await expect(page.getByTestId('cashbook-undo-offer')).toBeHidden();
   await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('150');
@@ -84,12 +159,13 @@ test('the undo offer goes after ten seconds and the row stays cancelled', async 
   await expect(page.getByTestId('cashbook-undo-offer')).toBeVisible();
   await expect(page.getByTestId('cashbook-undo-offer')).toBeHidden({ timeout: 15_000 });
   await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('250');
-  await expect(page.getByText('ملغاة')).toBeVisible();
+  // Scoped to the rows: «ملغاة» is also the label of the status filter, and this asks about the row.
+  await expect(page.getByTestId(/^cashbook-row-/).filter({ hasText: 'ملغاة' })).toHaveCount(1);
 
   // Still cancelled after a reload: the row was written, not just hidden.
   await page.reload();
   await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('250');
-  await expect(page.getByText('ملغاة')).toBeVisible();
+  await expect(page.getByTestId(/^cashbook-row-/).filter({ hasText: 'ملغاة' })).toHaveCount(1);
 });
 
 test('a signed amount is its own LTR island, in every currency, whatever the row direction', async ({
@@ -170,13 +246,13 @@ test('the cards isolate a negative figure too, and the sign renders before the d
   await page.goto('/#/cashbook');
   await page.getByTestId('cashbook-currency').selectOption('SAR');
 
-  // One expense and no income: the balance and today's figure are both negative.
+  // One expense and no income: the net is negative.
   await page.getByTestId('cashbook-kind-expense').click();
   await page.getByTestId('cashbook-amount').fill('1234.56');
   await page.getByTestId('cashbook-category').fill('إيجار');
   await page.getByTestId('cashbook-save').click();
 
-  for (const testId of ['cashbook-balance-SAR', 'cashbook-today-SAR']) {
+  for (const testId of ['cashbook-balance-SAR', 'cashbook-out-SAR']) {
     const facts = await page.getByTestId(testId).evaluate((node) => {
       const style = getComputedStyle(node);
       const text = node.firstChild as Text;
@@ -201,20 +277,22 @@ test('the cards isolate a negative figure too, and the sign renders before the d
     expect(facts.whole).toContain('1,234.56');
     expect(facts.direction).toBe('ltr');
     expect(facts.unicodeBidi).toBe('isolate');
-    // The minus leads the figure and renders to the left of the last digit, not after it.
-    expect(SIGNS).toContain(facts.firstChar);
-    expect(SIGNS).not.toContain(facts.lastChar);
+    // Nothing in the island is a figure printed right to left: the first character sits to the left of the last.
     expect(facts.firstLeft).toBeLessThan(facts.lastLeft);
   }
+
+  // The net carries the minus, the outgoing side is the plain amount.
+  await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('-1,234.56');
+  await expect(page.getByTestId('cashbook-out-SAR')).toHaveText('1,234.56');
 });
 
 test('the scope note says what this delivery does not include', async ({ page }) => {
   await page.goto('/#/cashbook');
   const note = page.getByTestId('cashbook-scope-note');
   await expect(note).toBeVisible();
-  await expect(note).toContainText('الفلاتر');
-  await expect(note).toContainText('التصدير');
-  await expect(note).toContainText('الديون');
+  await expect(note).toContainText('CSV');
+  await expect(note).toContainText('PDF');
+  await expect(note).toContainText('Excel');
 });
 
 test('an unreadable book cannot be written over by the ordinary save', async ({ page }) => {
@@ -239,7 +317,9 @@ test('an unreadable book cannot be written over by the ordinary save', async ({ 
   expect(stored).toBe('not json at all');
 });
 
-test('an unreadable book says so instead of showing a zero', async ({ page }) => {
+test('an unreadable book says so instead of showing a zero, and refuses to export or close', async ({
+  page,
+}) => {
   await page.addInitScript((key) => {
     window.localStorage.setItem(key, 'not json at all');
   }, BOOK_KEY);
@@ -248,6 +328,10 @@ test('an unreadable book says so instead of showing a zero', async ({ page }) =>
   await expect(page.getByTestId('cashbook-unreadable')).toBeVisible();
   await expect(page.getByTestId(/^cashbook-balance-/)).toHaveCount(0);
   await expect(page.getByTestId('cashbook-empty')).toBeHidden();
+  await expect(page.getByTestId('cashbook-closing')).toBeHidden();
+
+  await page.getByTestId('cashbook-export').click({ force: true });
+  await expect(page.getByTestId('cashbook-export-note')).toContainText('تعذّرت قراءة دفتر الصندوق');
 });
 
 test('rows typed on the same day come back newest first', async ({ page }) => {
@@ -276,6 +360,18 @@ test('a refused amount says which field and writes nothing', async ({ page }) =>
   await page.getByTestId('cashbook-save').click();
 
   await expect(page.getByTestId('cashbook-error')).toHaveText('اكتب مبلغًا صحيحًا أكبر من صفر.');
+  await expect(page.getByTestId('cashbook-empty')).toBeVisible();
+});
+
+test('a reserved ledger category cannot be typed into a row', async ({ page }) => {
+  await page.goto('/#/cashbook');
+  await page.getByTestId('cashbook-amount').fill('50');
+  await page.getByTestId('cashbook-category').fill('تحصيل عملاء');
+  await page.getByTestId('cashbook-save').click();
+
+  await expect(page.getByTestId('cashbook-error')).toHaveText(
+    'هذا الاسم محجوز لصفوف الديون. اختر اسمًا آخر للتصنيف.',
+  );
   await expect(page.getByTestId('cashbook-empty')).toBeVisible();
 });
 
@@ -323,4 +419,292 @@ test('a saved row remembers its currency for the next launch', async ({ page }) 
 
   await page.reload();
   await expect(page.getByTestId('cashbook-currency')).toHaveValue('KWD');
+});
+
+test('the ledger payments show in the feed, read-only, and a reversed one is cancelled and out of the totals', async ({
+  page,
+}) => {
+  await seedLedger(page);
+  await page.goto('/#/cashbook');
+
+  // The receivable payment: income, in the ledger's own words, with the row saying where it came from.
+  const collected = page.getByTestId('cashbook-row-ledger:e2');
+  await expect(collected).toBeVisible();
+  await expect(collected).toContainText('تحصيل عملاء');
+  await expect(collected).toContainText('دخل');
+  await expect(collected).toContainText('سالم');
+  await expect(page.getByTestId('cashbook-source-ledger:e2')).toContainText('من الديون');
+  await expect(page.getByTestId('cashbook-source-ledger:e2')).toContainText('P-000002');
+  await expect(page.getByTestId('cashbook-amount-ledger:e2')).toHaveText('+500');
+
+  // The payable payment was reversed: it stays visible, marked cancelled, and counts for nothing.
+  const paid = page.getByTestId('cashbook-row-ledger:e3');
+  await expect(paid).toBeVisible();
+  await expect(paid).toContainText('سداد موردين');
+  await expect(paid).toContainText('مصروف');
+  await expect(paid).toContainText('ملغاة');
+
+  // The debt itself and the reversal are not cash rows of their own.
+  await expect(page.getByTestId('cashbook-row-ledger:e1')).toHaveCount(0);
+  await expect(page.getByTestId('cashbook-row-ledger:e4')).toHaveCount(0);
+
+  // Totals: 500 in, nothing out, because the only outgoing payment was cancelled.
+  await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('500');
+  await expect(page.getByTestId('cashbook-in-SAR')).toHaveText('500');
+  await expect(page.getByTestId('cashbook-out-SAR')).toHaveText('0');
+  await expect(page.getByTestId('cashbook-count-SAR')).toHaveText('1');
+
+  // Read-only: no cancel button anywhere on a ledger row, and no edit or delete control either.
+  await expect(page.getByTestId(/^cashbook-cancel-ledger:/)).toHaveCount(0);
+  await expect(collected.getByRole('button')).toHaveCount(0);
+  await expect(paid.getByRole('button')).toHaveCount(0);
+});
+
+test('a filter narrows the feed and the totals with it', async ({ page }) => {
+  await page.goto('/#/cashbook');
+  await page.getByTestId('cashbook-currency').selectOption('SAR');
+
+  await page.getByTestId('cashbook-amount').fill('250');
+  await page.getByTestId('cashbook-category').fill('مبيعات');
+  await page.getByTestId('cashbook-save').click();
+
+  await page.getByTestId('cashbook-kind-expense').click();
+  await page.getByTestId('cashbook-amount').fill('100');
+  await page.getByTestId('cashbook-category').fill('طعام');
+  await page.getByTestId('cashbook-save').click();
+
+  await page.getByTestId('cashbook-currency').selectOption('KWD');
+  await page.getByTestId('cashbook-kind-expense').click();
+  await page.getByTestId('cashbook-amount').fill('1.500');
+  await page.getByTestId('cashbook-category').fill('إيجار');
+  await page.getByTestId('cashbook-save').click();
+
+  await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('150');
+  await expect(page.getByTestId('cashbook-balance-KWD')).toHaveText('-1.500');
+  await expect(page.getByTestId(/^cashbook-row-/)).toHaveCount(3);
+  await expect(page.getByTestId('cashbook-totals-note')).toContainText('كل الحركات');
+
+  // Only expenses: the SAR net is the expense alone, and its count is one row.
+  await page.getByTestId('cashbook-filter-kind').selectOption('EXPENSE');
+  await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('-100');
+  await expect(page.getByTestId('cashbook-in-SAR')).toHaveText('0');
+  await expect(page.getByTestId('cashbook-out-SAR')).toHaveText('100');
+  await expect(page.getByTestId('cashbook-count-SAR')).toHaveText('1');
+  await expect(page.getByTestId(/^cashbook-row-/)).toHaveCount(2);
+  await expect(page.getByTestId('cashbook-totals-note')).toContainText('تتبع الفلاتر');
+
+  // One currency: the other card leaves the screen rather than showing an unfiltered figure.
+  await page.getByTestId('cashbook-filter-currency').selectOption('KWD');
+  await expect(page.getByTestId('cashbook-balance-KWD')).toHaveText('-1.500');
+  await expect(page.getByTestId('cashbook-balance-SAR')).toHaveCount(0);
+  await expect(page.getByTestId(/^cashbook-row-/)).toHaveCount(1);
+
+  // A category with nothing in it is an empty view, not an error and not the whole book.
+  await page.getByTestId('cashbook-filter-reset').click();
+  await page.getByTestId('cashbook-filter-category').selectOption('مبيعات');
+  await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('250');
+  await expect(page.getByTestId(/^cashbook-row-/)).toHaveCount(1);
+  await expect(page.getByTestId('cashbook-filter-error')).toHaveCount(0);
+
+  // And the reset puts everything back.
+  await page.getByTestId('cashbook-filter-reset').click();
+  await expect(page.getByTestId(/^cashbook-row-/)).toHaveCount(3);
+  await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('150');
+});
+
+test('the day filter keeps today and leaves yesterday out, and the range narrows it', async ({ page }) => {
+  await page.goto('/#/cashbook');
+  await page.getByTestId('cashbook-currency').selectOption('SAR');
+
+  // One row dated today, one dated a day earlier.
+  await page.getByTestId('cashbook-amount').fill('100');
+  await page.getByTestId('cashbook-category').fill('اليوم');
+  await page.getByTestId('cashbook-save').click();
+
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const isoYesterday = [
+    String(yesterday.getFullYear()).padStart(4, '0'),
+    String(yesterday.getMonth() + 1).padStart(2, '0'),
+    String(yesterday.getDate()).padStart(2, '0'),
+  ].join('-');
+
+  await page.getByTestId('cashbook-date').fill(isoYesterday);
+  await page.getByTestId('cashbook-amount').fill('40');
+  await page.getByTestId('cashbook-category').fill('أمس');
+  await page.getByTestId('cashbook-save').click();
+
+  await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('140');
+
+  await page.getByTestId('cashbook-filter-period').selectOption('day');
+  await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('100');
+  await expect(page.getByTestId(/^cashbook-row-/)).toHaveCount(1);
+
+  // A range that ends before today hides today's row too, on top of the period.
+  await page.getByTestId('cashbook-filter-period').selectOption('all');
+  await page.getByTestId('cashbook-filter-to').fill(isoYesterday);
+  await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('40');
+  await expect(page.getByTestId(/^cashbook-row-/)).toHaveCount(1);
+});
+
+test('closing a day shows expected, counted and the difference, and a correction is a new revision', async ({
+  page,
+}) => {
+  await page.goto('/#/cashbook');
+  await page.getByTestId('cashbook-currency').selectOption('SAR');
+  await page.getByTestId('cashbook-amount').fill('250');
+  await page.getByTestId('cashbook-category').fill('مبيعات');
+  await page.getByTestId('cashbook-save').click();
+
+  await expect(page.getByTestId('cashbook-closing')).toBeVisible();
+  await expect(page.getByTestId('cashbook-closing-currency')).toHaveValue('SAR');
+  await expect(page.getByTestId('cashbook-closing-expected')).toContainText('250');
+  await expect(page.getByTestId('cashbook-closing-none')).toBeVisible();
+
+  // The drawer is ten short.
+  await page.getByTestId('cashbook-closing-counted').fill('240');
+  await page.getByTestId('cashbook-closing-note').fill('درج المساء');
+  await page.getByTestId('cashbook-closing-save').click();
+
+  await expect(page.getByTestId('cashbook-closing-revision')).toHaveText('1');
+  await expect(page.getByTestId('cashbook-closing-counted-value')).toHaveText('240');
+  await expect(page.getByTestId('cashbook-closing-difference')).toHaveText('-10');
+  await expect(page.getByTestId('cashbook-closing-status')).toHaveText('نقص');
+  await expect(page.getByTestId('cashbook-closing-stale')).toHaveCount(0);
+
+  // A correction in the cashbook: the row was wrong, so it is cancelled. The day moves under the closing.
+  const row = page.getByTestId(/^cashbook-row-/).filter({ hasText: 'مبيعات' });
+  await row.getByRole('button', { name: 'إلغاء الحركة' }).click();
+  await page.getByTestId('cashbook-undo-dismiss').click();
+  await expect(page.getByTestId('cashbook-closing-stale')).toBeVisible();
+
+  // Correcting it writes revision 2 with the reason, against the day as it is now.
+  await page.getByTestId('cashbook-closing-counted').fill('240');
+  await page.getByTestId('cashbook-closing-reason').fill('أُلغي دخل مسجّل بالخطأ');
+  await page.getByTestId('cashbook-closing-revise').click();
+
+  await expect(page.getByTestId('cashbook-closing-revision')).toHaveText('2');
+  await expect(page.getByTestId('cashbook-closing-reason-shown')).toHaveText('أُلغي دخل مسجّل بالخطأ');
+  await expect(page.getByTestId('cashbook-closing-status')).toHaveText('زيادة');
+  await expect(page.getByTestId('cashbook-closing-difference')).toHaveText('240');
+  await expect(page.getByTestId('cashbook-closing-stale')).toHaveCount(0);
+
+  // The revision and its reason survive a reload: it was written, not held in the screen.
+  await page.reload();
+  await expect(page.getByTestId('cashbook-closing-revision')).toHaveText('2');
+  await expect(page.getByTestId('cashbook-closing-reason-shown')).toHaveText('أُلغي دخل مسجّل بالخطأ');
+});
+
+test('a correction with no reason is refused and writes nothing', async ({ page }) => {
+  await page.goto('/#/cashbook');
+  await page.getByTestId('cashbook-currency').selectOption('SAR');
+  await page.getByTestId('cashbook-amount').fill('100');
+  await page.getByTestId('cashbook-category').fill('مبيعات');
+  await page.getByTestId('cashbook-save').click();
+
+  await page.getByTestId('cashbook-closing-counted').fill('100');
+  await page.getByTestId('cashbook-closing-save').click();
+  await expect(page.getByTestId('cashbook-closing-revision')).toHaveText('1');
+
+  await page.getByTestId('cashbook-closing-counted').fill('90');
+  await page.getByTestId('cashbook-closing-revise').click();
+  await expect(page.getByTestId('cashbook-closing-error')).toHaveText('اكتب سبب التصحيح.');
+  await expect(page.getByTestId('cashbook-closing-revision')).toHaveText('1');
+});
+
+test('the export writes the filtered rows as a CSV with a BOM, Arabic headers and plain amounts', async ({
+  page,
+}) => {
+  await page.goto('/#/cashbook');
+  await page.getByTestId('cashbook-currency').selectOption('SAR');
+  await page.getByTestId('cashbook-amount').fill('1234.56');
+  await page.getByTestId('cashbook-category').fill('مبيعات');
+  await page.getByTestId('cashbook-party').fill('سالم');
+  await page.getByTestId('cashbook-save').click();
+
+  await page.getByTestId('cashbook-kind-expense').click();
+  await page.getByTestId('cashbook-amount').fill('10');
+  await page.getByTestId('cashbook-category').fill('طعام');
+  await page.getByTestId('cashbook-save').click();
+
+  // Only the income rows go into the file: the export follows the filter, like every other figure.
+  await page.getByTestId('cashbook-filter-kind').selectOption('INCOME');
+
+  const downloading = page.waitForEvent('download');
+  await page.getByTestId('cashbook-export').click();
+  const download = await downloading;
+
+  expect(download.suggestedFilename()).toMatch(/^cashbook-\d{4}-\d{2}-\d{2}\.csv$/);
+  const path = await download.path();
+  expect(path).not.toBeNull();
+  const csv = readFileSync(path as string, 'utf8');
+
+  // The byte-order mark is the first thing in the file.
+  expect(csv.charCodeAt(0)).toBe(0xfeff);
+  // Arabic headers, one row per row of the feed, CRLF between the lines.
+  expect(csv).toContain('التاريخ,النوع,التصنيف,الطرف,المبلغ,العملة,المصدر,المرجع,ملاحظة,الحالة');
+  expect(csv.trimEnd().split('\r\n')).toHaveLength(2);
+  // The amount is plain: no thousands separator, and the currency in its own column.
+  expect(csv).toContain('1234.56');
+  expect(csv).not.toContain('1,234.56');
+  expect(csv).toContain('مبيعات');
+  expect(csv).toContain('سالم');
+  expect(csv).not.toContain('طعام');
+  await expect(page.getByTestId('cashbook-export-note')).toContainText('تم تجهيز ملف CSV');
+});
+
+test.describe('the filters at 360px, in Arabic, right to left', () => {
+  test.use({ viewport: { width: 360, height: 640 } });
+
+  test('every filter is on the screen and can be used', async ({ page }) => {
+    await page.goto('/#/cashbook');
+    await expect(page.locator('.qy-cash')).toHaveAttribute('dir', 'rtl');
+    await expect(page.getByTestId('cashbook-filters')).toBeVisible();
+
+    const controls = [
+      'cashbook-filter-kind',
+      'cashbook-filter-category',
+      'cashbook-filter-currency',
+      'cashbook-filter-source',
+      'cashbook-filter-status',
+      'cashbook-filter-period',
+      'cashbook-filter-from',
+      'cashbook-filter-to',
+      'cashbook-filter-text',
+      'cashbook-filter-min',
+      'cashbook-filter-max',
+      'cashbook-filter-reset',
+    ];
+
+    for (const testId of controls) {
+      const control = page.getByTestId(testId);
+      await expect(control, testId + ' is on the screen').toBeVisible();
+      const box = await control.boundingBox();
+      expect(box, testId + ' has a box').not.toBeNull();
+      if (box === null) continue;
+      expect(box.x, testId + ' starts inside the screen').toBeGreaterThanOrEqual(-0.5);
+      expect(box.x + box.width, testId + ' ends inside the screen').toBeLessThanOrEqual(360.5);
+      expect(box.height, testId + ' is tall enough to touch').toBeGreaterThan(0);
+    }
+
+    // Nothing spills sideways: the page is exactly as wide as the phone.
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(1);
+
+    // And a filter typed here really filters.
+    await page.getByTestId('cashbook-currency').selectOption('SAR');
+    await page.getByTestId('cashbook-amount').fill('80');
+    await page.getByTestId('cashbook-category').fill('مبيعات');
+    await page.getByTestId('cashbook-save').click();
+    await page.getByTestId('cashbook-kind-expense').click();
+    await page.getByTestId('cashbook-amount').fill('20');
+    await page.getByTestId('cashbook-category').fill('طعام');
+    await page.getByTestId('cashbook-save').click();
+
+    await page.getByTestId('cashbook-filter-text').fill('طعام');
+    await expect(page.getByTestId(/^cashbook-row-/)).toHaveCount(1);
+    await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('-20');
+  });
 });

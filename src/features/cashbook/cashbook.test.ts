@@ -1,30 +1,42 @@
 import { describe, expect, it } from 'vitest';
-import { createMemoryBackend, defineStore } from '../../lib/storage';
-import { feedOf, currenciesOf, readDraft, totalsFor, type DraftInput } from './selectors';
 import { minor } from '../../domain/money';
-import { cashbookStore, isRowList, type CashRow } from './store';
+import type { CashItem } from '../../domain/types';
+import { createMemoryBackend, defineStore } from '../../lib/storage';
+import {
+  categoriesOf,
+  currenciesOf,
+  feedOf,
+  mergeFeed,
+  readDraft,
+  totalsFor,
+  type DraftInput,
+} from './selectors';
+import { cashbookStore, isRowList, toCashItem, type CashRow } from './store';
 
 const TODAY = '2026-12-23';
 const YESTERDAY = '2026-12-22';
 
-function row(
-  over: Omit<Partial<CashRow>, 'amountMinor'> & {
-    readonly kind: CashRow['kind'];
+function item(
+  over: Omit<Partial<CashItem>, 'amountMinor'> & {
+    readonly kind: CashItem['kind'];
     readonly amountMinor: number;
   },
-): CashRow {
+) {
   return {
     id: over.id ?? 'row-' + Math.random().toString(36).slice(2, 8),
     kind: over.kind,
+    source: over.source ?? 'MANUAL',
     category: over.category ?? 'طعام',
     currency: over.currency ?? 'SAR',
     amountMinor: minor(over.amountMinor),
     dateIso: over.dateIso ?? TODAY,
     note: over.note ?? null,
-    party: over.party ?? null,
+    partyName: over.partyName ?? null,
+    linkedEntryId: over.linkedEntryId ?? null,
     cancelled: over.cancelled ?? false,
-    cancelledAt: over.cancelledAt ?? null,
-  };
+    reference: over.reference ?? null,
+    transactionType: over.transactionType ?? null,
+  } satisfies CashItem;
 }
 
 function draft(over: Partial<DraftInput> = {}): DraftInput {
@@ -40,64 +52,68 @@ function draft(over: Partial<DraftInput> = {}): DraftInput {
   };
 }
 
-describe('the balance is what the rows say', () => {
-  it('adds income and subtracts expense in the same currency', () => {
-    const rows = [row({ kind: 'INCOME', amountMinor: 10_000 }), row({ kind: 'EXPENSE', amountMinor: 3_000 })];
-    expect(totalsFor(rows, 'SAR', TODAY).balanceMinor).toBe(7_000);
+describe('the totals are what the rows say', () => {
+  it('adds income, subtracts expense and reports both sides of the same currency', () => {
+    const items = [
+      item({ kind: 'INCOME', amountMinor: 10_000 }),
+      item({ kind: 'EXPENSE', amountMinor: 3_000 }),
+    ];
+    const totals = totalsFor(items, 'SAR');
+    expect(totals.netMinor).toBe(7_000);
+    expect(totals.inMinor).toBe(10_000);
+    expect(totals.outMinor).toBe(3_000);
+    expect(totals.count).toBe(2);
   });
 
   it('keeps currencies apart instead of adding them together', () => {
-    const rows = [
-      row({ kind: 'INCOME', amountMinor: 10_000, currency: 'SAR' }),
-      row({ kind: 'INCOME', amountMinor: 5_000, currency: 'YER' }),
+    const items = [
+      item({ kind: 'INCOME', amountMinor: 10_000, currency: 'SAR' }),
+      item({ kind: 'INCOME', amountMinor: 5_000, currency: 'YER' }),
     ];
-    expect(totalsFor(rows, 'SAR', TODAY).balanceMinor).toBe(10_000);
-    expect(totalsFor(rows, 'YER', TODAY).balanceMinor).toBe(5_000);
-    expect(currenciesOf(rows)).toEqual(['SAR', 'YER']);
+    expect(totalsFor(items, 'SAR').netMinor).toBe(10_000);
+    expect(totalsFor(items, 'YER').netMinor).toBe(5_000);
+    expect(currenciesOf(items)).toEqual(['SAR', 'YER']);
   });
 
   it('goes negative when the expense is larger, without losing the sign', () => {
-    const rows = [row({ kind: 'EXPENSE', amountMinor: 3_000 })];
-    expect(totalsFor(rows, 'SAR', TODAY).balanceMinor).toBe(-3_000);
+    expect(totalsFor([item({ kind: 'EXPENSE', amountMinor: 3_000 })], 'SAR').netMinor).toBe(-3_000);
   });
 
-  it('counts every day in the balance but only today in today', () => {
-    const rows = [
-      row({ kind: 'INCOME', amountMinor: 10_000, dateIso: YESTERDAY }),
-      row({ kind: 'INCOME', amountMinor: 4_000, dateIso: TODAY }),
-      row({ kind: 'EXPENSE', amountMinor: 1_500, dateIso: TODAY }),
+  it('leaves a cancelled row out of every figure and out of the count', () => {
+    const items = [
+      item({ kind: 'INCOME', amountMinor: 10_000 }),
+      item({ kind: 'EXPENSE', amountMinor: 3_000 }),
+      item({ kind: 'EXPENSE', amountMinor: 9_000, cancelled: true }),
     ];
-    const t = totalsFor(rows, 'SAR', TODAY);
-    expect(t.balanceMinor).toBe(12_500);
-    expect(t.todayInMinor).toBe(4_000);
-    expect(t.todayOutMinor).toBe(1_500);
-    expect(t.todayNetMinor).toBe(2_500);
+    const totals = totalsFor(items, 'SAR');
+    expect(totals.netMinor).toBe(7_000);
+    expect(totals.outMinor).toBe(3_000);
+    expect(totals.count).toBe(2);
   });
 
-  it('leaves a cancelled row out of the balance and out of today', () => {
-    const live = row({ kind: 'EXPENSE', amountMinor: 3_000 });
-    const cancelled = row({ kind: 'EXPENSE', amountMinor: 9_000, cancelled: true, cancelledAt: 1 });
-    const rows = [row({ kind: 'INCOME', amountMinor: 10_000 }), live, cancelled];
-    const t = totalsFor(rows, 'SAR', TODAY);
-    expect(t.balanceMinor).toBe(7_000);
-    expect(t.todayOutMinor).toBe(3_000);
-    expect(t.todayNetMinor).toBe(7_000);
+  it('cancelling an expense raises the net by exactly that amount', () => {
+    const expense = item({ kind: 'EXPENSE', amountMinor: 3_000 });
+    expect(totalsFor([expense], 'SAR').netMinor).toBe(-3_000);
+    expect(totalsFor([{ ...expense, cancelled: true }], 'SAR').netMinor).toBe(0);
   });
 
-  it('cancelling an expense raises the balance by exactly that amount', () => {
-    const expense = row({ kind: 'EXPENSE', amountMinor: 3_000 });
-    const before = totalsFor([expense], 'SAR', TODAY).balanceMinor;
-    const after = totalsFor([{ ...expense, cancelled: true, cancelledAt: 2 }], 'SAR', TODAY).balanceMinor;
-    expect(before).toBe(-3_000);
-    expect(after).toBe(0);
+  it('counts a ledger payment in the currency the ledger recorded, with no conversion', () => {
+    const items = [
+      item({ kind: 'INCOME', amountMinor: 250_000, source: 'AUTO_CUSTOMER', currency: 'EGP' }),
+      item({ kind: 'EXPENSE', amountMinor: 100_000, source: 'AUTO_SUPPLIER', currency: 'EGP' }),
+      item({ kind: 'INCOME', amountMinor: 1_000, currency: 'SAR' }),
+    ];
+    expect(totalsFor(items, 'EGP').netMinor).toBe(150_000);
+    expect(totalsFor(items, 'EGP').count).toBe(2);
+    expect(totalsFor(items, 'SAR').count).toBe(1);
   });
 });
 
 describe('the feed', () => {
   it('prints the amount in the row currency and marks the direction', () => {
     const feed = feedOf([
-      row({ kind: 'INCOME', amountMinor: 10_000 }),
-      row({ kind: 'EXPENSE', amountMinor: 1_234, currency: 'KWD' }),
+      item({ kind: 'INCOME', amountMinor: 10_000 }),
+      item({ kind: 'EXPENSE', amountMinor: 1_234, currency: 'KWD' }),
     ]);
     const inLine = feed.find((line) => line.item.kind === 'INCOME');
     const outLine = feed.find((line) => line.item.kind === 'EXPENSE');
@@ -111,9 +127,9 @@ describe('the feed', () => {
 
   it('puts the newest day first and keeps cancelled rows in the list', () => {
     const feed = feedOf([
-      row({ kind: 'INCOME', amountMinor: 100, dateIso: YESTERDAY }),
-      row({ kind: 'INCOME', amountMinor: 200, dateIso: TODAY }),
-      row({ kind: 'EXPENSE', amountMinor: 50, dateIso: TODAY, cancelled: true, cancelledAt: 3 }),
+      item({ kind: 'INCOME', amountMinor: 100, dateIso: YESTERDAY }),
+      item({ kind: 'INCOME', amountMinor: 200, dateIso: TODAY }),
+      item({ kind: 'EXPENSE', amountMinor: 50, dateIso: TODAY, cancelled: true }),
     ]);
     expect(feed[0]?.item.dateIso).toBe(TODAY);
     expect(feed[1]?.item.dateIso).toBe(TODAY);
@@ -122,8 +138,35 @@ describe('the feed', () => {
   });
 
   it('carries the party into the field the rest of the app reads', () => {
-    const feed = feedOf([row({ kind: 'INCOME', amountMinor: 100, party: 'سالم' })]);
+    const feed = feedOf([item({ kind: 'INCOME', amountMinor: 100, partyName: 'سالم' })]);
     expect(feed[0]?.item.partyName).toBe('سالم');
+  });
+
+  it('reads the ledger rows above the typed rows of the same day, and keeps both', () => {
+    const typed = [item({ kind: 'EXPENSE', amountMinor: 100, category: 'طعام' })];
+    const ledger = [
+      item({
+        kind: 'INCOME',
+        amountMinor: 500,
+        category: 'تحصيل عملاء',
+        source: 'AUTO_CUSTOMER',
+        linkedEntryId: 'e1',
+      }),
+    ];
+    const feed = feedOf(mergeFeed(typed, ledger));
+    expect(feed).toHaveLength(2);
+    expect(feed[0]?.item.source).toBe('AUTO_CUSTOMER');
+    expect(feed[1]?.item.category).toBe('طعام');
+  });
+
+  it('lists the category names the feed holds, once each, in the order they appear', () => {
+    expect(
+      categoriesOf([
+        item({ kind: 'INCOME', amountMinor: 1, category: 'مبيعات' }),
+        item({ kind: 'EXPENSE', amountMinor: 1, category: 'طعام' }),
+        item({ kind: 'EXPENSE', amountMinor: 1, category: 'مبيعات' }),
+      ]),
+    ).toEqual(['مبيعات', 'طعام']);
   });
 });
 
@@ -151,9 +194,19 @@ describe('a save refuses what it cannot store', () => {
     expect(readDraft(draft({ dateIso: '2026-12-24' }), TODAY)).toEqual({ ok: false, reason: 'future' });
   });
 
+  it('refuses a category name the ledger owns, in either book mode and whatever the spacing', () => {
+    for (const category of ['تحصيل عملاء', ' تحصيل  عملاء ', 'سداد موردين', 'تحصيل ديون', 'سداد ديون']) {
+      expect(readDraft(draft({ category }), TODAY)).toEqual({ ok: false, reason: 'reserved' });
+    }
+  });
+
+  it('still accepts a category that only looks like one of them', () => {
+    expect(readDraft(draft({ category: 'تحصيل' }), TODAY).ok).toBe(true);
+    expect(readDraft(draft({ category: 'تحصيل عملاء جملة' }), TODAY).ok).toBe(true);
+  });
+
   it('accepts today itself', () => {
-    const result = readDraft(draft({ dateIso: TODAY }), TODAY);
-    expect(result.ok).toBe(true);
+    expect(readDraft(draft({ dateIso: TODAY }), TODAY).ok).toBe(true);
   });
 });
 
@@ -162,16 +215,25 @@ describe('the store', () => {
     const backend = createMemoryBackend();
     const store = defineStore<CashRow[]>(
       'qy.cashbook.entries',
-      {
-        version: 1,
-        initial: () => [],
-        validate: isRowList,
-      },
+      { version: 1, initial: () => [], validate: isRowList },
       backend,
     );
 
     expect(store.get()).toEqual([]);
-    const saved = [row({ kind: 'INCOME', amountMinor: 500 })];
+    const saved: CashRow[] = [
+      {
+        id: 'row-1',
+        kind: 'INCOME',
+        category: 'مبيعات',
+        currency: 'SAR',
+        amountMinor: minor(500),
+        dateIso: TODAY,
+        note: null,
+        party: null,
+        cancelled: false,
+        cancelledAt: null,
+      },
+    ];
     store.set(saved);
     expect(store.get()).toEqual(saved);
 
@@ -183,24 +245,34 @@ describe('the store', () => {
   it('is the store the screen writes through, on its own key', () => {
     expect(cashbookStore.key).toBe('qy.cashbook.entries');
   });
+
+  it('maps a stored row to the feed shape with the source the merchant typed it under', () => {
+    const mapped = toCashItem({
+      id: 'row-1',
+      kind: 'EXPENSE',
+      category: 'طعام',
+      currency: 'SAR',
+      amountMinor: minor(1_000),
+      dateIso: TODAY,
+      note: 'غداء',
+      party: 'سالم',
+      cancelled: false,
+      cancelledAt: null,
+    });
+    expect(mapped.source).toBe('MANUAL');
+    expect(mapped.partyName).toBe('سالم');
+    expect(mapped.linkedEntryId).toBeNull();
+  });
 });
 
 describe('the feed order', () => {
   it('puts the newest day first and, within one day, the row written last first', () => {
-    const base = {
-      kind: 'EXPENSE' as const,
-      currency: 'SAR',
-      note: null,
-      party: null,
-      cancelled: false,
-      cancelledAt: null,
-    };
-    const rows: CashRow[] = [
-      { ...base, id: 'a', category: 'أول', amountMinor: minor(100), dateIso: '2026-12-20' },
-      { ...base, id: 'b', category: 'ثاني', amountMinor: minor(200), dateIso: '2026-12-22' },
-      { ...base, id: 'c', category: 'ثالث', amountMinor: minor(300), dateIso: '2026-12-20' },
-      { ...base, id: 'd', category: 'رابع', amountMinor: minor(400), dateIso: '2026-12-21' },
+    const items: CashItem[] = [
+      item({ id: 'a', kind: 'EXPENSE', amountMinor: 100, category: 'أول', dateIso: '2026-12-20' }),
+      item({ id: 'b', kind: 'EXPENSE', amountMinor: 200, category: 'ثاني', dateIso: '2026-12-22' }),
+      item({ id: 'c', kind: 'EXPENSE', amountMinor: 300, category: 'ثالث', dateIso: '2026-12-20' }),
+      item({ id: 'd', kind: 'EXPENSE', amountMinor: 400, category: 'رابع', dateIso: '2026-12-21' }),
     ];
-    expect(feedOf(rows).map((line) => line.item.category)).toEqual(['ثاني', 'رابع', 'ثالث', 'أول']);
+    expect(feedOf(items).map((line) => line.item.category)).toEqual(['ثاني', 'رابع', 'ثالث', 'أول']);
   });
 });

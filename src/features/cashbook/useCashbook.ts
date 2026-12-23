@@ -1,36 +1,48 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CashKind } from '../../domain/types';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { CashKind, CashItem } from '../../domain/types';
 import type { StoreReadState } from '../../lib/storage';
 import { todayIso } from '../../lib/dates';
 import { newId } from '../../lib/ids';
-import { cashbookStore, type CashRow } from './store';
+import { cashbookStore, toCashItem, type CashRow } from './store';
 import { rememberCurrency } from './currency';
-import { readDraft, type DraftInput, type DraftResult } from './selectors';
+import { mergeFeed, readDraft, type DraftInput, type DraftResult } from './selectors';
+import { readLedgerItems } from './ledgerRows';
+import { closingsStore, recordClosing, reviseClosing, type CloseOutcome, type DailyClosing } from './closing';
 
 /** How long the undo offer stands after a cancel. The original app gives the same ten seconds. */
 export const UNDO_WINDOW_MS = 10_000;
 
 /**
- * The book as the screen sees it: the stored rows, what the last read found, and the two writes the screen may
- * make. A write goes through readDraft() first, so a refusal reaches the screen as a field name and nothing
- * half-written is stored. There is no edit: the contract corrects a row by cancelling it and recording a new one.
+ * The book as the screen sees it: the typed rows, the ledger's payments mirrored in, what the last read found, the
+ * closings, and the writes the screen may make.
+ *
+ * A write goes through readDraft() first, so a refusal reaches the screen as a field name and nothing half-written
+ * is stored. There is no edit: the contract corrects a row by cancelling it and recording a new one. A closing is
+ * the same shape of promise: a correction is a new revision with a reason, never an overwrite.
  */
 export interface CashbookApi {
   readonly rows: readonly CashRow[];
+  /** Typed rows and the ledger's payments, ready for the feed, the filters and the totals. */
+  readonly items: readonly CashItem[];
   readonly today: string;
   /** 'absent' is a book nobody has written yet, 'ok' a readable one, 'unreadable' a payload we cannot trust. */
   readonly readState: StoreReadState;
   /** The row whose cancel can still be undone, or null once the window has passed or it was undone. */
   readonly undoableId: string | null;
+  readonly closings: readonly DailyClosing[];
   add(input: DraftInput): DraftResult;
   cancel(id: string): void;
   undoCancel(): void;
   dismissUndo(): void;
+  closeDay(day: string, currency: string, countedText: string, note: string): CloseOutcome;
+  reviseDay(day: string, currency: string, countedText: string, note: string, reason: string): CloseOutcome;
 }
 
 export function useCashbook(): CashbookApi {
   const [rows, setRows] = useState<readonly CashRow[]>(() => cashbookStore.get());
   const [readState, setReadState] = useState<StoreReadState>(() => cashbookStore.readState());
+  const [closings, setClosings] = useState<readonly DailyClosing[]>(() => closingsStore.get());
+  const [ledger, setLedger] = useState<readonly CashItem[]>(() => readLedgerItems());
   const [undoableId, setUndoableId] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -45,6 +57,32 @@ export function useCashbook(): CashbookApi {
     return unsubscribe;
   }, [sync]);
 
+  useEffect(() => {
+    const unsubscribe = closingsStore.subscribe(() => setClosings(closingsStore.get()));
+    setClosings(closingsStore.get());
+    return unsubscribe;
+  }, []);
+
+  /**
+   * The ledger's rows, re-read when this tab comes back into view.
+   *
+   * The contract gives this folder no subscription to the debts store (only its selectors), so a payment recorded
+   * in the debts screen is picked up when the cashbook mounts again or when the window is focused. A stale list
+   * would be a stale figure, so the read is repeated rather than cached across a focus change.
+   */
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const refresh = () => setLedger(readLedgerItems());
+    window.addEventListener('focus', refresh);
+    window.addEventListener('storage', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('storage', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, []);
+
   const clearTimer = useCallback(() => {
     if (timer.current !== null) {
       clearTimeout(timer.current);
@@ -55,6 +93,8 @@ export function useCashbook(): CashbookApi {
   useEffect(() => clearTimer, [clearTimer]);
 
   const today = todayIso();
+
+  const items = useMemo(() => mergeFeed(rows.map(toCashItem), ledger), [rows, ledger]);
 
   const add = useCallback((input: DraftInput): DraftResult => {
     const result = readDraft(input, todayIso());
@@ -117,7 +157,40 @@ export function useCashbook(): CashbookApi {
     setUndoableId(null);
   }, [clearTimer]);
 
-  return { rows, today, readState, undoableId, add, cancel, undoCancel, dismissUndo };
+  /**
+   * Closing a day on figures the app could not read would be a closing on a zero it invented, so an unreadable book
+   * refuses the closing the same way it refuses the ordinary save.
+   */
+  const closeDay = useCallback(
+    (day: string, currency: string, countedText: string, note: string): CloseOutcome => {
+      if (cashbookStore.readState() === 'unreadable') return { ok: false, reason: 'unreadable' };
+      return recordClosing({ day, currency, countedText, note, items, today: todayIso() });
+    },
+    [items],
+  );
+
+  const reviseDay = useCallback(
+    (day: string, currency: string, countedText: string, note: string, reason: string): CloseOutcome => {
+      if (cashbookStore.readState() === 'unreadable') return { ok: false, reason: 'unreadable' };
+      return reviseClosing({ day, currency, countedText, note, reason, items, today: todayIso() });
+    },
+    [items],
+  );
+
+  return {
+    rows,
+    items,
+    today,
+    readState,
+    undoableId,
+    closings,
+    add,
+    cancel,
+    undoCancel,
+    dismissUndo,
+    closeDay,
+    reviseDay,
+  };
 }
 
 export type { CashKind };

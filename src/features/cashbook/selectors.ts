@@ -1,62 +1,69 @@
-import type { CashKind, CashItem } from '../../domain/types';
+import type { CashItem, CashKind } from '../../domain/types';
 import { addAmounts, formatIn, minor, parseAmountIn, subtractAmounts, type Minor } from '../../domain/money';
 import { isFuture, isIsoDate } from '../../lib/dates';
-import { toCashItem, type CashRow } from './store';
+import { isReservedCategory } from './reserved';
 
 /**
- * Every figure the cashbook shows is computed here from the stored rows, never kept beside them. A cancelled row
- * stays in the book (the ledger rule: a mistake is cancelled, not deleted) and is left out of every total.
+ * Every figure the cashbook shows is computed here from the rows, never kept beside them.
+ *
+ * The rows are `CashItem`s: a row the merchant typed, or a payment the ledger recorded and the cashbook mirrors
+ * (see ledgerRows.ts). Nothing in this file knows which is which except where it has to: a cancelled row stays in
+ * the book (the ledger rule: a mistake is cancelled, not deleted) and is left out of every total.
  */
 
 export interface CurrencyTotals {
   readonly currency: string;
-  readonly balanceMinor: Minor;
-  readonly todayInMinor: Minor;
-  readonly todayOutMinor: Minor;
-  readonly todayNetMinor: Minor;
+  readonly netMinor: Minor;
+  readonly inMinor: Minor;
+  readonly outMinor: Minor;
+  readonly count: number;
 }
 
 /** The rows a total may count: everything that was not cancelled. */
-export function liveRows(rows: readonly CashRow[]): readonly CashRow[] {
-  return rows.filter((row) => !row.cancelled);
+export function liveItems(items: readonly CashItem[]): readonly CashItem[] {
+  return items.filter((item) => !item.cancelled);
 }
 
-/** The currencies the book actually holds, in the order they first appear. */
-export function currenciesOf(rows: readonly CashRow[]): readonly string[] {
+/** The currencies the rows actually hold, in the order they first appear. */
+export function currenciesOf(items: readonly CashItem[]): readonly string[] {
   const seen: string[] = [];
-  for (const row of rows) if (!seen.includes(row.currency)) seen.push(row.currency);
+  for (const item of items) if (!seen.includes(item.currency)) seen.push(item.currency);
+  return seen;
+}
+
+/** The category names the rows hold, in the order they first appear, for the feed's category filter. */
+export function categoriesOf(items: readonly CashItem[]): readonly string[] {
+  const seen: string[] = [];
+  for (const item of items) if (!seen.includes(item.category)) seen.push(item.category);
   return seen;
 }
 
 /**
- * Balance and today's figures for one currency.
+ * What the given rows add up to in one currency.
  *
- * Balance is income minus expense over the whole book. Today is the same subtraction limited to rows dated
- * today, and the two sides are reported separately as well so a merchant can see what came in and what went out
- * rather than only the difference.
+ * The three figures are the same money seen three ways: what came in, what went out, and the difference. They are
+ * computed over the rows the caller passes, so a filtered view can never show an unfiltered figure: the screen
+ * passes what the filter kept. A cancelled row is left out; the count is the live rows the figures came from.
  */
-export function totalsFor(rows: readonly CashRow[], currency: string, today: string): CurrencyTotals {
-  let balance: Minor = minor(0);
-  let todayIn: Minor = minor(0);
-  let todayOut: Minor = minor(0);
+export function totalsFor(items: readonly CashItem[], currency: string): CurrencyTotals {
+  let net: Minor = minor(0);
+  let inMinor: Minor = minor(0);
+  let outMinor: Minor = minor(0);
+  let count = 0;
 
-  for (const row of liveRows(rows)) {
-    if (row.currency !== currency) continue;
-    const signed = row.kind === 'INCOME' ? row.amountMinor : subtractAmounts(minor(0), row.amountMinor);
-    balance = addAmounts(balance, signed);
-    if (row.dateIso === today) {
-      if (row.kind === 'INCOME') todayIn = addAmounts(todayIn, row.amountMinor);
-      else todayOut = addAmounts(todayOut, row.amountMinor);
+  for (const item of liveItems(items)) {
+    if (item.currency !== currency) continue;
+    count += 1;
+    if (item.kind === 'INCOME') {
+      inMinor = addAmounts(inMinor, item.amountMinor);
+      net = addAmounts(net, item.amountMinor);
+    } else {
+      outMinor = addAmounts(outMinor, item.amountMinor);
+      net = subtractAmounts(net, item.amountMinor);
     }
   }
 
-  return {
-    currency,
-    balanceMinor: balance,
-    todayInMinor: todayIn,
-    todayOutMinor: todayOut,
-    todayNetMinor: subtractAmounts(todayIn, todayOut),
-  };
+  return { currency, netMinor: net, inMinor, outMinor, count };
 }
 
 /** One line of the feed, printed the way the app prints money. */
@@ -66,25 +73,39 @@ export interface FeedLine {
   readonly signedText: string;
 }
 
-/** The feed, newest day first and, within a day, newest row first. Cancelled rows stay visible and are marked. */
-export function feedOf(rows: readonly CashRow[]): readonly FeedLine[] {
-  // Newest day first and, on the same day, the row written last first: a merchant reads the top of the feed as what
-  // just happened, so two rows typed in one sitting must not come back in the order they were typed.
-  const ordered = rows
-    .map((row, index) => ({ row, index }))
+/**
+ * The feed, newest day first and, within a day, the row that joined the book last first.
+ *
+ * A mirrored ledger payment joins after the typed rows (see mergeFeed), so on a day where both happened the
+ * ledger's collections and supplier payments read above what was typed by hand, newest entry first, and the typed
+ * rows keep the order they were written in. Cancelled rows stay visible and are marked.
+ */
+export function feedOf(items: readonly CashItem[]): readonly FeedLine[] {
+  const ordered = items
+    .map((item, index) => ({ item, index }))
     .sort((a, b) =>
-      a.row.dateIso === b.row.dateIso ? b.index - a.index : a.row.dateIso < b.row.dateIso ? 1 : -1,
+      a.item.dateIso === b.item.dateIso ? b.index - a.index : a.item.dateIso < b.item.dateIso ? 1 : -1,
     )
-    .map((entry) => entry.row);
-  return ordered.map((row) => {
-    const item = toCashItem(row);
-    const amountText = formatIn(row.currency, row.amountMinor);
+    .map((entry) => entry.item);
+  return ordered.map((item) => {
+    const amountText = formatIn(item.currency, item.amountMinor);
     return {
       item,
       amountText,
-      signedText: (row.kind === 'INCOME' ? '+' : '−') + amountText,
+      signedText: (item.kind === 'INCOME' ? '+' : '−') + amountText,
     };
   });
+}
+
+/**
+ * The two sources of rows, in the order the feed reads them.
+ *
+ * Typed rows come first because they are the book's own order (the newest typed row is last in it), and the
+ * ledger's rows are appended, which is what puts them at the top of their day. The merge is here rather than in
+ * the screen so the unit tests and the browser see the same feed.
+ */
+export function mergeFeed(typed: readonly CashItem[], ledger: readonly CashItem[]): readonly CashItem[] {
+  return [...typed, ...ledger];
 }
 
 export interface DraftInput {
@@ -110,11 +131,14 @@ export type DraftResult =
         readonly dateIso: string;
       };
     }
-  | { readonly ok: false; readonly reason: 'amount' | 'category' | 'date' | 'future' };
+  | { readonly ok: false; readonly reason: 'amount' | 'category' | 'reserved' | 'date' | 'future' };
 
 /**
  * What a save is allowed to write. Every refusal names the field it came from so the screen can say which one,
  * and nothing is defaulted or rounded: an amount the currency cannot hold is refused, not trimmed.
+ *
+ * A category the ledger owns is refused too: the reserved names are how a payment the ledger recorded appears in
+ * the cashbook, and a typed row carrying one would make two different kinds of money look the same.
  */
 export function readDraft(input: DraftInput, today: string): DraftResult {
   const amountMinor = parseAmountIn(input.currency, input.amountText.trim());
@@ -122,6 +146,7 @@ export function readDraft(input: DraftInput, today: string): DraftResult {
 
   const category = input.category.trim();
   if (category.length === 0) return { ok: false, reason: 'category' };
+  if (isReservedCategory(category)) return { ok: false, reason: 'reserved' };
 
   const dateIso = input.dateIso.trim();
   if (!isIsoDate(dateIso)) return { ok: false, reason: 'date' };
