@@ -140,7 +140,8 @@ test.describe('the app is the Compose app', () => {
   test('a card is a 22px surface with a hairline border', async ({ page }) => {
     await seed(page);
     await page.goto('/#/');
-    const card = page.locator('.qy-summary').first();
+    // The summary card is the one card with a colour edge: it keeps its own test id, and the shell is the shared one.
+    const card = page.getByTestId('home-card-teal');
     await expect(card).toBeVisible();
     const style = await card.evaluate((element) => {
       const computed = getComputedStyle(element);

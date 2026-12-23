@@ -95,9 +95,9 @@ export function StatisticsCard({
   const title = business ? tx('home.statsTitle') : tx('home.statsPersonalTitle');
 
   return (
-    <section className="qy-surface qy-stack" data-testid="home-stats" data-variant={variant}>
-      <div className="qy-card-head">
-        <h2 className="qy-card-head__title">{title}</h2>
+    <section className="qy-card" data-testid="home-stats" data-variant={variant}>
+      <div className="qy-card__head">
+        <h2 className="qy-card__title">{title}</h2>
       </div>
       {business ? null : (
         <div className="qy-seg" role="group" aria-label={title}>
@@ -123,25 +123,29 @@ export function StatisticsCard({
       {rows.length === 0 ? (
         // A period with no movement is a zero in the book's currency, not an empty screen: the figure the merchant
         // came to read stays where it always is.
-        <div className="qy-stats" data-testid="home-stats-row">
-          <span className="qy-stats__currency">{currencyLabel(emptyCurrency)}</span>
-          {figures.map((figure) => (
-            <div className="qy-stats__figure" key={figure.key}>
-              <span className="qy-caption">{tx(figure.key)}</span>
-              <span className="qy-amount">{formatIn(emptyCurrency, 0 as Minor)}</span>
-            </div>
-          ))}
+        <div className="qy-stack" data-testid="home-stats-row">
+          <span className="qy-caption">{currencyLabel(emptyCurrency)}</span>
+          <div className="qy-cells qy-cells--two">
+            {figures.map((figure) => (
+              <div className="qy-cell" key={figure.key}>
+                <span className="qy-cell__label">{tx(figure.key)}</span>
+                <span className="qy-cell__value">{formatIn(emptyCurrency, 0 as Minor)}</span>
+              </div>
+            ))}
+          </div>
         </div>
       ) : (
         rows.map((row) => (
-          <div className="qy-stats" key={row.currency} data-testid="home-stats-row">
-            <span className="qy-stats__currency">{currencyLabel(row.currency)}</span>
-            {figures.map((figure) => (
-              <div className="qy-stats__figure" key={figure.key}>
-                <span className="qy-caption">{tx(figure.key)}</span>
-                <strong className="qy-stats__value">{formatIn(row.currency, figure.value(row))}</strong>
-              </div>
-            ))}
+          <div className="qy-stack" key={row.currency} data-testid="home-stats-row">
+            <span className="qy-caption">{currencyLabel(row.currency)}</span>
+            <div className="qy-cells qy-cells--two">
+              {figures.map((figure) => (
+                <div className="qy-cell" key={figure.key}>
+                  <span className="qy-cell__label">{tx(figure.key)}</span>
+                  <span className="qy-cell__value">{formatIn(row.currency, figure.value(row))}</span>
+                </div>
+              ))}
+            </div>
           </div>
         ))
       )}

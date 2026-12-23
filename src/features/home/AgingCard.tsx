@@ -138,9 +138,9 @@ export function AgingCard({
   const report = agingReport(debts, currency, today);
 
   return (
-    <section className="qy-surface qy-surface--amber qy-stack" data-testid="home-aging">
-      <div className="qy-card-head">
-        <h2 className="qy-card-head__title">{tx('home.agingTitle')}</h2>
+    <section className="qy-card" data-testid="home-aging">
+      <div className="qy-card__head">
+        <h2 className="qy-card__title">{tx('home.agingTitle')}</h2>
         {currencies.length > 1 ? (
           <select
             className="qy-select qy-select--sm"
@@ -165,20 +165,20 @@ export function AgingCard({
         <p className="qy-hollow__body">{tx('home.agingNoDebts')}</p>
       ) : (
         <>
-          <div className="qy-aging__summary">
-            <div>
-              <span className="qy-caption">{tx('home.agingRecent')}</span>
-              <strong className="qy-aging__figure">
-                {formatIn(currency, report.recent)} {currencyLabel(currency)}
-              </strong>
+          <div className="qy-cells">
+            <div className="qy-cell">
+              <span className="qy-cell__label">{tx('home.agingRecent')}</span>
+              <span className="qy-cell__value">
+                {formatIn(currency, report.recent)}
+                <small>{currencyLabel(currency)}</small>
+              </span>
             </div>
-            <div>
-              <span className="qy-caption">{tx('home.agingOld')}</span>
-              <strong className="qy-aging__figure">
-                {report.old === 0
-                  ? tx('home.agingNone')
-                  : `${formatIn(currency, report.old)} ${currencyLabel(currency)}`}
-              </strong>
+            <div className="qy-cell">
+              <span className="qy-cell__label">{tx('home.agingOld')}</span>
+              <span className="qy-cell__value">
+                {report.old === 0 ? tx('home.agingNone') : formatIn(currency, report.old)}
+                {report.old === 0 ? null : <small>{currencyLabel(currency)}</small>}
+              </span>
             </div>
           </div>
 
@@ -202,8 +202,9 @@ export function AgingCard({
                     <span className="qy-aging__fill" style={{ inlineSize: line.share + '%' }} />
                   </span>
                   <span className="qy-aging__count">{String(line.count)}</span>
-                  <span className="qy-aging__amount">
-                    {formatIn(currency, line.total)} {currencyLabel(currency)}
+                  <span className="qy-aging__amount qy-cell__value">
+                    {formatIn(currency, line.total)}
+                    <small>{currencyLabel(currency)}</small>
                   </span>
                 </button>
                 {open === line.bucket ? (
@@ -220,11 +221,12 @@ export function AgingCard({
             ))}
           </ul>
 
-          <div className="qy-aging__total">
-            <span>{tx('home.agingTotal')}</span>
-            <strong>
-              {formatIn(currency, report.total)} {currencyLabel(currency)}
-            </strong>
+          <div className="qy-row qy-aging__total">
+            <span className="qy-caption">{tx('home.agingTotal')}</span>
+            <span className="qy-cell__value">
+              {formatIn(currency, report.total)}
+              <small>{currencyLabel(currency)}</small>
+            </span>
           </div>
 
           {report.lines.some((line) => line.bucket === 'unknown') ? (

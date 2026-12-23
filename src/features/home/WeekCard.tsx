@@ -108,23 +108,23 @@ export function WeekCard({
     : customersWithDebtCount(debtors) + ' · ' + suppliersWithDebtCount(creditors);
 
   return (
-    <section className="qy-surface qy-stack" data-testid="home-week">
-      <div className="qy-card-head">
-        <h2 className="qy-card-head__title">
+    <section className="qy-card" data-testid="home-week">
+      <div className="qy-card__head">
+        <h2 className="qy-card__title">
           {tx('home.weekTitle') + (showCurrency ? ' · ' + currencyLabel(currency) : '')}
         </h2>
       </div>
       <p className="qy-caption" data-testid="home-week-people">
         {subtitle}
       </p>
-      <div className="qy-week__tiles">
-        <div className="qy-week__tile qy-week__tile--teal" data-testid="home-week-debtors">
-          <span className="qy-caption">{tx(personal ? 'home.weekDebtorsPersonal' : 'home.weekDebtorsBusiness')}</span>
-          <strong className="qy-week__count">{String(debtors)}</strong>
+      <div className="qy-cells">
+        <div className="qy-cell" data-testid="home-week-debtors">
+          <span className="qy-cell__label">{tx(personal ? 'home.weekDebtorsPersonal' : 'home.weekDebtorsBusiness')}</span>
+          <span className="qy-cell__value">{String(debtors)}</span>
         </div>
-        <div className="qy-week__tile qy-week__tile--rust" data-testid="home-week-creditors">
-          <span className="qy-caption">{tx(personal ? 'home.weekCreditorsPersonal' : 'home.weekCreditorsBusiness')}</span>
-          <strong className="qy-week__count">{String(creditors)}</strong>
+        <div className="qy-cell" data-testid="home-week-creditors">
+          <span className="qy-cell__label">{tx(personal ? 'home.weekCreditorsPersonal' : 'home.weekCreditorsBusiness')}</span>
+          <span className="qy-cell__value">{String(creditors)}</span>
         </div>
       </div>
       <div className="qy-week__legend">

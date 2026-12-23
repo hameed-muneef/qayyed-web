@@ -10,20 +10,23 @@
   flex-direction: column;
 }
 
+/* Off-screen without pushing the page sideways: a huge inline offset grew the document's scroll width at a
+   doubled text size, which showed as a horizontal scroll on a screen with nothing to scroll to. */
 .qy-skip {
   position: absolute;
-  inset-inline-start: -9999px;
-  top: 0;
+  inset-block-start: 0;
+  inset-inline-start: 0;
   z-index: var(--qy-z-skip);
   padding: var(--qy-s-2) var(--qy-s-3);
   border-end-start-radius: var(--qy-r-sm);
   background: var(--qy-surface);
   color: var(--qy-text);
   font-weight: var(--qy-fw-bold);
+  transform: translateY(-200%);
 }
 
 .qy-skip:focus {
-  inset-inline-start: var(--qy-s-2);
+  transform: none;
 }
 
 /* ---- Top bar -------------------------------------------------------------------------------- */
@@ -155,6 +158,9 @@
   /* minmax(0, 1fr), not 1fr: a grid column's automatic minimum is its content, so a long Arabic label at
      a large font scale pushed the bar wider than the screen and shoved the last tab out of view. */
   grid-auto-columns: minmax(0, 1fr);
+  /* A grid container's automatic minimum is its content: five pills at a doubled text size made the bar's
+     min-content wider than the screen, and a fixed bar wider than the screen zooms the whole page out. */
+  min-inline-size: 0;
   background: var(--qy-nav-bg);
   border-top: 1px solid var(--qy-nav-border);
   box-shadow: var(--qy-shadow-nav);

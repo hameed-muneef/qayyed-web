@@ -64,6 +64,7 @@ function SummaryCard({
   tone,
   label,
   glyph,
+  actionLabel,
   rows,
   bookCurrency,
   none,
@@ -76,6 +77,8 @@ function SummaryCard({
   readonly tone: 'teal' | 'rust';
   readonly label: string;
   readonly glyph: ReactNode;
+  /** The word on the card's one action: the same shape on every card, so the page reads as one page. */
+  readonly actionLabel: string;
   readonly rows: readonly CurrencyTotal[];
   readonly bookCurrency: string;
   /** What the foot says when nothing is open: a word, not a zero. */
@@ -93,38 +96,36 @@ function SummaryCard({
   const rest = rows.slice(1);
   const invoices = rows.reduce((sum, row) => sum + row.count, 0);
   return (
-    <section className={'qy-summary qy-summary--' + tone} data-testid={'home-card-' + tone}>
-      <div className="qy-summary__head">
-        <span className="qy-summary__glyph" aria-hidden="true">
+    <section className={'qy-card qy-card--' + tone} data-testid={'home-card-' + tone}>
+      <div className="qy-card__head">
+        <h2 className="qy-card__title">{label}</h2>
+        <Link to="/debts" className="qy-card__action" aria-label={label}>
           {glyph}
-        </span>
-        <span className="qy-summary__label">{label}</span>
+          <span>{actionLabel}</span>
+        </Link>
       </div>
-      <div className="qy-summary__figure">
-        <p className="qy-summary__amount">
-          {formatIn(first.currency, first.total)}
-          <small>{currencyLabel(first.currency)}</small>
-        </p>
-        <p className="qy-summary__foot">{openCountText(invoices, many, one, two, none)}</p>
-      </div>
-      {held.length === 0 ? null : (
-        <ul className="qy-summary__held" data-testid={'home-held-' + tone}>
-          <li className="qy-summary__heldhead">{heldLabel}</li>
-          {held.map((row) => (
-            <li key={row.currency} className="qy-summary__line">
-              <span>
-                {formatIn(row.currency, row.total)} {currencyLabel(row.currency)}
-              </span>
+      <span className="qy-figure">
+        <span className="qy-figure__value">{formatIn(first.currency, first.total)}</span>
+        <small className="qy-figure__cur">{currencyLabel(first.currency)}</small>
+      </span>
+      <p className="qy-caption">{openCountText(invoices, many, one, two, none)}</p>
+      {rest.length === 0 ? null : (
+        <ul className="qy-lines">
+          {rest.map((row) => (
+            <li key={row.currency} className="qy-row">
+              <span className="qy-caption">{currencyLabel(row.currency)}</span>
+              <span className="qy-cell__value">{formatIn(row.currency, row.total)}</span>
             </li>
           ))}
         </ul>
       )}
-      {rest.length === 0 ? null : (
-        <ul className="qy-summary__lines">
-          {rest.map((row) => (
-            <li key={row.currency} className="qy-summary__line">
-              <span>{formatIn(row.currency, row.total)}</span>
-              <span>{currencyLabel(row.currency)}</span>
+      {held.length === 0 ? null : (
+        <ul className="qy-lines" data-testid={'home-held-' + tone}>
+          <li className="qy-caption">{heldLabel}</li>
+          {held.map((row) => (
+            <li key={row.currency} className="qy-row">
+              <span className="qy-caption">{currencyLabel(row.currency)}</span>
+              <span className="qy-cell__value">{formatIn(row.currency, row.total)}</span>
             </li>
           ))}
         </ul>
@@ -153,16 +154,16 @@ function CashCard({
     // A book with no rows still has a balance: zero, in the book's own currency.
     const list = seen.length === 0 ? [bookCurrency] : seen;
     return list.filter((currency) => currency !== '').map((currency) => totalsFor(rows, currency, today));
-  }, [rows, today]);
+  }, [rows, today, bookCurrency]);
 
   return (
-    <section className="qy-surface qy-stack" data-testid="home-cash">
-      <div className="qy-card-head">
-        <h2 className="qy-card-head__title">
+    <section className="qy-card" data-testid="home-cash">
+      <div className="qy-card__head">
+        <h2 className="qy-card__title">
           {unreadable ? tx('home.statsCashUnreadable') : tx('nav.cashbook')}
         </h2>
         {unreadable ? null : (
-          <Link to="/cashbook" className="qy-btn qy-btn--ghost qy-btn--sm">
+          <Link to="/cashbook" className="qy-card__action">
             {tx('home.openCash')}
           </Link>
         )}
@@ -175,20 +176,29 @@ function CashCard({
           </Link>
         </>
       ) : (
-        <ul className="qy-summary__lines">
-          {totals.map((total) => (
-            <li key={total.currency} className="qy-summary__line" data-testid={'home-cash-' + total.currency}>
-              <span>
-                {formatIn(total.currency, total.balanceMinor)} {currencyLabel(total.currency)}
-              </span>
-              <span className="qy-caption">
-                {tx('home.cashToday')} {formatIn(total.currency, total.todayNetMinor)} · {tx('home.cashIn')}{' '}
-                {formatIn(total.currency, total.todayInMinor)} · {tx('home.cashOut')}{' '}
-                {formatIn(total.currency, total.todayOutMinor)}
-              </span>
-            </li>
-          ))}
-        </ul>
+        totals.map((total) => (
+          <div className="qy-stack" key={total.currency} data-testid={'home-cash-' + total.currency}>
+            <span className="qy-figure">
+              <span className="qy-figure__value">{formatIn(total.currency, total.balanceMinor)}</span>
+              <small className="qy-figure__cur">{currencyLabel(total.currency)}</small>
+            </span>
+            {/* Three equal cells, not one stacked sentence: today's net, what came in and what went out. */}
+            <div className="qy-cells">
+              <div className="qy-cell">
+                <span className="qy-cell__label">{tx('home.cashToday')}</span>
+                <span className="qy-cell__value">{formatIn(total.currency, total.todayNetMinor)}</span>
+              </div>
+              <div className="qy-cell">
+                <span className="qy-cell__label">{tx('home.cashIn')}</span>
+                <span className="qy-cell__value">{formatIn(total.currency, total.todayInMinor)}</span>
+              </div>
+              <div className="qy-cell">
+                <span className="qy-cell__label">{tx('home.cashOut')}</span>
+                <span className="qy-cell__value">{formatIn(total.currency, total.todayOutMinor)}</span>
+              </div>
+            </div>
+          </div>
+        ))
       )}
     </section>
   );
@@ -220,18 +230,19 @@ function NetCard({
   }, [receivable, payable, bookCurrency]);
 
   return (
-    <section className="qy-surface qy-stack" data-testid="home-net">
-      <div className="qy-card-head">
-        <h2 className="qy-card-head__title">{tx('home.netTitle')}</h2>
+    <section className="qy-card" data-testid="home-net">
+      <div className="qy-card__head">
+        <h2 className="qy-card__title">{tx('home.netTitle')}</h2>
       </div>
-      <ul className="qy-summary__lines">
+      <ul className="qy-lines">
         {rows.map((row) => (
-          <li key={row.currency} className="qy-summary__line" data-testid={'home-net-' + row.currency}>
-            <span>
-              {formatIn(row.currency, Math.abs(row.net) as Minor)} {currencyLabel(row.currency)}
-            </span>
+          <li key={row.currency} className="qy-row" data-testid={'home-net-' + row.currency}>
             <span className="qy-caption">
               {row.net === 0 ? tx('home.netEven') : row.net > 0 ? tx('home.netMine') : tx('home.netOwed')}
+            </span>
+            <span className="qy-cell__value">
+              {formatIn(row.currency, Math.abs(row.net) as Minor)}
+              <small>{currencyLabel(row.currency)}</small>
             </span>
           </li>
         ))}
@@ -266,22 +277,25 @@ function EstimateCard({
   }, [receivable, payable, bookCurrency]);
 
   return (
-    <section className="qy-surface qy-stack" data-testid="home-estimate">
-      <div className="qy-card-head">
-        <h2 className="qy-card-head__title">{tx('home.estTitle')}</h2>
+    <section className="qy-card" data-testid="home-estimate">
+      <div className="qy-card__head">
+        <h2 className="qy-card__title">{tx('home.estTitle')}</h2>
       </div>
-      <ul className="qy-summary__lines">
-        {rows.map((row) => (
-          <li key={row.currency} className="qy-summary__line">
-            <span>
-              {tx('home.estOwed')} {formatIn(row.currency, row.owed)} {currencyLabel(row.currency)}
-            </span>
-            <span className="qy-caption">
-              {tx('home.estMine')} {formatIn(row.currency, row.mine)} {currencyLabel(row.currency)}
-            </span>
-          </li>
-        ))}
-      </ul>
+      {rows.map((row) => (
+        <div className="qy-stack" key={row.currency}>
+          <span className="qy-caption">{currencyLabel(row.currency)}</span>
+          <div className="qy-cells">
+            <div className="qy-cell">
+              <span className="qy-cell__label">{tx('home.estOwed')}</span>
+              <span className="qy-cell__value">{formatIn(row.currency, row.owed)}</span>
+            </div>
+            <div className="qy-cell">
+              <span className="qy-cell__label">{tx('home.estMine')}</span>
+              <span className="qy-cell__value">{formatIn(row.currency, row.mine)}</span>
+            </div>
+          </div>
+        </div>
+      ))}
       <p className="qy-caption">{tx('home.estNote')}</p>
     </section>
   );
@@ -291,26 +305,26 @@ function EstimateCard({
 function BudgetsCard({ tx }: { readonly tx: (key: StringKey) => string }) {
   const budgets = useStored(budgetsStore);
   return (
-    <section className="qy-surface qy-stack" data-testid="home-budgets">
-      <div className="qy-card-head">
-        <h2 className="qy-card-head__title">{tx('home.budgetsTitle')}</h2>
-        <Link to="/budgets" className="qy-btn qy-btn--ghost qy-btn--sm">
+    <section className="qy-card" data-testid="home-budgets">
+      <div className="qy-card__head">
+        <h2 className="qy-card__title">{tx('home.budgetsTitle')}</h2>
+        <Link to="/budgets" className="qy-card__action">
           {tx('home.openBudgets')}
         </Link>
       </div>
       {budgets.length === 0 ? (
         <p className="qy-caption">{tx('home.budgetsNone')}</p>
       ) : (
-        <ul className="qy-summary__lines">
+        <ul className="qy-lines">
           {budgets.map((budget) => (
-            <li key={budget.id} className="qy-summary__line">
-              <span>{budget.name}</span>
-              <span className="qy-caption">
+            <li key={budget.id} className="qy-row">
+              <span className="qy-caption">{budget.name}</span>
+              <span className="qy-cell__value">
                 {formatIn(
                   budget.currency,
                   budget.lines.reduce((sum, line) => sum + line.budgetedMinor, 0) as Minor,
-                )}{' '}
-                {currencyLabel(budget.currency)}
+                )}
+                <small>{currencyLabel(budget.currency)}</small>
               </span>
             </li>
           ))}
@@ -325,10 +339,10 @@ function BackupCard({ tx }: { readonly tx: (key: StringKey) => string }) {
   const state = useStored(backupStateStore);
   const last = state.lastBackupAt;
   return (
-    <section className="qy-surface qy-stack" data-testid="home-backup">
-      <div className="qy-card-head">
-        <h2 className="qy-card-head__title">{tx('home.backupTitle')}</h2>
-        <Link to="/settings/backup" className="qy-btn qy-btn--ghost qy-btn--sm">
+    <section className="qy-card" data-testid="home-backup">
+      <div className="qy-card__head">
+        <h2 className="qy-card__title">{tx('home.backupTitle')}</h2>
+        <Link to="/settings/backup" className="qy-card__action">
           {tx('home.backupAction')}
         </Link>
       </div>
@@ -482,7 +496,7 @@ export default function HomeScreen() {
   const nothingYet = entries.length === 0;
 
   return (
-    <div className="qy-stack" data-testid="home-screen">
+    <div className="qy-stack qy-cards qy-home" data-testid="home-screen">
       {damaged ? (
         <p className="qy-strip" role="alert" data-testid="home-damaged">
           <span className="qy-strip__body">{tx('home.damaged')}</span>
@@ -528,6 +542,7 @@ export default function HomeScreen() {
         tone="teal"
         label={tx('home.owedToMe')}
         glyph={<ArrowDownLeft />}
+        actionLabel={tx('home.cardDebts')}
         rows={receivable}
         bookCurrency={book.defaultCurrency}
         none={tx('home.noneOpen')}
@@ -541,6 +556,7 @@ export default function HomeScreen() {
         tone="rust"
         label={tx('home.iOwe')}
         glyph={<ArrowUpRight />}
+        actionLabel={tx('home.cardDebts')}
         rows={payable}
         bookCurrency={book.defaultCurrency}
         none={tx('home.noneOpenPayable')}
@@ -592,10 +608,10 @@ export default function HomeScreen() {
 
       <BackupCard tx={tx} />
 
-      <section className="qy-surface" data-testid="home-recent">
-        <div className="qy-card-head">
-          <h2 className="qy-card-head__title">{tx('home.recent')}</h2>
-          <Link to="/debts" className="qy-btn qy-btn--ghost qy-btn--sm">
+      <section className="qy-card" data-testid="home-recent">
+        <div className="qy-card__head">
+          <h2 className="qy-card__title">{tx('home.recent')}</h2>
+          <Link to="/debts" className="qy-card__action">
             {tx('home.recentAll')}
           </Link>
         </div>
