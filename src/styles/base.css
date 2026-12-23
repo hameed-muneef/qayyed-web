@@ -926,3 +926,12 @@ strong {
     scroll-behavior: auto !important;
   }
 }
+
+/* ---- The fixed bottom bar reserves its own height -------------------------------------------
+   src/main.tsx measures the bar and publishes its height as --qy-nav-h. The scroll area reserves exactly
+   that much at its end, so the last control on a screen can always be scrolled clear of the bar and tapped,
+   at any root font size. The fallback is the bar's own minimum height, for the one frame before the first
+   measurement. */
+.qy-shell .qy-main {
+  padding-block-end: calc(var(--qy-nav-h, 64px) + var(--qy-s-4));
+}
