@@ -54,6 +54,39 @@ test.describe('every screen at 360px', () => {
   }
 });
 
+test.describe('the page title in the bar', () => {
+  test.use({ viewport: { width: 360, height: 800 } });
+
+  for (const route of ROUTES) {
+    test('stays one line at the normal size and whole at double it: ' + route, async ({ page }) => {
+      await page.goto('/#' + route);
+      const title = page.locator('.qy-topbar h1');
+      await expect(title).toBeVisible();
+
+      const single = await title.evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        const line =
+          parseFloat(getComputedStyle(el).lineHeight) || parseFloat(getComputedStyle(el).fontSize) * 1.3;
+        return { lines: Math.round(rect.height / line), clipped: el.scrollWidth - el.clientWidth };
+      });
+      expect(single.lines).toBe(1);
+      expect(single.clipped).toBeLessThanOrEqual(1);
+
+      await page.addStyleTag({ content: 'html { font-size: 32px; }' });
+      await page.waitForTimeout(120);
+      const doubled = await title.evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        return {
+          clipped: el.scrollWidth - el.clientWidth,
+          inside: rect.left >= -0.5 && rect.right <= window.innerWidth + 0.5,
+        };
+      });
+      expect(doubled.clipped).toBeLessThanOrEqual(1);
+      expect(doubled.inside).toBe(true);
+    });
+  }
+});
+
 test.describe('the shell', () => {
   test.use({ viewport: { width: 360, height: 800 } });
 

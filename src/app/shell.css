@@ -92,9 +92,11 @@
   font-weight: var(--qy-fw-bold);
   color: var(--qy-on-bar);
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* The page name is the one thing a reader looks for in the bar. At the normal text size every title already
+     fits on one line, so nothing changes there; at a doubled root font size a long name takes a second line and
+     the bar grows by that line instead of cutting the name off with an ellipsis. */
+  line-height: var(--qy-lh-tight);
+  overflow-wrap: anywhere;
 }
 
 .qy-topbar__brand {
