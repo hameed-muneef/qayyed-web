@@ -683,3 +683,111 @@ html[data-font-scale] .qy-tx__amount {
   color: var(--qy-rust-text, var(--qy-text-2));
   font-weight: var(--qy-fw-bold);
 }
+
+/* The week card: two bars a day, one currency, and the two counts of people still on each side. */
+.qy-week__tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qy-s-3);
+}
+
+.qy-week__tile {
+  flex: 1 1 40%;
+  min-inline-size: max-content;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--qy-s-3);
+  border-radius: var(--qy-r-2);
+}
+
+.qy-week__tile--teal {
+  background: var(--qy-teal-tint, rgba(20, 120, 110, 0.12));
+}
+
+.qy-week__tile--rust {
+  background: var(--qy-rust-tint, rgba(170, 80, 40, 0.12));
+}
+
+.qy-week__count {
+  font-size: var(--qy-fs-3);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.qy-week__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qy-s-3);
+}
+
+.qy-week__key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--qy-fs-1);
+  color: var(--qy-text-2);
+}
+
+.qy-week__key::before {
+  content: '';
+  inline-size: 9px;
+  block-size: 9px;
+  border-radius: 3px;
+}
+
+.qy-week__key--teal::before {
+  background: var(--qy-teal, #14786e);
+}
+
+.qy-week__key--navy::before {
+  background: var(--qy-navy, #1b396b);
+}
+
+.qy-week__chart {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  block-size: 72px;
+  padding-block-end: 14px;
+  border-bottom: 1px solid var(--qy-border);
+}
+
+.qy-week__day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  block-size: 100%;
+  flex: 1 1 0;
+}
+
+.qy-week__bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  inline-size: 100%;
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+.qy-week__bar {
+  inline-size: 7px;
+  border-start-start-radius: 4px;
+  border-start-end-radius: 4px;
+}
+
+.qy-week__bar--teal {
+  background: var(--qy-teal, #14786e);
+}
+
+.qy-week__bar--navy {
+  background: var(--qy-navy, #1b396b);
+}
+
+.qy-week__letter {
+  font-size: var(--qy-fs-0, 9px);
+  color: var(--qy-text-2);
+}

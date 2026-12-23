@@ -104,16 +104,22 @@ export async function toPdf(lines: readonly ReportLine[], title: string): Promis
   y += 14;
 
   for (const line of lines) {
-    // The embedded font has no glyph for the plain hyphen or slash, and a date drawn through one stops at it.
-    // U+2011 is the same mark the font does carry, so the date stays whole on the page.
-    const date = line.dateIso.split('-').join('\u2011');
-    const cells = [date, line.category, line.subject, line.source, line.income || line.expense];
+    const cells = [line.dateIso, line.category, line.subject, line.source, line.income || line.expense];
     if (y > doc.internal.pageSize.getHeight() - margin) {
       doc.addPage();
       y = margin;
     }
     cells.forEach((text, index) => {
-      // No maxWidth: a date cut after its first group («2026-») is not a date, and the columns are already sized.
+      // The date is digits and plain hyphens, and the embedded Arabic face has no hyphen glyph: drawing it with
+      // that face stopped the date at the first dash. The built-in Latin face carries the hyphen, so the date is
+      // a date on the page (2026-12-20), and every other cell keeps the Arabic face.
+      if (index === 0) {
+        doc.setFont('helvetica');
+        doc.text(text, columnX(index), y, { align: 'right' });
+        doc.setFont('NotoNaskh');
+        return;
+      }
+      // No maxWidth: a text cut after its first word is not that text, and the columns are already sized.
       doc.text(shaped(text), columnX(index), y, { align: 'right' });
     });
     y += 16;

@@ -12,6 +12,7 @@ import { budgetsStore } from '../budgets/store';
 import { backupStateStore } from '../backup/state';
 import { businessStore } from '../settings/store';
 import { periodStart, StatisticsCard, type Period, type StatsRow } from './StatisticsCard';
+import { WeekCard } from './WeekCard';
 import { AgingCard, type AgedDebt } from './AgingCard';
 import { useStored } from '../debts/useStored';
 import { liveAllocations, openDebts } from '../debts/selectors';
@@ -382,8 +383,10 @@ export default function HomeScreen() {
   const [period, setPeriod] = useState<Period>('month');
   const book = useStored(businessStore);
   const cash = useStored(cashbookStore);
+  // The shop's block is always one month (Screens.kt:822-831); only the personal one follows the chips.
+  const statsPeriod: Period = mode === 'personal' ? period : 'month';
   const stats = useMemo(() => {
-    const from = periodStart(period, today);
+    const from = periodStart(statsPeriod, today);
     const byCurrency = new Map<string, StatsRow>();
     const row = (currency: string): StatsRow =>
       byCurrency.get(currency) ?? {
@@ -392,6 +395,8 @@ export default function HomeScreen() {
         cashIn: 0 as Minor,
         debtMine: 0 as Minor,
         debtOnMe: 0 as Minor,
+        paidToMe: 0 as Minor,
+        purchases: 0 as Minor,
       };
     for (const item of cash) {
       if (item.cancelled || item.dateIso < from || item.dateIso > today) continue;
@@ -403,13 +408,22 @@ export default function HomeScreen() {
       });
     }
     for (const entry of entries) {
-      if (entry.type !== 'DEBT') continue;
       if (entry.entryDate < from || entry.entryDate > today) continue;
+      // What the shop was paid this month, and what it bought from suppliers this month (Screens.kt:959-963).
+      if (entry.type === 'PAYMENT' && entry.side === 'RECEIVABLE') {
+        const seen = row(entry.currency);
+        byCurrency.set(entry.currency, {
+          ...seen,
+          paidToMe: (seen.paidToMe + entry.amountMinor) as Minor,
+        });
+      }
+      if (entry.type !== 'DEBT') continue;
       const seen = row(entry.currency);
       byCurrency.set(entry.currency, {
         ...seen,
         debtMine: (seen.debtMine + (entry.side === 'RECEIVABLE' ? entry.amountMinor : 0)) as Minor,
         debtOnMe: (seen.debtOnMe + (entry.side === 'PAYABLE' ? entry.amountMinor : 0)) as Minor,
+        purchases: (seen.purchases + (entry.side === 'PAYABLE' ? entry.amountMinor : 0)) as Minor,
       });
     }
     const found = [...byCurrency.values()].sort((a, b) => (a.currency < b.currency ? -1 : 1));
@@ -417,7 +431,22 @@ export default function HomeScreen() {
     // would leave the merchant without the figure they came to read.
     if (found.length === 0 && book.defaultCurrency !== '') return [row(book.defaultCurrency)];
     return found;
-  }, [cash, entries, period, today, book.defaultCurrency]);
+  }, [cash, entries, statsPeriod, today, book.defaultCurrency]);
+
+  // The week card counts the people still on each side of the book, in the words that side uses.
+  const debtors = useMemo(
+    () => new Set(open.filter((row) => row.entry.side === 'RECEIVABLE').map((row) => row.entry.partyId)).size,
+    [open],
+  );
+  const creditors = useMemo(
+    () => new Set(open.filter((row) => row.entry.side === 'PAYABLE').map((row) => row.entry.partyId)).size,
+    [open],
+  );
+  const currencies = useMemo(
+    () => [...new Set(entries.map((entry) => entry.currency))].sort(),
+    [entries],
+  );
+  const weekCurrency = book.defaultCurrency !== '' ? book.defaultCurrency : (currencies[0] ?? '');
 
   // The aging card is built from the money owed to this book, aged from the day each debt was entered.
   const aging = useMemo<readonly AgedDebt[]>(
@@ -513,16 +542,15 @@ export default function HomeScreen() {
           {tx('home.recordPayment')}
         </Link>
       </div>
-      {mode === 'personal' ? (
-        <StatisticsCard
-          period={period}
-          onPeriod={setPeriod}
-          rows={stats}
-          emptyCurrency={book.defaultCurrency}
-          tx={tx}
-          cashUnreadable={cashbookStore.readState() === 'unreadable'}
-        />
-      ) : null}
+      <StatisticsCard
+        variant={mode === 'personal' ? 'personal' : 'business'}
+        period={period}
+        onPeriod={setPeriod}
+        rows={stats}
+        emptyCurrency={book.defaultCurrency}
+        tx={tx}
+        cashUnreadable={cashbookStore.readState() === 'unreadable'}
+      />
 
       <CashCard tx={tx} bookCurrency={book.defaultCurrency} />
 
@@ -533,6 +561,17 @@ export default function HomeScreen() {
         today={today}
         tx={tx}
         partyColumn={mode === 'personal' ? tx('home.agingColPeople') : tx('home.agingColCustomers')}
+      />
+
+      <WeekCard
+        mode={mode}
+        entries={entries}
+        currency={weekCurrency}
+        showCurrency={currencies.length > 1}
+        debtors={debtors}
+        creditors={creditors}
+        today={today}
+        tx={tx}
       />
 
       <BackupCard tx={tx} />

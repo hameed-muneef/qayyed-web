@@ -3,12 +3,15 @@ import { currencyLabel } from '../debts/format';
 import type { StringKey } from '../../i18n';
 
 /**
- * The personal book's statistics block, in object P's words (Strings.kt:1458-1469).
+ * The statistics block, in the words each book uses for it (Screens.kt:822-967).
  *
- * Four figures per currency for one period: what was spent, what came in, and the debts created in that
- * period on each side. The two debt figures are the debts *created* inside the period, not the open balances
- * (Screens.kt:892-899), and no two currencies are ever added together. The business book has its own monthly
- * block, so this one is drawn in the personal book only.
+ * Personal: four figures per currency for the period the chips choose — what was spent, what came in, and the
+ * debts raised in that period on each side. The debt figures are the debts *created* inside the period, not
+ * the open balances (Screens.kt:892-899), and no two currencies are ever added together.
+ *
+ * Business: the shop's own block, one month, two figures per currency — what was paid to the shop this month
+ * and what was bought from suppliers (Screens.kt:959-963). It carries no period chips, because the Compose
+ * screen has none there.
  */
 
 export type Period = 'week' | 'month' | 'year';
@@ -19,6 +22,9 @@ export interface StatsRow {
   readonly cashIn: Minor;
   readonly debtMine: Minor;
   readonly debtOnMe: Minor;
+  /** The shop's two figures: paid to it this month, and bought from suppliers this month. */
+  readonly paidToMe: Minor;
+  readonly purchases: Minor;
 }
 
 /** The first day of the period that ends today, in the merchant's own calendar. */
@@ -27,7 +33,15 @@ export function periodStart(period: Period, today: string): string {
   if (period === 'week') date.setDate(date.getDate() - 6);
   if (period === 'month') date.setDate(1);
   if (period === 'year') date.setMonth(0, 1);
-  return date.toISOString().slice(0, 10);
+  // The local calendar, not toISOString(): east of UTC that call names the day before, and the month's first day
+  // came out as the last day of the month before it.
+  return (
+    String(date.getFullYear()) +
+    '-' +
+    String(date.getMonth() + 1).padStart(2, '0') +
+    '-' +
+    String(date.getDate()).padStart(2, '0')
+  );
 }
 
 export function StatisticsCard({
@@ -37,7 +51,9 @@ export function StatisticsCard({
   emptyCurrency,
   tx,
   cashUnreadable,
+  variant = 'personal',
 }: {
+  readonly variant?: 'personal' | 'business';
   readonly period: Period;
   readonly onPeriod: (next: Period) => void;
   readonly rows: readonly StatsRow[];
@@ -58,38 +74,47 @@ export function StatisticsCard({
     { id: 'month', label: tx('home.statsMonth') },
     { id: 'year', label: tx('home.statsYear') },
   ];
+  const business = variant === 'business';
   const all: readonly {
     readonly key: StringKey;
     readonly value: (row: StatsRow) => Minor;
     readonly cash: boolean;
-  }[] = [
-    { key: 'home.statsCashOut', value: (row) => row.cashOut, cash: true },
-    { key: 'home.statsCashIn', value: (row) => row.cashIn, cash: true },
-    { key: 'home.statsDebtMine', value: (row) => row.debtMine, cash: false },
-    { key: 'home.statsDebtOnMe', value: (row) => row.debtOnMe, cash: false },
-  ];
+  }[] = business
+    ? [
+        { key: 'home.bizPaid', value: (row) => row.paidToMe, cash: false },
+        { key: 'home.bizPurchases', value: (row) => row.purchases, cash: false },
+      ]
+    : [
+        { key: 'home.statsCashOut', value: (row) => row.cashOut, cash: true },
+        { key: 'home.statsCashIn', value: (row) => row.cashIn, cash: true },
+        { key: 'home.statsDebtMine', value: (row) => row.debtMine, cash: false },
+        { key: 'home.statsDebtOnMe', value: (row) => row.debtOnMe, cash: false },
+      ];
   // A book whose cashbook cannot be read still knows its debts: the cash figures are left out, not zeroed.
   const figures = cashUnreadable ? all.filter((figure) => !figure.cash) : all;
+  const title = business ? tx('home.statsTitle') : tx('home.statsPersonalTitle');
 
   return (
-    <section className="qy-surface qy-stack" data-testid="home-stats">
+    <section className="qy-surface qy-stack" data-testid="home-stats" data-variant={variant}>
       <div className="qy-card-head">
-        <h2 className="qy-card-head__title">{tx('home.statsTitle')}</h2>
+        <h2 className="qy-card-head__title">{title}</h2>
       </div>
-      <div className="qy-seg" role="group" aria-label={tx('home.statsTitle')}>
-        {choices.map((choice) => (
-          <button
-            key={choice.id}
-            type="button"
-            className="qy-seg__item"
-            aria-pressed={period === choice.id}
-            onClick={() => onPeriod(choice.id)}
-          >
-            {choice.label}
-          </button>
-        ))}
-      </div>
-      <p className="qy-caption">{periodLine}</p>
+      {business ? null : (
+        <div className="qy-seg" role="group" aria-label={title}>
+          {choices.map((choice) => (
+            <button
+              key={choice.id}
+              type="button"
+              className="qy-seg__item"
+              aria-pressed={period === choice.id}
+              onClick={() => onPeriod(choice.id)}
+            >
+              {choice.label}
+            </button>
+          ))}
+        </div>
+      )}
+      <p className="qy-caption">{business ? tx('home.statsMonthSub') : periodLine}</p>
       {cashUnreadable ? (
         <p className="qy-strip" role="status" data-testid="home-stats-cash-unreadable">
           <span className="qy-strip__body">{tx('home.statsCashUnreadable')}</span>
