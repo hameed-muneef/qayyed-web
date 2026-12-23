@@ -12,13 +12,13 @@ import { Button, CheckboxField, MessageLine, Note, Section, TextField, type Mess
 import { clockLabel } from '../format';
 import { useStored } from '../hooks';
 import { checkReminderTime } from '../rules';
-import { prefsStore } from '../store';
+import { readReminder, reminderStore } from '../store';
 import { refusal, s } from '../strings';
 
 export function ReminderSection() {
-  const [prefs, writePrefs] = useStored(prefsStore);
-  const [enabled, setEnabled] = useState(prefs.reminder.enabled);
-  const [time, setTime] = useState(prefs.reminder.time);
+  useStored(reminderStore);
+  const [enabled, setEnabled] = useState(() => readReminder().enabled);
+  const [time, setTime] = useState(() => readReminder().time);
   const [message, setMessage] = useState<Message | null>(null);
 
   const save = (): void => {
@@ -27,7 +27,7 @@ export function ReminderSection() {
       setMessage({ tone: 'error', text: refusal[checked.reason] });
       return;
     }
-    writePrefs({ ...prefs, reminder: { enabled, time: checked.value } });
+    reminderStore.set({ enabled, time: checked.value });
     setMessage({ tone: 'ok', text: s.reminderSaved });
   };
 

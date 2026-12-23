@@ -185,25 +185,35 @@ const allocations = [
   },
 ];
 
-async function seed(page, theme) {
+async function seed(page, theme, book = 'business') {
   await page.addInitScript(
     (payload) => {
       const put = (key, data) => localStorage.setItem(key, JSON.stringify({ v: 1, data }));
-      put('qy.debts.parties', payload.parties);
-      put('qy.debts.entries', payload.entries);
-      put('qy.debts.allocations', payload.allocations);
-      put('qy.debts.audit', []);
-      put('qy.debts.counters', { entry: 6 });
-      put('qy.budgets.books', payload.budgets);
+      // The two books are isolated in storage, so the demo book is seeded under the book that is open.
+      const book = payload.book;
+      put(`qy.${book}.debts.parties`, payload.parties);
+      put(`qy.${book}.debts.entries`, payload.entries);
+      put(`qy.${book}.debts.allocations`, payload.allocations);
+      put(`qy.${book}.debts.audit`, []);
+      put(`qy.${book}.debts.counters`, { entry: 6 });
+      put(`qy.${book}.budgets.books`, payload.budgets);
+      put('qy.settings.prefs', {
+        mode: book,
+        fontScale: 1,
+        reminder: { enabled: true, time: '08:00' },
+        pin: null,
+      });
       localStorage.setItem('qy.prefs.theme', payload.theme);
       document.documentElement.setAttribute('data-theme', payload.theme);
     },
-    { parties, entries, allocations, budgets, theme },
+    { parties, entries, allocations, budgets, theme, book },
   );
 }
 
 const shots = [
   { name: 'home', route: '/' },
+  { name: 'home-personal', route: '/', book: 'personal' },
+  { name: 'debts-personal', route: '/debts', book: 'personal' },
   { name: 'cashbook', route: '/cashbook' },
   { name: 'budgets', route: '/budgets' },
   { name: 'debts', route: '/debts' },
@@ -236,6 +246,27 @@ try {
       await seed(page, theme);
       for (const shot of shots) {
         if (only !== '' && !shot.name.includes(only)) continue;
+        // Each shot says which book it belongs to; the demo rows are written into that book. The page has to
+        // be on the app's origin before its storage can be touched.
+        await page.goto(BASE + '/#/');
+        await page.evaluate(
+          (payload) => {
+            const put = (key, data) => localStorage.setItem(key, JSON.stringify({ v: 1, data }));
+            for (const key of Object.keys(localStorage)) {
+              if (key.startsWith('qy.business.') || key.startsWith('qy.personal.')) {
+                localStorage.removeItem(key);
+              }
+            }
+            put('qy.settings.prefs', {
+              mode: payload.book,
+              fontScale: 1,
+              reminder: { enabled: true, time: '08:00' },
+              pin: null,
+            });
+          },
+          { book: shot.book ?? 'business' },
+        );
+        await seed(page, theme, shot.book ?? 'business');
         await page.goto(BASE + '/#' + shot.route);
         await page.waitForTimeout(600);
         if (scale !== 1) {

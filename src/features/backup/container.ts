@@ -26,6 +26,7 @@
  * (S7). Writing a file that looks like the Android app's but is not would be worse than writing none.
  */
 
+import { currentBook } from '../../lib/storage';
 import { isKnown } from '../../domain/currencies';
 import type { Mode } from '../../domain/types';
 import {
@@ -261,7 +262,7 @@ export async function writeBackup(payload: BackupPayload, options: WriteOptions)
 
   return {
     bytes,
-    fileName: 'qayyed-' + stamp(now) + '.qyb',
+    fileName: 'qayyed-' + stamp(now) + (currentBook() === 'personal' ? '-personal' : '') + '.qyb',
     backupId,
     createdAt: now,
     recoveryKeyText: recoveryText,

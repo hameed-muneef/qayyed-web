@@ -144,6 +144,35 @@ export const prefsStore = defineStore<Prefs>('qy.settings.prefs', {
   validate: isPrefs,
 });
 
+/**
+ * The daily reminder belongs to the book, not to the device: each book keeps its own switch and time, the way
+ * the Compose app prefixes every personal preference with p_ (Mode.kt:20). It is open by default in both books
+ * (Prefs.kt:141-146).
+ */
+export const reminderStore = defineStore<ReminderPref>('qy.settings.reminder', {
+  version: 1,
+  initial: () => ({ enabled: true, time: '08:00' }),
+  validate: (value): value is ReminderPref =>
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as ReminderPref).enabled === 'boolean' &&
+    typeof (value as ReminderPref).time === 'string',
+});
+
+/**
+ * This book's reminder. A book written before the split kept the reminder inside the shared preferences, so
+ * the first read copies it into the book's own store and leaves the old field alone.
+ */
+export function readReminder(): ReminderPref {
+  if (reminderStore.readState() !== 'absent') return reminderStore.get();
+  const legacy = prefsStore.get().reminder;
+  if (legacy !== undefined && typeof legacy.time === 'string') {
+    reminderStore.set(legacy);
+    return legacy;
+  }
+  return reminderStore.get();
+}
+
 export const currenciesStore = defineStore<readonly CurrencyRow[]>('qy.settings.currencies', {
   version: 1,
   initial: () => [],

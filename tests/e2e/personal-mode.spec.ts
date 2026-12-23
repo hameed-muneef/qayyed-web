@@ -8,9 +8,13 @@ import { expect, test, type Page } from '@playwright/test';
 async function switchTo(page: Page, mode: 'business' | 'personal'): Promise<void> {
   await page.goto('/#/settings');
   await page.getByTestId(`settings-mode-${mode}`).click();
-  // A book this device has never opened asks before it is created (MainActivity.kt:491-504).
+  // A book this device has never opened asks before it is created (MainActivity.kt:491-504), and the switch
+  // then reloads the app onto Home, so Settings is opened again before anything is asserted.
+  await page.waitForTimeout(250);
   const confirm = page.getByTestId('settings-mode-create');
-  if (await confirm.isVisible().catch(() => false)) await confirm.click();
+  if ((await confirm.count()) > 0) await confirm.click();
+  await page.waitForTimeout(700);
+  await page.goto('/#/settings');
   await expect(page.getByTestId(`settings-mode-${mode}`)).toHaveAttribute('aria-pressed', 'true');
 }
 

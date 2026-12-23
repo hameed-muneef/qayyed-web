@@ -11,6 +11,7 @@
  */
 
 import { storeNameOf } from './book';
+import { currentBook } from '../../lib/storage';
 import { exponentOf } from '../../domain/currencies';
 import { amountTextPlain, minor } from '../../domain/money';
 import type { BackupBusiness, StoredPayload } from './container';
@@ -223,7 +224,7 @@ export function bookFile(snapshot: BookSnapshot, business: BackupBusiness | null
     stores: snapshot.stores,
   };
   return {
-    fileName: 'qayyed-book-' + stamp(now) + '.json',
+    fileName: 'qayyed-book-' + stamp(now) + (currentBook() === 'personal' ? '-personal' : '') + '.json',
     json: JSON.stringify(body, null, 2),
     storeCount: snapshot.stores.length,
     rowCount: snapshot.rowCount,

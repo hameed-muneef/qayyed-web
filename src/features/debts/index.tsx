@@ -15,7 +15,7 @@ import { PartyView } from './PartyView';
 import { EntryView } from './EntryView';
 import './debts.css';
 
-type Filter = 'all' | 'customers' | 'suppliers' | 'archived';
+type Filter = 'all' | 'customers' | 'suppliers' | 'archived' | 'debtor' | 'creditor' | 'settled';
 type Tab = 'parties' | 'open' | 'log';
 
 type View =
@@ -26,6 +26,16 @@ type View =
 /** The filter row, in this book's words: the personal book names the two lists for the debt. */
 function filtersFor(personal: boolean): readonly { readonly id: Filter; readonly label: string }[] {
   const words = partyWords(personal);
+  // The personal book has one list of people, filtered by which way the balance stands rather than by a
+  // customer or a supplier role (PeopleScreen.kt:168: الكل، عليه دين، له دين، الحساب مصفى).
+  if (personal) {
+    return [
+      { id: 'all', label: S.filters.all },
+      { id: 'debtor', label: words.partyDebtor },
+      { id: 'creditor', label: words.partyCreditor },
+      { id: 'settled', label: words.noBalance },
+    ];
+  }
   return [
     { id: 'all', label: S.filters.all },
     { id: 'customers', label: words.debtors },
@@ -82,10 +92,22 @@ function DebtsList({
   const debts = useMemo(() => openDebts(entries, allocations, today), [entries, allocations, today]);
 
   const visible = useMemo(() => {
+    const personal = mode === 'personal';
     const archived = filter === 'archived';
     const byRole = parties.filter((party) => {
       if (archived) return party.archivedAt !== null;
       if (party.archivedAt !== null) return false;
+      // In the personal book one person is one row, whatever roles the row carries: the filters ask which way
+      // the balance stands, and a person with a balance both ways is never netted into one figure.
+      if (personal) {
+        const own = balances.get(party.id) ?? [];
+        const owed = own.reduce((sum, row) => sum + (row.side === 'RECEIVABLE' ? row.balance : 0), 0);
+        const owes = own.reduce((sum, row) => sum + (row.side === 'PAYABLE' ? row.balance : 0), 0);
+        if (filter === 'debtor') return owed > 0;
+        if (filter === 'creditor') return owes > 0;
+        if (filter === 'settled') return owed === 0 && owes === 0;
+        return true;
+      }
       if (filter === 'customers') return party.isCustomer;
       if (filter === 'suppliers') return party.isSupplier;
       return true;
@@ -93,7 +115,7 @@ function DebtsList({
     return searchParties(byRole, query)
       .slice()
       .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  }, [parties, filter, query]);
+  }, [parties, filter, query, mode, balances]);
 
   return (
     <section className="qy-debts" data-testid="debts-screen">
