@@ -914,6 +914,7 @@ html[data-font-scale] .qy-tx__amount {
 .qy-figure {
   display: inline-flex;
   align-items: baseline;
+  align-self: flex-start;
   gap: 6px;
   direction: ltr;
   unicode-bidi: isolate;
@@ -1134,4 +1135,84 @@ html[data-font-scale] .qy-card__head {
   color: var(--qy-text-2);
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
+}
+
+/* ---- The home screen's own layout: hero, grid, lists ----------------------------------------- */
+/* Two cards to a row while they fit, one when the text is doubled: the floor is in rem, so the grid answers the text
+   size by itself and nothing is ever clipped to stay in a column. */
+.qy-hero,
+.qy-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  gap: var(--qy-s-3);
+  /* Each card is as tall as what it holds: stretching a short card to match a tall neighbour is dead space. */
+  align-items: start;
+}
+
+.qy-hero > .qy-card,
+.qy-grid > .qy-card {
+  padding: var(--qy-s-3);
+  gap: var(--qy-s-2);
+}
+
+/* The money cards carry the most weight on the page: the largest figure, the accent colour. */
+.qy-hero .qy-card__title {
+  font-size: var(--qy-fs-caption);
+}
+
+.qy-hero .qy-figure__value {
+  font-size: 1.75rem;
+}
+
+.qy-hero .qy-card__action {
+  min-block-size: 28px;
+  padding-inline: var(--qy-s-2);
+  font-size: var(--qy-fs-micro);
+}
+
+/* The small cards are quieter: a smaller figure and a tighter head, so the eye still lands on the hero first. */
+.qy-grid .qy-card__title {
+  font-size: var(--qy-fs-caption);
+}
+
+.qy-grid .qy-figure__value {
+  font-size: 1.25rem;
+}
+
+.qy-grid .qy-card__action {
+  min-block-size: 28px;
+  padding-inline: var(--qy-s-2);
+  font-size: var(--qy-fs-micro);
+}
+
+.qy-grid .qy-lines {
+  border-top: 0;
+  padding-block-start: 0;
+}
+
+.qy-grid .qy-cells {
+  gap: var(--qy-s-2);
+}
+
+.qy-grid .qy-cell__value {
+  font-size: var(--qy-fs-label);
+}
+
+/* A utility row: one line of state and its action, the width of the page, and no card around it. */
+.qy-utility {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--qy-s-2) var(--qy-s-3);
+  padding: var(--qy-s-2) var(--qy-s-3);
+  border: 1px solid var(--qy-border);
+  border-radius: 999px;
+  background: var(--qy-surface-2);
+}
+
+.qy-utility__title {
+  font-size: var(--qy-fs-caption);
+  font-weight: var(--qy-fw-bold);
+  color: var(--qy-text-2);
 }

@@ -141,9 +141,11 @@ function SummaryCard({
 function CashCard({
   tx,
   bookCurrency,
+  compact = false,
 }: {
   readonly tx: (key: StringKey) => string;
   readonly bookCurrency: string;
+  readonly compact?: boolean;
 }) {
   const rows = useStored(cashbookStore);
   const unreadable = cashbookStore.readState() === 'unreadable';
@@ -157,7 +159,7 @@ function CashCard({
   }, [rows, today, bookCurrency]);
 
   return (
-    <section className="qy-card" data-testid="home-cash">
+    <section className={'qy-card' + (compact ? ' qy-card--compact' : '')} data-testid="home-cash">
       <div className="qy-card__head">
         <h2 className="qy-card__title">
           {unreadable ? tx('home.statsCashUnreadable') : tx('nav.cashbook')}
@@ -182,7 +184,12 @@ function CashCard({
               <span className="qy-figure__value">{formatIn(total.currency, total.balanceMinor)}</span>
               <small className="qy-figure__cur">{currencyLabel(total.currency)}</small>
             </span>
-            {/* Three equal cells, not one stacked sentence: today's net, what came in and what went out. */}
+            {compact ? (
+              <span className="qy-caption">
+                {tx('home.cashToday')} {formatIn(total.currency, total.todayNetMinor)}
+              </span>
+            ) : (
+            /* Three equal cells, not one stacked sentence: today's net, what came in and what went out. */
             <div className="qy-cells">
               <div className="qy-cell">
                 <span className="qy-cell__label">{tx('home.cashToday')}</span>
@@ -197,6 +204,7 @@ function CashCard({
                 <span className="qy-cell__value">{formatIn(total.currency, total.todayOutMinor)}</span>
               </div>
             </div>
+            )}
           </div>
         ))
       )}
@@ -213,8 +221,10 @@ function NetCard({
   receivable,
   payable,
   bookCurrency,
+  compact = false,
 }: {
   readonly tx: (key: StringKey) => string;
+  readonly compact?: boolean;
   readonly receivable: readonly CurrencyTotal[];
   readonly payable: readonly CurrencyTotal[];
   readonly bookCurrency: string;
@@ -230,7 +240,7 @@ function NetCard({
   }, [receivable, payable, bookCurrency]);
 
   return (
-    <section className="qy-card" data-testid="home-net">
+    <section className={'qy-card' + (compact ? ' qy-card--compact' : '')} data-testid="home-net">
       <div className="qy-card__head">
         <h2 className="qy-card__title">{tx('home.netTitle')}</h2>
       </div>
@@ -260,8 +270,10 @@ function EstimateCard({
   receivable,
   payable,
   bookCurrency,
+  compact = false,
 }: {
   readonly tx: (key: StringKey) => string;
+  readonly compact?: boolean;
   readonly receivable: readonly CurrencyTotal[];
   readonly payable: readonly CurrencyTotal[];
   readonly bookCurrency: string;
@@ -277,33 +289,47 @@ function EstimateCard({
   }, [receivable, payable, bookCurrency]);
 
   return (
-    <section className="qy-card" data-testid="home-estimate">
+    <section className={'qy-card' + (compact ? ' qy-card--compact' : '')} data-testid="home-estimate">
       <div className="qy-card__head">
         <h2 className="qy-card__title">{tx('home.estTitle')}</h2>
       </div>
-      {rows.map((row) => (
+      {(compact ? rows.slice(0, 1) : rows).map((row) => (
         <div className="qy-stack" key={row.currency}>
-          <span className="qy-caption">{currencyLabel(row.currency)}</span>
+          {compact ? null : <span className="qy-caption">{currencyLabel(row.currency)}</span>}
           <div className="qy-cells">
             <div className="qy-cell">
               <span className="qy-cell__label">{tx('home.estOwed')}</span>
-              <span className="qy-cell__value">{formatIn(row.currency, row.owed)}</span>
+              <span className="qy-cell__value">
+                {formatIn(row.currency, row.owed)}
+                <small>{currencyLabel(row.currency)}</small>
+              </span>
             </div>
             <div className="qy-cell">
               <span className="qy-cell__label">{tx('home.estMine')}</span>
-              <span className="qy-cell__value">{formatIn(row.currency, row.mine)}</span>
+              <span className="qy-cell__value">
+                {formatIn(row.currency, row.mine)}
+                <small>{currencyLabel(row.currency)}</small>
+              </span>
             </div>
           </div>
         </div>
       ))}
-      <p className="qy-caption">{tx('home.estNote')}</p>
+      {compact ? null : <p className="qy-caption">{tx('home.estNote')}</p>}
     </section>
   );
 }
 
 /** The budgets' card: what each budget is for, in its own currency, and the way in (Screens.kt:565-573). */
-function BudgetsCard({ tx }: { readonly tx: (key: StringKey) => string }) {
-  const budgets = useStored(budgetsStore);
+function BudgetsCard({
+  tx,
+  compact = false,
+}: {
+  readonly tx: (key: StringKey) => string;
+  readonly compact?: boolean;
+}) {
+  const all = useStored(budgetsStore);
+  // In a grid cell there is room for the first budget or two, not for the whole list.
+  const budgets = compact ? all.slice(0, 2) : all;
   return (
     <section className="qy-card" data-testid="home-budgets">
       <div className="qy-card__head">
@@ -338,21 +364,18 @@ function BudgetsCard({ tx }: { readonly tx: (key: StringKey) => string }) {
 function BackupCard({ tx }: { readonly tx: (key: StringKey) => string }) {
   const state = useStored(backupStateStore);
   const last = state.lastBackupAt;
+  // A utility row, not a card: its content is one line, and a card holding one line is a card holding empty space.
   return (
-    <section className="qy-card" data-testid="home-backup">
-      {/* One row: the state and the way to act on it. A card with a single line of text and nothing else under it
-          was the tallest empty space on the page. */}
-      <div className="qy-card__head">
-        <h2 className="qy-card__title">{tx('home.backupTitle')}</h2>
-        <span className="qy-caption" data-testid="home-backup-state">
-          {last === null
-            ? tx('home.backupNever')
-            : tx('home.backupLast') + ' ' + new Date(last).toLocaleDateString('ar-EG')}
-        </span>
-        <Link to="/settings/backup" className="qy-card__action">
-          {tx('home.backupAction')}
-        </Link>
-      </div>
+    <section className="qy-utility" data-testid="home-backup">
+      <span className="qy-utility__title">{tx('home.backupTitle')}</span>
+      <span className="qy-caption" data-testid="home-backup-state">
+        {last === null
+          ? tx('home.backupNever')
+          : tx('home.backupLast') + ' ' + new Date(last).toLocaleDateString('ar-EG')}
+      </span>
+      <Link to="/settings/backup" className="qy-card__action">
+        {tx('home.backupAction')}
+      </Link>
     </section>
   );
 }
@@ -536,38 +559,39 @@ export default function HomeScreen() {
         </section>
       ) : null}
 
-      <BudgetsCard tx={tx} />
+      {/* The two figures a merchant opens the app for: side by side at the top, the same weight, the colour telling
+          them apart. */}
+      <section className="qy-hero" data-testid="home-hero">
+        <SummaryCard
+          tone="teal"
+          label={tx('home.owedToMe')}
+          glyph={<ArrowDownLeft />}
+          actionLabel={tx('home.cardDebts')}
+          rows={receivable}
+          bookCurrency={book.defaultCurrency}
+          none={tx('home.noneOpen')}
+          held={heldOwed}
+          heldLabel={mode === 'personal' ? tx('home.heldPeople') : tx('home.heldCustomers')}
+          many={tx('home.openMany')}
+          one={tx('home.openOne')}
+          two={tx('home.openTwo')}
+        />
+        <SummaryCard
+          tone="rust"
+          label={tx('home.iOwe')}
+          glyph={<ArrowUpRight />}
+          actionLabel={tx('home.cardDebts')}
+          rows={payable}
+          bookCurrency={book.defaultCurrency}
+          none={tx('home.noneOpenPayable')}
+          held={heldMine}
+          heldLabel={mode === 'personal' ? tx('home.heldPeople') : tx('home.heldSuppliers')}
+          many={tx('home.openManyPayable')}
+          one={tx('home.openOnePayable')}
+          two={tx('home.openTwoPayable')}
+        />
+      </section>
 
-      <NetCard tx={tx} receivable={receivable} payable={payable} bookCurrency={book.defaultCurrency} />
-
-      <SummaryCard
-        tone="teal"
-        label={tx('home.owedToMe')}
-        glyph={<ArrowDownLeft />}
-        actionLabel={tx('home.cardDebts')}
-        rows={receivable}
-        bookCurrency={book.defaultCurrency}
-        none={tx('home.noneOpen')}
-        held={heldOwed}
-        heldLabel={mode === 'personal' ? tx('home.heldPeople') : tx('home.heldCustomers')}
-        many={tx('home.openMany')}
-        one={tx('home.openOne')}
-        two={tx('home.openTwo')}
-      />
-      <SummaryCard
-        tone="rust"
-        label={tx('home.iOwe')}
-        glyph={<ArrowUpRight />}
-        actionLabel={tx('home.cardDebts')}
-        rows={payable}
-        bookCurrency={book.defaultCurrency}
-        none={tx('home.noneOpenPayable')}
-        held={heldMine}
-        heldLabel={mode === 'personal' ? tx('home.heldPeople') : tx('home.heldSuppliers')}
-        many={tx('home.openManyPayable')}
-        one={tx('home.openOnePayable')}
-        two={tx('home.openTwoPayable')}
-      />
       <div className="qy-split">
         <Link to="/debts" className="qy-btn qy-btn--primary qy-btn--cta" data-testid="home-new-debt">
           {tx('home.newDebt')}
@@ -576,6 +600,21 @@ export default function HomeScreen() {
           {tx('home.recordPayment')}
         </Link>
       </div>
+
+      {/* The small cards, two to a row: each one a title and the figure it stands for, no paragraph under it. */}
+      <section className="qy-grid" data-testid="home-grid">
+        <NetCard compact tx={tx} receivable={receivable} payable={payable} bookCurrency={book.defaultCurrency} />
+        <BudgetsCard compact tx={tx} />
+        <CashCard compact tx={tx} bookCurrency={book.defaultCurrency} />
+        <EstimateCard
+          compact
+          tx={tx}
+          receivable={receivable}
+          payable={payable}
+          bookCurrency={book.defaultCurrency}
+        />
+      </section>
+
       <StatisticsCard
         variant={mode === 'personal' ? 'personal' : 'business'}
         period={period}
@@ -585,10 +624,6 @@ export default function HomeScreen() {
         tx={tx}
         cashUnreadable={cashbookStore.readState() === 'unreadable'}
       />
-
-      <CashCard tx={tx} bookCurrency={book.defaultCurrency} />
-
-      <EstimateCard tx={tx} receivable={receivable} payable={payable} bookCurrency={book.defaultCurrency} />
 
       <AgingCard
         debts={aging}
