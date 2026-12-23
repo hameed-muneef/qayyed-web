@@ -614,14 +614,25 @@ export class Sheet {
         this.moneyCell(text, box?.centre ?? 0, baseline, 9, 'center', inkColour);
       });
       if (gone) {
-        // Only the words are struck: a rule across the whole row reads as a page divider, not as a cancellation.
+        // One line per cell, across the cell's own words and nothing else: a rule across the whole row reads as a
+        // page divider, and a line wider than its text reads as a second copy of it. The line sits at the middle
+        // of the glyphs it crosses, so a naskh's short letters are struck through and not under their tops.
         this.stroke(SHEET.faded);
-        this.doc.setLineWidth(0.6);
+        this.doc.setLineWidth(0.5);
         row.forEach((text, columnIndex) => {
           const box = boxes[columnIndex];
-          if (box === undefined || text.trim() === '' || text === '-') return;
-          const width = Math.min(this.measure(shaped(text), 9) + 6, box.width - 10);
-          this.doc.line(box.left + box.width / 2 - width / 2, this.y + 12, box.left + box.width / 2 + width / 2, this.y + 12);
+          // A dash is not money: an empty cell keeps its dash, and only the figures get a line through them.
+          if (box === undefined || text.trim() === '' || /^[—\-](\s|$)/.test(text)) return;
+          // The date and the state word are not what was cancelled: only the description and the money are struck.
+          if (columnIndex === 0 || columnIndex === columns.length - 1) return;
+          const figure = /^([\d][\d.,]*)\s+[\u0600-\u06FF]/.exec(text);
+          const arabic = /[\u0600-\u06FF]/.test(text) && figure === null;
+          this.doc.setFont(figure === null ? 'NotoNaskh' : 'helvetica');
+          this.doc.setFontSize(9);
+          const width = this.doc.getTextWidth(figure === null ? shaped(text) : (figure[1] ?? ''));
+          const centre = columns[columnIndex]?.align === 'right' ? box.left + box.width - 10 - width / 2 : box.centre;
+          const height = arabic ? baseline - 1.6 : baseline - 3.2;
+          this.doc.line(centre - width / 2 - 2, height, centre + width / 2 + 2, height);
         });
       }
       // The seams between the columns, the same hairline the rows are ruled with.
@@ -708,9 +719,15 @@ export class Sheet {
    * its figure on the left.
    *
    * Every block is drawn to the same width as the table above it, with the same border, the same corners and the
-   * same padding, so the blocks read as one stack and not as three different panels.
+   * same padding, so the blocks read as one stack and not as three different panels. The rows sit on the table's
+   * own columns: the name on the item column, the figure on the money column it belongs to, so the block reads as
+   * the table continuing instead of a separate list stretched across the page.
    */
-  block(title: string, items: readonly { readonly label: string; readonly value: string }[]): void {
+  block(
+    title: string,
+    items: readonly { readonly label: string; readonly value: string }[],
+    guides?: { readonly label: number; readonly value: number },
+  ): void {
     const lines = items.filter((item) => item.value !== '');
     if (lines.length === 0 && title.trim() === '') return;
     const padding = 12;
@@ -733,10 +750,18 @@ export class Sheet {
       this.mixed(title, this.right - padding, line, 9, SHEET.text2);
       line += titleLine;
     }
+    // The table's own columns, when the block follows one: the name starts where the item column starts and the
+    // figure ends where its money column ends, so the block sits on the grid above it.
+    const boxes = this.columns.length === 0 ? [] : this.columnBoxes(this.columns);
+    const labelBox = guides === undefined ? undefined : boxes[guides.label];
+    const valueBox = guides === undefined ? undefined : boxes[guides.value];
+    const labelRight = labelBox === undefined ? this.right - padding : labelBox.left + labelBox.width - 10;
+    const valueRight = valueBox === undefined ? this.margin + padding : valueBox.left + valueBox.width - 10;
     lines.forEach((item) => {
-      this.medium(item.label, this.right - padding, line, 9, SHEET.text2);
-      // The figure starts at the block's left edge, so every row ends on one line down the page.
-      this.mixed(item.value, this.margin + padding + this.mixedWidth(item.value, 9), line, 9, SHEET.ink);
+      this.medium(item.label, labelRight, line, 9, SHEET.text2);
+      // The figure is right-aligned on its column, the way the table sets the same column's figures, and a value
+      // too long for its column stops at the block's edge instead of writing over it.
+      this.mixed(item.value, valueRight, line, 9, SHEET.ink, this.margin + padding + 2);
       line += rowHeight;
     });
     this.y += height;

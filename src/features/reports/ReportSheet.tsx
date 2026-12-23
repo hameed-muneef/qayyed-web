@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import QRCode from 'qrcode';
 import './report.css';
 
@@ -43,6 +43,16 @@ export interface ReportBlock {
   readonly items: readonly { readonly label: string; readonly value: string }[];
 }
 
+/**
+ * Which of the table's columns a block's rows sit on: the item's name on the item column, its figure on the
+ * money column it belongs to. A block drawn on the table's own grid reads as the table continuing; a block
+ * stretched edge to edge leaves a dead space between the two, which reads as two lists.
+ */
+export interface ReportBlockGuides {
+  readonly label: number;
+  readonly value: number;
+}
+
 export interface ReportSheetProps {
   readonly brand: string;
   readonly brandLine: string | null;
@@ -65,6 +75,8 @@ export interface ReportSheetProps {
   readonly info?: ReportBlock;
   /** The report's own block above the reference one: the same rows, the same frame, the same width. */
   readonly infoExtra?: ReportBlock;
+  /** The columns every block under the table sits on: one grid, shared by all of them. */
+  readonly blockGuides?: ReportBlockGuides;
   /** The cancelled entries, one line each: the same quiet box the PDF draws above the reference box. */
   readonly audit?: readonly { readonly label: string; readonly value: string }[];
   readonly auditTitle?: string;
@@ -152,12 +164,20 @@ export function PaceBar({ bar }: { readonly bar: NonNullable<ReportSheetProps['b
 }
 
 /** A cell that is a figure and the currency's whole name: the two are drawn at their own weights. */
-function Cell({ text }: { readonly text: string }) {
+function Cell({ text, struck }: { readonly text: string; readonly struck?: boolean }) {
   const match = /^([\d][\d.,]*)\s+([\u0600-\u06FF].*)$/.exec(text);
-  if (match === null) return <>{text}</>;
+  // A dash is not money: an empty cell keeps its dash, and only the figures get a line through them.
+  const dash = /^[—\-](\s|$)/.test(text);
+  // A cancelled cell carries one line through its own words: the figure alone, never the currency under it, and
+  // never the whole cell: a line wider than its text reads as a second copy of it.
+  if (match === null) {
+    return struck === true && !dash ? <span className="qy-report__strike">{text}</span> : <>{text}</>;
+  }
   return (
     <>
-      <span className="qy-report__figure">{match[1]}</span>
+      <span className="qy-report__figure">
+        {struck === true ? <span className="qy-report__strike">{match[1]}</span> : match[1]}
+      </span>
       <span className="qy-report__unit">{match[2]}</span>
     </>
   );
@@ -204,8 +224,10 @@ export function ReportTable({
                 data-struck={row.struck === true ? 'yes' : 'no'}
                 data-testid={rowTestId ?? 'report-row'}
               >
-                {row.cells.map((cell, columnIndex) =>
-                  columnIndex === last ? (
+                {row.cells.map((cell, columnIndex) => {
+                  // The date and the state word are not what was cancelled: the line goes through the entry only.
+                  const line = row.struck === true && columnIndex !== 0 && columnIndex !== last;
+                  return columnIndex === last ? (
                     <td key={columnIndex}>
                       {cell === '' ? null : row.plain === true ? (
                         <span className="qy-report__state">{cell}</span>
@@ -217,10 +239,10 @@ export function ReportTable({
                     </td>
                   ) : (
                     <td key={columnIndex} className={columnIndex === 0 ? 'qy-report__wide' : 'qy-report__num'}>
-                      <Cell text={cell} />
+                      <Cell text={cell} struck={line} />
                     </td>
-                  ),
-                )}
+                  );
+                })}
               </tr>
             );
           })}
@@ -316,16 +338,74 @@ export function ReportTable({
  * One of the blocks under the table: a label on its own line, then a row per line with the name on the right and
  * its figure on the left. The PDF draws the same block to the same rule.
  */
-export function SheetBlock({ block, testId }: { readonly block: ReportBlock; readonly testId?: string }) {
+export function SheetBlock({
+  block,
+  testId,
+  guides,
+}: {
+  readonly block: ReportBlock;
+  readonly testId?: string;
+  readonly guides?: ReportBlockGuides;
+}) {
   const lines = block.items.filter((item) => item.value !== '');
   const title = block.title === undefined ? '' : block.title.trim();
+  const frame = useRef<HTMLDivElement | null>(null);
+  // The two guides, as a grid over the block's own content: empty gutter, the name, the figure.
+  const [tracks, setTracks] = useState<string | null>(null);
+  useEffect(() => {
+    const element = frame.current;
+    if (element === null || guides === undefined) {
+      setTracks(null);
+      return;
+    }
+    // The block has no widths of its own: it takes the ones the table above it was laid out with, so the two
+    // share one grid whatever the table's content did to the columns.
+    const measure = (): void => {
+      const table = element.closest('.qy-report')?.querySelector('.qy-report__table');
+      if (table === null || table === undefined) return;
+      const heads = Array.from(table.querySelectorAll('thead th'));
+      const labelHead = heads[guides.label];
+      const valueHead = heads[guides.value];
+      if (labelHead === undefined || valueHead === undefined) {
+        setTracks(null);
+        return;
+      }
+      const style = getComputedStyle(element);
+      const inset = parseFloat(style.paddingInlineEnd) + parseFloat(style.borderInlineEndWidth);
+      const tableRight = table.getBoundingClientRect().right;
+      // Where the column's own text starts: the column's edge, less the cell's padding, less the block's inset.
+      const guide = (head: Element): number => {
+        const cell = getComputedStyle(head);
+        const padding = parseFloat(cell.paddingRight) || 0;
+        return tableRight - head.getBoundingClientRect().right + padding - inset;
+      };
+      const label = Math.max(0, guide(labelHead));
+      const value = guide(valueHead);
+      if (!(value > label + 8)) {
+        setTracks(null);
+        return;
+      }
+      setTracks(label.toFixed(1) + 'px ' + (value - label).toFixed(1) + 'px 1fr');
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    const table = element.closest('.qy-report')?.querySelector('.qy-report__table');
+    if (table !== null && table !== undefined) observer.observe(table);
+    return () => observer.disconnect();
+  }, [guides, block.items.length]);
   if (lines.length === 0 && title === '') return null;
   return (
-    <div className="qy-report__block" data-testid={testId}>
+    <div className="qy-report__block" data-testid={testId} ref={frame}>
       {title === '' ? null : <p className="qy-report__block-title">{title}</p>}
       <dl className="qy-report__block-list">
         {lines.map((line) => (
-          <div key={line.label} className="qy-report__block-row">
+          <div
+            key={line.label}
+            className="qy-report__block-row"
+            data-grid={tracks === null ? 'no' : 'yes'}
+            style={tracks === null ? undefined : { gridTemplateColumns: tracks }}
+          >
             <dt>{line.label}</dt>
             <dd>{line.value}</dd>
           </div>
@@ -406,10 +486,18 @@ export function ReportSheet(props: ReportSheetProps) {
           titleIndex={props.titleIndex}
         />
         {props.audit === undefined || props.audit.length === 0 ? null : (
-          <SheetBlock block={{ title: props.auditTitle, items: props.audit }} testId="report-audit" />
+          <SheetBlock
+            block={{ title: props.auditTitle, items: props.audit }}
+            testId="report-audit"
+            guides={props.blockGuides}
+          />
         )}
-        {props.infoExtra === undefined ? null : <SheetBlock block={props.infoExtra} testId="report-top" />}
-        {props.info === undefined ? null : <SheetBlock block={props.info} testId="report-reference" />}
+        {props.infoExtra === undefined ? null : (
+          <SheetBlock block={props.infoExtra} testId="report-top" guides={props.blockGuides} />
+        )}
+        {props.info === undefined ? null : (
+          <SheetBlock block={props.info} testId="report-reference" guides={props.blockGuides} />
+        )}
         <ReportFooter footer={props.footer} />
         {props.qr === undefined ? null : <SheetCode payload={props.qr.payload} />}
       </article>

@@ -311,6 +311,8 @@ function BudgetReportView({
         undefined,
         undefined,
       ]}
+      // The blocks sit on the table's own columns: the name on «البند», the figure on «المصروف الفعلي».
+      blockGuides={{ label: 0, value: 3 }}
       info={{ title: S.infoPrefix, items: report.info }}
       // The three lines that took the most money, as rows: the item on the right, its figure on the left.
       infoExtra={

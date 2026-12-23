@@ -7,6 +7,9 @@ import type { BudgetReport } from './report';
  * statement also uses; this file supplies the report's own figures and the pace bar.
  */
 
+/** The columns the blocks under the table sit on, by the order the table declares them in. */
+const GUIDES = { label: 0, value: 3 };
+
 export async function budgetReportPdf(
   report: BudgetReport,
   brand: string,
@@ -91,13 +94,15 @@ export async function budgetReportPdf(
   sheet.bands(bands);
   // The three lines that took the most money, as a block of their own: the item on the right, its figure on the left.
   if (report.top.length > 0) {
+    // The blocks continue the table's grid: the name on «البند», the figure on «المصروف الفعلي».
     sheet.block(
       S.topLines + ':',
       report.top.map((line) => ({ label: line.category, value: line.amount })),
+      GUIDES,
     );
   }
   // The block is context, and context that pushes the report onto a second page is not worth its lines.
-  sheet.block(S.infoPrefix, report.info);
+  sheet.block(S.infoPrefix, report.info, GUIDES);
   return sheet.finish();
 }
 

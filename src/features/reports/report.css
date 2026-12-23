@@ -393,6 +393,24 @@
   flex-wrap: wrap;
 }
 
+/* A block under a table sits on the table's own columns: the name on the item column, the figure on its money
+   column. The tracks are measured from the table, so the block and the table share one grid. */
+.qy-report__block-row[data-grid='yes'] {
+  display: grid;
+  flex-wrap: nowrap;
+  gap: 0;
+}
+
+.qy-report__block-row[data-grid='yes'] dt {
+  grid-column: 2;
+  text-align: start;
+}
+
+.qy-report__block-row[data-grid='yes'] dd {
+  grid-column: 3;
+  text-align: start;
+}
+
 .qy-report__block-row dt {
   color: #64748b;
   font-weight: 500;
@@ -566,10 +584,31 @@
 
 
 
+/* A cancelled cell is one line through its own words. Not text-decoration: the browser draws that above the
+   short letters of an Arabic naskh, where it reads as a second copy of them instead of a cancellation. */
 .qy-report__table tr[data-struck='yes'] td {
-  text-decoration: line-through;
-  text-decoration-color: #94a3b8;
   color: var(--qy-text-2);
+}
+
+.qy-report__strike {
+  position: relative;
+  white-space: nowrap;
+}
+
+/* The line is drawn, not set: it belongs to the words it crosses, and it sits at the middle of them. */
+.qy-report__strike::after {
+  content: '';
+  position: absolute;
+  inset-inline: -1px;
+  inset-block-start: 0.4em;
+  border-block-start: 1px solid currentColor;
+  pointer-events: none;
+}
+
+/* A figure sits a step larger than the line of text beside it, and its digits are taller than a naskh's short
+   letters: its line rides a little higher, through the middle of the digits. */
+.qy-report__figure > .qy-report__strike::after {
+  inset-block-start: 0.33em;
 }
 
 

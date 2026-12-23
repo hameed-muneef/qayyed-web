@@ -10,6 +10,12 @@ import { Sheet, type SheetBand, type SheetCard, type SheetColumn, type SheetFact
  * that every report in the app shares, and this file supplies the statement's own words and figures.
  */
 
+/**
+ * The columns the blocks under the table sit on: the name on «الوصف», the figure on «صافي الدين», so the blocks
+ * read as the table continuing rather than a list stretched across the page.
+ */
+const GUIDES = { label: 1, value: 4 };
+
 export interface StatementTotal {
   readonly currency: string;
   readonly label: string;
@@ -178,7 +184,7 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
   sheet.bands(bands);
   // The cancelled entries first, as their own block: a reader asking "what did I cancel" wants the list,
   // not a total.
-  if (file.audit.length > 0) sheet.block(file.auditTitle, file.audit);
+  if (file.audit.length > 0) sheet.block(file.auditTitle, file.audit, GUIDES);
   // What was cancelled is context, not a row of the ledger: it sits in the reference box with the rest of it.
   const notes = [...file.reconciliation];
   if (file.previousPeriod !== null) notes.push(file.previousPeriod);
@@ -186,6 +192,6 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
     const figure = band.cells[5] ?? '';
     if (figure !== '') notes.push({ label: band.label, value: figure });
   }
-  sheet.block(file.reconciliationTitle, notes);
+  sheet.block(file.reconciliationTitle, notes, GUIDES);
   return sheet.finish();
 }

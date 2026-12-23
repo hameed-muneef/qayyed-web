@@ -266,6 +266,8 @@ export function StatementTable({ party, entries, period, onPeriod }: Props) {
           cells: [money(debt), money(paid), money(closing)],
           chip,
         }}
+        // The blocks sit on the table's own columns: the name on «الوصف», the figure on «صافي الدين».
+        blockGuides={{ label: 1, value: 4 }}
         auditTitle={S.stmt.auditTitle}
         audit={rows
           .filter((row) => row.reversed)
