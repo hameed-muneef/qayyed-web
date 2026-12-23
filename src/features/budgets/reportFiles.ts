@@ -19,6 +19,7 @@ export async function budgetReportPdf(
       title: report.title,
       subtitle: report.name,
       facts: report.facts,
+      headAccent: 'teal',
     },
     { line: report.footerLine, pageLabel: report.pageLabel, signature: report.signature, issue: report.facts[2]?.value ?? '' },
   );
@@ -34,6 +35,8 @@ export async function budgetReportPdf(
       value: bare(report.cards.remaining),
       unit: moneyUnit,
       accent: 'teal',
+      tinted: true,
+      tint: 'amber',
       chip: { text: report.cards.chipText, tone: report.cards.chipTone },
     },
   ];

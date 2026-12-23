@@ -56,6 +56,8 @@ export interface SheetCard {
   readonly chip?: { readonly text: string; readonly tone: Tone };
   /** The card the report is about: it wears the accent wash and the accent border. */
   readonly tinted?: boolean;
+  /** Which wash: the statement's teal, or the amber a budget wears when it is close to its limit. */
+  readonly tint?: 'teal' | 'amber';
 }
 
 export interface SheetColumn {
@@ -339,8 +341,9 @@ export class Sheet {
     const width = (this.usable - gap * (cards.length - 1)) / cards.length;
     cards.forEach((card, index) => {
       const left = this.right - width - index * (width + gap);
-      this.fill(card.tinted === true ? SHEET.cardBg : SHEET.surface);
-      this.stroke(card.tinted === true ? SHEET.primary : SHEET.border);
+      const amber = card.tint === 'amber';
+      this.fill(amber ? [255, 251, 235] : card.tinted === true ? SHEET.cardBg : SHEET.surface);
+      this.stroke(amber ? [245, 158, 11] : card.tinted === true ? SHEET.primary : SHEET.border);
       this.doc.setLineWidth(0.8);
       this.doc.roundedRect(left, top, width, height, 8, 8, 'FD');
       this.doc.setFont('NotoNaskh');
