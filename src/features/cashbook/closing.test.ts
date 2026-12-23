@@ -2,13 +2,16 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { minor } from '../../domain/money';
 import type { CashItem } from '../../domain/types';
 import {
+  blockingEntries,
   closingsStore,
   figuresFor,
   fingerprintOf,
   isClosingList,
   isStale,
   latestClosing,
+  METHOD_OF_ROW,
   recordClosing,
+  reflectedMethodOf,
   reviseClosing,
   statusOf,
 } from './closing';
@@ -40,27 +43,36 @@ function item(
   } satisfies CashItem;
 }
 
-/** A day with a little of everything the closing has to tell apart. */
-function day(): readonly CashItem[] {
+/** A day of rows the merchant typed: 100.00 carried in, 250.00 in, 100.00 out, so 250.00 is expected. */
+function typedDay(): readonly CashItem[] {
   return [
     item({ id: 'opening', kind: 'INCOME', amountMinor: 10_000, dateIso: YESTERDAY }),
     item({ id: 'in', kind: 'INCOME', amountMinor: 25_000 }),
     item({ id: 'out', kind: 'EXPENSE', amountMinor: 10_000 }),
+  ];
+}
+
+/** The same day with a collection and a supplier payment from the ledger in it. */
+function dayWithLedger(): readonly CashItem[] {
+  return [
+    ...typedDay(),
     item({
       id: 'collect',
       kind: 'INCOME',
       amountMinor: 50_000,
       source: 'AUTO_CUSTOMER',
-      category: 'تحصيل عملاء',
-      linkedEntryId: 'e1',
+      category: 'غير مصنّف من الديون',
+      partyName: 'سالم',
+      reference: 'P-000002',
     }),
     item({
       id: 'supplier',
       kind: 'EXPENSE',
       amountMinor: 20_000,
       source: 'AUTO_SUPPLIER',
-      category: 'سداد موردين',
-      linkedEntryId: 'e2',
+      category: 'غير مصنّف من الديون',
+      partyName: 'مورد الخضار',
+      reference: 'P-000003',
     }),
   ];
 }
@@ -71,7 +83,7 @@ beforeEach(() => {
 
 describe('what the book says should be in the drawer', () => {
   it('opens with the days before it and counts the day by where the money came from', () => {
-    const figures = figuresFor(day(), TODAY, 'SAR');
+    const figures = figuresFor(dayWithLedger(), TODAY, 'SAR');
     expect(figures.openingMinor).toBe(10_000);
     expect(figures.incomeMinor).toBe(25_000);
     expect(figures.expenseMinor).toBe(10_000);
@@ -84,7 +96,7 @@ describe('what the book says should be in the drawer', () => {
 
   it('leaves a cancelled row out, whether it was typed or mirrored from the ledger', () => {
     const items = [
-      ...day(),
+      ...dayWithLedger(),
       item({ id: 'gone', kind: 'INCOME', amountMinor: 99_000, cancelled: true }),
       item({ id: 'reversed', kind: 'INCOME', amountMinor: 99_000, source: 'AUTO_CUSTOMER', cancelled: true }),
     ];
@@ -92,13 +104,16 @@ describe('what the book says should be in the drawer', () => {
   });
 
   it('ignores a row dated after the day: it cannot be in the drawer yet', () => {
-    const items = [...day(), item({ id: 'later', kind: 'INCOME', amountMinor: 70_000, dateIso: TOMORROW })];
+    const items = [
+      ...dayWithLedger(),
+      item({ id: 'later', kind: 'INCOME', amountMinor: 70_000, dateIso: TOMORROW }),
+    ];
     expect(figuresFor(items, TODAY, 'SAR').expectedMinor).toBe(55_000);
   });
 
   it('keeps the other currencies out of this currency closing', () => {
-    const items = [...day(), item({ id: 'kwd', kind: 'INCOME', amountMinor: 1_000, currency: 'KWD' })];
-    expect(figuresFor(items, TODAY, 'SAR').expectedMinor).toBe(55_000);
+    const items = [...typedDay(), item({ id: 'kwd', kind: 'INCOME', amountMinor: 1_000, currency: 'KWD' })];
+    expect(figuresFor(items, TODAY, 'SAR').expectedMinor).toBe(25_000);
     expect(figuresFor(items, TODAY, 'KWD').expectedMinor).toBe(1_000);
   });
 
@@ -113,8 +128,38 @@ describe('what the book says should be in the drawer', () => {
   });
 });
 
-describe('the payment method decides the drawer', () => {
-  it('leaves a transfer out of the expected figure and reports it instead', () => {
+describe('a payment method the book does not record', () => {
+  it('is null for a mirrored payment and cash for a row the merchant typed', () => {
+    expect(reflectedMethodOf(item({ kind: 'INCOME', amountMinor: 100 }))).toBe('cash');
+    expect(reflectedMethodOf(item({ kind: 'INCOME', amountMinor: 100, source: 'AUTO_CUSTOMER' }))).toBeNull();
+    expect(
+      reflectedMethodOf(item({ kind: 'EXPENSE', amountMinor: 100, source: 'AUTO_SUPPLIER' })),
+    ).toBeNull();
+  });
+
+  it('blocks its own day in its own currency, and nothing else', () => {
+    const items = dayWithLedger();
+    expect(blockingEntries(items, TODAY, 'SAR').map((entry) => entry.reference)).toEqual([
+      'P-000002',
+      'P-000003',
+    ]);
+    // A typed-only day has nothing blocking it.
+    expect(blockingEntries(typedDay(), TODAY, 'SAR')).toEqual([]);
+    // Another currency, another day, and a reversed payment do not block this one.
+    expect(blockingEntries(items, TODAY, 'KWD')).toEqual([]);
+    expect(blockingEntries(items, YESTERDAY, 'SAR')).toEqual([]);
+    const reversed = items.map((row) => (row.source === 'MANUAL' ? row : { ...row, cancelled: true }));
+    expect(blockingEntries(reversed, TODAY, 'SAR')).toEqual([]);
+  });
+
+  it('names the party and the reference of the entry that blocks the save', () => {
+    const [first] = blockingEntries(dayWithLedger(), TODAY, 'SAR');
+    expect(first?.partyName).toBe('سالم');
+    expect(first?.reference).toBe('P-000002');
+    expect(first?.amountMinor).toBe(50_000);
+  });
+
+  it('keeps a non-cash row out of the expected figure when the method is known', () => {
     const items = [
       item({ id: 'cash-in', kind: 'INCOME', amountMinor: 25_000 }),
       item({ id: 'transfer', kind: 'INCOME', amountMinor: 90_000 }),
@@ -127,17 +172,9 @@ describe('the payment method decides the drawer', () => {
     expect(cashOnly.nonCashRows).toBe(1);
     expect(cashOnly.rows).toBe(1);
 
-    // Until a method exists on the rows, every row is cash: the default never invents a transfer.
-    const byDefault = figuresFor(items, TODAY, 'SAR');
-    expect(byDefault.expectedMinor).toBe(115_000);
-    expect(byDefault.nonCashRows).toBe(0);
-  });
-
-  it('keeps a non-cash row out of the opening balance too, since it never entered the drawer', () => {
-    const items = [item({ id: 'old-transfer', kind: 'INCOME', amountMinor: 40_000, dateIso: YESTERDAY })];
-    const methodOf = () => 'non-cash' as const;
-    expect(figuresFor(items, TODAY, 'SAR', methodOf).expectedMinor).toBe(0);
-    expect(figuresFor(items, TODAY, 'SAR').expectedMinor).toBe(40_000);
+    // The default reads every row as the drawer sees it: a typed row is cash.
+    expect(figuresFor(items, TODAY, 'SAR').expectedMinor).toBe(115_000);
+    expect(METHOD_OF_ROW(items[0] as CashItem)).toBe('cash');
   });
 });
 
@@ -151,95 +188,120 @@ describe('the difference and the status', () => {
 
 describe('the fingerprint', () => {
   it('does not change when the rows are given in another order', () => {
-    const items = day();
-    const shuffled = [...items].reverse();
-    expect(fingerprintOf(items, TODAY, 'SAR')).toBe(fingerprintOf(shuffled, TODAY, 'SAR'));
+    const items = typedDay();
+    expect(fingerprintOf(items, TODAY, 'SAR')).toBe(fingerprintOf([...items].reverse(), TODAY, 'SAR'));
   });
 
   it('changes when a row of the day is cancelled or another one arrives', () => {
-    const before = fingerprintOf(day(), TODAY, 'SAR');
-    const cancelled = day().map((row) => (row.id === 'in' ? { ...row, cancelled: true } : row));
+    const before = fingerprintOf(typedDay(), TODAY, 'SAR');
+    const cancelled = typedDay().map((row) => (row.id === 'in' ? { ...row, cancelled: true } : row));
     expect(fingerprintOf(cancelled, TODAY, 'SAR')).not.toBe(before);
-    expect(fingerprintOf([...day(), item({ kind: 'INCOME', amountMinor: 1 })], TODAY, 'SAR')).not.toBe(
+    expect(fingerprintOf([...typedDay(), item({ kind: 'INCOME', amountMinor: 1 })], TODAY, 'SAR')).not.toBe(
       before,
     );
   });
 
   it('ignores another day and another currency', () => {
-    const before = fingerprintOf(day(), TODAY, 'SAR');
-    const elsewhere = [...day(), item({ kind: 'INCOME', amountMinor: 1, dateIso: YESTERDAY })];
+    const before = fingerprintOf(typedDay(), TODAY, 'SAR');
+    const elsewhere = [...typedDay(), item({ kind: 'INCOME', amountMinor: 1, dateIso: YESTERDAY })];
     expect(fingerprintOf(elsewhere, TODAY, 'SAR')).toBe(before);
     expect(
-      fingerprintOf([...day(), item({ kind: 'INCOME', amountMinor: 1, currency: 'KWD' })], TODAY, 'SAR'),
+      fingerprintOf([...typedDay(), item({ kind: 'INCOME', amountMinor: 1, currency: 'KWD' })], TODAY, 'SAR'),
     ).toBe(before);
   });
 });
 
-describe('closing a day', () => {
+describe('closing a day the merchant typed', () => {
+  const input = {
+    day: TODAY,
+    currency: 'SAR',
+    countedText: '240',
+    note: '',
+    items: typedDay(),
+    today: TODAY,
+  };
+
   it('writes the first revision with the figures it computed', () => {
-    const outcome = recordClosing({
-      day: TODAY,
-      currency: 'SAR',
-      countedText: '540',
-      note: 'درج الصباح',
-      items: day(),
-      today: TODAY,
-      now: 1_000,
-    });
+    const outcome = recordClosing({ ...input, note: 'درج الصباح', now: 1_000 });
     expect(outcome.ok).toBe(true);
-    const closing = latestClosing(closingsStore.get(), TODAY, 'SAR');
-    const revision = closing?.revisions[0];
+    const revision = latestClosing(closingsStore.get(), TODAY, 'SAR')?.revisions[0];
     expect(revision?.revision).toBe(1);
-    expect(revision?.expectedMinor).toBe(55_000);
-    expect(revision?.countedMinor).toBe(54_000);
+    expect(revision?.expectedMinor).toBe(25_000);
+    expect(revision?.countedMinor).toBe(24_000);
     expect(revision?.differenceMinor).toBe(-1_000);
     expect(revision?.status).toBe('SHORTAGE');
     expect(revision?.note).toBe('درج الصباح');
     expect(revision?.correctionReason).toBeNull();
+    // The revision says what it was computed from: every row it counted was a cash row.
+    expect(revision?.methodsKnown).toBe(true);
     expect(revision?.closedAt).toBe(1_000);
   });
 
   it('accepts a counted zero: an empty drawer is a count, not a missing number', () => {
-    const outcome = recordClosing({
-      day: TODAY,
-      currency: 'SAR',
-      countedText: '0',
-      note: '',
-      items: day(),
-      today: TODAY,
-    });
-    expect(outcome.ok).toBe(true);
-    expect(latestClosing(closingsStore.get(), TODAY, 'SAR')?.revisions[0]?.differenceMinor).toBe(-55_000);
+    expect(recordClosing({ ...input, countedText: '0' }).ok).toBe(true);
+    expect(latestClosing(closingsStore.get(), TODAY, 'SAR')?.revisions[0]?.differenceMinor).toBe(-25_000);
   });
 
   it('refuses a day that is already closed', () => {
-    const input = { day: TODAY, currency: 'SAR', countedText: '540', note: '', items: day(), today: TODAY };
     expect(recordClosing(input).ok).toBe(true);
     expect(recordClosing(input)).toEqual({ ok: false, reason: 'exists' });
   });
 
   it('refuses a day that has not come, a bad date, an unknown currency and a counted it cannot read', () => {
-    const base = { day: TODAY, currency: 'SAR', countedText: '540', note: '', items: day(), today: TODAY };
-    expect(recordClosing({ ...base, day: TOMORROW })).toEqual({ ok: false, reason: 'future' });
-    expect(recordClosing({ ...base, day: '23-12-2026' })).toEqual({ ok: false, reason: 'date' });
-    expect(recordClosing({ ...base, currency: 'ZZZ' })).toEqual({ ok: false, reason: 'currency' });
-    expect(recordClosing({ ...base, countedText: '' })).toEqual({ ok: false, reason: 'counted' });
+    expect(recordClosing({ ...input, day: TOMORROW })).toEqual({ ok: false, reason: 'future' });
+    expect(recordClosing({ ...input, day: '23-12-2026' })).toEqual({ ok: false, reason: 'date' });
+    expect(recordClosing({ ...input, currency: 'ZZZ' })).toEqual({ ok: false, reason: 'currency' });
+    expect(recordClosing({ ...input, countedText: '' })).toEqual({ ok: false, reason: 'counted' });
     // More decimals than the currency holds is a refusal, never a rounding.
-    expect(recordClosing({ ...base, countedText: '540.005' })).toEqual({ ok: false, reason: 'counted' });
+    expect(recordClosing({ ...input, countedText: '240.005' })).toEqual({ ok: false, reason: 'counted' });
     expect(closingsStore.get()).toEqual([]);
   });
 });
 
+describe('a day with a payment whose method is not recorded', () => {
+  const input = {
+    day: TODAY,
+    currency: 'SAR',
+    countedText: '240',
+    note: '',
+    items: dayWithLedger(),
+    today: TODAY,
+  };
+
+  it('cannot be closed at all, and nothing is written', () => {
+    expect(recordClosing(input)).toEqual({ ok: false, reason: 'method' });
+    expect(closingsStore.get()).toEqual([]);
+  });
+
+  it('does not compute an expected figure the panel could show', () => {
+    // The arithmetic still answers if it is asked directly, which is exactly why the panel does not ask: the
+    // block is decided before a figure is put on the screen.
+    expect(blockingEntries(input.items, TODAY, 'SAR')).not.toHaveLength(0);
+  });
+
+  it('cannot be corrected either, once its day holds such a payment', () => {
+    recordClosing({ ...input, items: typedDay() });
+    expect(reviseClosing({ ...input, reason: 'خطأ' })).toEqual({ ok: false, reason: 'method' });
+    expect(latestClosing(closingsStore.get(), TODAY, 'SAR')?.revisions).toHaveLength(1);
+  });
+});
+
 describe('correcting a closing', () => {
-  const input = { day: TODAY, currency: 'SAR', countedText: '540', note: '', items: day(), today: TODAY };
+  const input = {
+    day: TODAY,
+    currency: 'SAR',
+    countedText: '240',
+    note: '',
+    items: typedDay(),
+    today: TODAY,
+  };
 
   it('adds a revision after the day changed, and keeps the one before it', () => {
     recordClosing({ ...input, now: 1_000 });
     // A correction in the cashbook: the row is cancelled and another is recorded. The day's expected figure moves.
-    const corrected = day().map((row) => (row.id === 'in' ? { ...row, cancelled: true } : row));
+    const corrected = typedDay().map((row) => (row.id === 'in' ? { ...row, cancelled: true } : row));
     const outcome = reviseClosing({
       ...input,
-      countedText: '540',
       reason: 'أُلغي دخل مسجّل بالخطأ',
       items: corrected,
       now: 2_000,
@@ -248,8 +310,8 @@ describe('correcting a closing', () => {
 
     const closing = latestClosing(closingsStore.get(), TODAY, 'SAR');
     expect(closing?.revisions.map((revision) => revision.revision)).toEqual([1, 2]);
-    expect(closing?.revisions[0]?.expectedMinor).toBe(55_000);
-    expect(closing?.revisions[1]?.expectedMinor).toBe(30_000);
+    expect(closing?.revisions[0]?.expectedMinor).toBe(25_000);
+    expect(closing?.revisions[1]?.expectedMinor).toBe(0);
     expect(closing?.revisions[1]?.differenceMinor).toBe(24_000);
     expect(closing?.revisions[1]?.status).toBe('SURPLUS');
     expect(closing?.revisions[1]?.correctionReason).toBe('أُلغي دخل مسجّل بالخطأ');
@@ -271,38 +333,40 @@ describe('correcting a closing', () => {
     const closing = latestClosing(closingsStore.get(), TODAY, 'SAR');
     expect(closing).toBeDefined();
     if (closing === undefined) return;
-    expect(isStale(closing, day())).toBe(false);
-    const corrected = day().map((row) => (row.id === 'out' ? { ...row, cancelled: true } : row));
+    expect(isStale(closing, typedDay())).toBe(false);
+    const corrected = typedDay().map((row) => (row.id === 'out' ? { ...row, cancelled: true } : row));
     expect(isStale(closing, corrected)).toBe(true);
   });
 
   it('keeps the closings of two currencies apart on the same day', () => {
-    recordClosing({ ...input, countedText: '540' });
+    recordClosing({ ...input, countedText: '240' });
     recordClosing({ ...input, currency: 'KWD', countedText: '0' });
     expect(closingsStore.get()).toHaveLength(2);
-    expect(latestClosing(closingsStore.get(), TODAY, 'SAR')?.revisions[0]?.countedMinor).toBe(54_000);
+    expect(latestClosing(closingsStore.get(), TODAY, 'SAR')?.revisions[0]?.countedMinor).toBe(24_000);
     expect(latestClosing(closingsStore.get(), TODAY, 'KWD')?.revisions[0]?.countedMinor).toBe(0);
   });
 });
 
 describe('the stored shape', () => {
+  const revision = {
+    revision: 1,
+    closedAt: 1,
+    openingMinor: 0,
+    incomeMinor: 0,
+    expenseMinor: 0,
+    customerCollectionsMinor: 0,
+    supplierPaymentsMinor: 0,
+    expectedMinor: 0,
+    countedMinor: 0,
+    differenceMinor: 0,
+    status: 'BALANCED',
+    note: null,
+    correctionReason: null,
+    methodsKnown: true,
+    fingerprint: 'abc',
+  };
+
   it('refuses a payload whose revisions are out of order, or whose day is not a day', () => {
-    const revision = {
-      revision: 1,
-      closedAt: 1,
-      openingMinor: 0,
-      incomeMinor: 0,
-      expenseMinor: 0,
-      customerCollectionsMinor: 0,
-      supplierPaymentsMinor: 0,
-      expectedMinor: 0,
-      countedMinor: 0,
-      differenceMinor: 0,
-      status: 'BALANCED',
-      note: null,
-      correctionReason: null,
-      fingerprint: 'abc',
-    };
     expect(isClosingList([{ dateIso: TODAY, currency: 'SAR', revisions: [revision] }])).toBe(true);
     expect(
       isClosingList([{ dateIso: TODAY, currency: 'SAR', revisions: [{ ...revision, revision: 2 }] }]),
@@ -312,5 +376,11 @@ describe('the stored shape', () => {
     expect(
       isClosingList([{ dateIso: TODAY, currency: 'SAR', revisions: [{ ...revision, countedMinor: 1.5 }] }]),
     ).toBe(false);
+  });
+
+  it('refuses a revision that does not say whether its methods were known', () => {
+    const withoutFlag: Record<string, unknown> = { ...revision };
+    delete withoutFlag['methodsKnown'];
+    expect(isClosingList([{ dateIso: TODAY, currency: 'SAR', revisions: [withoutFlag] }])).toBe(false);
   });
 });

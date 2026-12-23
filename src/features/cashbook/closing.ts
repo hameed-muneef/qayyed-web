@@ -46,8 +46,60 @@ export type ClosingStatus = 'BALANCED' | 'SHORTAGE' | 'SURPLUS';
  */
 export type PaymentMethod = 'cash' | 'non-cash';
 
-/** Every row is cash: the default until a payment method exists on the rows. */
-export const ALL_CASH: (item: CashItem) => PaymentMethod = () => 'cash';
+/**
+ * The payment method a row states, or null when the book does not record one.
+ *
+ * A row the merchant typed into the cashbook is cash: this is the cashbook, and the non-cash list of typed rows is
+ * a later item. A mirrored payment is the ledger's row, and the ledger does not record how it was paid: LedgerEntry
+ * has no payment method and no cash flag (README, gaps). So this returns null for every mirrored row today, and it
+ * is the one place that will read the field when it lands.
+ */
+export function reflectedMethodOf(item: CashItem): PaymentMethod | null {
+  if (item.source === 'MANUAL') return 'cash';
+  return null;
+}
+
+/** Every row as the drawer sees it: the method the row states, and cash for the rest. */
+export const METHOD_OF_ROW: (item: CashItem) => PaymentMethod = (item) =>
+  reflectedMethodOf(item) === 'non-cash' ? 'non-cash' : 'cash';
+
+/** A mirrored payment that stops its day being closed: the book cannot say whether its money entered the drawer. */
+export interface BlockingEntry {
+  readonly id: string;
+  readonly partyName: string | null;
+  readonly reference: string | null;
+  readonly amountMinor: Minor;
+  readonly currency: string;
+}
+
+/**
+ * The entries that block closing this day in this currency: every reflected payment of the day whose payment
+ * method is not recorded.
+ *
+ * A reversed payment is not one of them: it is out of the day's figures, so it cannot make them wrong. Nothing else
+ * blocks a day: a day of rows the merchant typed closes normally.
+ */
+export function blockingEntries(
+  items: readonly CashItem[],
+  day: string,
+  currency: string,
+): readonly BlockingEntry[] {
+  return items
+    .filter(
+      (item) =>
+        !item.cancelled &&
+        item.dateIso === day &&
+        item.currency === currency &&
+        reflectedMethodOf(item) === null,
+    )
+    .map((item) => ({
+      id: item.id,
+      partyName: item.partyName,
+      reference: item.reference,
+      amountMinor: item.amountMinor,
+      currency: item.currency,
+    }));
+}
 
 /** One closing of one day: what was expected, what was counted, and what the merchant said about it. */
 export interface ClosingRevision {
@@ -66,6 +118,11 @@ export interface ClosingRevision {
   readonly note: string | null;
   /** Why the closing was revised. Null on the first closing, required on every later one. */
   readonly correctionReason: string | null;
+  /**
+   * True when every row the figures counted was a cash row, which is all a closing is allowed to store: a day with
+   * a payment whose method is unknown is never closed at all, so nothing assumed is written.
+   */
+  readonly methodsKnown: boolean;
   /** A fingerprint of the day's live rows at the moment of closing. */
   readonly fingerprint: string;
 }
@@ -93,7 +150,7 @@ export interface DayFigures {
 }
 
 export type CloseRefusal =
-  'currency' | 'date' | 'future' | 'counted' | 'reason' | 'exists' | 'missing' | 'unreadable';
+  'method' | 'currency' | 'date' | 'future' | 'counted' | 'reason' | 'exists' | 'missing' | 'unreadable';
 
 export type CloseOutcome =
   { readonly ok: true; readonly value: DailyClosing } | { readonly ok: false; readonly reason: CloseRefusal };
@@ -112,7 +169,7 @@ export function figuresFor(
   items: readonly CashItem[],
   day: string,
   currency: string,
-  methodOf: (item: CashItem) => PaymentMethod = ALL_CASH,
+  methodOf: (item: CashItem) => PaymentMethod = METHOD_OF_ROW,
 ): DayFigures {
   let opening: Minor = 0 as Minor;
   let income: Minor = 0 as Minor;
@@ -235,6 +292,7 @@ function isRevision(value: unknown): value is ClosingRevision {
     (value['status'] === 'BALANCED' || value['status'] === 'SHORTAGE' || value['status'] === 'SURPLUS') &&
     (value['note'] === null || typeof value['note'] === 'string') &&
     (value['correctionReason'] === null || typeof value['correctionReason'] === 'string') &&
+    typeof value['methodsKnown'] === 'boolean' &&
     typeof value['fingerprint'] === 'string'
   );
 }
@@ -256,8 +314,27 @@ export function isClosingList(value: unknown): value is DailyClosing[] {
 
 /** qy.cashbook.closings — this feature's own key, like the entries. Nobody else reads it. */
 export const closingsStore = defineStore<DailyClosing[]>('qy.cashbook.closings', {
-  version: 1,
+  version: 2,
   initial: () => [],
+  /**
+   * A closing written before the payment-method question was raised cannot say whether its figures rested on an
+   * assumption, so it is read as having rested on one: `methodsKnown: false`. Refusing the payload instead would
+   * throw away a merchant's closings over a field that did not exist when they were written.
+   */
+  migrate: (raw: unknown, fromVersion: number): DailyClosing[] => {
+    if (fromVersion !== 1 || !Array.isArray(raw)) {
+      throw new TypeError('closings: cannot migrate ' + String(fromVersion));
+    }
+    return raw.map((closing: unknown) => {
+      if (!isRecord(closing) || !Array.isArray(closing['revisions'])) {
+        throw new TypeError('closings: a v1 payload is not shaped like a closing');
+      }
+      const revisions = closing['revisions'].map((revision: unknown) =>
+        isRecord(revision) ? { ...revision, methodsKnown: false } : revision,
+      );
+      return { ...closing, revisions };
+    }) as unknown as DailyClosing[];
+  },
   validate: isClosingList,
 });
 
@@ -315,6 +392,7 @@ function revisionOf(
     status: statusOf(difference),
     note: note.length === 0 ? null : note,
     correctionReason,
+    methodsKnown: true,
     fingerprint: fingerprintOf(input.items, input.day.trim(), input.currency),
   };
 }
@@ -346,6 +424,10 @@ export function recordClosing(input: CloseInput): CloseOutcome {
   const counted = readCounted(input.currency, input.countedText);
   if (counted === null) return { ok: false, reason: 'counted' };
 
+  // A day with a reflected payment whose method is not recorded cannot be closed: the expected figure would rest on
+  // an assumption and the book would keep it as the day's truth.
+  if (blockingEntries(input.items, day, input.currency).length > 0) return { ok: false, reason: 'method' };
+
   const figures = figuresFor(input.items, day, input.currency, input.methodOf);
   const revision = revisionOf(figures, counted, input, 1, null);
   const next = withRevision(closingsStore.get(), day, input.currency, revision);
@@ -375,6 +457,8 @@ export function reviseClosing(input: ReviseInput): CloseOutcome {
 
   const last = existing.revisions[existing.revisions.length - 1];
   const revisionNumber = (last?.revision ?? 0) + 1;
+  if (blockingEntries(input.items, day, input.currency).length > 0) return { ok: false, reason: 'method' };
+
   const figures = figuresFor(input.items, day, input.currency, input.methodOf);
   const revision = revisionOf(figures, counted, input, revisionNumber, reason);
   closingsStore.set(withRevision(closingsStore.get(), day, input.currency, revision));

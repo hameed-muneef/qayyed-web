@@ -456,7 +456,9 @@ test('the ledger payments show in the feed, read-only, and a reversed one is can
   // The receivable payment: income, in the ledger's own words, with the row saying where it came from.
   const collected = page.getByTestId('cashbook-row-ledger:e2');
   await expect(collected).toBeVisible();
-  await expect(collected).toContainText('تحصيل عملاء');
+  // The neutral bucket: the book's mode is not readable yet, so no mode's own category name is used.
+  await expect(collected).toContainText('غير مصنّف من الديون');
+  await expect(collected).not.toContainText('تحصيل عملاء');
   await expect(collected).toContainText('دخل');
   await expect(collected).toContainText('سالم');
   await expect(page.getByTestId('cashbook-source-ledger:e2')).toContainText('من الديون');
@@ -466,7 +468,8 @@ test('the ledger payments show in the feed, read-only, and a reversed one is can
   // The payable payment was reversed: it stays visible, marked cancelled, and counts for nothing.
   const paid = page.getByTestId('cashbook-row-ledger:e3');
   await expect(paid).toBeVisible();
-  await expect(paid).toContainText('سداد موردين');
+  await expect(paid).toContainText('غير مصنّف من الديون');
+  await expect(paid).not.toContainText('سداد موردين');
   await expect(paid).toContainText('مصروف');
   await expect(paid).toContainText('ملغاة');
 
@@ -495,6 +498,59 @@ test('the ledger payments show in the feed, read-only, and a reversed one is can
   await expect(page.getByTestId(/^cashbook-cancel-ledger:/)).toHaveCount(0);
   await expect(collected.getByRole('button')).toHaveCount(0);
   await expect(paid.getByRole('button')).toHaveCount(0);
+});
+
+test('a day with a reflected payment cannot be closed, and the panel names the payment', async ({ page }) => {
+  await seedLedger(page);
+  await page.goto('/#/cashbook');
+
+  // The day holds a collection from the ledger, and the ledger records no payment method for it.
+  await expect(page.getByTestId('cashbook-closing')).toBeVisible();
+  await expect(page.getByTestId('cashbook-closing-blocked')).toBeVisible();
+  await expect(page.getByTestId('cashbook-closing-blocked')).toContainText('لم تُسجَّل طريقة دفعها بعد');
+
+  // It names the payment the way the feed shows it: party and reference.
+  const blocker = page.getByTestId('cashbook-closing-blocker-ledger:e2');
+  await expect(blocker).toBeVisible();
+  await expect(blocker).toContainText('سالم');
+  await expect(blocker).toContainText('P-000002');
+
+  // Nothing is computed and nothing can be saved: no expected figure, no difference, no button.
+  await expect(page.getByTestId('cashbook-closing-expected')).toHaveCount(0);
+  await expect(page.getByTestId('cashbook-closing-preview')).toHaveCount(0);
+  await expect(page.getByTestId('cashbook-closing-save')).toHaveCount(0);
+  await expect(page.getByTestId('cashbook-closing-revise')).toHaveCount(0);
+
+  // And nothing was written to the closings key, not even a draft.
+  const stored = await page.evaluate(() => window.localStorage.getItem('qy.cashbook.closings'));
+  expect(stored).toBeNull();
+
+  // The rest of the cashbook stays usable: the feed and its figures are all there.
+  await expect(page.getByTestId('cashbook-row-ledger:e2')).toBeVisible();
+  await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('500');
+  await page.getByTestId('cashbook-currency').selectOption('SAR');
+  await page.getByTestId('cashbook-amount').fill('50');
+  await page.getByTestId('cashbook-category').fill('مبيعات');
+  await page.getByTestId('cashbook-save').click();
+  await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('550');
+});
+
+test('a day of typed rows still closes normally while the ledger has payments on other days', async ({
+  page,
+}) => {
+  await page.goto('/#/cashbook');
+  await page.getByTestId('cashbook-currency').selectOption('SAR');
+  await page.getByTestId('cashbook-amount').fill('250');
+  await page.getByTestId('cashbook-category').fill('مبيعات');
+  await page.getByTestId('cashbook-save').click();
+
+  await expect(page.getByTestId('cashbook-closing-blocked')).toHaveCount(0);
+  await expect(page.getByTestId('cashbook-closing-expected')).toContainText('250');
+
+  await page.getByTestId('cashbook-closing-counted').fill('240');
+  await page.getByTestId('cashbook-closing-save').click();
+  await expect(page.getByTestId('cashbook-closing-revision')).toHaveText('1');
+  await expect(page.getByTestId('cashbook-closing-difference')).toHaveText('-10');
 });
 
 test('a filter narrows the feed and the totals with it', async ({ page }) => {
@@ -743,6 +799,26 @@ test.describe('the filters at 360px, in Arabic, right to left', () => {
     await page.getByTestId('cashbook-filter-text').fill('طعام');
     await expect(page.getByTestId(/^cashbook-row-/)).toHaveCount(1);
     await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('-20');
+  });
+
+  test('the blocked closing state is readable at 360px', async ({ page }) => {
+    await seedLedger(page);
+    await page.goto('/#/cashbook');
+    await expect(page.getByTestId('cashbook-closing-blocked')).toBeVisible();
+    await expect(page.getByTestId('cashbook-closing-blocker-ledger:e2')).toBeVisible();
+    await expect(page.getByTestId('cashbook-closing-save')).toHaveCount(0);
+
+    for (const testId of ['cashbook-closing', 'cashbook-closing-blocked']) {
+      const box = await page.getByTestId(testId).boundingBox();
+      expect(box, testId + ' has a box').not.toBeNull();
+      if (box === null) continue;
+      expect(box.x).toBeGreaterThanOrEqual(-0.5);
+      expect(box.x + box.width).toBeLessThanOrEqual(360.5);
+    }
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(1);
   });
 
   test('a ledger row keeps its caption off the amount at 360px', async ({ page }) => {

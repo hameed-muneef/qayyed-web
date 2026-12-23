@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { formatIn, parseAmountIn, subtractAmounts, type Minor } from '../../domain/money';
 import type { CashItem } from '../../domain/types';
 import {
+  blockingEntries,
   figuresFor,
   isStale,
   latestClosing,
@@ -45,6 +46,12 @@ function statusLabel(status: ClosingStatus): string {
  * The expected figure is computed from the whole book on every render, never from the filtered feed: a merchant
  * who narrowed the feed to one category is still closing the day's cash. When the day's rows changed after it was
  * closed, the panel says so and offers a correction, which is a new revision with a reason.
+ *
+ * A day that holds a payment from the ledger whose payment method is not recorded cannot be closed at all. The
+ * panel does not compute an expected figure for it, shows no difference, and offers no button: an expected figure
+ * built on "this payment was probably cash" is an assumption, and a closing is the one row a merchant would trust
+ * as the day's truth. It names the payment that blocks the save instead, party and reference, the way the feed
+ * shows it, so he knows what to fix in the debts screen.
  */
 export function ClosingPanel({
   today,
@@ -63,14 +70,20 @@ export function ClosingPanel({
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  const closing = latestClosing(closings, day, currency);
+  const blockers = blockingEntries(items, day, currency);
+  const blocked = blockers.length > 0;
+
+  const closing = blocked ? undefined : latestClosing(closings, day, currency);
   const last = closing === undefined ? undefined : closing.revisions[closing.revisions.length - 1];
-  const figures = figuresFor(items, day, currency);
+  // Nothing is computed for a blocked day, so no figure on this panel can be read as the day's expected cash.
+  const figures = blocked ? null : figuresFor(items, day, currency);
   const stale = closing === undefined ? false : isStale(closing, items);
   const previewCounted: Minor | null =
-    countedText.trim() === '' ? null : parseAmountIn(currency, countedText.trim());
+    blocked || countedText.trim() === '' ? null : parseAmountIn(currency, countedText.trim());
   const previewDifference: Minor | null =
-    previewCounted === null ? null : subtractAmounts(previewCounted, figures.expectedMinor);
+    previewCounted === null || figures === null
+      ? null
+      : subtractAmounts(previewCounted, figures.expectedMinor);
 
   const accept = (outcome: CloseOutcome) => {
     if (outcome.ok) {
@@ -119,133 +132,155 @@ export function ClosingPanel({
             ))}
           </select>
         </label>
-
-        <div className="qy-cash__field">
-          <span>{S.closingExpected}</span>
-          <p className="qy-cash__figure" data-testid="cashbook-closing-expected">
-            <bdi className="qy-cash__amount-text" dir="ltr">
-              {formatIn(currency, figures.expectedMinor)}
-            </bdi>{' '}
-            <span className="qy-cash__currency">{currency}</span>
-          </p>
-        </div>
-
-        <label className="qy-cash__field">
-          {S.closingCounted}
-          <input
-            data-testid="cashbook-closing-counted"
-            inputMode="decimal"
-            value={countedText}
-            onChange={(event) => {
-              setCountedText(event.target.value);
-              setError(null);
-            }}
-          />
-        </label>
-
-        <label className="qy-cash__field">
-          {S.closingNote}
-          <input
-            data-testid="cashbook-closing-note"
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-          />
-        </label>
-
-        {closing === undefined ? null : (
-          <label className="qy-cash__field">
-            {S.closingReason}
-            <input
-              data-testid="cashbook-closing-reason"
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-            />
-          </label>
-        )}
       </div>
 
-      <p className="qy-cash__sub" data-testid="cashbook-closing-all-cash">
-        {S.closingAllCash}
-      </p>
-
-      {figures.nonCashRows === 0 ? null : (
-        <p className="qy-cash__sub" data-testid="cashbook-closing-noncash">
-          {S.closingNonCash}:{' '}
-          <bdi className="qy-cash__amount-text" dir="ltr">
-            {formatIn(currency, figures.nonCashMinor)}
-          </bdi>{' '}
-          <span className="qy-cash__tag">{String(figures.nonCashRows)}</span>
-        </p>
-      )}
-
-      {previewDifference === null ? null : (
-        <p className="qy-cash__sub" data-testid="cashbook-closing-preview">
-          {S.closingDifference}:{' '}
-          <bdi className="qy-cash__amount-text" dir="ltr">
-            {formatIn(currency, previewDifference)}
-          </bdi>{' '}
-          <span className="qy-cash__tag">{statusLabel(statusOf(previewDifference))}</span>
-        </p>
-      )}
-
-      {last === undefined ? (
-        <p className="qy-muted" data-testid="cashbook-closing-none">
-          {S.closingNone}
-        </p>
-      ) : (
-        <div className="qy-cash__closing-last" data-testid="cashbook-closing-last">
-          <p className="qy-cash__sub">
-            {S.closingRevision}{' '}
-            <bdi className="qy-cash__amount-text" dir="ltr" data-testid="cashbook-closing-revision">
-              {String(last.revision)}
-            </bdi>
-            {' · '}
-            {S.closingCounted}:{' '}
-            <bdi className="qy-cash__amount-text" dir="ltr" data-testid="cashbook-closing-counted-value">
-              {formatIn(currency, last.countedMinor)}
-            </bdi>
-            {' · '}
-            {S.closingDifference}:{' '}
-            <bdi className="qy-cash__amount-text" dir="ltr" data-testid="cashbook-closing-difference">
-              {formatIn(currency, last.differenceMinor)}
-            </bdi>{' '}
-            <span className="qy-cash__tag" data-testid="cashbook-closing-status">
-              {statusLabel(last.status)}
-            </span>
+      {blocked ? (
+        <div className="qy-cash__closing-blocked" data-testid="cashbook-closing-blocked">
+          <p className="qy-cash__error" role="alert">
+            {S.closingBlocked}
           </p>
-          {last.correctionReason === null ? null : (
-            <p className="qy-cash__sub" data-testid="cashbook-closing-reason-shown">
-              {last.correctionReason}
+          <p className="qy-cash__sub">{S.closingBlockedEntry}:</p>
+          <ul className="qy-cash__closing-blockers">
+            {blockers.map((blocker) => (
+              <li key={blocker.id} data-testid={`cashbook-closing-blocker-${blocker.id}`}>
+                <span>{blocker.partyName ?? S.closingBlockedUnknownParty}</span>
+                {blocker.reference === null ? null : <span className="qy-muted"> · {blocker.reference}</span>}
+                {' · '}
+                <bdi className="qy-cash__amount-text" dir="ltr">
+                  {formatIn(blocker.currency, blocker.amountMinor)}
+                </bdi>{' '}
+                <span className="qy-cash__currency">{blocker.currency}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <>
+          <div className="qy-cash__filter-grid">
+            <div className="qy-cash__field">
+              <span>{S.closingExpected}</span>
+              <p className="qy-cash__figure" data-testid="cashbook-closing-expected">
+                <bdi className="qy-cash__amount-text" dir="ltr">
+                  {formatIn(currency, figures === null ? (0 as Minor) : figures.expectedMinor)}
+                </bdi>{' '}
+                <span className="qy-cash__currency">{currency}</span>
+              </p>
+            </div>
+
+            <label className="qy-cash__field">
+              {S.closingCounted}
+              <input
+                data-testid="cashbook-closing-counted"
+                inputMode="decimal"
+                value={countedText}
+                onChange={(event) => {
+                  setCountedText(event.target.value);
+                  setError(null);
+                }}
+              />
+            </label>
+
+            <label className="qy-cash__field">
+              {S.closingNote}
+              <input
+                data-testid="cashbook-closing-note"
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+              />
+            </label>
+
+            {closing === undefined ? null : (
+              <label className="qy-cash__field">
+                {S.closingReason}
+                <input
+                  data-testid="cashbook-closing-reason"
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                />
+              </label>
+            )}
+          </div>
+
+          {figures !== null && figures.nonCashRows > 0 ? (
+            <p className="qy-cash__sub" data-testid="cashbook-closing-noncash">
+              {S.closingNonCash}:{' '}
+              <bdi className="qy-cash__amount-text" dir="ltr">
+                {formatIn(currency, figures.nonCashMinor)}
+              </bdi>{' '}
+              <span className="qy-cash__tag">{String(figures.nonCashRows)}</span>
+            </p>
+          ) : null}
+
+          {previewDifference === null ? null : (
+            <p className="qy-cash__sub" data-testid="cashbook-closing-preview">
+              {S.closingDifference}:{' '}
+              <bdi className="qy-cash__amount-text" dir="ltr">
+                {formatIn(currency, previewDifference)}
+              </bdi>{' '}
+              <span className="qy-cash__tag">{statusLabel(statusOf(previewDifference))}</span>
             </p>
           )}
-        </div>
+
+          {last === undefined ? (
+            <p className="qy-muted" data-testid="cashbook-closing-none">
+              {S.closingNone}
+            </p>
+          ) : (
+            <div className="qy-cash__closing-last" data-testid="cashbook-closing-last">
+              <p className="qy-cash__sub">
+                {S.closingRevision}{' '}
+                <bdi className="qy-cash__amount-text" dir="ltr" data-testid="cashbook-closing-revision">
+                  {String(last.revision)}
+                </bdi>
+                {' · '}
+                {S.closingCounted}:{' '}
+                <bdi className="qy-cash__amount-text" dir="ltr" data-testid="cashbook-closing-counted-value">
+                  {formatIn(currency, last.countedMinor)}
+                </bdi>
+                {' · '}
+                {S.closingDifference}:{' '}
+                <bdi className="qy-cash__amount-text" dir="ltr" data-testid="cashbook-closing-difference">
+                  {formatIn(currency, last.differenceMinor)}
+                </bdi>{' '}
+                <span className="qy-cash__tag" data-testid="cashbook-closing-status">
+                  {statusLabel(last.status)}
+                </span>
+              </p>
+              {last.correctionReason === null ? null : (
+                <p className="qy-cash__sub" data-testid="cashbook-closing-reason-shown">
+                  {last.correctionReason}
+                </p>
+              )}
+            </div>
+          )}
+
+          {stale ? (
+            <p className="qy-cash__error" role="alert" data-testid="cashbook-closing-stale">
+              {S.closingStale}
+            </p>
+          ) : null}
+
+          <div className="qy-cash__actions">
+            {closing === undefined ? (
+              <button
+                type="button"
+                data-testid="cashbook-closing-save"
+                onClick={() => accept(closeDay(day, currency, countedText, note))}
+              >
+                {S.closingSave}
+              </button>
+            ) : (
+              <button
+                type="button"
+                data-testid="cashbook-closing-revise"
+                onClick={() => accept(reviseDay(day, currency, countedText, note, reason))}
+              >
+                {S.closingRevise}
+              </button>
+            )}
+          </div>
+        </>
       )}
-
-      {stale ? (
-        <p className="qy-cash__error" role="alert" data-testid="cashbook-closing-stale">
-          {S.closingStale}
-        </p>
-      ) : null}
-
-      <div className="qy-cash__actions">
-        {closing === undefined ? (
-          <button
-            type="button"
-            data-testid="cashbook-closing-save"
-            onClick={() => accept(closeDay(day, currency, countedText, note))}
-          >
-            {S.closingSave}
-          </button>
-        ) : (
-          <button
-            type="button"
-            data-testid="cashbook-closing-revise"
-            onClick={() => accept(reviseDay(day, currency, countedText, note, reason))}
-          >
-            {S.closingRevise}
-          </button>
-        )}
-      </div>
 
       {error === null ? null : (
         <p className="qy-cash__error" role="alert" data-testid="cashbook-closing-error">

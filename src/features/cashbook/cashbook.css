@@ -255,6 +255,18 @@
   background: var(--qy-surface, #fff);
 }
 
+.qy-cash__closing-blocked {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.qy-cash__closing-blockers {
+  margin: 0;
+  padding-inline-start: 1.2rem;
+  font-size: 0.95rem;
+}
+
 .qy-cash__closing-last {
   border-inline-start: 3px solid var(--qy-border, #cbd2d9);
   padding-inline-start: 0.6rem;

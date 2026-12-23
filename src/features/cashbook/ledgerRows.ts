@@ -9,37 +9,23 @@
  * - a PAYMENT whose side is payable is expense, with source AUTO_SUPPLIER;
  * - every payment counts. There is no cash-only flag, and a wallet deposit is a payment like any other;
  * - a payment a reversal cancels is out of every total, but it stays in the feed, marked cancelled;
- * - the category is the reserved name for that side and mode (see reserved.ts), and a typed row may not take it.
+ * - the category is one neutral bucket (see reserved.ts): the book's mode is not readable yet, so a mirrored row
+ *   does not carry a mode's own name, and a typed row may not take any of the reserved names.
  *
  * These rows are read-only here: the cashbook has no button that cancels, edits or deletes one, because the
  * ledger owns the row and a reversal is the only way to cancel it. The feed says where each one came from.
  */
 
 import { reversedEntryIds } from '../../domain/ledger';
-import type { CashItem, LedgerEntry, Mode, Party } from '../../domain/types';
+import type { CashItem, LedgerEntry, Party } from '../../domain/types';
 import { readEntries, readParties } from '../debts/public';
-import { ledgerCategoryFor, ledgerKindOf, ledgerSourceOf } from './reserved';
+import { ledgerKindOf, ledgerSourceOf, NEUTRAL_LEDGER_CATEGORY } from './reserved';
 
 /** A mirrored row's id in the cashbook: the entry's own id, marked so it can never collide with a typed row. */
 export const LEDGER_ID_PREFIX = 'ledger:';
 
-/**
- * The mode the reserved names are read in.
- *
- * The contract lets this folder read settings only through `src/features/settings/public.ts`, and that file
- * exports the book's currency but not the book's mode. Until it exports the mode, the mirror uses the app's own
- * default (settings' `DEFAULT_PREFS.mode` is `'business'`): a business book reads the business pair, a personal
- * book would read the personal pair once the mode is public. Both pairs are reserved either way, so a merchant
- * cannot type one in either mode, and nothing here guesses a figure.
- */
-export const LEDGER_MODE: Mode = 'business';
-
 /** Every payment in the ledger, as a cashbook row. Reversed payments are kept and marked cancelled. */
-export function ledgerItems(
-  entries: readonly LedgerEntry[],
-  parties: readonly Party[],
-  mode: Mode,
-): readonly CashItem[] {
+export function ledgerItems(entries: readonly LedgerEntry[], parties: readonly Party[]): readonly CashItem[] {
   const names = new Map(parties.map((party) => [party.id, party.name]));
   const reversed = reversedEntryIds(entries);
   const rows: CashItem[] = [];
@@ -50,7 +36,7 @@ export function ledgerItems(
       id: LEDGER_ID_PREFIX + entry.id,
       kind: ledgerKindOf(entry.side),
       source: ledgerSourceOf(entry.side),
-      category: ledgerCategoryFor(entry.side, mode),
+      category: NEUTRAL_LEDGER_CATEGORY,
       currency: entry.currency,
       amountMinor: entry.amountMinor,
       dateIso: entry.entryDate,
@@ -83,9 +69,9 @@ export interface LedgerRead {
  * merchant would act on. `debts/public.ts` exposes no read state yet (see README), so an interface that answers
  * with an empty list is taken at its word, not second-guessed.
  */
-export function readLedgerItems(mode: Mode = LEDGER_MODE): LedgerRead {
+export function readLedgerItems(): LedgerRead {
   try {
-    return { items: ledgerItems(readEntries(), readParties(true), mode), failed: false };
+    return { items: ledgerItems(readEntries(), readParties(true)), failed: false };
   } catch {
     return { items: [], failed: true };
   }

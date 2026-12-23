@@ -4,9 +4,9 @@ import type { LedgerEntry, Party } from '../../domain/types';
 import { ledgerItems, LEDGER_ID_PREFIX } from './ledgerRows';
 import {
   isReservedCategory,
-  ledgerCategoryFor,
   ledgerKindOf,
   ledgerSourceOf,
+  NEUTRAL_LEDGER_CATEGORY,
   normalizeCategory,
   RESERVED_NAMES,
 } from './reserved';
@@ -52,10 +52,10 @@ function entry(
 
 describe('a payment the ledger recorded, seen through the cashbook', () => {
   it('turns a receivable payment into income from a customer', () => {
-    const [row] = ledgerItems([entry({ type: 'PAYMENT', side: 'RECEIVABLE' })], [party()], 'business');
+    const [row] = ledgerItems([entry({ type: 'PAYMENT', side: 'RECEIVABLE' })], [party()]);
     expect(row?.kind).toBe('INCOME');
     expect(row?.source).toBe('AUTO_CUSTOMER');
-    expect(row?.category).toBe('تحصيل عملاء');
+    expect(row?.category).toBe(NEUTRAL_LEDGER_CATEGORY);
     expect(row?.partyName).toBe('سالم');
     expect(row?.linkedEntryId).toBe(row?.id.replace(LEDGER_ID_PREFIX, ''));
   });
@@ -64,22 +64,21 @@ describe('a payment the ledger recorded, seen through the cashbook', () => {
     const [row] = ledgerItems(
       [entry({ type: 'PAYMENT', side: 'PAYABLE', amountMinor: 12_500 })],
       [party({ name: 'مورد الخضار' })],
-      'business',
     );
     expect(row?.kind).toBe('EXPENSE');
     expect(row?.source).toBe('AUTO_SUPPLIER');
-    expect(row?.category).toBe('سداد موردين');
+    expect(row?.category).toBe(NEUTRAL_LEDGER_CATEGORY);
     expect(row?.amountMinor).toBe(12_500);
     expect(row?.partyName).toBe('مورد الخضار');
   });
 
-  it('reads the personal book in the personal words', () => {
+  it('labels both sides with one neutral bucket, because the book mode is not readable yet', () => {
     const rows = ledgerItems(
       [entry({ type: 'PAYMENT', side: 'RECEIVABLE' }), entry({ type: 'PAYMENT', side: 'PAYABLE' })],
       [party()],
-      'personal',
     );
-    expect(rows.map((row) => row.category)).toEqual(['تحصيل ديون', 'سداد ديون']);
+    expect(rows.map((row) => row.category)).toEqual([NEUTRAL_LEDGER_CATEGORY, NEUTRAL_LEDGER_CATEGORY]);
+    for (const reserved of RESERVED_NAMES) expect(rows.map((row) => row.category)).not.toContain(reserved);
   });
 
   it('carries the entry date, currency, note and reference so the row can be placed', () => {
@@ -94,7 +93,6 @@ describe('a payment the ledger recorded, seen through the cashbook', () => {
         }),
       ],
       [party()],
-      'business',
     );
     expect(row?.dateIso).toBe('2026-12-01');
     expect(row?.currency).toBe('KWD');
@@ -104,14 +102,14 @@ describe('a payment the ledger recorded, seen through the cashbook', () => {
   });
 
   it('counts every payment, including one into a customer wallet', () => {
-    const rows = ledgerItems([entry({ type: 'PAYMENT', purpose: 'wallet_deposit' })], [party()], 'business');
+    const rows = ledgerItems([entry({ type: 'PAYMENT', purpose: 'wallet_deposit' })], [party()]);
     expect(rows).toHaveLength(1);
   });
 
   it('shows a reversed payment as cancelled instead of dropping it', () => {
     const payment = entry({ id: 'pay-1', type: 'PAYMENT' });
     const reversal = entry({ id: 'rev-1', type: 'REVERSAL', reversesEntryId: 'pay-1' });
-    const rows = ledgerItems([payment, reversal], [party()], 'business');
+    const rows = ledgerItems([payment, reversal], [party()]);
     expect(rows).toHaveLength(1);
     expect(rows[0]?.id).toBe(LEDGER_ID_PREFIX + 'pay-1');
     expect(rows[0]?.cancelled).toBe(true);
@@ -121,17 +119,17 @@ describe('a payment the ledger recorded, seen through the cashbook', () => {
     const debt = entry({ type: 'DEBT' });
     const payment = entry({ id: 'pay-2', type: 'PAYMENT' });
     const reversal = entry({ type: 'REVERSAL', reversesEntryId: 'pay-2' });
-    const rows = ledgerItems([debt, payment, reversal], [party()], 'business');
+    const rows = ledgerItems([debt, payment, reversal], [party()]);
     expect(rows.map((row) => row.id)).toEqual([LEDGER_ID_PREFIX + 'pay-2']);
   });
 
   it('keeps the row when the party is gone from the list, with no name rather than a wrong one', () => {
-    const [row] = ledgerItems([entry({ type: 'PAYMENT' })], [], 'business');
+    const [row] = ledgerItems([entry({ type: 'PAYMENT' })], []);
     expect(row?.partyName).toBeNull();
   });
 
   it('gives each row an id that cannot collide with a typed row', () => {
-    const [row] = ledgerItems([entry({ id: 'abc', type: 'PAYMENT' })], [party()], 'business');
+    const [row] = ledgerItems([entry({ id: 'abc', type: 'PAYMENT' })], [party()]);
     expect(row?.id).toBe('ledger:abc');
     expect(row?.id.startsWith(LEDGER_ID_PREFIX)).toBe(true);
   });
@@ -155,12 +153,15 @@ describe('the names the ledger owns', () => {
     expect(isReservedCategory('')).toBe(false);
   });
 
-  it('picks the name, the kind and the source from the side', () => {
+  it('picks the kind and the source from the side', () => {
     expect(ledgerKindOf('RECEIVABLE')).toBe('INCOME');
     expect(ledgerKindOf('PAYABLE')).toBe('EXPENSE');
     expect(ledgerSourceOf('RECEIVABLE')).toBe('AUTO_CUSTOMER');
     expect(ledgerSourceOf('PAYABLE')).toBe('AUTO_SUPPLIER');
-    expect(ledgerCategoryFor('RECEIVABLE', 'business')).toBe('تحصيل عملاء');
-    expect(ledgerCategoryFor('PAYABLE', 'personal')).toBe('سداد ديون');
+  });
+
+  it('keeps the neutral bucket out of the reserved names, so a merchant may type it', () => {
+    expect(RESERVED_NAMES).not.toContain(NEUTRAL_LEDGER_CATEGORY);
+    expect(isReservedCategory(NEUTRAL_LEDGER_CATEGORY)).toBe(false);
   });
 });
