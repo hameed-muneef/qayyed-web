@@ -24,6 +24,7 @@ may be imported.
 | ---------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------ |
 | `src/features/cashbook`, `src/features/ledger` | `src/features/debts/public.ts`    | party selectors, entry selectors, allocation selectors, and the write functions the debts feature chooses to expose                  | read-only for the caller |
 | `src/features/budgets`                         | `src/features/cashbook/public.ts` | the spending selector (what was actually spent on a category over a period) and the category list, in the shape the cashbook defines | read-only for the caller |
+| `src/features/cashbook`                        | `src/features/settings/public.ts` | the book currency a new cash entry starts in, and any other settings field the cashbook is granted                                   | read-only for the caller |
 
 What comes with it:
 
@@ -33,13 +34,16 @@ What comes with it:
   selector `src/features/cashbook/public.ts` exports, never from a second count of cash rows.
 - **Worker B is the only writer of the book:** parties, entries, allocations. If A needs a shape or a rule that
   is not exported yet, B adds it to `public.ts`; A does not copy the rule into its own folder.
+- **Worker A never reads a `qy.settings.*` key and never writes to the settings store.** The book currency a
+  new cash entry starts in comes from `src/features/settings/public.ts`; another field from settings is added
+  there by C, not copied into the cashbook.
 - **Worker A owns the shape of the spending selector.** If B needs another shape, A adds it to
   `cashbook/public.ts`; B does not re-derive the figure in its own folder.
 - **Each `public.ts` is its owner's file and a contract for the importer.** `debts/public.ts` is B's contract
   for A; `cashbook/public.ts` is A's contract for B. Changing an exported name, parameter or return type is a
   contract change: say it in the pull request, do not do it quietly.
-- **Neither `public.ts` imports the other's feature**, so there is no import cycle: the two files are the only
-  place an arrow turns, and they never point back. Nothing else crosses, and a new edge is written here first.
+- **No `public.ts` imports the feature that imports it**, so there is no import cycle: those files are the only
+  place an arrow turns, and none points back. Nothing else crosses, and a new edge is written here first.
 
 ## The shared files (do not edit)
 
