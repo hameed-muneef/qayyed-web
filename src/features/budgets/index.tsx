@@ -61,7 +61,13 @@ export default function BudgetsScreen() {
   const damaged = budgetsStore.readState() === 'unreadable';
   const today = todayIso();
   const spending = useSpending();
-  const categories = useMemo(() => [...new Set(spending.rows.map((row) => row.category))].sort(), [spending]);
+  // The suggestions come from this month's movement in the cashbook, not from the period of the budget being
+  // edited: a budget whose period has not started yet would otherwise suggest nothing at all.
+  const monthRows = spending.rowsFor(monthPeriod(today));
+  const categories = useMemo(
+    () => [...new Set((monthRows ?? []).map((row) => row.category))].sort(),
+    [monthRows],
+  );
 
   const editingBudget = editing === null ? null : (books.find((budget) => budget.id === editing.id) ?? null);
 
@@ -78,7 +84,7 @@ export default function BudgetsScreen() {
         </p>
       ) : null}
 
-      {spending.available ? (
+      {monthRows !== null ? (
         <p className="qy-caption">{S.spendingHint}</p>
       ) : (
         <p className="qy-budgets__notice" data-testid="spending-unavailable">
@@ -114,7 +120,7 @@ export default function BudgetsScreen() {
           <BudgetCard
             key={budget.id}
             budget={budget}
-            progress={budgetProgress(budget, spending.available ? spending.rows : null, today)}
+            progress={budgetProgress(budget, spending.rowsFor(budget.period), today)}
             onEdit={() => setEditing({ id: budget.id })}
           />
         ))
@@ -375,6 +381,7 @@ function BudgetEditor({
               onChange={(event) => update(draft.key, { category: event.target.value })}
               autoComplete="off"
             />
+            <span className="qy-caption">{S.categoryHint}</span>
           </label>
           <label className="qy-budgets__field">
             <span className="qy-label">{S.lineAmount}</span>

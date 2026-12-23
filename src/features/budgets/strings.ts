@@ -54,6 +54,7 @@ export const S = {
 
   saved: 'حُفظت الميزانية.',
   lineHint: 'كل بند صنف واحد بمبلغ واحد. الصنف لا يتكرر داخل الميزانية.',
+  categoryHint: 'الاقتراحات من تصنيفات الشهر الحالي في الصندوق، مش من فترة الميزانية.',
 } as const;
 
 export type BudgetRefusal =
