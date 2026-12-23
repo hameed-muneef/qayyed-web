@@ -9,6 +9,7 @@ export type SettingsRefusal =
   | 'name-empty'
   | 'name-too-long'
   | 'name-control'
+  | 'registry-shape'
   | 'country-unknown'
   | 'currency-unknown'
   | 'currency-not-on'

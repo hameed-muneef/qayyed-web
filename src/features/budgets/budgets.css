@@ -221,3 +221,12 @@
   color: var(--qy-text-2);
   padding: var(--qy-s-3) 0;
 }
+
+/* The report sits above the cards, as a page: its own scroll column, so the page's width never reaches the
+   document. */
+.qy-budgets__report {
+  min-inline-size: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding-block-end: var(--qy-s-4);
+}

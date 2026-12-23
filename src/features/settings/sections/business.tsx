@@ -28,19 +28,21 @@ const DISPLAY_CURRENCY_OPTIONS = [
 export function BusinessSection() {
   const [profile, writeProfile] = useStored(businessStore);
   const [name, setName] = useState(profile.name);
+  const [registry, setRegistry] = useState(profile.registry ?? '');
   const [country, setCountry] = useState(profile.country);
   const [defaultCurrency, setDefaultCurrency] = useState(profile.defaultCurrency);
   const [fxBase, setFxBase] = useState(profile.fxBase);
   const [message, setMessage] = useState<Message | null>(null);
 
   const save = (): void => {
-    const result = buildProfile(profile, { name, country, defaultCurrency, fxBase }, Date.now());
+    const result = buildProfile(profile, { name, registry, country, defaultCurrency, fxBase }, Date.now());
     if (!result.ok) {
       setMessage({ tone: 'error', text: refusal[result.reason] });
       return;
     }
     writeProfile(result.value);
     setName(result.value.name);
+    setRegistry(result.value.registry ?? '');
     setMessage({ tone: 'ok', text: s.profileSaved });
   };
 
@@ -54,6 +56,14 @@ export function BusinessSection() {
         onChange={setName}
         maxLength={60}
         testId="settings-business-name"
+      />
+      <TextField
+        label={s.profileRegistry}
+        hint={s.profileRegistryHint}
+        value={registry}
+        onChange={setRegistry}
+        maxLength={25}
+        testId="settings-business-registry"
       />
       <SelectField
         label={s.profileCountry}

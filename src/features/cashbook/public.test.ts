@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { minor } from '../../domain/money';
 import type { CashSource } from '../../domain/types';
-import { spendingTotals } from './public';
+import { incomeTotals, spendingTotals } from './public';
 import { cashbookStore, type CashRow } from './store';
 
 const TODAY = '2026-12-23';
@@ -193,5 +193,29 @@ describe('a period it cannot read', () => {
     expect(spendingTotals({ start: TODAY, end: TODAY })).toEqual([
       { category: 'طعام', currency: 'SAR', totalMinor: 1_000 },
     ]);
+  });
+});
+
+describe('what the book took in', () => {
+  it('counts income in its own currency, and never as spending', () => {
+    seed([
+      row({ amountMinor: 5_000, kind: 'INCOME' }),
+      row({ amountMinor: 2_000, kind: 'INCOME', dateIso: '2026-12-04' }),
+      row({ amountMinor: 9_000, kind: 'EXPENSE' }),
+    ]);
+
+    expect(incomeTotals(PERIOD)).toEqual([{ category: 'طعام', currency: 'SAR', totalMinor: 7_000 }]);
+    expect(spendingTotals(PERIOD)).toEqual([{ category: 'طعام', currency: 'SAR', totalMinor: 9_000 }]);
+  });
+
+  it('leaves a cancelled income out, and says null for a book it cannot read', () => {
+    seed([
+      row({ amountMinor: 5_000, kind: 'INCOME' }),
+      row({ amountMinor: 4_000, kind: 'INCOME', cancelled: true, cancelledAt: 1 }),
+    ]);
+    expect(incomeTotals(PERIOD)).toEqual([{ category: 'طعام', currency: 'SAR', totalMinor: 5_000 }]);
+
+    cashbookStore.clear();
+    expect(incomeTotals(PERIOD)).toBeNull();
   });
 });

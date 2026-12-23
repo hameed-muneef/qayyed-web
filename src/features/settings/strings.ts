@@ -14,6 +14,8 @@ export const s = {
 
   profileTitle: 'المتجر',
   profileName: 'اسم المتجر',
+  profileRegistry: 'السجل التجاري (اختياري)',
+  profileRegistryHint: 'يُطبع على كشف الحساب حين تكتبه.',
   profileCountry: 'البلد',
   profileDefaultCurrency: 'عملة الدفتر',
   profileDisplayCurrency: 'عملة العرض',
@@ -117,6 +119,7 @@ export const refusal: Record<SettingsRefusal, string> = {
   'name-empty': 'اكتب اسم المتجر.',
   'name-too-long': 'اسم المتجر أطول من ٦٠ حرفًا.',
   'name-control': 'اسم المتجر فيه حروف غير مسموحة.',
+  'registry-shape': 'رقم السجل التجاري غير مقبول: حروف وأرقام وشرطات فقط، بحد ٢٥ محرفًا.',
   'country-unknown': 'اختر البلد.',
   'currency-unknown': 'هذه العملة غير معروفة في التطبيق.',
   'currency-not-on': 'هذه العملة مطفأة أصلًا.',

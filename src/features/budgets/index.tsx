@@ -9,6 +9,12 @@ import { useStored } from './useStored';
 import { readSpending, subscribeSpending, type SpendingSource } from './spending';
 import { budgetProgress, type BudgetInput, type BudgetProgress } from './rules';
 import { saveBudget } from './write';
+import { budgetReport } from './report';
+import { budgetReportPdf } from './reportFiles';
+import { ReportSheet } from '../../components/report/ReportSheet';
+import { bookIdentity } from '../settings/public';
+import { saveBytes } from '../../lib/download';
+import { whatsappLink } from '../../lib/share';
 import { REFUSALS, S, type BudgetRefusal } from './strings';
 import { currencyLabel, formatDay } from './format';
 import './budgets.css';
@@ -56,6 +62,7 @@ function newDraft(category = '', amountText = '', responsible = ''): DraftLine {
 export default function BudgetsScreen() {
   const books = useStored(budgetsStore);
   const [editing, setEditing] = useState<{ readonly id: string | null } | null>(null);
+  const [reporting, setReporting] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   const damaged = budgetsStore.readState() === 'unreadable';
@@ -111,6 +118,19 @@ export default function BudgetsScreen() {
         />
       )}
 
+      {reporting === null ? null : (
+        <BudgetReportView
+          budget={books.find((candidate) => candidate.id === reporting) ?? null}
+          progress={(() => {
+            const found = books.find((candidate) => candidate.id === reporting);
+            return found === undefined ? null : budgetProgress(found, spending.rowsFor(found.period), today);
+          })()}
+          today={today}
+          spending={spending}
+          onClose={() => setReporting(null)}
+        />
+      )}
+
       {books.length === 0 ? (
         damaged ? null : (
           <p className="qy-budgets__empty">{S.empty}</p>
@@ -122,9 +142,183 @@ export default function BudgetsScreen() {
             budget={budget}
             progress={budgetProgress(budget, spending.rowsFor(budget.period), today)}
             onEdit={() => setEditing({ id: budget.id })}
+            onReport={() => setReporting(budget.id)}
           />
         ))
       )}
+    </section>
+  );
+}
+
+/**
+ * One budget as the sheet the merchant prints: the same components the statement uses, so the two documents look
+ * like they came from the same product.
+ */
+function BudgetReportView({
+  budget,
+  progress,
+  today,
+  spending,
+  onClose,
+}: {
+  readonly budget: Budget | null;
+  readonly progress: BudgetProgress | null;
+  readonly today: string;
+  readonly spending: SpendingSource;
+  readonly onClose: () => void;
+}) {
+  if (budget === null || progress === null) return null;
+  // The window before this one, the same length: the reader's own yardstick for whether the month is hot.
+  const length = Math.max(
+    1,
+    Math.round(
+      (Date.parse(budget.period.end + 'T00:00:00Z') - Date.parse(budget.period.start + 'T00:00:00Z')) /
+        86400000,
+    ) + 1,
+  );
+  const beforeEnd = new Date(Date.parse(budget.period.start + 'T00:00:00Z') - 86400000);
+  const beforeStart = new Date(beforeEnd.getTime() - (length - 1) * 86400000);
+  const previous = spending.rowsFor({
+    start: beforeStart.toISOString().slice(0, 10),
+    end: beforeEnd.toISOString().slice(0, 10),
+  });
+  const previousSpent =
+    previous === null
+      ? null
+      : previous.reduce<number>(
+          (sum, row) => (row.currency === budget.currency ? sum + row.amountMinor : sum),
+          0,
+        );
+  const report = budgetReport(budget, progress, today, previousSpent);
+  const identity = bookIdentity();
+  const brand = identity.profile.name === '' ? S.title : identity.profile.name;
+  const brandLine =
+    identity.profile.registry === undefined || identity.profile.registry === ''
+      ? null
+      : S.registryPrefix + ' ' + identity.profile.registry;
+  const bare = (text: string): string => text.replace(' ' + report.currencyLabel, '');
+
+  return (
+    <section className="qy-budgets__report" data-testid="budget-report">
+      <ReportSheet
+        brand={brand}
+        brandLine={brandLine}
+        title={report.title}
+        subtitle={report.name}
+        facts={report.facts}
+        cards={[
+          { label: report.labels.planned, value: bare(report.cards.planned), unit: report.currencyLabel },
+          { label: report.labels.spent, value: bare(report.cards.spent), unit: report.currencyLabel },
+          {
+            label: report.labels.remaining,
+            value: bare(report.cards.remaining),
+            unit: report.currencyLabel,
+            chip: { text: report.cards.chipText, tone: report.cards.chipTone },
+          },
+        ]}
+        bar={{ caption: S.spentCaption, percent: report.pace.spentPercent, subline: report.underBar }}
+        columns={[...report.columns]}
+        titleIndex={0}
+        rows={report.rows.map((row) => ({
+          cells: [
+            row.category,
+            row.responsible,
+            row.planned,
+            row.spent,
+            row.remaining,
+            row.over,
+            row.percent,
+            row.state,
+          ],
+          tone: row.tone,
+        }))}
+        totals={{
+          label: report.totals.label,
+          cells: [
+            report.totals.planned,
+            report.totals.spent,
+            report.totals.remaining,
+            report.totals.over,
+            report.totals.percent,
+          ],
+          span: 2,
+          chip: { text: report.totals.state, tone: report.totals.tone },
+        }}
+        // The money columns carry the currency's whole name under their heading, the way the PDF sets the band.
+        columnUnits={[
+          undefined,
+          undefined,
+          report.currencyLabel,
+          report.currencyLabel,
+          report.currencyLabel,
+          report.currencyLabel,
+          undefined,
+          undefined,
+        ]}
+        // The blocks sit on the table's own columns: the name on «البند», the figure on «المصروف الفعلي».
+        blockGuides={{ label: 0, value: 3 }}
+        info={{ title: S.infoPrefix, items: report.info }}
+        // The three lines that took the most money, as rows: the item on the right, its figure on the left.
+        infoExtra={
+          report.top.length === 0
+            ? undefined
+            : {
+                title: S.topLines + ':',
+                items: report.top.map((line) => ({ label: line.category, value: line.amount })),
+              }
+        }
+        footer={{ line: report.footerLine, page: report.pageLabel + ' 1 ' + report.pageOf + ' 1' }}
+        actions={
+          <>
+            <button
+              type="button"
+              className="qy-btn qy-btn--primary qy-btn--sm"
+              data-testid="budget-report-pdf"
+              onClick={() => {
+                void budgetReportPdf(report, brand, brandLine).then((bytes) =>
+                  saveBytes(
+                    bytes,
+                    'qayyed-budget-' + budget.name.replace(/\s+/g, '-') + '.pdf',
+                    'application/pdf',
+                  ),
+                );
+              }}
+            >
+              PDF
+            </button>
+            <a
+              className="qy-btn qy-btn--ghost qy-btn--sm"
+              href={whatsappLink(
+                S.reportTitle +
+                  ' — ' +
+                  report.name +
+                  '\n' +
+                  report.labels.planned +
+                  ': ' +
+                  report.cards.planned +
+                  '\n' +
+                  report.labels.spent +
+                  ': ' +
+                  report.cards.spent +
+                  '\n' +
+                  report.labels.remaining +
+                  ': ' +
+                  report.cards.remaining +
+                  ' (' +
+                  String(report.pace.spentPercent) +
+                  '%)',
+              )}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {S.share}
+            </a>
+            <button type="button" className="qy-btn qy-btn--ghost qy-btn--sm" onClick={onClose}>
+              {S.close}
+            </button>
+          </>
+        }
+      />
     </section>
   );
 }
@@ -133,10 +327,12 @@ function BudgetCard({
   budget,
   progress,
   onEdit,
+  onReport,
 }: {
   readonly budget: Budget;
   readonly progress: BudgetProgress;
   readonly onEdit: () => void;
+  readonly onReport: () => void;
 }) {
   return (
     <article className="qy-card qy-budgets__card" data-testid="budget-card">
@@ -264,6 +460,14 @@ function BudgetCard({
       <div className="qy-budgets__actions">
         <button type="button" className="qy-btn qy-btn--tonal" onClick={onEdit}>
           {S.edit}
+        </button>
+        <button
+          type="button"
+          className="qy-btn qy-btn--tonal"
+          data-testid="budget-report-open"
+          onClick={onReport}
+        >
+          {S.reportOpen}
         </button>
       </div>
     </article>

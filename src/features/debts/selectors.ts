@@ -80,8 +80,11 @@ export function statementOf(entries: readonly LedgerEntry[], partyId: string): r
   for (const entry of mine) {
     const key = entry.side + '|' + entry.currency;
     const current = running.get(key) ?? (0 as Minor);
+    // A cancelled entry does not move the account, and neither does the reversal that cancels it: the pair is
+    // named in its own block, and the column's last figure is the balance the totals print.
+    const cancelled = reversed.has(entry.id) || entry.type === 'REVERSAL';
     // A reversal moves the account the other way; effectOf() throws rather than guess a missing target.
-    const effect = effectOf(entry, index);
+    const effect = cancelled ? (0 as Minor) : effectOf(entry, index);
     const next = addAmounts(current, effect);
     running.set(key, next);
     rows.push({ entry, balance: next, reversed: reversed.has(entry.id) });

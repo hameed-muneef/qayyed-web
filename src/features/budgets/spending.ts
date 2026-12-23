@@ -16,7 +16,8 @@
  */
 
 import type { BudgetPeriod } from '../../domain/types';
-import { spendingTotals } from '../cashbook/public';
+import type { Minor } from '../../domain/money';
+import { incomeTotals, spendingTotals } from '../cashbook/public';
 import type { SpendingRow } from './rules';
 
 export interface SpendingSource {
@@ -49,6 +50,20 @@ export const CASHBOOK: SpendingSource = {
     }));
   },
 };
+
+/** What came in during the period, in the budget's own currency, or null when the book cannot say. */
+export function incomeIn(period: BudgetPeriod, currency: string): Minor | null {
+  const rows = incomeTotals(period);
+  if (rows === null) return null;
+  let total = 0;
+  let seen = false;
+  for (const row of rows) {
+    if (row.currency !== currency) continue;
+    total += row.totalMinor;
+    seen = true;
+  }
+  return seen ? (total as Minor) : null;
+}
 
 let current: SpendingSource = CASHBOOK;
 const listeners = new Set<(source: SpendingSource) => void>();
