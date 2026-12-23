@@ -42,12 +42,16 @@ export const personalAr: Partial<Record<StringKey, string>> = {
   'home.openOne': 'شخص واحد عليه دين',
   'home.openTwo': 'شخصان عليهما دين',
   'home.openMany': 'أشخاص عليهم دين',
+  'home.noneOpen': 'لا أشخاص عليهم دين',
   'home.openOnePayable': 'شخص واحد له دين',
   'home.openTwoPayable': 'شخصان لهما دين',
   'home.openManyPayable': 'أشخاص لهم دين',
+  'home.noneOpenPayable': 'لا أشخاص لهم دين',
 
   // P.emptyHome / P.addFirstPerson.
-  'home.emptyTitle': 'لا توجد حركات بعد.',
-  'home.emptyBody': 'أضف أول شخص وابدأ.',
-  'home.addPerson': 'أضف أول شخص',
+  // The first-run invitation says the same thing in both books: a person, a debt, and the screen is a book.
+  'home.emptyTitle': 'ابدأ بأول شخص',
+  'home.emptyBody':
+    'سجّل عميلًا لك أو موردًا لك عليه دين. كل رقم في هذه الشاشة يُحسب من دفترك، ولا يظهر رقم لم يُحسب.',
+  'home.addPerson': 'إضافة شخص',
 };

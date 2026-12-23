@@ -34,12 +34,15 @@ export function StatisticsCard({
   period,
   onPeriod,
   rows,
+  emptyCurrency,
   tx,
   cashUnreadable,
 }: {
   readonly period: Period;
   readonly onPeriod: (next: Period) => void;
   readonly rows: readonly StatsRow[];
+  /** The book's own currency, which stays on screen at zero when the period has no movement. */
+  readonly emptyCurrency: string;
   readonly tx: (key: StringKey) => string;
   /** The cashbook cannot be read: its two figures are hidden, the two debt figures stay (Screens.kt:926-931). */
   readonly cashUnreadable: boolean;
@@ -93,7 +96,17 @@ export function StatisticsCard({
         </p>
       ) : null}
       {rows.length === 0 ? (
-        <p className="qy-hollow__body">{tx('home.statsEmpty')}</p>
+        // A period with no movement is a zero in the book's currency, not an empty screen: the figure the merchant
+        // came to read stays where it always is.
+        <div className="qy-stats" data-testid="home-stats-row">
+          <span className="qy-stats__currency">{currencyLabel(emptyCurrency)}</span>
+          {figures.map((figure) => (
+            <div className="qy-stats__figure" key={figure.key}>
+              <span className="qy-caption">{tx(figure.key)}</span>
+              <span className="qy-amount">{formatIn(emptyCurrency, 0 as Minor)}</span>
+            </div>
+          ))}
+        </div>
       ) : (
         rows.map((row) => (
           <div className="qy-stats" key={row.currency} data-testid="home-stats-row">

@@ -7,6 +7,7 @@ import { useMode } from '../../i18n/mode';
 import { Link } from '../../app/router';
 import { allocationsStore, entriesStore, partiesStore } from '../debts/store';
 import { cashbookStore } from '../cashbook/store';
+import { totalsFor } from '../cashbook/selectors';
 import { businessStore } from '../settings/store';
 import { periodStart, StatisticsCard, type Period, type StatsRow } from './StatisticsCard';
 import { AgingCard, type AgedDebt } from './AgingCard';
@@ -47,7 +48,9 @@ function totalsOf(
 }
 
 /** Arabic counts a small number with its own plural: «دين مفتوح», «دينان مفتوحان», «3 ديون مفتوحة». */
-function openCountText(count: number, many: string, one: string, two: string): string {
+function openCountText(count: number, many: string, one: string, two: string, none: string): string {
+  // Arabic with a zero takes no number: «0 ديون مفتوحة» is not a sentence. The word alone carries it.
+  if (count === 0) return none;
   if (count === 1) return one;
   if (count === 2) return two;
   return String(count) + ' ' + many;
@@ -59,6 +62,7 @@ function SummaryCard({
   glyph,
   rows,
   bookCurrency,
+  none,
   many,
   one,
   two,
@@ -68,6 +72,8 @@ function SummaryCard({
   readonly glyph: ReactNode;
   readonly rows: readonly CurrencyTotal[];
   readonly bookCurrency: string;
+  /** What the foot says when nothing is open: a word, not a zero. */
+  readonly none: string;
   readonly many: string;
   readonly one: string;
   readonly two: string;
@@ -90,7 +96,7 @@ function SummaryCard({
           {formatIn(first.currency, first.total)}
           <small>{currencyLabel(first.currency)}</small>
         </p>
-        <p className="qy-summary__foot">{openCountText(invoices, many, one, two)}</p>
+        <p className="qy-summary__foot">{openCountText(invoices, many, one, two, none)}</p>
       </div>
       {rest.length === 0 ? null : (
         <ul className="qy-summary__lines">
@@ -98,6 +104,59 @@ function SummaryCard({
             <li key={row.currency} className="qy-summary__line">
               <span>{formatIn(row.currency, row.total)}</span>
               <span>{currencyLabel(row.currency)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/**
+ * The cashbook's card (Screens.kt:1017-1044). A book that cannot be read is not a book with nothing in it: the
+ * card says so in its title and on its face, and its body is one button into the cashbook instead of numbers.
+ */
+function CashCard({ tx }: { readonly tx: (key: StringKey) => string }) {
+  const rows = useStored(cashbookStore);
+  const unreadable = cashbookStore.readState() === 'unreadable';
+  const today = todayIso();
+  const totals = useMemo(() => {
+    const seen: string[] = [];
+    for (const row of rows) if (!seen.includes(row.currency)) seen.push(row.currency);
+    return seen.map((currency) => totalsFor(rows, currency, today));
+  }, [rows, today]);
+
+  return (
+    <section className="qy-surface qy-stack" data-testid="home-cash">
+      <div className="qy-card-head">
+        <h2 className="qy-card-head__title">
+          {unreadable ? tx('home.statsCashUnreadable') : tx('nav.cashbook')}
+        </h2>
+        {unreadable ? null : (
+          <Link to="/cashbook" className="qy-btn qy-btn--ghost qy-btn--sm">
+            {tx('home.openCash')}
+          </Link>
+        )}
+      </div>
+      {unreadable ? (
+        <>
+          <p className="qy-strip__body">{tx('home.statsCashUnreadable')}</p>
+          <Link to="/cashbook" className="qy-btn qy-btn--primary qy-btn--block" data-testid="home-cash-open">
+            {tx('home.openCash')}
+          </Link>
+        </>
+      ) : totals.length === 0 ? (
+        <p className="qy-caption">{tx('home.cashEmpty')}</p>
+      ) : (
+        <ul className="qy-summary__lines">
+          {totals.map((total) => (
+            <li key={total.currency} className="qy-summary__line" data-testid={'home-cash-' + total.currency}>
+              <span>
+                {formatIn(total.currency, total.balanceMinor)} {currencyLabel(total.currency)}
+              </span>
+              <span className="qy-caption">
+                {tx('home.cashToday')} {formatIn(total.currency, total.todayNetMinor)}
+              </span>
             </li>
           ))}
         </ul>
@@ -243,6 +302,7 @@ export default function HomeScreen() {
         glyph={<ArrowDownLeft />}
         rows={receivable}
         bookCurrency={book.defaultCurrency}
+        none={tx('home.noneOpen')}
         many={tx('home.openMany')}
         one={tx('home.openOne')}
         two={tx('home.openTwo')}
@@ -253,6 +313,7 @@ export default function HomeScreen() {
         glyph={<ArrowUpRight />}
         rows={payable}
         bookCurrency={book.defaultCurrency}
+        none={tx('home.noneOpenPayable')}
         many={tx('home.openManyPayable')}
         one={tx('home.openOnePayable')}
         two={tx('home.openTwoPayable')}
@@ -270,10 +331,13 @@ export default function HomeScreen() {
           period={period}
           onPeriod={setPeriod}
           rows={stats}
+          emptyCurrency={book.defaultCurrency}
           tx={tx}
           cashUnreadable={cashbookStore.readState() === 'unreadable'}
         />
       ) : null}
+
+      <CashCard tx={tx} />
 
       <AgingCard
         debts={aging}
