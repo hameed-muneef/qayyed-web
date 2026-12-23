@@ -47,23 +47,25 @@ export async function budgetReportPdf(
   // cells to their figures: a figure that wraps is a figure nobody can read.
   const unit = report.currencyLabel;
   const columns: SheetColumn[] = [
-    { title: report.columns[0] ?? '', width: 140, align: 'right' },
-    { title: report.columns[1] ?? '', width: 90 },
-    { title: report.columns[2] ?? '', unit, width: 105 },
-    { title: report.columns[3] ?? '', unit, width: 105 },
-    { title: report.columns[4] ?? '', unit, width: 95 },
-    { title: report.columns[5] ?? '', unit, width: 85 },
-    { title: report.columns[6] ?? '', width: 60 },
-    { title: report.columns[7] ?? '', width: 85 },
+    { title: report.columns[0] ?? '', width: 128, align: 'right' },
+    { title: report.columns[1] ?? '', width: 82 },
+    { title: report.columns[2] ?? '', unit, width: 98 },
+    { title: report.columns[3] ?? '', unit, width: 98 },
+    { title: report.columns[4] ?? '', unit, width: 92 },
+    { title: report.columns[5] ?? '', unit, width: 78 },
+    { title: report.columns[6] ?? '', width: 58 },
+    // The state word is the longest cell on the page and the last column: it gets the room it needs.
+    { title: report.columns[7] ?? '', width: 106 },
   ];
-  const figure = (text: string): string => text.replace(' ' + report.currencyLabel, '');
+  // The cell keeps the currency: the sheet draws it on a second line under the figure, small and grey, the
+  // way the reference does.
   const rows = report.rows.map((row) => [
     row.category,
     row.responsible,
-    figure(row.planned),
-    figure(row.spent),
-    figure(row.remaining),
-    figure(row.over),
+    row.planned,
+    row.spent,
+    row.remaining,
+    row.over,
     row.percent,
     row.state,
   ]);
@@ -77,10 +79,10 @@ export async function budgetReportPdf(
     {
       label: report.totals.label,
       cells: {
-        2: figure(report.totals.planned),
-        3: figure(report.totals.spent),
-        4: figure(report.totals.remaining),
-        5: report.totals.over === '—' ? '—' : figure(report.totals.over),
+        2: report.totals.planned,
+        3: report.totals.spent,
+        4: report.totals.remaining,
+        5: report.totals.over,
         6: report.totals.percent,
       },
       chip: { text: report.totals.state, tone: report.totals.tone },

@@ -132,6 +132,12 @@
   flex: 1;
   width: 100%;
   max-width: 720px;
+}
+
+/* A page that carries a report is an A4 sheet, not a phone column: the shell widens enough to hold it and
+   leaves the sheet centred with even margins. */
+.qy-main:has(.qy-report) {
+  max-width: 900px;
   margin: 0 auto;
   padding-block: var(--qy-s-4);
   padding-block-end: calc(64px + env(safe-area-inset-bottom) + var(--qy-s-6));

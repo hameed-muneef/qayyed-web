@@ -134,11 +134,11 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
   // their figures alone.
   const columns: SheetColumn[] = [
     { title: file.columns[0] ?? '', width: 62 },
-    { title: file.columns[1] ?? '', width: 230, align: 'right' },
+    { title: file.columns[1] ?? '', width: 205, align: 'right' },
     { title: file.columns[2] ?? '', width: 100 },
     { title: file.columns[3] ?? '', width: 100 },
     { title: file.columns[4] ?? '', width: 110 },
-    { title: file.columns[5] ?? '', width: 78 },
+    { title: file.columns[5] ?? '', width: 100 },
   ];
   // The currency rides with every figure, the way the reference sheet sets it; a normal row's state is a plain
   // word, and only a row something happened to gets a pill.

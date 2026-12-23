@@ -78,7 +78,8 @@ export async function toPdf(lines: readonly ReportLine[], title: string): Promis
   const response = await fetch('/fonts/noto_naskh_regular.ttf');
   const font = base64(await response.arrayBuffer());
 
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
+  // Flate on the image and the content streams: the same page, a fraction of the bytes.
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4', compress: true });
   doc.addFileToVFS('noto_naskh.ttf', font);
   doc.addFont('noto_naskh.ttf', 'NotoNaskh', 'normal');
   doc.setFont('NotoNaskh');
