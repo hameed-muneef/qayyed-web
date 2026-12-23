@@ -1,29 +1,32 @@
 /** The book itself: business or personal, the way into the backup screens, and what this build is. */
 
 import { BookOpen, ChevronLeft, Database, Info } from 'lucide-react';
-import { useState } from 'react';
 import { Link } from '../../../app/router';
-import { MessageLine, Note, Section, type Message } from '../fields';
+import { Note, Section } from '../fields';
 import { useStored } from '../hooks';
 import { checkMode } from '../rules';
-import { businessStore, isBookNamed, prefsStore } from '../store';
+import { setBook } from '../../../lib/storage';
+import { prefsStore } from '../store';
 import { s } from '../strings';
 
 export function BookSection() {
   const [prefs, writePrefs] = useStored(prefsStore);
-  const [profile] = useStored(businessStore);
-  const [message, setMessage] = useState<Message | null>(null);
-  const named = isBookNamed(profile);
 
   const choose = (value: string): void => {
     const checked = checkMode(value);
     if (!checked.ok) return;
-    if (named && checked.value !== prefs.mode) {
-      setMessage({ tone: 'error', text: s.bookSwitchRefused });
-      return;
-    }
+    // The two books are isolated, so a switch is always allowed: it opens the other book's own rows and
+    // migrates nothing (MainActivity.kt:454-458). The old refusal was a single-book guard.
+    // One switch at a time, and switching to the book already open does nothing (MainActivity.kt:464-465).
+    if (checked.value === prefs.mode) return;
+    // The target book is opened first: its stores are created empty if it has never been opened, and the book
+    // that was open keeps its rows untouched (MainActivity.kt:454-458). Nothing is migrated between books.
     writePrefs({ ...prefs, mode: checked.value });
-    setMessage({ tone: 'ok', text: s.bookSwitched });
+    setBook(checked.value);
+    // Every store now reads the other book, and the switch returns to Home with an empty stack
+    // (MainActivity.kt:549,556).
+    window.location.replace(window.location.pathname + '#/');
+    window.location.reload();
   };
 
   return (
@@ -46,7 +49,6 @@ export function BookSection() {
           {s.bookPersonal}
         </button>
       </div>
-      <MessageLine message={message} testId="settings-book-message" />
       <Link className="qy-row-link" to="/settings/backup" data-testid="settings-to-backup">
         <span className="qy-inline">
           <Database size={18} aria-hidden="true" />

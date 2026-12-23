@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createMemoryBackend, defineStore, type StorageBackend } from './storage';
+import { bookKey, createMemoryBackend, defineStore, setBook, type StorageBackend } from './storage';
 
 interface Note {
   readonly text: string;
@@ -34,7 +34,8 @@ describe('defineStore', () => {
     const backend = createMemoryBackend();
     const store = noteStore('envelope', backend);
     store.set({ text: 'x', pinned: false });
-    expect(JSON.parse(backend.getItem('qy.test.envelope') ?? 'null')).toEqual({
+    // A book store lives under the book that is open, so its bytes are namespaced.
+    expect(JSON.parse(backend.getItem(bookKey('qy.test.envelope')) ?? 'null')).toEqual({
       v: 1,
       data: { text: 'x', pinned: false },
     });
@@ -178,5 +179,46 @@ describe('readState', () => {
     expect(store.readState()).toBe('ok');
     store.clear();
     expect(store.readState()).toBe('absent');
+  });
+});
+
+describe('the two books', () => {
+  it('keeps each book rows under its own prefix', () => {
+    const backend = createMemoryBackend();
+    const store = noteStore('book', backend);
+
+    setBook('business');
+    store.set({ text: 'shop', pinned: false });
+    setBook('personal');
+    expect(store.get()).toEqual({ text: '', pinned: false });
+    store.set({ text: 'home', pinned: false });
+
+    setBook('business');
+    expect(store.get()).toEqual({ text: 'shop', pinned: false });
+    setBook('personal');
+    expect(store.get()).toEqual({ text: 'home', pinned: false });
+    expect(backend.getItem('qy.business.test.book')).not.toBeNull();
+    expect(backend.getItem('qy.personal.test.book')).not.toBeNull();
+  });
+
+  it('treats rows written before the split as the business book, and copies them across once', () => {
+    const backend = createMemoryBackend();
+    const store = noteStore('legacy', backend);
+    backend.setItem('qy.test.legacy', JSON.stringify({ v: 1, data: { text: 'old', pinned: true } }));
+
+    setBook('business');
+    expect(store.get()).toEqual({ text: 'old', pinned: true });
+    expect(backend.getItem('qy.business.test.legacy')).not.toBeNull();
+
+    setBook('personal');
+    expect(store.get()).toEqual({ text: '', pinned: false });
+  });
+
+  it('keeps the install-level preferences in one place', () => {
+    expect(bookKey('qy.settings.prefs')).toBe('qy.settings.prefs');
+    setBook('personal');
+    expect(bookKey('qy.settings.prefs')).toBe('qy.settings.prefs');
+    expect(bookKey('qy.debts.parties')).toBe('qy.personal.debts.parties');
+    setBook('business');
   });
 });

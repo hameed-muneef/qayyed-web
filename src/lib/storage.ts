@@ -59,6 +59,33 @@ export interface StorageBackend {
   removeItem(key: string): void;
 }
 
+/**
+ * The book a store belongs to. The two books are isolated in storage, the way the Compose app keeps two
+ * databases: every book store lives under qy.business.* or qy.personal.*, and nothing is shared between them
+ * but the install-level preferences (the lock, the font size, and which book is open).
+ */
+export type Book = 'business' | 'personal';
+
+/** Install-level keys: the same in both books. Everything else is per book. */
+const SHARED_KEYS: ReadonlySet<string> = new Set(['qy.settings.prefs']);
+
+let book: Book = 'business';
+
+export function setBook(next: Book): void {
+  book = next;
+}
+
+export function currentBook(): Book {
+  return book;
+}
+
+/** The key a store's bytes actually live under, for the book that is open. */
+export function bookKey(key: string): string {
+  if (SHARED_KEYS.has(key)) return key;
+  const rest = key.startsWith('qy.') ? key.slice(3) : key;
+  return 'qy.' + book + '.' + rest;
+}
+
 export function createMemoryBackend(): StorageBackend {
   const map = new Map<string, string>();
   return {
@@ -157,8 +184,25 @@ export function defineStore<T>(
     return { state: 'ok', value: value as T };
   };
 
+  const physicalKey = (): string => bookKey(key);
+
+  /**
+   * A book that predates the split kept its rows under the bare key. Those rows are the business book
+   * (Mode.kt:8: an existing install is the shop's book, with no migration), so the first read of the
+   * namespaced business key copies them across instead of showing an empty book.
+   */
+  const readRaw = (): string | null => {
+    const namespaced = backend.getItem(physicalKey());
+    if (namespaced !== null) return namespaced;
+    if (SHARED_KEYS.has(key) || currentBook() !== 'business') return null;
+    const legacy = backend.getItem(key);
+    if (legacy === null) return null;
+    backend.setItem(physicalKey(), legacy);
+    return legacy;
+  };
+
   const current = (): ReadResult => {
-    const raw = backend.getItem(key);
+    const raw = readRaw();
     if (cached !== undefined && raw === cachedRaw) return cached;
     const result = read(raw);
     cached = result;
@@ -171,7 +215,9 @@ export function defineStore<T>(
   };
 
   const store: Store<T> = {
-    key,
+    get key(): string {
+      return physicalKey();
+    },
     get(): T {
       return current().value;
     },
@@ -184,7 +230,7 @@ export function defineStore<T>(
       }
       const envelope: Envelope = { v: options.version, data: value };
       const raw = JSON.stringify(envelope);
-      backend.setItem(key, raw);
+      backend.setItem(physicalKey(), raw);
       cached = { state: 'ok', value };
       cachedRaw = raw;
       notify(value);
@@ -201,7 +247,7 @@ export function defineStore<T>(
       };
     },
     clear(): void {
-      backend.removeItem(key);
+      backend.removeItem(physicalKey());
       cached = undefined;
       cachedRaw = null;
       notify(options.initial());
@@ -210,7 +256,7 @@ export function defineStore<T>(
 
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     globalThis.window.addEventListener('storage', (event) => {
-      if (event.key !== key) return;
+      if (event.key !== physicalKey()) return;
       cached = undefined;
       cachedRaw = null;
       notify(store.get());

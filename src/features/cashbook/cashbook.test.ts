@@ -181,7 +181,7 @@ describe('the store', () => {
   });
 
   it('is the store the screen writes through, on its own key', () => {
-    expect(cashbookStore.key).toBe('qy.cashbook.entries');
+    expect(cashbookStore.key).toBe('qy.business.cashbook.entries');
   });
 });
 
