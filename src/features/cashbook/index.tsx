@@ -3,6 +3,8 @@ import { ArrowDownLeft, ArrowUpRight } from 'lucide-react';
 import { CURRENCIES } from '../../domain/currencies';
 import type { CashKind } from '../../domain/types';
 import { formatIn } from '../../domain/money';
+import type { Minor } from '../../domain/money';
+import { currencyLabel } from '../debts/format';
 import { todayIso } from '../../lib/dates';
 import './cashbook.css';
 import { feedOf, currenciesOf, totalsFor, type DraftInput } from './selectors';
@@ -58,6 +60,7 @@ const EMPTY_FORM: Omit<FormState, 'currency'> = {
 export default function CashbookScreen() {
   const { rows, today, readState, undoableId, add, cancel, undoCancel, dismissUndo } = useCashbook();
   const [form, setForm] = useState<FormState>(() => ({ ...EMPTY_FORM, currency: openingCurrency() }));
+  const [period, setPeriod] = useState<'today' | 'week' | 'month' | 'all'>('all');
   const [error, setError] = useState<string | null>(null);
 
   // With no rows the balance card still belongs on the screen: it is the figure the merchant came to read,
@@ -70,7 +73,31 @@ export default function CashbookScreen() {
     () => currencies.map((currency) => totalsFor(rows, currency, today)),
     [currencies, rows, today],
   );
-  const feed = useMemo(() => feedOf(rows), [rows]);
+  const feed = useMemo(() => {
+    const all = feedOf(rows);
+    if (period === 'all') return all;
+    const from = new Date(today + 'T00:00:00');
+    if (period === 'week') from.setDate(from.getDate() - 6);
+    if (period === 'month') from.setDate(1);
+    const start =
+      String(from.getFullYear()) +
+      '-' +
+      String(from.getMonth() + 1).padStart(2, '0') +
+      '-' +
+      String(from.getDate()).padStart(2, '0');
+    return all.filter((line) => line.item.dateIso >= start && line.item.dateIso <= today);
+  }, [rows, period, today]);
+  // The templates are the categories this book already used, newest first: one tap fills the form with one.
+  const templates = useMemo(() => {
+    const seen: { kind: CashKind; category: string }[] = [];
+    for (const line of feedOf(rows)) {
+      const category = line.item.category;
+      if (category === '' || seen.some((row) => row.category === category && row.kind === line.item.kind)) continue;
+      seen.push({ kind: line.item.kind, category });
+      if (seen.length === 4) break;
+    }
+    return seen;
+  }, [rows]);
   // The category field offers the book's own list for this side, which starts as the list the app ships with.
   const personal = useMode() === 'personal';
   const saved = categoriesStore.get();
@@ -181,9 +208,13 @@ export default function CashbookScreen() {
       ) : (
         <div className="qy-cash__totals">
           {totals.map((total) => (
-            <article className="qy-cash__card" key={total.currency}>
+            <article
+              className="qy-cash__card"
+              key={total.currency}
+              data-direction={total.balanceMinor < 0 ? 'out' : 'in'}
+            >
               <h3 className="qy-cash__cardhead">
-                {S.balance} · {total.currency}
+                {S.balance}
               </h3>
               <p className="qy-cash__figure">
                 <bdi
@@ -191,8 +222,9 @@ export default function CashbookScreen() {
                   dir="ltr"
                   data-testid={`cashbook-balance-${total.currency}`}
                 >
-                  {formatIn(total.currency, total.balanceMinor)}
-                </bdi>
+                  {formatIn(total.currency, Math.abs(total.balanceMinor) as Minor)}
+                </bdi>{' '}
+                <span className="qy-cur">{currencyLabel(total.currency)}</span>
               </p>
               <p className="qy-cash__sub">
                 {S.todayTotal}:{' '}
@@ -201,15 +233,58 @@ export default function CashbookScreen() {
                   dir="ltr"
                   data-testid={`cashbook-today-${total.currency}`}
                 >
-                  {formatIn(total.currency, total.todayNetMinor)}
+                  {formatIn(total.currency, Math.abs(total.todayNetMinor) as Minor)}
                 </bdi>
               </p>
               <p className="qy-cash__sub">
-                {S.todayIn}: {formatIn(total.currency, total.todayInMinor)} · {S.todayOut}:{' '}
-                {formatIn(total.currency, total.todayOutMinor)}
+                {S.todayIn}: {formatIn(total.currency, Math.abs(total.todayInMinor) as Minor)} · {S.todayOut}:{' '}
+                {formatIn(total.currency, Math.abs(total.todayOutMinor) as Minor)}
               </p>
             </article>
           ))}
+        </div>
+      )}
+
+      <div className="qy-cash__period" role="group" aria-label={S.filterLabel} data-testid="cashbook-period">
+        {(
+          [
+            { id: 'today', label: S.filterToday },
+            { id: 'week', label: S.filterWeek },
+            { id: 'month', label: S.filterMonth },
+            { id: 'all', label: S.filterAll },
+          ] as const
+        ).map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className="qy-seg__item"
+            aria-pressed={period === item.id}
+            data-testid={'cashbook-period-' + item.id}
+            onClick={() => setPeriod(item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {templates.length === 0 ? null : (
+        <div className="qy-cash__templates" data-testid="cashbook-templates">
+          <span className="qy-caption">{S.templates}</span>
+          <div className="qy-cash__chips">
+            {templates.map((template) => (
+              <button
+                key={template.kind + template.category}
+                type="button"
+                className="qy-chip qy-chip--button"
+                data-testid="cashbook-template"
+                onClick={() => {
+                  setForm((current) => ({ ...current, kind: template.kind, category: template.category }));
+                }}
+              >
+                {template.category}
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
@@ -383,14 +458,16 @@ export default function CashbookScreen() {
                 )}
               </span>
               <span className="qy-tx__amount" data-kind={line.item.kind}>
-                <bdi
-                  className="qy-cash__amount-text"
-                  dir="ltr"
-                  data-testid={`cashbook-amount-${line.item.id}`}
-                >
-                  {line.signedText}
-                </bdi>{' '}
-                <span className="qy-cash__currency">{line.item.currency}</span>
+                <bdi className="qy-figure" dir="ltr">
+                  <bdi
+                    className="qy-cash__amount-text"
+                    dir="ltr"
+                    data-testid={`cashbook-amount-${line.item.id}`}
+                  >
+                    {line.amountText}
+                  </bdi>
+                  <span className="qy-cur">{currencyLabel(line.item.currency)}</span>
+                </bdi>
               </span>
             </article>
           ))}

@@ -92,7 +92,7 @@ test('the undo offer goes after ten seconds and the row stays cancelled', async 
   await expect(page.getByText('ملغاة')).toBeVisible();
 });
 
-test('a signed amount is its own LTR island, in every currency, whatever the row direction', async ({
+test('a row amount is its own LTR island, unsigned, with the currency after it', async ({
   page,
 }) => {
   await page.goto('/#/cashbook');
@@ -117,10 +117,10 @@ test('a signed amount is its own LTR island, in every currency, whatever the row
   await page.getByTestId('cashbook-category').fill('مبيعات');
   await page.getByTestId('cashbook-save').click();
 
-  for (const [category, expected, hasFraction] of [
-    ['إيجار', '\u2212', true],
-    ['صيانة', '\u2212', true],
-    ['مبيعات', '+', false],
+  for (const [category, hasFraction] of [
+    ['إيجار', true],
+    ['صيانة', true],
+    ['مبيعات', false],
   ] as const) {
     const island = await amountIsland(page, category);
     const facts = await island.evaluate((node) => {
@@ -148,25 +148,25 @@ test('a signed amount is its own LTR island, in every currency, whatever the row
     expect(facts.direction).toBe('ltr');
     expect(facts.unicodeBidi).toBe('isolate');
 
-    // The sign leads the number, and it renders to the left of the last digit rather than after it.
-    expect(SIGNS).toContain(facts.firstChar);
+    // No sign on a figure: the row's colour and its arrow carry the direction.
+    expect(SIGNS).not.toContain(facts.firstChar);
     expect(SIGNS).not.toContain(facts.lastChar);
     expect(facts.firstLeft).toBeLessThan(facts.lastLeft);
-    expect(facts.firstChar).toBe(expected);
     // A whole amount prints without a fraction, so only the fractional rows are asserted to carry one.
     expect(facts.whole.includes('.')).toBe(hasFraction);
   }
 
-  // The currency is outside the island, so it follows the row's own direction.
-  const currencyOutside = await page
+  // The currency is a step after the number, inside the same island: number then currency, in every currency.
+  const pair = await page
     .getByTestId(/^cashbook-row-/)
     .filter({ hasText: 'إيجار' })
-    .locator('.qy-cash__currency')
-    .evaluate((node) => getComputedStyle(node).direction);
-  expect(currencyOutside).toBe('rtl');
+    .locator('.qy-figure')
+    .evaluate((node) => Array.from(node.children).map((child) => child.className));
+  expect(pair[0]).toContain('qy-cash__amount-text');
+  expect(pair[1]).toContain('qy-cur');
 });
 
-test('the cards isolate a negative figure too, and the sign renders before the digits', async ({ page }) => {
+test('a card says which way its balance stands instead of signing the figure', async ({ page }) => {
   await page.goto('/#/cashbook');
   await page.getByTestId('cashbook-currency').selectOption('SAR');
 
@@ -201,11 +201,12 @@ test('the cards isolate a negative figure too, and the sign renders before the d
     expect(facts.whole).toContain('1,234.56');
     expect(facts.direction).toBe('ltr');
     expect(facts.unicodeBidi).toBe('isolate');
-    // The minus leads the figure and renders to the left of the last digit, not after it.
-    expect(SIGNS).toContain(facts.firstChar);
+    // No sign on the card's figure either: the card's own state carries the direction.
+    expect(SIGNS).not.toContain(facts.firstChar);
     expect(SIGNS).not.toContain(facts.lastChar);
-    expect(facts.firstLeft).toBeLessThan(facts.lastLeft);
   }
+
+  await expect(page.locator('.qy-cash__card').first()).toHaveAttribute('data-direction', 'out');
 });
 
 test('the screen carries no note about what the build does not include', async ({ page }) => {
@@ -318,7 +319,9 @@ test('a saved row remembers its currency for the next launch', async ({ page }) 
   await page.getByTestId('cashbook-amount').fill('1.234');
   await page.getByTestId('cashbook-category').fill('مواصلات');
   await page.getByTestId('cashbook-save').click();
-  await expect(page.getByTestId('cashbook-balance-KWD')).toHaveText('-1.234');
+  // Unsigned: an expense-only book shows the figure, and the card's own state says which way it stands.
+  await expect(page.getByTestId('cashbook-balance-KWD')).toHaveText('1.234');
+  await expect(page.locator('.qy-cash__card').first()).toHaveAttribute('data-direction', 'out');
 
   await page.reload();
   await expect(page.getByTestId('cashbook-currency')).toHaveValue('KWD');

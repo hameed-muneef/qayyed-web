@@ -216,8 +216,7 @@ function BudgetCard({
         <div className="qy-budgets__total">
           <span className="qy-caption">{S.planned}</span>
           <span className="qy-budgets__total-value" data-testid="budget-planned">
-            <span className="qy-amount">{formatIn(budget.currency, progress.planned)}</span>{' '}
-            {currencyLabel(budget.currency)}
+            <bdi className="qy-figure" dir="ltr"><span className="qy-amount">{formatIn(budget.currency, progress.planned)}</span><span className="qy-cur">{currencyLabel(budget.currency)}</span></bdi>
           </span>
         </div>
         <div className="qy-budgets__total">
@@ -227,8 +226,7 @@ function BudgetCard({
               S.stateUnknown
             ) : (
               <>
-                <span className="qy-amount">{formatIn(budget.currency, progress.spent)}</span>{' '}
-                {currencyLabel(budget.currency)}
+                <bdi className="qy-figure" dir="ltr"><span className="qy-amount">{formatIn(budget.currency, progress.spent)}</span><span className="qy-cur">{currencyLabel(budget.currency)}</span></bdi>
               </>
             )}
           </span>
@@ -240,8 +238,7 @@ function BudgetCard({
               S.stateUnknown
             ) : (
               <>
-                <span className="qy-amount">{formatIn(budget.currency, progress.remaining)}</span>{' '}
-                {currencyLabel(budget.currency)}
+                <bdi className="qy-figure" dir="ltr"><span className="qy-amount">{formatIn(budget.currency, progress.remaining)}</span><span className="qy-cur">{currencyLabel(budget.currency)}</span></bdi>
               </>
             )}
           </span>

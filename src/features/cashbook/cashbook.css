@@ -246,3 +246,52 @@ html[data-font-scale] .qy-cash__field input[type='date'] {
   inline-size: 100%;
   box-sizing: border-box;
 }
+
+/* The period filter and the one-tap templates sit above the form, on one line each. */
+.qy-cash__period {
+  display: flex;
+  gap: var(--qy-s-1);
+  padding: 4px;
+  border: 1px solid var(--qy-border);
+  border-radius: var(--qy-r-pill);
+  background: var(--qy-surface);
+}
+
+.qy-cash__period .qy-seg__item {
+  flex: 1 1 0;
+  border: 0;
+  border-radius: var(--qy-r-pill);
+  background: transparent;
+  padding: 6px 4px;
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--qy-text-2);
+}
+
+.qy-cash__period .qy-seg__item[aria-pressed='true'] {
+  background: var(--qy-primary);
+  color: #fff;
+  font-weight: var(--qy-fw-bold);
+}
+
+.qy-cash__templates {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qy-s-2);
+}
+
+.qy-cash__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qy-s-2);
+}
+
+.qy-chip--button {
+  border: 1px solid var(--qy-border);
+  background: var(--qy-surface);
+  color: var(--qy-text);
+  padding: 6px 12px;
+  border-radius: var(--qy-r-pill);
+  font-size: 12px;
+  cursor: pointer;
+}

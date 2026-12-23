@@ -120,8 +120,7 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
                   className={row.side === 'RECEIVABLE' ? 'qy-debts__money-in' : 'qy-debts__money-out'}
                   data-testid="party-total"
                 >
-                  <span className="qy-amount">{formatIn(row.currency, row.balance)}</span>{' '}
-                  {currencyLabel(row.currency)}
+                  <bdi className="qy-figure" dir="ltr"><span className="qy-amount">{formatIn(row.currency, row.balance)}</span><span className="qy-cur">{currencyLabel(row.currency)}</span></bdi>
                 </span>
               </div>
             ))}

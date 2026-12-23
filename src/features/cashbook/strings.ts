@@ -3,6 +3,12 @@
  * (docs/SHARED-CONTRACT.md: "Your own copy goes in src/features/<area>/strings.ts").
  */
 export const cashStrings = {
+  filterToday: 'اليوم',
+  filterWeek: '٧ أيام',
+  filterMonth: 'الشهر',
+  filterAll: 'الكل',
+  filterLabel: 'المدة',
+  templates: 'قوالب سريعة',
   heading: 'الصندوق',
   intro: 'الدخل والمصروف اليومي: تُكتب هنا، ويُحسب الرصيد وإجمالي اليوم من الصفوف نفسها.',
   scopeNote:

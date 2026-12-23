@@ -957,3 +957,19 @@ strong {
     scroll-behavior: auto !important;
   }
 }
+
+/* A figure and its currency are one run: the number first, the currency a fixed step after it, in every screen. */
+.qy-figure {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  unicode-bidi: isolate;
+  direction: ltr;
+}
+
+.qy-cur {
+  font-size: 0.78em;
+  font-weight: var(--qy-fw-medium);
+  color: var(--qy-text-2);
+  white-space: nowrap;
+}

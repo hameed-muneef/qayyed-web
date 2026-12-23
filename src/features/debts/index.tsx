@@ -238,8 +238,7 @@ function DebtsList({
                             {row.side === 'RECEIVABLE' ? T.owedToYou : T.owedByYou}
                           </span>
                           <span>
-                            <span className="qy-amount">{formatIn(row.currency, row.balance)}</span>{' '}
-                            {currencyLabel(row.currency)}
+                            <bdi className="qy-figure" dir="ltr"><span className="qy-amount">{formatIn(row.currency, row.balance)}</span><span className="qy-cur">{currencyLabel(row.currency)}</span></bdi>
                           </span>
                         </span>
                       ))
@@ -335,8 +334,7 @@ function OpenDebtsView({
               <span className="qy-debts__money">
                 <span className="qy-caption">{S.debtRemaining}</span>
                 <span>
-                  <span className="qy-amount">{formatIn(debt.entry.currency, debt.remaining)}</span>{' '}
-                  {currencyLabel(debt.entry.currency)}
+                  <bdi className="qy-figure" dir="ltr"><span className="qy-amount">{formatIn(debt.entry.currency, debt.remaining)}</span><span className="qy-cur">{currencyLabel(debt.entry.currency)}</span></bdi>
                 </span>
               </span>
             </button>

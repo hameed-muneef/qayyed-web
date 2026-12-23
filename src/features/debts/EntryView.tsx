@@ -110,8 +110,7 @@ export function EntryView({ entry, onBack }: Props) {
           <div className="qy-debts__money">
             <span className="qy-caption">{S.entryAmount}</span>
             <span>
-              <span className="qy-amount">{formatIn(entry.currency, entry.amountMinor)}</span>{' '}
-              {currencyLabel(entry.currency)}
+              <bdi className="qy-figure" dir="ltr"><span className="qy-amount">{formatIn(entry.currency, entry.amountMinor)}</span><span className="qy-cur">{currencyLabel(entry.currency)}</span></bdi>
             </span>
           </div>
           <div className="qy-debts__money">
@@ -158,8 +157,7 @@ export function EntryView({ entry, onBack }: Props) {
             <div key={allocation.id} className="qy-debts__row">
               <span className="qy-debts__rowmain">
                 <span>
-                  <span className="qy-amount">{formatIn(entry.currency, allocation.amountMinor)}</span>{' '}
-                  {currencyLabel(entry.currency)}
+                  <bdi className="qy-figure" dir="ltr"><span className="qy-amount">{formatIn(entry.currency, allocation.amountMinor)}</span><span className="qy-cur">{currencyLabel(entry.currency)}</span></bdi>
                 </span>
                 <span className="qy-caption">
                   {formatDay(new Date(allocation.createdAt).toISOString().slice(0, 10))}
