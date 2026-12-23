@@ -190,6 +190,7 @@ export const PERSONAL = {
   partyCreditor: 'له دين',
   settledAccount: 'الحساب مصفى',
   walletBalance: 'رصيد المحفظة',
+  walletDeposit: 'إيداع في المحفظة',
   paymentWord: 'دفعة',
 } as const;
 

@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
+import { todayIso } from '../../lib/dates';
 import { formatIn } from '../../domain/money';
-import { entriesStore, partiesStore } from './store';
+import { allocationsStore, entriesStore, partiesStore } from './store';
 import { useStored } from './useStored';
 import { partyBalances } from './selectors';
-import { setPartyArchived } from './write';
-import { debtsWords, REFUSALS, S, type RefusalCode } from './strings';
+import { depositToWallet, setPartyArchived } from './write';
+import { walletBalances } from './wallet';
+import { debtsWords, PERSONAL, REFUSALS, S, type RefusalCode } from './strings';
 import { useMode } from '../../i18n/mode';
 import { currencyLabel, defaultCurrencyFor } from './format';
 import { EntryForm } from './EntryForm';
@@ -28,8 +30,14 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
   const [refusal, setRefusal] = useState<RefusalCode | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
+  const allocations = useStored(allocationsStore);
   const party = parties.find((candidate) => candidate.id === partyId);
   const balances = useMemo(() => partyBalances(entries, partyId), [entries, partyId]);
+  // The prepaid wallet: what this person has handed over that no debt is using yet (Store.kt:295-388).
+  const held = useMemo(
+    () => walletBalances(entries, allocations).filter((row) => row.partyId === partyId),
+    [entries, allocations, partyId],
+  );
 
   if (party === undefined) {
     return (
@@ -170,12 +178,132 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
         />
       )}
 
+      <WalletCard
+        partyId={party.id}
+        held={held}
+        side={held[0]?.side ?? (party.isCustomer ? 'RECEIVABLE' : 'PAYABLE')}
+        defaultCurrency={defaultCurrencyFor(entries, party.id)}
+        onSaved={() => setMessage(S.savedEntry)}
+      />
+
       <section className="qy-surface qy-stack" data-testid="party-statement">
         <div className="qy-card-head">
           <h2 className="qy-card-head__title">{S.statement}</h2>
         </div>
         <StatementTable party={party} entries={entries} />
       </section>
+    </section>
+  );
+}
+
+/**
+ * The prepaid wallet on one person's page: what is held for them, and the deposit that puts money in it
+ * (Screens.kt:2451-2515). A deposit is an ordinary payment marked as one, so it spreads over their debts oldest
+ * first and the part no debt uses stays here.
+ */
+function WalletCard({
+  partyId,
+  held,
+  side,
+  defaultCurrency,
+  onSaved,
+}: {
+  readonly partyId: string;
+  readonly held: readonly { readonly currency: string; readonly side: 'RECEIVABLE' | 'PAYABLE'; readonly balance: number }[];
+  readonly side: 'RECEIVABLE' | 'PAYABLE';
+  readonly defaultCurrency: string;
+  readonly onSaved: () => void;
+}) {
+  const [amountText, setAmountText] = useState('');
+  const [currency, setCurrency] = useState(defaultCurrency);
+  const [refusal, setRefusal] = useState<RefusalCode | null>(null);
+  const [busy, setBusy] = useState(false);
+  const currencies = [...new Set(held.map((row) => row.currency))];
+  const shown = currencies.length > 0 ? currencies : defaultCurrency === '' ? [] : [defaultCurrency];
+
+  const submit = async (): Promise<void> => {
+    setBusy(true);
+    const result = await depositToWallet({
+      partyId,
+      type: 'PAYMENT',
+      side,
+      currency,
+      amountText,
+      entryDate: todayIso(),
+      dueDate: '',
+      description: '',
+    });
+    setBusy(false);
+    if (!result.ok) {
+      setRefusal(result.code);
+      return;
+    }
+    setRefusal(null);
+    setAmountText('');
+    onSaved();
+  };
+
+  return (
+    <section className="qy-surface qy-stack" data-testid="party-wallet">
+      <div className="qy-card-head">
+        <h2 className="qy-card-head__title">{PERSONAL.walletBalance}</h2>
+      </div>
+      {shown.length === 0 ? null : (
+        <div className="qy-stats">
+          {shown.map((code) => {
+            const row = held.find((each) => each.currency === code);
+            return (
+              <div className="qy-stats__figure" key={code} data-testid="party-wallet-balance">
+                <span className="qy-caption">{currencyLabel(code)}</span>
+                <strong className="qy-stats__value">{formatIn(code, (row?.balance ?? 0) as never)}</strong>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <form
+        className="qy-stack"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
+        <label className="qy-field">
+          <span className="qy-caption">{PERSONAL.walletDeposit}</span>
+          <input
+            className="qy-input"
+            inputMode="numeric"
+            data-testid="wallet-amount"
+            value={amountText}
+            onChange={(event) => setAmountText(event.target.value)}
+          />
+        </label>
+        {shown.length > 1 ? (
+          <label className="qy-field">
+            <span className="qy-caption">{S.currency}</span>
+            <select
+              className="qy-input"
+              data-testid="wallet-currency"
+              value={currency}
+              onChange={(event) => setCurrency(event.target.value)}
+            >
+              {shown.map((code) => (
+                <option key={code} value={code}>
+                  {currencyLabel(code)}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        {refusal === null ? null : (
+          <p className="qy-debts__refusal" role="alert">
+            {REFUSALS[refusal]}
+          </p>
+        )}
+        <button type="submit" className="qy-btn qy-btn--primary" data-testid="wallet-deposit" disabled={busy}>
+          {busy ? S.saving : PERSONAL.walletDeposit}
+        </button>
+      </form>
     </section>
   );
 }

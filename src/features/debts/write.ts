@@ -11,7 +11,7 @@
 import { compareAmounts, subtractAmounts, type Minor } from '../../domain/money';
 import { todayIso } from '../../lib/dates';
 import { newId } from '../../lib/ids';
-import type { Allocation, LedgerEntry, Party, Side } from '../../domain/types';
+import type { Allocation, EntryPurpose, LedgerEntry, Party, Side } from '../../domain/types';
 import { appendAudit, type AuditRow } from './audit';
 import {
   accept,
@@ -115,7 +115,11 @@ export async function setPartyArchived(id: string, archived: boolean): Promise<O
   return accept(next);
 }
 
-export async function addEntry(input: EntryInput, today: string = todayIso()): Promise<Outcome<LedgerEntry>> {
+export async function addEntry(
+  input: EntryInput,
+  today: string = todayIso(),
+  purpose: EntryPurpose = '',
+): Promise<Outcome<LedgerEntry>> {
   const parties = partiesStore.get();
   const entries = entriesStore.get();
   const valid = validateEntry(input, parties, today);
@@ -138,13 +142,29 @@ export async function addEntry(input: EntryInput, today: string = todayIso()): P
     reversesEntryId: null,
     correctionOfId: null,
     actor: ACTOR,
-    purpose: '',
+    purpose,
   };
   const log = await prepareLog('entry.added', 'entry', entry.id, null, entry, null);
   entriesStore.set([...entries, entry]);
   countersStore.set({ ...counters, entry: nextCounter });
   commitLog(log);
   return accept(entry);
+}
+
+/**
+ * Money a person hands over before there is a debt to place it on: an ordinary payment marked as a deposit.
+ * The part no debt uses stays as their balance, which is the same rule the wallet already reads (Store.kt:295-388).
+ */
+export async function depositToWallet(input: EntryInput): Promise<Outcome<LedgerEntry>> {
+  const saved = await addEntry(input, todayIso(), 'wallet_deposit');
+  if (!saved.ok) return saved;
+  // A deposit is spread over that person's open debts oldest first, the way every other payment is; whatever no
+  // debt uses is the balance the wallet shows. Without the split the whole deposit read as held money and the debt
+  // beside it stayed open (Screens.kt:2453-2470).
+  const debts = oldestOpenDebts(saved.value.partyId, saved.value.side, saved.value.currency);
+  const requests = autoSplit(saved.value, debts);
+  if (requests.length > 0) await allocatePayment(saved.value.id, requests, 'wallet');
+  return saved;
 }
 
 /**
