@@ -184,3 +184,23 @@ describe('the store', () => {
     expect(cashbookStore.key).toBe('qy.cashbook.entries');
   });
 });
+
+describe('the feed order', () => {
+  it('puts the newest day first and, within one day, the row written last first', () => {
+    const base = {
+      kind: 'EXPENSE' as const,
+      currency: 'SAR',
+      note: null,
+      party: null,
+      cancelled: false,
+      cancelledAt: null,
+    };
+    const rows: CashRow[] = [
+      { ...base, id: 'a', category: 'أول', amountMinor: minor(100), dateIso: '2026-12-20' },
+      { ...base, id: 'b', category: 'ثاني', amountMinor: minor(200), dateIso: '2026-12-22' },
+      { ...base, id: 'c', category: 'ثالث', amountMinor: minor(300), dateIso: '2026-12-20' },
+      { ...base, id: 'd', category: 'رابع', amountMinor: minor(400), dateIso: '2026-12-21' },
+    ];
+    expect(feedOf(rows).map((line) => line.item.category)).toEqual(['ثاني', 'رابع', 'ثالث', 'أول']);
+  });
+});
