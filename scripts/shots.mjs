@@ -190,7 +190,6 @@ async function seed(page, theme, book = 'business') {
     (payload) => {
       const put = (key, data) => localStorage.setItem(key, JSON.stringify({ v: 1, data }));
       // The two books are isolated in storage, so the demo book is seeded under the book that is open.
-      const book = payload.book;
       // Both books hold the demo rows, so a shot only chooses which one is open.
       for (const each of ['business', 'personal']) {
         put(`qy.${each}.debts.parties`, payload.parties);

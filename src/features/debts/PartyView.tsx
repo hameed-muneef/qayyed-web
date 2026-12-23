@@ -4,7 +4,8 @@ import { entriesStore, partiesStore } from './store';
 import { useStored } from './useStored';
 import { partyBalances } from './selectors';
 import { setPartyArchived } from './write';
-import { REFUSALS, S, type RefusalCode } from './strings';
+import { debtsWords, REFUSALS, S, type RefusalCode } from './strings';
+import { useMode } from '../../i18n/mode';
 import { currencyLabel, defaultCurrencyFor } from './format';
 import { EntryForm } from './EntryForm';
 import { StatementTable } from './StatementTable';
@@ -19,6 +20,8 @@ type FormState = { readonly side: 'RECEIVABLE' | 'PAYABLE'; readonly type: 'DEBT
 
 /** One person: their balances, their rows, and the buttons that add to either. */
 export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
+  // The book's own words for the two directions (object P: «عليه دين» / «له دين»).
+  const words = debtsWords(useMode() === 'personal');
   const parties = useStored(partiesStore);
   const entries = useStored(entriesStore);
   const [form, setForm] = useState<FormState>(null);
@@ -79,7 +82,9 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
           <div className="qy-debts__grid">
             {balances.map((row) => (
               <div key={row.side + row.currency} className="qy-debts__money">
-                <span className="qy-caption">{row.side === 'RECEIVABLE' ? S.owedToYou : S.owedByYou}</span>
+                <span className="qy-caption">
+                  {row.side === 'RECEIVABLE' ? words.owedToYou : words.owedByYou}
+                </span>
                 <span
                   className={row.side === 'RECEIVABLE' ? 'qy-debts__money-in' : 'qy-debts__money-out'}
                   data-testid="party-total"

@@ -189,9 +189,9 @@ export default function HomeScreen() {
             label={tx('home.iOwe')}
             glyph={<ArrowUpRight />}
             rows={payable}
-            many={tx('home.openMany')}
-            one={tx('home.openOne')}
-            two={tx('home.openTwo')}
+            many={tx('home.openManyPayable')}
+            one={tx('home.openOnePayable')}
+            two={tx('home.openTwoPayable')}
           />
           <div className="qy-split">
             <Link to="/debts" className="qy-btn qy-btn--primary qy-btn--cta" data-testid="home-new-debt">

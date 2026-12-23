@@ -231,7 +231,7 @@ function DebtsList({
                           data-testid="party-balance"
                         >
                           <span className="qy-caption">
-                            {row.side === 'RECEIVABLE' ? S.owedToYou : S.owedByYou}
+                            {row.side === 'RECEIVABLE' ? T.owedToYou : T.owedByYou}
                           </span>
                           <span>
                             <span className="qy-amount">{formatIn(row.currency, row.balance)}</span>{' '}

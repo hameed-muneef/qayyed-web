@@ -6,7 +6,8 @@ import { useStored } from './useStored';
 import { liveAllocations, paymentRemaining } from './selectors';
 import { allocatePayment, autoSplit, oldestOpenDebts, reverseEntry, voidAllocation } from './write';
 import { parsePositiveAmount } from './rules';
-import { REFUSALS, S, type RefusalCode } from './strings';
+import { debtsWords, REFUSALS, S, type RefusalCode } from './strings';
+import { useMode } from '../../i18n/mode';
 import { amountForInput, currencyLabel, formatDay } from './format';
 
 interface Props {
@@ -16,6 +17,7 @@ interface Props {
 
 /** One entry: what it is, what it covered, and the two ways it can still change (allocate, cancel). */
 export function EntryView({ entry, onBack }: Props) {
+  const words = debtsWords(useMode() === 'personal');
   const entries = useStored(entriesStore);
   const allocations = useStored(allocationsStore);
   const parties = useStored(partiesStore);
@@ -121,7 +123,9 @@ export function EntryView({ entry, onBack }: Props) {
             <span dir="ltr">{entry.reference}</span>
           </div>
           <div className="qy-debts__money">
-            <span className="qy-caption">{entry.side === 'RECEIVABLE' ? S.owedToYou : S.owedByYou}</span>
+            <span className="qy-caption">
+              {entry.side === 'RECEIVABLE' ? words.owedToYou : words.owedByYou}
+            </span>
             <span>{entry.dueDate === null ? '—' : formatDay(entry.dueDate)}</span>
           </div>
         </div>

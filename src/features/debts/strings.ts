@@ -192,6 +192,11 @@ export const PERSONAL = {
  * (Strings.kt:1470-1490). Only the names change; every feature stays, and a person is not a customer.
  */
 export const PERSONAL_TEXT: Partial<Record<keyof typeof S, string>> = {
+  // P.debtsTab (Strings.kt:1435): the personal book's screen is «الديون», not «الديون والأشخاص».
+  title: 'الديون',
+  // P.partyDebtor / P.partyCreditor (1442-1443): the party on a statement, in the debt's own words.
+  owedToYou: 'عليه دين',
+  owedByYou: 'له دين',
   addPartyHint: 'سجّل ما لك وما عليك عند الشخص نفسه، وكل اتجاه في سطره.',
   emptyParties: 'لا يوجد أشخاص بعد. أضف أول شخص وابدأ.',
   roleCustomer: 'دين لك',

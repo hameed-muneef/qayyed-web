@@ -35,8 +35,10 @@ test('the personal book names the debt instead, on the same screens', async ({ p
   await expect(page.getByTestId('home-screen')).not.toContainText('ابدأ بأول شخص');
 
   await page.goto('/#/debts');
-  await expect(page.getByTestId('debts-filters')).toContainText('عليهم دين');
-  await expect(page.getByTestId('debts-filters')).toContainText('لهم دين');
+  // PeopleScreen.kt:168 filters by the debt: «عليه دين» / «له دين» / «الحساب مصفى».
+  await expect(page.getByTestId('debts-filters')).toContainText('عليه دين');
+  await expect(page.getByTestId('debts-filters')).toContainText('له دين');
+  await expect(page.getByTestId('debts-filters')).toContainText('الحساب مصفى');
   await expect(page.getByTestId('debts-filters')).not.toContainText('الموردون');
 });
 

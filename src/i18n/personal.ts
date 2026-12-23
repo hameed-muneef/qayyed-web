@@ -16,6 +16,17 @@ export const personalAr: Partial<Record<StringKey, string>> = {
   'home.owedToMe': 'ديون لي',
   'home.iOwe': 'ديون علي',
 
+  // P.cashClosingCollections (Strings.kt:1430): the strip is named for the debt in the personal book.
+  'home.collectToday': 'تحصيل دين',
+
+  // The counts name people, not customers and suppliers (P: شخص واحد عليه دين / أشخاص لهم دين).
+  'home.openOne': 'شخص واحد عليه دين',
+  'home.openTwo': 'شخصان عليهما دين',
+  'home.openMany': 'أشخاص عليهم دين',
+  'home.openOnePayable': 'شخص واحد له دين',
+  'home.openTwoPayable': 'شخصان لهما دين',
+  'home.openManyPayable': 'أشخاص لهم دين',
+
   // P.emptyHome / P.addFirstPerson.
   'home.emptyTitle': 'لا توجد حركات بعد.',
   'home.emptyBody': 'أضف أول شخص وابدأ.',

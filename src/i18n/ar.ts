@@ -50,6 +50,9 @@ export const ar = {
   'home.openMany': 'ديون مفتوحة',
   'home.openOne': 'دين مفتوح',
   'home.openTwo': 'دينان مفتوحان',
+  'home.openOnePayable': 'دين مفتوح',
+  'home.openTwoPayable': 'دينان مفتوحان',
+  'home.openManyPayable': 'ديون مفتوحة',
   'home.damaged': 'بيانات الديون على هذا الجهاز غير مقروءة، فلا تُعرض أرصدة.',
 
   'cashbook.title': 'الصندوق',
