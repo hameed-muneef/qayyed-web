@@ -20,7 +20,7 @@ async function switchTo(page: Page, mode: 'business' | 'personal'): Promise<void
 
 test('the business book names the two sides for a customer and a supplier', async ({ page }) => {
   await page.goto('/#/');
-  await expect(page.getByTestId('home-screen')).toContainText('ابدأ بأول شخص');
+  await expect(page.getByTestId('home-screen')).toContainText('أضف أول عميل');
 
   await page.goto('/#/debts');
   await expect(page.getByTestId('debts-filters')).toContainText('العملاء');
@@ -32,7 +32,8 @@ test('the personal book names the debt instead, on the same screens', async ({ p
 
   await page.goto('/#/');
   await expect(page.getByTestId('home-screen')).toContainText('لا توجد حركات بعد.');
-  await expect(page.getByTestId('home-screen')).not.toContainText('ابدأ بأول شخص');
+  await expect(page.getByTestId('home-screen')).toContainText('أضف أول شخص');
+  await expect(page.getByTestId('home-screen')).not.toContainText('أضف أول عميل');
 
   await page.goto('/#/debts');
   // PeopleScreen.kt:168 filters by the debt: «عليه دين» / «له دين» / «الحساب مصفى».
@@ -60,5 +61,5 @@ test('switching back to the business book brings the shop words back', async ({ 
 
   await switchTo(page, 'business');
   await page.goto('/#/');
-  await expect(page.getByTestId('home-screen')).toContainText('ابدأ بأول شخص');
+  await expect(page.getByTestId('home-screen')).toContainText('أضف أول عميل');
 });

@@ -113,10 +113,9 @@ export const ar = {
   'home.collectToday': 'تحصيل اليوم',
   'home.overdueOne': 'دين متأخر عن موعده',
   'home.overdueMany': 'ديون متأخرة عن موعدها',
-  'home.emptyTitle': 'ابدأ بأول شخص',
-  'home.emptyBody':
-    'سجّل عميلًا له دين لك، أو موردًا لك عليه دين. كل رقم في هذه الشاشة يُحسب من دفترك، ولا يظهر رقم لم يُحسب.',
-  'home.addPerson': 'إضافة شخص',
+  'home.emptyTitle': 'لا توجد حركات بعد.',
+  'home.emptyBody': 'أضف أول عميل وابدأ.',
+  'home.addPerson': 'أضف أول عميل',
   'home.noRows': 'لا توجد حركات بعد.',
   'home.openMany': 'ديون مفتوحة',
   'home.noneOpen': 'لا ديون مفتوحة',

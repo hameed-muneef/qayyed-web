@@ -50,8 +50,7 @@ export const personalAr: Partial<Record<StringKey, string>> = {
 
   // P.emptyHome / P.addFirstPerson.
   // The first-run invitation says the same thing in both books: a person, a debt, and the screen is a book.
-  'home.emptyTitle': 'ابدأ بأول شخص',
-  'home.emptyBody':
-    'سجّل عميلًا لك أو موردًا لك عليه دين. كل رقم في هذه الشاشة يُحسب من دفترك، ولا يظهر رقم لم يُحسب.',
-  'home.addPerson': 'إضافة شخص',
+  'home.emptyTitle': 'لا توجد حركات بعد.',
+  'home.emptyBody': 'أضف أول شخص وابدأ.',
+  'home.addPerson': 'أضف أول شخص',
 };

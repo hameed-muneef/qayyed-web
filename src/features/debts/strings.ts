@@ -191,6 +191,7 @@ export const PERSONAL = {
   settledAccount: 'الحساب مصفى',
   walletBalance: 'رصيد المحفظة',
   walletDeposit: 'إيداع في المحفظة',
+  walletDepositAmount: 'مبلغ الإيداع',
   paymentWord: 'دفعة',
 } as const;
 

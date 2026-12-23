@@ -269,13 +269,13 @@ function WalletCard({
         }}
       >
         <label className="qy-field">
-          <span className="qy-caption">{S.amount}</span>
+          <span className="qy-caption">{PERSONAL.walletDepositAmount}</span>
           <span className="qy-wallet__amount">
             <input
               className="qy-input"
               inputMode="numeric"
               data-testid="wallet-amount"
-              aria-label={PERSONAL.walletDeposit + ' — ' + S.amount + ' ' + currencyLabel(currency)}
+              aria-label={PERSONAL.walletDepositAmount + ' ' + currencyLabel(currency)}
               placeholder="0"
               value={amountText}
               onChange={(event) => setAmountText(event.target.value)}
