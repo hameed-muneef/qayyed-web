@@ -69,6 +69,7 @@ export const ar = {
   'home.agingRecent': 'ديون حديثة (أقل من شهرين)',
   'home.agingOld': 'ديون أقدم من شهرين',
   'home.agingTotal': 'الإجمالي',
+  'home.agingNoDebts': 'لا ديون مفتوحة',
   'home.agingCurrency': 'العملة',
   'home.ageUnknownNote':
     'مبالغ لم يُقرأ تاريخها، وهي محسوبة في الإجمالي. صحّح تاريخ الحركة لتدخل في عمرها الصحيح.',

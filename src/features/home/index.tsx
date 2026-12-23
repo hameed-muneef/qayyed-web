@@ -58,6 +58,7 @@ function SummaryCard({
   label,
   glyph,
   rows,
+  bookCurrency,
   many,
   one,
   two,
@@ -66,12 +67,14 @@ function SummaryCard({
   readonly label: string;
   readonly glyph: ReactNode;
   readonly rows: readonly CurrencyTotal[];
+  readonly bookCurrency: string;
   readonly many: string;
   readonly one: string;
   readonly two: string;
 }) {
-  const first = rows[0];
-  if (first === undefined) return null;
+  // A book with nothing open still has a figure: zero, in its own currency. Hiding the card would tell the merchant
+  // the screen is broken rather than that the balance is settled.
+  const first = rows[0] ?? { currency: bookCurrency, total: 0 as Minor, count: 0 };
   const rest = rows.slice(1);
   const invoices = rows.reduce((sum, row) => sum + row.count, 0);
   return (
@@ -232,54 +235,52 @@ export default function HomeScreen() {
             </Link>
           </div>
         </section>
-      ) : (
-        <>
-          <SummaryCard
-            tone="teal"
-            label={tx('home.owedToMe')}
-            glyph={<ArrowDownLeft />}
-            rows={receivable}
-            many={tx('home.openMany')}
-            one={tx('home.openOne')}
-            two={tx('home.openTwo')}
-          />
-          <SummaryCard
-            tone="rust"
-            label={tx('home.iOwe')}
-            glyph={<ArrowUpRight />}
-            rows={payable}
-            many={tx('home.openManyPayable')}
-            one={tx('home.openOnePayable')}
-            two={tx('home.openTwoPayable')}
-          />
-          <div className="qy-split">
-            <Link to="/debts" className="qy-btn qy-btn--primary qy-btn--cta" data-testid="home-new-debt">
-              {tx('home.newDebt')}
-            </Link>
-            <Link to="/debts" className="qy-btn qy-btn--teal qy-btn--cta" data-testid="home-new-payment">
-              {tx('home.recordPayment')}
-            </Link>
-          </div>
-          {mode === 'personal' ? (
-            <StatisticsCard
-              period={period}
-              onPeriod={setPeriod}
-              rows={stats}
-              tx={tx}
-              cashUnreadable={cashbookStore.readState() === 'unreadable'}
-            />
-          ) : null}
-        </>
-      )}
+      ) : null}
 
-      {nothingYet ? null : (
-        <AgingCard
-          debts={aging}
-          today={today}
+      <SummaryCard
+        tone="teal"
+        label={tx('home.owedToMe')}
+        glyph={<ArrowDownLeft />}
+        rows={receivable}
+        bookCurrency={book.defaultCurrency}
+        many={tx('home.openMany')}
+        one={tx('home.openOne')}
+        two={tx('home.openTwo')}
+      />
+      <SummaryCard
+        tone="rust"
+        label={tx('home.iOwe')}
+        glyph={<ArrowUpRight />}
+        rows={payable}
+        bookCurrency={book.defaultCurrency}
+        many={tx('home.openManyPayable')}
+        one={tx('home.openOnePayable')}
+        two={tx('home.openTwoPayable')}
+      />
+      <div className="qy-split">
+        <Link to="/debts" className="qy-btn qy-btn--primary qy-btn--cta" data-testid="home-new-debt">
+          {tx('home.newDebt')}
+        </Link>
+        <Link to="/debts" className="qy-btn qy-btn--teal qy-btn--cta" data-testid="home-new-payment">
+          {tx('home.recordPayment')}
+        </Link>
+      </div>
+      {mode === 'personal' ? (
+        <StatisticsCard
+          period={period}
+          onPeriod={setPeriod}
+          rows={stats}
           tx={tx}
-          partyColumn={mode === 'personal' ? tx('home.agingColPeople') : tx('home.agingColCustomers')}
+          cashUnreadable={cashbookStore.readState() === 'unreadable'}
         />
-      )}
+      ) : null}
+
+      <AgingCard
+        debts={aging}
+        today={today}
+        tx={tx}
+        partyColumn={mode === 'personal' ? tx('home.agingColPeople') : tx('home.agingColCustomers')}
+      />
 
       <section className="qy-surface" data-testid="home-recent">
         <div className="qy-card-head">

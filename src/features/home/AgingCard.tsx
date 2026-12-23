@@ -162,7 +162,7 @@ export function AgingCard({
       </div>
 
       {debts.length === 0 ? (
-        <p className="qy-hollow__body">{tx('home.agingNone')}</p>
+        <p className="qy-hollow__body">{tx('home.agingNoDebts')}</p>
       ) : (
         <>
           <div className="qy-aging__summary">
