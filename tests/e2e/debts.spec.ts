@@ -148,7 +148,7 @@ test('the debts screens read at font scale 2.0 without sideways scroll', async (
  * The sideways-scroll check above passes while the date is drawn on top of the line under it: overlap costs no
  * width. This one measures the boxes, so a row that gives the date its own line is the only way it passes.
  */
-test('at a doubled root font the statement row gives the date its own line, unbroken', async ({ page }) => {
+test('at a doubled root font every statement field keeps its own line', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/#/debts');
   await addParty(page, 'عبد الرحمن محمد صالح', 'customer');
@@ -161,33 +161,37 @@ test('at a doubled root font the statement row gives the date its own line, unbr
     document.documentElement.style.fontSize = '32px';
   });
 
-  const boxes = await page
-    .locator('.qy-debts__srow')
-    .first()
-    .evaluate((row) => {
-      const box = (selector: string) => {
-        const found = row.querySelector(selector);
-        if (found === null) throw new Error('the statement row has no ' + selector);
-        const rect = found.getBoundingClientRect();
-        const style = getComputedStyle(found);
+  // The first movement under the opening balance: each column name and its value on one line of its own,
+  // so a figure can never be read against the wrong column.
+  const cells = await page
+    .locator('.qy-stmt__table tbody tr')
+    .nth(1)
+    .evaluate((row) =>
+      [...row.querySelectorAll('td')].map((cell) => {
+        const rect = cell.getBoundingClientRect();
         return {
+          text: (cell.textContent ?? '').trim(),
           top: rect.top,
           bottom: rect.bottom,
-          left: rect.left,
-          right: rect.right,
           height: rect.height,
-          lineHeight: Number.parseFloat(style.lineHeight),
+          line: Number.parseFloat(getComputedStyle(cell).lineHeight),
         };
-      };
-      return { date: box('.qy-debts__date'), meta: box('.qy-debts__smeta'), money: box('.qy-debts__money') };
-    });
+      }),
+    );
 
-  const intersects = (a: typeof boxes.date, b: typeof boxes.date): boolean =>
-    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-
-  // The date and the two lines it used to sit on share no pixels, vertically or horizontally.
-  expect(intersects(boxes.date, boxes.meta)).toBe(false);
-  expect(intersects(boxes.date, boxes.money)).toBe(false);
-  // The date is one line, not a date broken in two: its box is one line box tall.
-  expect(boxes.date.height).toBeLessThanOrEqual(boxes.date.lineHeight + 1);
+  const shown = cells.filter((cell) => cell.text !== '');
+  expect(shown.length).toBeGreaterThanOrEqual(4);
+  for (let index = 1; index < shown.length; index += 1) {
+    const previous = shown[index - 1];
+    const current = shown[index];
+    if (previous === undefined || current === undefined) continue;
+    // No two fields share a band: each starts below the one before it.
+    expect(current.top).toBeGreaterThanOrEqual(previous.bottom - 1);
+  }
+  // The date reads as a date: the cell is one field, at most two line boxes when its own name wraps.
+  const date = shown[0];
+  if (date !== undefined) {
+    expect(date.text).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
+    expect(date.height).toBeLessThanOrEqual(date.line * 2 + 6);
+  }
 });

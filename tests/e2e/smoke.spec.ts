@@ -11,7 +11,8 @@ test('the shell loads in Arabic, right to left, with no page errors', async ({ p
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
   await expect(page.getByRole('heading', { name: 'الرئيسية' }).first()).toBeVisible();
-  await expect(page.getByTestId('module-placeholder')).toBeVisible();
+  // The home screen is a real screen now, not a scaffold: it answers with the book's own cards.
+  await expect(page.getByTestId('home-screen')).toBeVisible();
   expect(errors).toEqual([]);
 });
 

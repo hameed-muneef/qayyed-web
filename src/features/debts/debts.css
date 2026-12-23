@@ -13,6 +13,17 @@
   gap: var(--qy-s-1);
 }
 
+/* The party's actions: the one that adds a debt gets the width, the rest share the line under it. */
+.qy-debts__actions--grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--qy-s-2);
+}
+
+.qy-debts__actions--grid > :first-child {
+  grid-column: 1 / -1;
+}
+
 .qy-debts__tabs {
   display: grid;
   grid-auto-flow: column;
@@ -469,9 +480,9 @@
 
   .qy-stmt__table tr {
     display: grid;
-    /* minmax(0,1fr): a track may shrink below its content, which is what keeps a doubled font inside
-       the card instead of pushing the page sideways. */
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    /* One field per line: a figure and its column name share the width instead of splitting it with a
+       second field, so no amount is ever broken mid-number. */
+    grid-template-columns: minmax(0, 1fr);
     gap: 2px var(--qy-s-3);
     margin-block-end: var(--qy-s-2);
     padding: 10px var(--qy-s-3);
@@ -484,17 +495,28 @@
     background: transparent;
   }
 
+  /* One field, one line: the column name at the start, the value at the end. A long value wraps
+     inside its own column, never under the name. */
   .qy-stmt__table td {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
     align-items: baseline;
-    justify-content: space-between;
-    gap: 2px var(--qy-s-2);
+    column-gap: var(--qy-s-2);
     min-width: 0;
     padding: 2px 0;
     border: 0;
     background: transparent;
+    text-align: end;
     overflow-wrap: anywhere;
+  }
+
+  .qy-stmt__table td::before {
+    text-align: start;
+  }
+
+  /* A figure is never broken between digits; if the line is short the name wraps, not the number. */
+  .qy-stmt__table td.num {
+    white-space: nowrap;
   }
 
   /* A figure wraps rather than widening the card when the phone's text is doubled. */

@@ -17,6 +17,16 @@ buildscript {
 
 apply from: "variables.gradle"
 
+// Every module builds with the API 36 toolchain this branch is built with, including the Capacitor
+// library module, whose own default is the older build-tools 35.
+subprojects {
+    afterEvaluate { project ->
+        if (project.hasProperty('android')) {
+            project.android.buildToolsVersion = '36.0.0'
+        }
+    }
+}
+
 allprojects {
     repositories {
         google()

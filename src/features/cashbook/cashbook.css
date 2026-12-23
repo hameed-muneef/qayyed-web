@@ -162,15 +162,6 @@
   color: var(--qy-text-2);
 }
 
-/* The number is its own left-to-right island: inside an RTL row the sign must stay before the digits, so the
-   order is -1.234 and never 1.234-. The currency sits outside this box and follows the row's direction. */
-.qy-cash__amount-text {
-  display: inline-block;
-  unicode-bidi: isolate;
-  direction: ltr;
-  font-variant-numeric: tabular-nums;
-}
-
 .qy-cash__currency {
   font-size: var(--qy-fs-micro);
   font-weight: var(--qy-fw-medium);

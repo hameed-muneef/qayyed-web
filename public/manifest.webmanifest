@@ -1,0 +1,15 @@
+{
+  "name": "قيّد",
+  "short_name": "قيّد",
+  "description": "دفتر الحسابات للتاجر الصغير",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F2F5F4",
+  "theme_color": "#1C2D3A",
+  "icons": [
+    { "src": "/assets/logo_icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/play-store-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

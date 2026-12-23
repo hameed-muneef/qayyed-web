@@ -110,10 +110,7 @@ export default function HomeScreen() {
     allocationsStore.readState() === 'unreadable';
 
   const open = useMemo(() => openDebts(entries, allocations, today), [entries, allocations, today]);
-  const receivable = useMemo(
-    () => totalsOf(open.filter((row) => row.entry.side === 'RECEIVABLE')),
-    [open],
-  );
+  const receivable = useMemo(() => totalsOf(open.filter((row) => row.entry.side === 'RECEIVABLE')), [open]);
   const payable = useMemo(() => totalsOf(open.filter((row) => row.entry.side === 'PAYABLE')), [open]);
   const overdue = useMemo(() => open.filter((row) => row.overdue), [open]);
 
@@ -219,7 +216,11 @@ export default function HomeScreen() {
               const direction = entry.side === 'RECEIVABLE' ? 'in' : 'out';
               const sign = entry.type === 'DEBT' ? '+' : '−';
               const kind =
-                entry.type === 'DEBT' ? S.typeDebt : entry.type === 'PAYMENT' ? S.typePayment : S.typeReversal;
+                entry.type === 'DEBT'
+                  ? S.typeDebt
+                  : entry.type === 'PAYMENT'
+                    ? S.typePayment
+                    : S.typeReversal;
               const meta = [kind, formatDay(entry.entryDate), entry.reference]
                 .filter((part) => part !== '')
                 .join(' · ');
@@ -240,7 +241,9 @@ export default function HomeScreen() {
                       <span className="qy-tx__meta">{meta}</span>
                     </span>
                     <span className="qy-tx__amount">
-                      {sign + formatIn(entry.currency, entry.amountMinor)}
+                      <bdi className="qy-cash__amount-text" dir="ltr">
+                        {sign + formatIn(entry.currency, entry.amountMinor)}
+                      </bdi>
                     </span>
                   </div>
                   {allocated > 0 ? (
@@ -254,7 +257,6 @@ export default function HomeScreen() {
           </ul>
         )}
       </section>
-
     </div>
   );
 }

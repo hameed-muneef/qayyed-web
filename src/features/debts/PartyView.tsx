@@ -94,7 +94,7 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       </div>
 
       {party.archivedAt === null ? (
-        <div className="qy-debts__actions">
+        <div className="qy-debts__actions qy-debts__actions--grid">
           {party.isCustomer ? (
             <>
               <button

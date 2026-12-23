@@ -52,7 +52,12 @@ export default function CashbookScreen() {
   const [form, setForm] = useState<FormState>(() => ({ ...EMPTY_FORM, currency: openingCurrency() }));
   const [error, setError] = useState<string | null>(null);
 
-  const currencies = useMemo(() => currenciesOf(rows), [rows]);
+  // With no rows the balance card still belongs on the screen: it is the figure the merchant came to read,
+  // and an empty book has a balance of zero in the currency he is about to write in, not no balance at all.
+  const currencies = useMemo(() => {
+    const seen = currenciesOf(rows);
+    return seen.length === 0 ? [form.currency] : seen;
+  }, [rows, form.currency]);
   const totals = useMemo(
     () => currencies.map((currency) => totalsFor(rows, currency, today)),
     [currencies, rows, today],
@@ -98,7 +103,7 @@ export default function CashbookScreen() {
       ) : null}
 
       {readState === 'unreadable' ? null : totals.length === 0 ? (
-        <p className="qy-muted" data-testid="cashbook-empty">
+        <p className="qy-muted" data-testid="cashbook-no-currency">
           {S.noCurrency}
         </p>
       ) : (
@@ -259,17 +264,14 @@ export default function CashbookScreen() {
         <h2 className="qy-card-head__title">{S.listTitle}</h2>
       </div>
       {readState === 'unreadable' ? null : feed.length === 0 ? (
-        <p className="qy-muted" data-testid="cashbook-no-rows">
+        <p className="qy-muted" data-testid="cashbook-empty">
           {S.empty}
         </p>
       ) : (
         <div className="qy-cash__rows">
           {feed.map((line) => (
             <article
-              className={
-                'qy-tx qy-cash__row ' +
-                (line.item.kind === 'INCOME' ? 'qy-tx--in' : 'qy-tx--out')
-              }
+              className={'qy-tx qy-cash__row ' + (line.item.kind === 'INCOME' ? 'qy-tx--in' : 'qy-tx--out')}
               key={line.item.id}
               data-testid={`cashbook-row-${line.item.id}`}
               data-cancelled={line.item.cancelled}
@@ -280,7 +282,12 @@ export default function CashbookScreen() {
               <span className="qy-tx__body">
                 <span className="qy-tx__title">{line.item.category}</span>
                 <span className="qy-tx__meta">
-                  {[line.item.dateIso, line.item.kind === 'INCOME' ? S.income : S.expense, line.item.partyName, line.item.note]
+                  {[
+                    line.item.dateIso,
+                    line.item.kind === 'INCOME' ? S.income : S.expense,
+                    line.item.partyName,
+                    line.item.note,
+                  ]
                     .filter((part) => part !== null && part !== '')
                     .join(' · ')}
                 </span>

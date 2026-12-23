@@ -38,7 +38,9 @@ function rowLabel(row: StatementRow, all: readonly LedgerEntry[]): string {
   if (entry.type === 'PAYMENT') return S.typePayment;
   const target = all.find((candidate) => candidate.id === entry.reversesEntryId);
   const word = target === undefined ? '' : target.type === 'DEBT' ? S.typeDebt : S.typePayment;
-  return word === '' ? S.typeReversal : S.typeReversal + ' ' + word + ' ' + formatDay(target?.entryDate ?? '');
+  return word === ''
+    ? S.typeReversal
+    : S.typeReversal + ' ' + word + ' ' + formatDay(target?.entryDate ?? '');
 }
 
 export function StatementTable({ party, entries }: Props) {
@@ -145,7 +147,11 @@ export function StatementTable({ party, entries }: Props) {
               const isDebt = entry.type === 'DEBT';
               const isPayment = entry.type === 'PAYMENT';
               return (
-                <tr key={entry.id} data-testid="statement-row" className={row.reversed ? 'is-void' : undefined}>
+                <tr
+                  key={entry.id}
+                  data-testid="statement-row"
+                  className={row.reversed ? 'is-void' : undefined}
+                >
                   <td className="num" data-label="التاريخ">
                     {formatDay(entry.entryDate)}
                   </td>
@@ -153,10 +159,9 @@ export function StatementTable({ party, entries }: Props) {
                     {entry.reference}
                   </td>
                   <td className="wide" data-label="البيان">
-                    <span>{rowLabel(row, entries)}</span>
-                    {entry.description === null ? null : (
-                      <span className="qy-stmt__note">{entry.description}</span>
-                    )}
+                    {entry.description === null
+                      ? rowLabel(row, entries)
+                      : rowLabel(row, entries) + ' · ' + entry.description}
                   </td>
                   <td className="num" data-label="ما تم دفعه">
                     {isPayment ? formatIn(entry.currency, entry.amountMinor) : ''}

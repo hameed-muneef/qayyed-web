@@ -276,7 +276,6 @@
 }
 
 .qy-tx__amount {
-  direction: ltr;
   font-size: var(--qy-fs-body-sm);
   font-weight: var(--qy-fw-heavy);
   font-variant-numeric: tabular-nums;
@@ -435,4 +434,13 @@
   background: var(--qy-surface-2);
   color: var(--qy-text-2);
   font-weight: var(--qy-fw-regular);
+}
+
+/* A figure inside an Arabic row: its own left-to-right island, so the sign stays before the digits and a
+   thousands separator never jumps sides. Shared by the cashbook rows and the home screen's rows. */
+.qy-cash__amount-text {
+  display: inline-block;
+  unicode-bidi: isolate;
+  direction: ltr;
+  font-variant-numeric: tabular-nums;
 }
