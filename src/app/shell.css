@@ -224,7 +224,10 @@
   -webkit-line-clamp: 2;
   max-width: 100%;
   overflow: hidden;
-  overflow-wrap: anywhere;
+  /* A label breaks between words, never inside one: a word cut in half is not a label. When even that does not
+     fit, AppShell switches the bar to icons alone. */
+  overflow-wrap: normal;
+  word-break: keep-all;
   text-align: center;
   line-height: 1.15;
 }

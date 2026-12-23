@@ -190,16 +190,22 @@ export default function CashbookScreen() {
         <label className="qy-cash__field">
           {S.currency}
           <select
+            dir="ltr"
             data-testid="cashbook-currency"
             value={form.currency}
             onChange={(event) => set('currency', event.target.value)}
           >
             {CURRENCIES.map((currency) => (
               <option key={currency.code} value={currency.code}>
-                {currency.code} — {currency.nameAr}
+                {currency.code}
               </option>
             ))}
           </select>
+          {/* The code alone in the control, the name under it: at a doubled text size the two together do not
+              fit on one line, and a truncated currency is worse than a shorter one. */}
+          <span className="qy-cash__hint" data-testid="cashbook-currency-name">
+            {CURRENCIES.find((currency) => currency.code === form.currency)?.nameAr ?? form.currency}
+          </span>
         </label>
 
         <label className="qy-cash__field">

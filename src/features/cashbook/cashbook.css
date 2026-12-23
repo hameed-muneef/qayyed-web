@@ -211,3 +211,38 @@
   background: var(--qy-primary);
   color: var(--qy-on-primary);
 }
+
+/* The currency's own name under the control, in the caption's size. */
+.qy-cash__hint {
+  font-size: var(--qy-fs-1);
+  color: var(--qy-text-2);
+}
+
+/* At a doubled text size a control's value is longer than the screen: the field's own text steps down a size so
+   the value stays whole, and the date's calendar button keeps its room instead of sitting on the year. */
+html[data-font-scale] .qy-cash__field input,
+html[data-font-scale] .qy-cash__field select {
+  font-size: calc(var(--qy-fs-body) * 0.6);
+}
+
+html[data-font-scale] .qy-cash__field input[type='date'] {
+  direction: ltr;
+  padding-inline-end: calc(var(--qy-s-2) + 1.6rem);
+  background-position: left var(--qy-s-2) center;
+}
+
+/* A control takes the field's whole width: left to its own intrinsic width, an input is only as wide as its
+   default text box, which cuts a long category or a date as soon as the text grows. */
+.qy-cash__field input,
+.qy-cash__field select {
+  inline-size: 100%;
+  min-inline-size: 0;
+  box-sizing: border-box;
+}
+
+/* The field itself takes the form's width: at a doubled text size a label is as wide as its own words, which
+   leaves the control narrower than the form and cuts its value. */
+.qy-cash__field {
+  inline-size: 100%;
+  box-sizing: border-box;
+}

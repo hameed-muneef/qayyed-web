@@ -20,9 +20,8 @@ try {
     await page.getByTestId('cashbook-category').fill('رصيد افتتاحي');
     await page.getByTestId('cashbook-save').click();
     await page.waitForTimeout(200);
-    await page.getByTestId('cashbook-form').screenshot({ path: `/tmp/shots/cash-${book}-${scale}x.png` }).catch(async () => {
-      await page.locator('.qy-cash').screenshot({ path: `/tmp/shots/cash-${book}-${scale}x.png` });
-    });
+    // The whole screen, not one element: the bar and the labels are part of what is being checked.
+    await page.screenshot({ path: `/tmp/shots/cash-${book}-${scale}x.png`, fullPage: true });
     console.log(book, scale, await page.getByTestId('cashbook-error').innerText());
     await page.close();
   }
