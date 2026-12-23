@@ -118,6 +118,47 @@ test('the welcome screen opens the existing backup screen and does not promise a
   await expect(page).toHaveURL(/#\/settings\/backup/);
 });
 
+/**
+ * Nothing at the bottom of a step may be trapped under the fixed bottom bar.
+ *
+ * Scrolled as far as the page goes, the lowest of the given controls has to end above the bar's own top edge and
+ * inside the screen. Measured against the bar's box, never by eye: this is the check that would have caught the
+ * welcome screen's button sitting under the bar at a doubled font size.
+ */
+async function expectLastControlClearOfBar(page: Page, testIds: readonly string[]): Promise<void> {
+  // Instant, not smooth: a smooth scroll is still animating when the boxes are read, which measures a position
+  // the reader never sees.
+  await page.evaluate(() => {
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+  });
+  await page.waitForTimeout(200);
+  const measured = await page.evaluate((ids) => {
+    const bar = document.querySelector('.qy-nav');
+    if (bar === null) return null;
+    const barBox = bar.getBoundingClientRect();
+    let lowest: { id: string; bottom: number; height: number } | null = null;
+    for (const id of ids) {
+      const control = document.querySelector('[data-testid="' + id + '"]');
+      if (control === null) continue;
+      const box = control.getBoundingClientRect();
+      if (lowest === null || box.bottom > lowest.bottom) {
+        lowest = { id, bottom: Math.round(box.bottom), height: Math.round(box.height) };
+      }
+    }
+    if (lowest === null) return null;
+    return {
+      id: lowest.id,
+      gapToBar: Math.round(barBox.top - lowest.bottom),
+      height: lowest.height,
+      insideScreen: lowest.bottom <= window.innerHeight + 1,
+    };
+  }, testIds);
+  expect(measured, 'the step has a control to measure').not.toBeNull();
+  expect(measured?.gapToBar ?? -1, measured?.id + ' clears the bottom bar').toBeGreaterThanOrEqual(0);
+  expect(measured?.height ?? 0, measured?.id + ' is tall enough to tap').toBeGreaterThan(40);
+  expect(measured?.insideScreen, measured?.id + ' sits inside the screen').toBe(true);
+}
+
 test('every stage reads at font scale 2.0 on a 360px screen', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/#/onboarding');
@@ -131,10 +172,22 @@ test('every stage reads at font scale 2.0 on a 360px screen', async ({ page }) =
   };
 
   await noSidewaysScroll();
+  await expectLastControlClearOfBar(page, ['onboarding-start', 'onboarding-backup']);
+  await page.evaluate(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  });
   await page.screenshot({ path: '/downloads/onboarding-1-welcome-360-2x.png' });
 
   await page.getByTestId('onboarding-start').click();
   await noSidewaysScroll();
+  await expectLastControlClearOfBar(page, [
+    'onboarding-mode-business',
+    'onboarding-mode-personal',
+    'onboarding-back',
+  ]);
+  await page.evaluate(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  });
   await page.screenshot({ path: '/downloads/onboarding-2-mode-360-2x.png' });
 
   await page.getByTestId('onboarding-mode-business').click();
@@ -142,10 +195,18 @@ test('every stage reads at font scale 2.0 on a 360px screen', async ({ page }) =
   await page.getByTestId('onboarding-country').selectOption('EG');
   await page.getByTestId('onboarding-currency').selectOption('EGP');
   await noSidewaysScroll();
+  await expectLastControlClearOfBar(page, ['onboarding-currency', 'onboarding-submit', 'onboarding-back']);
+  await page.evaluate(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  });
   await page.screenshot({ path: '/downloads/onboarding-3-identity-360-2x.png' });
 
   await page.getByTestId('onboarding-submit').click();
   await expect(page.getByTestId('onboarding-done')).toBeVisible();
   await noSidewaysScroll();
+  await expectLastControlClearOfBar(page, ['onboarding-done-home', 'onboarding-done-settings']);
+  await page.evaluate(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  });
   await page.screenshot({ path: '/downloads/onboarding-4-done-360-2x.png' });
 });
