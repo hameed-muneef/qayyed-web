@@ -436,3 +436,31 @@
 .qy-budgets__total:last-child .qy-budgets__total-value {
   font-size: var(--qy-fs-subsection);
 }
+
+/* A figure never wraps: the three cells share one size, and the remaining one is told apart by weight and colour. */
+.qy-budgets__total-value,
+.qy-budgets__total-value .qy-figure,
+.qy-budgets__total-value .qy-amount {
+  white-space: nowrap;
+}
+
+.qy-budgets__totals {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.qy-budgets__total-value {
+  font-size: 13px;
+  font-weight: var(--qy-fw-bold);
+}
+
+.qy-budgets__total:last-child .qy-budgets__total-value {
+  font-size: 13px;
+  font-weight: var(--qy-fw-heavy);
+  color: var(--qy-primary);
+}
+
+@media (max-width: 380px) {
+  .qy-budgets__total-value {
+    font-size: 12px;
+  }
+}

@@ -6,7 +6,7 @@ import { allocationsStore, entriesStore, partiesStore } from './store';
 import { useStored } from './useStored';
 import { partyBalances, statementOf } from './selectors';
 import { saveBytes } from '../backup/download';
-import { statementPdf, statementXlsx } from './statementFiles';
+import { statementPdf, statementXlsx, type StatementFile, type StatementTotal } from './statementFiles';
 import type { Minor } from '../../domain/money';
 import { depositToWallet, setPartyArchived } from './write';
 import { walletBalances } from './wallet';
@@ -56,28 +56,67 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
     });
   }, [entries, partyId, balances]);
 
-  const statementFile = (): { title: string; columns: readonly string[]; rows: readonly (readonly string[])[] } => {
+  const statementFile = (): StatementFile => {
     const columns = [
       S.stmt.colDate,
       S.stmt.colReference,
       S.stmt.colStatement,
-      S.stmt.colPaid,
       S.stmt.colDebt,
+      S.stmt.colPaid,
       S.stmt.colRunning,
       S.stmt.colBalanceWord,
       S.stmt.colCancel,
     ];
-    const rows = statementOf(entries, partyId).map((row) => [
-      row.entry.entryDate,
-      row.entry.reference,
-      row.entry.type === 'DEBT' ? S.typeDebt : row.entry.type === 'PAYMENT' ? S.typePayment : S.typeReversal,
-      row.entry.type === 'PAYMENT' ? formatIn(row.entry.currency, row.entry.amountMinor) : '',
-      row.entry.type === 'DEBT' ? formatIn(row.entry.currency, row.entry.amountMinor) : '',
-      formatIn(row.entry.currency, Math.abs(row.balance) as Minor),
-      row.reversed ? S.cancelledWord : '',
-      row.entry.type === 'DEBT' && !row.reversed ? '—' : '',
-    ]);
-    return { title: S.exportTitle + ' · ' + (party?.name ?? ''), columns, rows };
+    const rows = statementOf(entries, partyId);
+    const money = (currency: string, amount: number): string =>
+      formatIn(currency, Math.abs(amount) as Minor) + ' ' + currencyLabel(currency);
+    const codes: string[] = [];
+    for (const row of rows) if (!codes.includes(row.entry.currency)) codes.push(row.entry.currency);
+    const totals: StatementTotal[] = codes.map((currency) => {
+      let debt = 0;
+      let paid = 0;
+      for (const row of rows) {
+        if (row.entry.currency !== currency) continue;
+        if (row.entry.type === 'DEBT') debt += row.entry.amountMinor;
+        if (row.entry.type === 'PAYMENT') paid += row.entry.amountMinor;
+      }
+      const balance = balances.find((row) => row.currency === currency)?.balance ?? 0;
+      return {
+        currency,
+        label: S.stmt.balanceNow,
+        debt: money(currency, debt),
+        paid: money(currency, paid),
+        balance: money(currency, balance),
+      };
+    });
+    const dates = rows.map((row) => row.entry.entryDate).filter((date) => date !== '').sort();
+    const period =
+      dates.length === 0
+        ? S.stmt.periodAll
+        : (dates[0] ?? '') + ' — ' + (dates[dates.length - 1] ?? '');
+    return {
+      heading: S.exportTitle,
+      partyName: party?.name ?? '',
+      periodLabel: S.period,
+      period,
+      issuedLabel: S.stmt.issuedOn,
+      issued: todayIso(),
+      columns,
+      rows: rows.map((row) => [
+        row.entry.entryDate,
+        row.entry.reference,
+        row.entry.type === 'DEBT' ? S.typeDebt : row.entry.type === 'PAYMENT' ? S.typePayment : S.typeReversal,
+        row.entry.type === 'DEBT' ? money(row.entry.currency, row.entry.amountMinor) : '',
+        row.entry.type === 'PAYMENT' ? money(row.entry.currency, row.entry.amountMinor) : '',
+        money(row.entry.currency, row.balance),
+        row.reversed ? S.cancelledWord : '',
+        row.entry.type === 'DEBT' && !row.reversed ? '—' : '',
+      ]),
+      totals,
+      totalLabel: S.stmt.totalRow,
+      balanceLabel: S.stmt.balanceNow,
+      reversedNote: rows.some((row) => row.reversed) ? S.stmt.reversedNote : null,
+    };
   };
 
   const exportStatement = (format: 'csv' | 'txt' | 'pdf' | 'xlsx'): void => {
