@@ -10,6 +10,11 @@
   "theme_color": "#1C2D3A",
   "icons": [
     { "src": "/assets/logo_icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/assets/play-store-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "/assets/play-store-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }

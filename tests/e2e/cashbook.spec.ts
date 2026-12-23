@@ -208,13 +208,12 @@ test('the cards isolate a negative figure too, and the sign renders before the d
   }
 });
 
-test('the scope note says what this delivery does not include', async ({ page }) => {
+test('the screen carries no note about what the build does not include', async ({ page }) => {
+  // A merchant reads the screen, not the project's scope: a missing feature simply is not drawn, and the
+  // words "this delivery" never reach him.
   await page.goto('/#/cashbook');
-  const note = page.getByTestId('cashbook-scope-note');
-  await expect(note).toBeVisible();
-  await expect(note).toContainText('الفلاتر');
-  await expect(note).toContainText('التصدير');
-  await expect(note).toContainText('الديون');
+  await expect(page.getByTestId('cashbook-scope-note')).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText('التسليم');
 });
 
 test('an unreadable book cannot be written over by the ordinary save', async ({ page }) => {

@@ -159,6 +159,20 @@ const entries = [
   },
 ];
 
+const budgets = [
+  {
+    id: 'b1',
+    name: 'ميزانية ديسمبر',
+    currency: 'YER',
+    period: { start: '2026-12-01', end: '2026-12-31' },
+    lines: [
+      { category: 'بضاعة', budgetedMinor: 5000000, responsible: 'حامد', partyId: null },
+      { category: 'إيجار', budgetedMinor: 1500000, responsible: '', partyId: null },
+      { category: 'مواصلات', budgetedMinor: 500000, responsible: '', partyId: null },
+    ],
+  },
+];
+
 const allocations = [
   {
     id: 'a1',
@@ -180,10 +194,11 @@ async function seed(page, theme) {
       put('qy.debts.allocations', payload.allocations);
       put('qy.debts.audit', []);
       put('qy.debts.counters', { entry: 6 });
+      put('qy.budgets.books', payload.budgets);
       localStorage.setItem('qy.prefs.theme', payload.theme);
       document.documentElement.setAttribute('data-theme', payload.theme);
     },
-    { parties, entries, allocations, theme },
+    { parties, entries, allocations, budgets, theme },
   );
 }
 

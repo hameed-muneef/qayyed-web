@@ -14,14 +14,21 @@
 }
 
 /* The party's actions: the one that adds a debt gets the width, the rest share the line under it. */
-.qy-debts__actions--grid {
+.qy-debts__actions.qy-debts__actions--grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--qy-s-2);
 }
 
-.qy-debts__actions--grid > :first-child {
+.qy-debts__actions.qy-debts__actions--grid > :first-child {
   grid-column: 1 / -1;
+}
+
+/* Archiving is the quiet one: a hairline, smaller type, no fill. */
+.qy-debts__actions--grid > .qy-btn--tonal {
+  font-size: var(--qy-fs-label);
+  font-weight: var(--qy-fw-medium);
+  color: var(--qy-text-2);
 }
 
 .qy-debts__tabs {
@@ -437,6 +444,11 @@
   color: var(--qy-text-2);
 }
 
+/* The closing word is a chip, sized to its own text, not a band across the row. */
+.qy-stmt__total .qy-chip {
+  justify-self: start;
+}
+
 .qy-stmt__total td {
   padding: 10px 6px;
   border-top: 2px solid var(--qy-border-strong);
@@ -535,6 +547,12 @@
   .qy-stmt__table td.wide,
   .qy-stmt__table td[colspan] {
     grid-column: 1 / -1;
+  }
+
+  /* The closing line's own name is in the table header; the card already prints it in front of the
+     figure, so the spanning label would say it twice. */
+  .qy-stmt__table td.only-wide {
+    display: none;
   }
 
   .qy-stmt__table td:empty {

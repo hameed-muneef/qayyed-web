@@ -74,7 +74,6 @@ export default function BudgetsScreen() {
   return (
     <section className="qy-budgets" data-testid="budgets-screen">
       <header className="qy-budgets__head">
-        <h2>{S.title}</h2>
         <p className="qy-muted">{S.subtitle}</p>
       </header>
 
@@ -113,7 +112,15 @@ export default function BudgetsScreen() {
 
       {books.length === 0 ? (
         damaged ? null : (
-          <p className="qy-budgets__empty">{S.empty}</p>
+          <div className="qy-surface" data-testid="budgets-empty">
+            <div className="qy-hollow">
+              <span className="qy-hollow__icon" aria-hidden="true">
+                <Plus size={22} />
+              </span>
+              <p className="qy-hollow__title">{S.title}</p>
+              <p className="qy-hollow__body">{S.empty}</p>
+            </div>
+          </div>
         )
       ) : (
         books.map((budget) => (
@@ -139,8 +146,13 @@ function BudgetCard({
   readonly onEdit: () => void;
 }) {
   return (
-    <article className="qy-card qy-budgets__card" data-testid="budget-card">
+    <article
+      className="qy-surface qy-budgets__card"
+      data-testid="budget-card"
+      data-state={progress.state ?? 'UNKNOWN'}
+    >
       <div className="qy-budgets__title">
+        <span className="qy-budgets__edge" aria-hidden="true" />
         <h3 className="qy-budgets__name">{budget.name}</h3>
         {progress.state === null ? (
           <span className="qy-budgets__tag">{S.stateUnknown}</span>

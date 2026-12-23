@@ -221,3 +221,138 @@
   color: var(--qy-text-2);
   padding: var(--qy-s-3) 0;
 }
+
+/* ---- The budget card carries its own state as an edge -------------------------------- */
+
+.qy-budgets__card {
+  position: relative;
+  padding-inline-start: calc(var(--qy-s-4) + 6px);
+  overflow: hidden;
+}
+
+.qy-budgets__edge {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 5px;
+  background: var(--qy-teal);
+}
+
+.qy-budgets__card[data-state='OVER'] .qy-budgets__edge {
+  background: var(--qy-rust);
+}
+
+.qy-budgets__card[data-state='AHEAD'] .qy-budgets__edge {
+  background: var(--qy-warning);
+}
+
+.qy-budgets__card[data-state='ENDED'] .qy-budgets__edge,
+.qy-budgets__card[data-state='NOT_STARTED'] .qy-budgets__edge,
+.qy-budgets__card[data-state='UNKNOWN'] .qy-budgets__edge {
+  background: var(--qy-border-strong);
+}
+
+.qy-budgets__card[data-state='OVER'] {
+  border-color: color-mix(in srgb, var(--qy-rust) 28%, transparent);
+}
+
+.qy-budgets__card[data-state='AHEAD'] {
+  border-color: color-mix(in srgb, var(--qy-warning) 30%, transparent);
+}
+
+/* The three figures sit on one line each, the number first: what was planned, spent and left. */
+.qy-budgets__totals {
+  padding: var(--qy-s-2) var(--qy-s-3);
+  border-radius: var(--qy-r-tile);
+  background: var(--qy-surface-2);
+}
+
+.qy-budgets__total-value {
+  font-size: var(--qy-fs-body-sm);
+  font-weight: var(--qy-fw-heavy);
+  color: var(--qy-text);
+}
+
+/* A line inside the budget: its name, the bar, and what is left of it. */
+.qy-budgets__lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qy-s-2);
+}
+
+.qy-budgets__line {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-block: var(--qy-s-2);
+}
+
+.qy-budgets__line + .qy-budgets__line {
+  border-top: 1px solid var(--qy-border);
+}
+
+.qy-budgets__linehead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--qy-s-1) var(--qy-s-2);
+}
+
+.qy-budgets__category {
+  font-size: var(--qy-fs-body-sm);
+  font-weight: var(--qy-fw-bold);
+  color: var(--qy-text);
+}
+
+.qy-budgets__bar {
+  block-size: 7px;
+  border-radius: 99px;
+  background: var(--qy-surface-3);
+  overflow: hidden;
+}
+
+.qy-budgets__fill {
+  display: block;
+  block-size: 100%;
+  border-radius: 99px;
+  background: var(--qy-teal);
+}
+
+.qy-budgets__fill--warn {
+  background: var(--qy-warning);
+}
+
+.qy-budgets__fill--over {
+  background: var(--qy-rust);
+}
+
+.qy-budgets__tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border: 1px solid var(--qy-border);
+  border-radius: var(--qy-r-pill);
+  background: var(--qy-surface-2);
+  color: var(--qy-text-2);
+  font-size: var(--qy-fs-micro);
+  font-weight: var(--qy-fw-medium);
+}
+
+.qy-budgets__tag--ok {
+  border-color: var(--qy-success-border);
+  background: var(--qy-success-tint);
+  color: var(--qy-success-text);
+}
+
+.qy-budgets__tag--warn {
+  border-color: var(--qy-warning-border);
+  background: var(--qy-warning-tint);
+  color: var(--qy-warning-text);
+}
+
+.qy-budgets__tag--over {
+  border-color: var(--qy-error-border);
+  background: var(--qy-error-tint);
+  color: var(--qy-error-text);
+}

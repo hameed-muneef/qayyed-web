@@ -92,9 +92,6 @@ export default function CashbookScreen() {
   return (
     <section className="qy-cash" dir="rtl">
       <p className="qy-muted">{S.intro}</p>
-      <p className="qy-strip qy-strip--quiet" data-testid="cashbook-scope-note">
-        <span className="qy-strip__body">{S.scopeNote}</span>
-      </p>
 
       {readState === 'unreadable' ? (
         <p className="qy-cash__error" role="alert" data-testid="cashbook-unreadable">

@@ -180,13 +180,15 @@ export function StatementTable({ party, entries }: Props) {
           </tbody>
           <tfoot>
             <tr className="qy-stmt__total">
-              <td className="wide" colSpan={5}>
-                {S.statement + ' · ' + currencyLabel(active)}
+              <td className="wide only-wide" colSpan={5}>
+                {'الرصيد النهائي' + ' · ' + currencyLabel(active)}
               </td>
               <td className="num" data-label="الرصيد النهائي">
                 {formatIn(active, closing)}
               </td>
-              <td colSpan={2}>{balanceWord(side, closing)}</td>
+              <td colSpan={2}>
+                <span className="qy-chip">{balanceWord(side, closing)}</span>
+              </td>
             </tr>
           </tfoot>
         </table>
