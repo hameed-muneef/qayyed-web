@@ -143,3 +143,51 @@ test('the debts screens read at font scale 2.0 without sideways scroll', async (
   await expect(page.getByTestId('party-total')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('debts-rtl-2x.png'), fullPage: true });
 });
+
+/**
+ * The sideways-scroll check above passes while the date is drawn on top of the line under it: overlap costs no
+ * width. This one measures the boxes, so a row that gives the date its own line is the only way it passes.
+ */
+test('at a doubled root font the statement row gives the date its own line, unbroken', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/#/debts');
+  await addParty(page, 'عبد الرحمن محمد صالح', 'customer');
+  await page.getByRole('button', { name: 'دين لك' }).click();
+  await page.getByLabel('المبلغ').fill('1234.50');
+  await page.getByRole('button', { name: 'حفظ القيد' }).click();
+  await page.getByRole('button', { name: 'رجوع' }).click();
+
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '32px';
+  });
+
+  const boxes = await page
+    .locator('.qy-debts__srow')
+    .first()
+    .evaluate((row) => {
+      const box = (selector: string) => {
+        const found = row.querySelector(selector);
+        if (found === null) throw new Error('the statement row has no ' + selector);
+        const rect = found.getBoundingClientRect();
+        const style = getComputedStyle(found);
+        return {
+          top: rect.top,
+          bottom: rect.bottom,
+          left: rect.left,
+          right: rect.right,
+          height: rect.height,
+          lineHeight: Number.parseFloat(style.lineHeight),
+        };
+      };
+      return { date: box('.qy-debts__date'), meta: box('.qy-debts__smeta'), money: box('.qy-debts__money') };
+    });
+
+  const intersects = (a: typeof boxes.date, b: typeof boxes.date): boolean =>
+    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+  // The date and the two lines it used to sit on share no pixels, vertically or horizontally.
+  expect(intersects(boxes.date, boxes.meta)).toBe(false);
+  expect(intersects(boxes.date, boxes.money)).toBe(false);
+  // The date is one line, not a date broken in two: its box is one line box tall.
+  expect(boxes.date.height).toBeLessThanOrEqual(boxes.date.lineHeight + 1);
+});

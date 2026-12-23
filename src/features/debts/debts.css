@@ -222,11 +222,18 @@
 
 .qy-debts__srow {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  /* Auto-fit rather than two fixed columns: at the normal font the amount sits beside the entry, and at a doubled
+     root font the column takes the whole row and each part gets its own line instead of being squeezed. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   gap: var(--qy-s-1) var(--qy-s-3);
   padding: var(--qy-s-2) 0;
   border-block-end: 1px solid var(--qy-border);
-  align-items: baseline;
+  align-items: start;
+}
+
+/* A grid child that refuses to shrink is what pushes its neighbour over the edge. */
+.qy-debts__srow > * {
+  min-inline-size: 0;
 }
 
 .qy-debts__srow:last-child {
@@ -246,6 +253,12 @@
 }
 
 .qy-debts__linkish {
+  /* The entry's name and its date are two lines of one button, so the button's height is the sum of both lines
+     instead of one line box the date's glyphs can bleed out of. */
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  inline-size: 100%;
   background: none;
   border: 0;
   padding: 0;
