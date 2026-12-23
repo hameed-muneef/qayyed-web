@@ -493,9 +493,15 @@ export class Sheet {
         this.moneyCell(text, box?.centre ?? 0, baseline, 9, 'center');
       });
       if (struck[index] === true) {
-        this.stroke(SHEET.text2);
-        this.doc.setLineWidth(0.5);
-        this.doc.line(this.margin + 8, this.y + 12, this.right - 8, this.y + 12);
+        // Only the words are struck: a rule across the whole row reads as a page divider, not as a cancellation.
+        this.stroke(SHEET.footerGrey);
+        this.doc.setLineWidth(0.6);
+        row.forEach((text, columnIndex) => {
+          const box = boxes[columnIndex];
+          if (box === undefined || text.trim() === '' || text === '-') return;
+          const width = Math.min(this.measure(shaped(text), 9) + 6, box.width - 10);
+          this.doc.line(box.left + box.width / 2 - width / 2, this.y + 12, box.left + box.width / 2 + width / 2, this.y + 12);
+        });
       }
       this.stroke(SHEET.border);
       this.doc.setLineWidth(0.5);

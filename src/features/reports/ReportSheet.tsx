@@ -7,7 +7,7 @@ import './report.css';
  * recognises the screen and the screen recognises the sheet.
  */
 
-export type ReportTone = 'ok' | 'due' | 'info' | 'grey' | 'teal';
+export type ReportTone = 'ok' | 'due' | 'info' | 'grey' | 'teal' | 'warn';
 
 export interface ReportFact {
   readonly label: string;
@@ -19,6 +19,8 @@ export interface ReportCard {
   readonly value: string;
   readonly accent?: 'ink' | 'teal';
   readonly chip?: { readonly text: string; readonly tone: ReportTone };
+  /** The card the report is about wears the accent wash; the others stay white. */
+  readonly tinted?: boolean;
 }
 
 export interface ReportRow {
@@ -26,6 +28,8 @@ export interface ReportRow {
   readonly tone?: ReportTone;
   /** The row's last cell is a word, not a state: it is written plainly instead of wearing a pill. */
   readonly plain?: boolean;
+  /** A cancelled entry is written through, the way a ledger strikes it. */
+  readonly struck?: boolean;
 }
 
 export interface ReportSheetProps {
@@ -53,6 +57,8 @@ export interface ReportSheetProps {
   readonly rowTestId?: string;
   /** Which cell reads as the row's title on a phone; the rest become labelled facts. */
   readonly titleIndex?: number;
+  /** A statement's head is the dark teal band; a budget report keeps the quiet one. */
+  readonly headTone?: 'plain' | 'teal';
 }
 
 export function ReportHeader({
@@ -91,7 +97,12 @@ export function SummaryCards({ cards }: { readonly cards: readonly ReportCard[] 
   return (
     <div className="qy-report__cards">
       {cards.map((card) => (
-        <div key={card.label} className="qy-report__card" data-accent={card.accent ?? 'ink'}>
+        <div
+          key={card.label}
+          className="qy-report__card"
+          data-accent={card.accent ?? 'ink'}
+          data-tinted={card.tinted === true ? 'yes' : 'no'}
+        >
           <p className="qy-report__card-label">{card.label}</p>
           <p className="qy-report__card-value">{card.value}</p>
           {card.chip === undefined ? null : (
@@ -126,11 +137,12 @@ export function ReportTable({
   totals,
   rowTestId,
   titleIndex = 0,
-}: Pick<ReportSheetProps, 'columns' | 'rows' | 'totals' | 'rowTestId' | 'titleIndex'>) {
+  headTone,
+}: Pick<ReportSheetProps, 'columns' | 'rows' | 'totals' | 'rowTestId' | 'titleIndex' | 'headTone'>) {
   return (
     <>
     <div className="qy-report__scroll">
-      <table className="qy-report__table">
+      <table className="qy-report__table" data-head={headTone ?? 'plain'}>
         <thead>
           <tr>
             {columns.map((column) => (
@@ -144,7 +156,12 @@ export function ReportTable({
           {rows.map((row, index) => {
             const last = row.cells.length - 1;
             return (
-              <tr key={String(index)} data-alt={index % 2 === 1 ? 'yes' : 'no'} data-testid={rowTestId ?? 'report-row'}>
+              <tr
+                key={String(index)}
+                data-alt={index % 2 === 1 ? 'yes' : 'no'}
+                data-struck={row.struck === true ? 'yes' : 'no'}
+                data-testid={rowTestId ?? 'report-row'}
+              >
                 {row.cells.map((cell, columnIndex) =>
                   columnIndex === last ? (
                     <td key={columnIndex}>
@@ -241,6 +258,7 @@ export function ReportSheet(props: ReportSheetProps) {
       <SummaryCards cards={props.cards} />
       {props.bar === undefined ? null : <PaceBar bar={props.bar} />}
       <ReportTable
+        headTone={props.headTone}
         columns={props.columns}
         rows={props.rows}
         totals={props.totals}

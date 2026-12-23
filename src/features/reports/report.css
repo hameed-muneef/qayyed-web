@@ -102,13 +102,19 @@
 }
 
 .qy-report__card {
-  border: 1px solid #ccfbf1;
+  border: 1px solid #e2e8f0;
   border-radius: 12px;
   padding: var(--qy-s-2);
   display: grid;
   gap: 4px;
   justify-items: end;
+  background: #ffffff;
+}
+
+/* The card the report is about: the accent wash and the accent border, nothing else changed. */
+.qy-report__card[data-tinted='yes'] {
   background: #f0fdfa;
+  border-color: #0d9488;
 }
 
 .qy-report__card-label {
@@ -374,6 +380,28 @@
   }
 }
 
+.qy-report__table[data-head='teal'] thead th {
+  background: #0d9488;
+  color: #ffffff;
+  font-weight: 700;
+  border-inline-end: 1px solid rgba(255, 255, 255, 0.28);
+}
+
+.qy-report__table[data-head='teal'] thead th:last-child {
+  border-inline-end: 0;
+}
+
+.qy-report__table tr[data-struck='yes'] td {
+  text-decoration: line-through;
+  text-decoration-color: #94a3b8;
+  color: var(--qy-text-2);
+}
+
+.qy-report__chip[data-tone='warn'] {
+  background: #fef9c3;
+  color: #a16207;
+}
+
 @page {
   size: A4 landscape;
   margin: 10mm;
@@ -402,7 +430,7 @@
     overflow: visible;
   }
 
-  .qy-report__table thead {
+.qy-report__table thead {
     display: table-header-group;
   }
 

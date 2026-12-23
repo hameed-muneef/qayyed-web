@@ -110,7 +110,7 @@ export function StatementTable({ party, entries, period, onPeriod }: Props) {
   // The account as it stood before the first row on the sheet, so the running column has a starting point the
   // reader can check the first figure against.
   const openingRow: ReportRow = {
-    cells: ['', '', S.stmt.carriedBalance, '', '', '', money(opening), ''],
+    cells: ['', S.stmt.carriedBalance, '-', '-', money(opening), ''],
     plain: true,
   };
 
@@ -122,21 +122,24 @@ export function StatementTable({ party, entries, period, onPeriod }: Props) {
     const kind = rowLabel(row, entries, words);
     // A cancelled entry and the reversal that cancels it carry their money in the cancelled column, so the
     // running balance never moves by an amount the reader cannot see.
-    const cancelledAmount =
-      row.reversed || entry.type === 'REVERSAL' ? formatIn(entry.currency, entry.amountMinor) + ' ' + currencyLabel(entry.currency) : '';
+    const original =
+      entry.reversesEntryId === null ? undefined : entries.find((candidate) => candidate.id === entry.reversesEntryId);
+    const description =
+      entry.type === 'REVERSAL'
+        ? S.stmt.reversalOf + ' ' + (original?.reference ?? '') + (note === '' ? '' : ' — ' + note)
+        : entry.reference + ' · ' + (note === '' ? kind : kind + ' · ' + note);
     return {
       cells: [
         entry.entryDate,
-        entry.reference,
-        note === '' ? kind : kind + ' · ' + note,
-        isDebt ? formatIn(entry.currency, entry.amountMinor) + ' ' + currencyLabel(entry.currency) : '',
-        isPayment ? formatIn(entry.currency, entry.amountMinor) + ' ' + currencyLabel(entry.currency) : '',
-        cancelledAmount,
-        formatIn(entry.currency, row.balance) + ' ' + currencyLabel(entry.currency),
-        row.reversed || entry.type === 'REVERSAL' ? S.rowCancelled : S.rowActive,
+        description,
+        isDebt ? money(entry.amountMinor) : '-',
+        isPayment ? money(entry.amountMinor) : '-',
+        money(row.balance),
+        entry.type === 'REVERSAL' ? S.stmt.rowReversal : row.reversed ? S.rowCancelled : S.rowActive,
       ],
-      tone: row.reversed || entry.type === 'REVERSAL' ? 'grey' : 'ok',
+      tone: row.reversed ? 'due' : entry.type === 'REVERSAL' ? 'warn' : 'ok',
       plain: !(row.reversed || entry.type === 'REVERSAL'),
+      struck: row.reversed,
     };
   });
 
@@ -179,7 +182,7 @@ export function StatementTable({ party, entries, period, onPeriod }: Props) {
       </div>
 
       <ReportSheet
-        zebra={false}
+        headTone="teal"
         rowTestId="statement-row"
         brand={business.name === '' ? S.title : business.name}
         brandLine={
@@ -199,24 +202,22 @@ export function StatementTable({ party, entries, period, onPeriod }: Props) {
         cards={[
           { label: S.summaryDebt, value: money(debt), accent: 'teal' },
           { label: S.summaryPaid, value: money(paid), accent: 'ink' },
-          { label: S.summaryBalance, value: money(absAmount(closing)), accent: 'teal', chip },
+          { label: S.summaryBalance, value: money(absAmount(closing)), accent: 'teal', chip, tinted: true },
         ]}
         columns={[
           S.stmt.colDate,
-          S.stmt.colReference,
-          S.stmt.colStatement,
-          S.stmt.colDebt,
-          S.stmt.colPaid,
-          S.stmt.colCancel,
-          S.stmt.colRunning,
+          S.stmt.colDescription,
+          S.stmt.colNewDebt,
+          S.stmt.colPaidShort,
+          S.stmt.colNet,
           S.stmt.colBalanceWord,
         ]}
         titleIndex={2}
         rows={[openingRow, ...reportRows]}
         totals={{
           label: S.stmt.closing,
-          span: 3,
-          cells: [money(debt), money(paid), '', money(closing)],
+          span: 2,
+          cells: [money(debt), money(paid), money(closing)],
           chip,
         }}
         info={
