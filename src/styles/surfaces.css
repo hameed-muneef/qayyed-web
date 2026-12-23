@@ -391,9 +391,10 @@
 /* ---- Segmented control: two choices, one of them on --------------------------------------- */
 
 .qy-seg {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
+  /* A row of choices that keeps every label whole: at a doubled text size the choices take another row instead of
+     breaking a word into letters. */
+  display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   padding: 4px;
   border: 1px solid var(--qy-border);
@@ -402,6 +403,9 @@
 }
 
 .qy-seg__item {
+  flex: 1 1 auto;
+  min-inline-size: max-content;
+  white-space: nowrap;
   min-height: 44px;
   padding-inline: var(--qy-s-3);
   border: 1px solid transparent;
@@ -412,8 +416,6 @@
   font-size: var(--qy-fs-body-sm);
   font-weight: var(--qy-fw-bold);
   cursor: pointer;
-  min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 .qy-seg__item[aria-pressed='true'] {
