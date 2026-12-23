@@ -112,6 +112,7 @@ export function StatementTable({ party, entries, period, onPeriod }: Props) {
   const openingRow: ReportRow = {
     cells: ['', S.stmt.carriedBalance, '-', '-', money(opening), ''],
     plain: true,
+    note: true,
   };
 
   const reportRows: ReportRow[] = rows.map((row) => {
@@ -200,7 +201,7 @@ export function StatementTable({ party, entries, period, onPeriod }: Props) {
           { label: S.stmt.issuedOn, value: todayIso() },
         ]}
         cards={[
-          { label: S.summaryDebt, value: money(debt), accent: 'teal' },
+          { label: S.summaryDebt, value: money(debt), accent: 'ink' },
           { label: S.summaryPaid, value: money(paid), accent: 'ink' },
           { label: S.summaryBalance, value: money(absAmount(closing)), accent: 'teal', chip, tinted: true },
         ]}

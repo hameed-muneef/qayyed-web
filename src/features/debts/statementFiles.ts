@@ -111,7 +111,7 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
   const money = currencyLabel(file.totals[0]?.currency ?? 'YER');
   const bare = (text: string): string => text.replace(' ' + money, '');
   const cards: SheetCard[] = [
-    { label: file.summaryLabels[0], value: bare(file.summary.debt), unit: money, accent: 'teal' },
+    { label: file.summaryLabels[0], value: bare(file.summary.debt), unit: money, accent: 'ink' },
     { label: file.summaryLabels[1], value: bare(file.summary.paid), unit: money, accent: 'ink' },
     {
       label: file.summaryLabels[2],

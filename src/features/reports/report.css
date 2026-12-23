@@ -135,6 +135,28 @@
   color: var(--qy-primary);
 }
 
+.qy-report__item[data-note='yes'] {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.qy-report__note {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: var(--qy-text-2);
+  font-size: 0.78rem;
+}
+
+.qy-report__note-value {
+  font-variant-numeric: tabular-nums;
+}
+
 .qy-report__state {
   font-size: 0.72rem;
   color: var(--qy-text-2);
@@ -360,7 +382,29 @@
 }
 
 /* A state chip is a badge, not a bar: it stays the width of its own words. */
-.qy-report__item .qy-report__state {
+.qy-report__item .qy-report__item[data-note='yes'] {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.qy-report__note {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: var(--qy-text-2);
+  font-size: 0.78rem;
+}
+
+.qy-report__note-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.qy-report__state {
   font-size: 0.72rem;
   color: var(--qy-text-2);
 }

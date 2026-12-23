@@ -30,6 +30,8 @@ export interface ReportRow {
   readonly plain?: boolean;
   /** A cancelled entry is written through, the way a ledger strikes it. */
   readonly struck?: boolean;
+  /** A line rather than an entry: an opening balance is not a movement, so it does not wear a card. */
+  readonly note?: boolean;
 }
 
 export interface ReportSheetProps {
@@ -206,29 +208,39 @@ export function ReportTable({
     </div>
       <ul className="qy-report__list">
         {rows.map((row, index) => (
-          <li key={String(index)} className="qy-report__item">
-            <p className="qy-report__item-head">
-              {row.cells.slice(0, titleIndex).map((cell, cellIndex) => (
-                <span key={cellIndex}>{cell}</span>
-              ))}
-            </p>
-            <p className="qy-report__item-title">{row.cells[titleIndex]}</p>
-            <dl className="qy-report__item-facts">
-              {row.cells.slice(titleIndex + 1, row.cells.length - 1).map((cell, cellIndex) =>
-                cell === '' ? null : (
-                  <div key={cellIndex}>
-                    <dt>{columns[cellIndex + titleIndex + 1]}</dt>
-                    <dd>{cell}</dd>
-                  </div>
-                ),
-              )}
-            </dl>
-            {row.cells[row.cells.length - 1] === '' ? null : row.plain === true ? (
-              <span className="qy-report__state">{row.cells[row.cells.length - 1]}</span>
+          <li key={String(index)} className="qy-report__item" data-note={row.note === true ? 'yes' : 'no'}>
+            {row.note === true ? (
+              // An opening balance is a line, not an entry: it carries its word and its figure and nothing else.
+              <p className="qy-report__note">
+                <span>{row.cells.find((cell) => cell.trim() !== '' && cell !== '-') ?? ''}</span>
+                <span className="qy-report__note-value">{row.cells[row.cells.length - 2]}</span>
+              </p>
             ) : (
-              <span className="qy-report__chip" data-tone={row.tone ?? 'grey'}>
-                {row.cells[row.cells.length - 1]}
-              </span>
+              <>
+                <p className="qy-report__item-head">
+                  {row.cells.slice(0, titleIndex).map((cell, cellIndex) => (
+                    <span key={cellIndex}>{cell}</span>
+                  ))}
+                </p>
+                <p className="qy-report__item-title">{row.cells[titleIndex]}</p>
+                <dl className="qy-report__item-facts">
+                  {row.cells.slice(titleIndex + 1, row.cells.length - 1).map((cell, cellIndex) =>
+                    cell === '' ? null : (
+                      <div key={cellIndex}>
+                        <dt>{columns[cellIndex + titleIndex + 1]}</dt>
+                        <dd>{cell}</dd>
+                      </div>
+                    ),
+                  )}
+                </dl>
+                {row.cells[row.cells.length - 1] === '' ? null : row.plain === true ? (
+                  <span className="qy-report__state">{row.cells[row.cells.length - 1]}</span>
+                ) : (
+                  <span className="qy-report__chip" data-tone={row.tone ?? 'grey'}>
+                    {row.cells[row.cells.length - 1]}
+                  </span>
+                )}
+              </>
             )}
           </li>
         ))}
