@@ -531,11 +531,6 @@
     white-space: nowrap;
   }
 
-  /* A figure wraps rather than widening the card when the phone's text is doubled. */
-  .qy-stmt__table td.num {
-    white-space: normal;
-  }
-
   .qy-stmt__table td::before {
     content: attr(data-label);
     flex: none;
@@ -569,4 +564,19 @@
     background: transparent;
     font-weight: var(--qy-fw-heavy);
   }
+}
+
+/**
+ * At a doubled text size a field takes the whole line: the column name on one line and the value under it, so a
+ * date or an amount is never squeezed into a column narrow enough to break it between digits.
+ */
+html[data-font-scale] .qy-stmt__table td {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 2px;
+  text-align: start;
+}
+
+html[data-font-scale] .qy-stmt__table td.num,
+html[data-font-scale] .qy-stmt__total td {
+  white-space: nowrap;
 }
