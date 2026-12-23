@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { ArrowDownLeft, ArrowUpRight, HandCoins, Users, Wallet } from 'lucide-react';
 import type { Minor } from '../../domain/money';
 import { todayIso } from '../../lib/dates';
@@ -11,7 +11,6 @@ import { totalsFor } from '../cashbook/selectors';
 import { budgetsStore } from '../budgets/store';
 import { backupStateStore } from '../backup/state';
 import { businessStore } from '../settings/store';
-import { periodStart, StatisticsCard, type Period, type StatsRow } from './StatisticsCard';
 import { WeekCard } from './WeekCard';
 import { HomeBar } from './HomeBar';
 import { QuickAdd } from './QuickAdd';
@@ -126,59 +125,8 @@ export default function HomeScreen() {
   const budgets = useStored(budgetsStore);
   const hidden = useStored(privacyStore);
   const money = useMemo(() => moneyFormatter(hidden), [hidden]);
-  const [period, setPeriod] = useState<Period>('month');
   const book = useStored(businessStore);
   const cash = useStored(cashbookStore);
-  // The shop's block is always one month (Screens.kt:822-831); only the personal one follows the chips.
-  const statsPeriod: Period = mode === 'personal' ? period : 'month';
-  const stats = useMemo(() => {
-    const from = periodStart(statsPeriod, today);
-    const byCurrency = new Map<string, StatsRow>();
-    const row = (currency: string): StatsRow =>
-      byCurrency.get(currency) ?? {
-        currency,
-        cashOut: 0 as Minor,
-        cashIn: 0 as Minor,
-        debtMine: 0 as Minor,
-        debtOnMe: 0 as Minor,
-        paidToMe: 0 as Minor,
-        purchases: 0 as Minor,
-      };
-    for (const item of cash) {
-      if (item.cancelled || item.dateIso < from || item.dateIso > today) continue;
-      const seen = row(item.currency);
-      byCurrency.set(item.currency, {
-        ...seen,
-        cashOut: (seen.cashOut + (item.kind === 'EXPENSE' ? item.amountMinor : 0)) as Minor,
-        cashIn: (seen.cashIn + (item.kind === 'INCOME' ? item.amountMinor : 0)) as Minor,
-      });
-    }
-    for (const entry of entries) {
-      if (entry.entryDate < from || entry.entryDate > today) continue;
-      // What the shop was paid this month, and what it bought from suppliers this month (Screens.kt:959-963).
-      if (entry.type === 'PAYMENT' && entry.side === 'RECEIVABLE') {
-        const seen = row(entry.currency);
-        byCurrency.set(entry.currency, {
-          ...seen,
-          paidToMe: (seen.paidToMe + entry.amountMinor) as Minor,
-        });
-      }
-      if (entry.type !== 'DEBT') continue;
-      const seen = row(entry.currency);
-      byCurrency.set(entry.currency, {
-        ...seen,
-        debtMine: (seen.debtMine + (entry.side === 'RECEIVABLE' ? entry.amountMinor : 0)) as Minor,
-        debtOnMe: (seen.debtOnMe + (entry.side === 'PAYABLE' ? entry.amountMinor : 0)) as Minor,
-        purchases: (seen.purchases + (entry.side === 'PAYABLE' ? entry.amountMinor : 0)) as Minor,
-      });
-    }
-    const found = [...byCurrency.values()].sort((a, b) => (a.currency < b.currency ? -1 : 1));
-    // The book's own currency stays on screen at zero: a period with no movement is a real zero, and hiding it
-    // would leave the merchant without the figure they came to read.
-    if (found.length === 0 && book.defaultCurrency !== '') return [row(book.defaultCurrency)];
-    return found;
-  }, [cash, entries, statsPeriod, today, book.defaultCurrency]);
-
   // The week card counts the people still on each side of the book, in the words that side uses.
   const debtors = useMemo(
     () => new Set(open.filter((row) => row.entry.side === 'RECEIVABLE').map((row) => row.entry.partyId)).size,
@@ -407,15 +355,8 @@ export default function HomeScreen() {
         />
       </section>
 
-      <StatisticsCard
-        variant={mode === 'personal' ? 'personal' : 'business'}
-        period={period}
-        onPeriod={setPeriod}
-        rows={stats}
-        emptyCurrency={book.defaultCurrency}
-        tx={tx}
-        cashUnreadable={cashbookStore.readState() === 'unreadable'}
-      />
+      {/* The month's own breakdown is no longer a card here: the grid's six figures are the same money read once,
+          and the cashbook keeps the period-by-period table for the merchant who wants it. */}
 
       <AgingCard
         debts={aging}

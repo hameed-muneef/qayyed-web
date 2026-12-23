@@ -203,7 +203,6 @@ export function AgingCard({
                   <span className="qy-aging__bar" aria-hidden="true">
                     <span className="qy-aging__fill" style={{ inlineSize: line.share + '%' }} />
                   </span>
-                  <span className="qy-aging__count">{String(line.count)}</span>
                   <span className="qy-aging__amount qy-cell__value">
                     {money(currency, line.total)}
                     <small>{currencyLabel(currency)}</small>
