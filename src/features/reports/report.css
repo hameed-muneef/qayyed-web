@@ -594,25 +594,21 @@
   color: var(--qy-text-2);
 }
 
+/* The line is painted under the words, not positioned over them: a relatively positioned span gets its own paint
+   pass, and at 2x the glyphs come out a half pixel off their neighbours, reading as a second copy of the text. */
 .qy-report__strike {
-  position: relative;
+  display: inline-block;
   white-space: nowrap;
-}
-
-/* The line is drawn, not set: it belongs to the words it crosses, and it sits at the middle of them. */
-.qy-report__strike::after {
-  content: '';
-  position: absolute;
-  inset-inline: -1px;
-  inset-block-start: 0.4em;
-  border-block-start: 1px solid currentColor;
-  pointer-events: none;
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-size: 100% 1px;
+  background-position: 0 37%;
 }
 
 /* A figure sits a step larger than the line of text beside it, and its digits are taller than a naskh's short
    letters: its line rides a little higher, through the middle of the digits. */
-.qy-report__figure > .qy-report__strike::after {
-  inset-block-start: 0.33em;
+.qy-report__figure > .qy-report__strike {
+  background-position: 0 32%;
 }
 
 
