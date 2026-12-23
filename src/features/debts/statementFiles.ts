@@ -142,7 +142,7 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
     row.map((cell, index) => (cell === '' || !moneyColumns.has(index) ? cell : cell + ' ' + money)),
   );
   const tones = file.rows.map((row) => ((row[7] ?? '') === file.activeWord ? null : 'due') as 'due' | null);
-  const tail = 40 + (file.totals.length + (file.cancelledDebt > 0 ? 1 : 0) + (file.cancelledPayment > 0 ? 1 : 0)) * 28;
+  const tail = 40 + (file.totals.length + (file.cancelledDebt > 0 ? 1 : 0) + (file.cancelledPayment > 0 ? 1 : 0)) * 30;
   sheet.table(columns, rows, tones, tail + (file.reconciliation.length > 0 ? 34 : 0));
 
   const amount = (minor: number): string => formatIn(file.totals[0]?.currency ?? 'YER', Math.abs(minor) as Minor);

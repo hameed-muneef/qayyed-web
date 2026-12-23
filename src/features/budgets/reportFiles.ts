@@ -23,12 +23,16 @@ export async function budgetReportPdf(
     { line: report.footerLine, pageLabel: report.pageLabel, signature: report.signature, issue: report.facts[2]?.value ?? '' },
   );
 
+  // The figure stands alone in the card and the currency's whole name sits beside it, smaller.
+  const moneyUnit = report.currencyLabel;
+  const bare = (text: string): string => text.replace(' ' + moneyUnit, '');
   const cards: SheetCard[] = [
-    { label: report.labels.planned, value: report.cards.planned, accent: 'ink' },
-    { label: report.labels.spent, value: report.cards.spent, accent: 'teal' },
+    { label: report.labels.planned, value: bare(report.cards.planned), unit: moneyUnit, accent: 'ink' },
+    { label: report.labels.spent, value: bare(report.cards.spent), unit: moneyUnit, accent: 'teal' },
     {
       label: report.labels.remaining,
-      value: report.cards.remaining,
+      value: bare(report.cards.remaining),
+      unit: moneyUnit,
       accent: 'teal',
       chip: { text: report.cards.chipText, tone: report.cards.chipTone },
     },

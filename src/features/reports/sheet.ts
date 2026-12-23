@@ -120,7 +120,7 @@ export class Sheet {
   private readonly header: SheetHeader;
   private readonly footerInfo: SheetFooter;
   private readonly margin = 36;
-  private readonly rowHeight = 26;
+  private readonly rowHeight = 24;
   private y = 0;
   private columns: readonly SheetColumn[] = [];
 
@@ -316,12 +316,13 @@ export class Sheet {
       this.doc.setFont('NotoNaskh');
       this.doc.setFontSize(8.5);
       const unitWidth = unit === '' ? 0 : this.doc.getTextWidth(shaped(unit)) + 5;
-      this.doc.setFont('helvetica');
-      this.doc.setFontSize(17);
-      const figureWidth = this.doc.getTextWidth(card.value);
+      // A card whose figure is not a figure («غير متاح») keeps the Arabic face, so the words still print.
+      const arabicValue = /[\u0600-\u06FF]/.test(card.value);
+      this.doc.setFont(arabicValue ? 'NotoNaskh' : 'helvetica');
+      this.doc.setFontSize(arabicValue ? 12 : 17);
       const right = left + width - 12;
       this.ink(card.accent === 'teal' ? SHEET.primary : SHEET.ink);
-      this.doc.text(card.value, right - unitWidth, top + 40, { align: 'right' });
+      this.doc.text(arabicValue ? shaped(card.value) : card.value, right - unitWidth, top + 40, { align: 'right' });
       if (unit !== '') {
         this.doc.setFont('NotoNaskh');
         this.doc.setFontSize(8.5);
@@ -342,7 +343,6 @@ export class Sheet {
         this.ink(tone.fg);
         this.doc.text(label, chipLeft + chipWidth / 2, top + 55.5, { align: 'center' });
       }
-      void figureWidth;
     });
     return top + height + 14;
   }
@@ -467,25 +467,25 @@ export class Sheet {
   bands(bands: readonly SheetBand[]): void {
     const centres = this.columnCentres(this.columns);
     bands.forEach((band) => {
-      this.y += 8;
+      this.y += 6;
       this.fill(SHEET.bandBg);
       this.stroke(SHEET.border);
       this.doc.setLineWidth(0.8);
-      this.doc.roundedRect(this.margin, this.y, this.usable, 26, 6, 6, 'FD');
+      this.doc.roundedRect(this.margin, this.y, this.usable, 24, 6, 6, 'FD');
       this.ink(SHEET.ink);
-      this.strong(shaped(band.label), this.right - 14, this.y + 18, 10, 'right');
+      this.strong(shaped(band.label), this.right - 14, this.y + 16, 10, 'right');
       if (band.middle !== undefined && band.middle.trim() !== '') {
-        this.strong(shaped(band.middle), centres[2] ?? 0, this.y + 18, 10, 'center');
+        this.strong(shaped(band.middle), centres[2] ?? 0, this.y + 16, 10, 'center');
       }
       for (const key of Object.keys(band.cells)) {
         const index = Number(key);
         const text = band.cells[index] ?? '';
-        this.moneyCell(text, centres[index] ?? 0, this.y + 18, index === 5 ? 11.5 : 10, 'center');
+        this.moneyCell(text, centres[index] ?? 0, this.y + 16, index === 5 ? 11.5 : 10, 'center');
       }
       if (band.chip !== undefined) {
-        this.pill(band.chip.text, centres[this.columns.length - 1] ?? 0, this.y + 4, band.chip.tone);
+        this.pill(band.chip.text, centres[this.columns.length - 1] ?? 0, this.y + 3, band.chip.tone);
       }
-      this.y += 28;
+      this.y += 26;
     });
   }
 
@@ -532,7 +532,7 @@ export class Sheet {
     const gap = 18;
     const sideBySide =
       widths.reduce((sum, width) => sum + width, 0) + gap * (lines.length - 1) + 28 <= this.usable;
-    const height = sideBySide ? 24 : 12 + lines.length * 13;
+    const height = sideBySide ? 22 : 12 + lines.length * 13;
     // The box never runs off the page: it moves to a fresh sheet with the header, the way a table does.
     // The footer rule is the floor, not the margin: the box may sit close to it, it may not cross it.
     if (this.y + 10 + height > this.height - 38) {
@@ -542,7 +542,7 @@ export class Sheet {
     const width = sideBySide
       ? widths.reduce((sum, w) => sum + w, 0) + gap * (lines.length - 1) + 28
       : Math.min(Math.max(...widths) + 28, this.usable);
-    this.y += 8;
+    this.y += 6;
     this.fill(SHEET.infoBg);
     this.stroke(SHEET.infoBg);
     // The box sits on the left, away from the corner the reference code owns.
@@ -552,7 +552,7 @@ export class Sheet {
     if (sideBySide) {
       let cursor = boxLeft + width - 14;
       lines.forEach((item, index) => {
-        this.pair(item.label, item.value, cursor, this.y + 7, 9);
+        this.pair(item.label, item.value, cursor, this.y + 6, 9);
         cursor -= (widths[index] ?? 0) + gap;
       });
     } else {

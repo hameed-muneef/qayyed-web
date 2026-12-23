@@ -121,14 +121,33 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       };
     });
     const dates = rows.map((row) => row.entry.entryDate).filter((date) => date !== '').sort();
+    const today = todayIso();
+    // The header names the period the reader asked for: a month runs from its first day to today (or its last
+    // day, if the month is already behind us), and the whole book runs from its first entry to its last.
+    const monthEnd = (): string => {
+      const first = month + '-01';
+      const next = new Date(first + 'T00:00:00Z');
+      next.setUTCMonth(next.getUTCMonth() + 1);
+      next.setUTCDate(0);
+      return next.toISOString().slice(0, 10);
+    };
     const period =
-      dates.length === 0
-        ? S.stmt.periodAll
-        : (dates[0] ?? '') + ' — ' + (dates[dates.length - 1] ?? '');
-    const issued = todayIso();
+      sheetPeriod === 'month'
+        ? month + '-01 — ' + (today.startsWith(month) ? today : monthEnd())
+        : dates.length === 0
+          ? S.stmt.periodAll
+          : (dates[0] ?? '') + ' — ' + (dates[dates.length - 1] ?? '');
+    const issued = today;
     const headCurrency = totals[0]?.currency ?? 'YER';
-    const headPaid = preview.find((row) => row.currency === headCurrency)?.paid ?? 0;
-    const headDebt = preview.find((row) => row.currency === headCurrency)?.debt ?? 0;
+    // Only the period's own entries: the opening balance is a line of its own, so counting it here as well
+    // would enter it in the equation twice.
+    let headPaid = 0;
+    let headDebt = 0;
+    for (const row of rows) {
+      if (row.entry.currency !== headCurrency || row.reversed) continue;
+      if (row.entry.type === 'DEBT') headDebt += row.entry.amountMinor;
+      if (row.entry.type === 'PAYMENT') headPaid += row.entry.amountMinor;
+    }
     const headBalance = closingFor(headCurrency);
     const headSide = headBalance > 0 ? 'RECEIVABLE' : headBalance < 0 ? 'PAYABLE' : 'RECEIVABLE';
     // What a cancellation took away, split by what it took: a cancelled debt and a cancelled payment are two
