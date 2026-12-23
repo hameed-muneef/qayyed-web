@@ -343,8 +343,9 @@
   text-align: start;
 }
 
+/* A figure ends on its column's right guide: the cells above and the blocks below share one edge. */
 .qy-report__num {
-  text-align: center;
+  text-align: right;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   /* A date or a reference is Latin: it keeps its own direction inside an Arabic row, so the hyphen never moves. */
@@ -375,7 +376,8 @@
   margin: 0;
   font-size: 0.74rem;
   font-weight: 500;
-  color: #64748b;
+  /* Dark enough to clear 4.5:1 on the block's tint, which #64748B no longer does. */
+  color: #55647a;
   text-align: start;
 }
 
@@ -414,7 +416,7 @@
 }
 
 .qy-report__block-row dt {
-  color: #64748b;
+  color: #55647a;
   font-weight: 500;
 }
 

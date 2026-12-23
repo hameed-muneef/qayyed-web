@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { currencyLabel, formatDay } from './format';
+import { allAmountsLabel, currencyLabel, formatDay } from './format';
 import { formatIn, type Minor } from '../../domain/money';
 import { Sheet, type SheetBand, type SheetCard, type SheetColumn, type SheetFact } from '../reports/sheet';
 
@@ -105,6 +105,7 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
     { label: file.referenceLabel, value: file.reference },
     { label: file.periodLabel, value: file.period },
     { label: file.issuedLabel, value: formatDay(file.issued) },
+    { label: allAmountsLabel(file.totals[0]?.currency ?? 'YER'), value: '' },
   );
 
   const sheet = await Sheet.create(
@@ -143,17 +144,15 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
   const columns: SheetColumn[] = [
     { title: file.columns[0] ?? '', width: 62 },
     { title: file.columns[1] ?? '', width: 205, align: 'right' },
-    { title: file.columns[2] ?? '', width: 100 },
-    { title: file.columns[3] ?? '', width: 100 },
-    { title: file.columns[4] ?? '', width: 110 },
+    { title: file.columns[2] ?? '', width: 100, numeric: true },
+    { title: file.columns[3] ?? '', width: 100, numeric: true },
+    { title: file.columns[4] ?? '', width: 110, numeric: true },
     { title: file.columns[5] ?? '', width: 100 },
   ];
   // The currency rides with every figure, the way the reference sheet sets it; a normal row's state is a plain
   // word, and only a row something happened to gets a pill.
-  const moneyColumns = new Set([2, 3, 4]);
-  const rows = file.rows.map((row) =>
-    row.map((cell, index) => (cell === '' || !moneyColumns.has(index) ? cell : cell + ' ' + money)),
-  );
+  // The cells are figures alone: the currency is named once, in the header, instead of on every row.
+  const rows = file.rows;
   // A cancelled entry keeps its figure but wears the cancelled colour and a strike; a reversal is its own state.
   const tones = file.rows.map((row) => {
     const state = row[5] ?? '';
@@ -184,7 +183,9 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
   sheet.bands(bands);
   // The cancelled entries first, as their own block: a reader asking "what did I cancel" wants the list,
   // not a total.
-  if (file.audit.length > 0) sheet.block(file.auditTitle, file.audit, GUIDES);
+  if (file.audit.length > 0) {
+    sheet.block(file.auditTitle, file.audit.map((line) => ({ label: line.label, value: bare(line.value) })), GUIDES);
+  }
   // What was cancelled is context, not a row of the ledger: it sits in the reference box with the rest of it.
   const notes = [...file.reconciliation];
   if (file.previousPeriod !== null) notes.push(file.previousPeriod);
@@ -192,6 +193,6 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
     const figure = band.cells[5] ?? '';
     if (figure !== '') notes.push({ label: band.label, value: figure });
   }
-  sheet.block(file.reconciliationTitle, notes, GUIDES);
+  sheet.block(file.reconciliationTitle, notes.map((line) => ({ label: line.label, value: bare(line.value) })), GUIDES);
   return sheet.finish();
 }

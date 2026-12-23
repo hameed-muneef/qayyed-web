@@ -3,7 +3,7 @@ import { absAmount, formatIn, subtractAmounts, type Minor } from '../../domain/m
 import { incomeIn } from './spending';
 import type { BudgetProgress } from './rules';
 import { S } from './strings';
-import { currencyLabel, formatDay } from './format';
+import { allAmountsLabel, currencyLabel, formatDay } from './format';
 
 /**
  * A budget as one report: the three figures the reader came for, the pace against the calendar, one row per
@@ -112,7 +112,8 @@ export function budgetReport(
   /** What the same budget spent over the window before this one, or null when that window cannot be read. */
   previousSpent: number | null = null,
 ): BudgetReport {
-  const money = (minor: Minor): string => formatIn(budget.currency, minor) + ' ' + currencyLabel(budget.currency);
+  // The figure carries no currency: the header names it once, and the cards keep the unit under their own numbers.
+  const money = (minor: Minor): string => formatIn(budget.currency, minor);
   const spent = progress.spent;
   const remaining = progress.remaining;
   const state = lineWord(progress.planned, spent, progress.state);
@@ -185,7 +186,7 @@ export function budgetReport(
     name: budget.name,
     currencyLabel: currencyLabel(budget.currency),
     facts: [
-      { label: S.currencyLabel, value: currencyLabel(budget.currency) },
+      { label: allAmountsLabel(budget.currency), value: '' },
       { label: S.period, value: formatDay(budget.period.start) + ' — ' + formatDay(budget.period.end) },
       { label: S.issuedOn, value: formatDay(today) },
     ],

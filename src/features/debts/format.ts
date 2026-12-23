@@ -51,3 +51,8 @@ export function amountForInput(amount: Minor, currency: string): string {
   const fraction = amount % scale;
   return exponent === 0 ? String(whole) : whole + '.' + String(fraction).padStart(exponent, '0');
 }
+
+/** The header's one line about money: the currency is named once, not on every figure. */
+export function allAmountsLabel(code: string): string {
+  return code === 'YER' ? 'جميع المبالغ بالريال اليمني' : 'جميع المبالغ بـ' + currencyLabel(code);
+}

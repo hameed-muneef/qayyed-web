@@ -27,6 +27,8 @@ export const SHEET = {
   infoBg: [248, 250, 252],
   /** A block under the table is a quiet panel: a 6% wash of the brand navy with its edge at 12% of the same hue. */
   blockBg: [239, 243, 248],
+  /** The block's title and row names: dark enough to clear 4.5:1 on that wash. */
+  blockLabel: [85, 100, 122],
   blockBorder: [223, 231, 241],
   surface: [255, 255, 255],
   /** A state is a dot and a word: grey is normal, amber is a warning, red is trouble. */
@@ -71,6 +73,8 @@ export interface SheetColumn {
   /** A share of the table's width; the shares are normalised, so they can be written as plain numbers. */
   readonly width: number;
   readonly align?: 'right' | 'center';
+  /** A figure column: its cells end on the column's right guide, the same edge the blocks below it use. */
+  readonly numeric?: boolean;
 }
 
 export interface SheetBand {
@@ -584,7 +588,6 @@ export class Sheet {
         this.doc.rect(this.margin, this.y, this.usable, this.rowHeight, 'F');
       }
       const boxes = this.columnBoxes(columns);
-      const centres = boxes.map((box) => box.centre);
       const baseline = this.y + 15;
       const gone = struck[index] === true;
       // A cancelled row is still on the page and no longer money: its ink fades before its words are struck.
@@ -593,6 +596,11 @@ export class Sheet {
         const column = columns[columnIndex];
         if (column === undefined) return;
         const box = boxes[columnIndex];
+        if (column.numeric === true) {
+          // A figure ends on its column's right guide, not in the middle of it: the block below shares that edge.
+          this.moneyCell(text, (box?.left ?? 0) + (box?.width ?? 0) - 10, baseline, 9, 'right', inkColour);
+          return;
+        }
         if (column.align === 'right') {
           this.mixed(text, (box?.left ?? 0) + (box?.width ?? 0) - 10, baseline, 9, inkColour, (box?.left ?? 0) + 6);
           return;
@@ -633,7 +641,8 @@ export class Sheet {
           this.doc.setFont(figure === null ? 'NotoNaskh' : 'helvetica');
           this.doc.setFontSize(9);
           const width = this.doc.getTextWidth(figure === null ? shaped(text) : (figure[1] ?? ''));
-          const centre = columns[columnIndex]?.align === 'right' ? box.left + box.width - 10 - width / 2 : box.centre;
+          const right = columns[columnIndex]?.align === 'right' || columns[columnIndex]?.numeric === true;
+          const centre = right ? box.left + box.width - 10 - width / 2 : box.centre;
           const height = arabic ? baseline - 1.6 : baseline - 3.2;
           this.doc.line(centre - width / 2 - 2, height, centre + width / 2 + 2, height);
         });
@@ -649,7 +658,7 @@ export class Sheet {
       const tone = tones[index] ?? null;
       const state = row[columns.length - 1] ?? '';
       if (tone !== null && state.trim() !== '') {
-        this.dotChip(state, centres[columns.length - 1] ?? 0, this.y - this.rowHeight + 3, tone);
+        this.dotChipAt(state, (boxes[columns.length - 1]?.left ?? 0) + (boxes[columns.length - 1]?.width ?? 0) - 10, this.y - this.rowHeight + 15, tone);
       }
     });
   }
@@ -669,10 +678,20 @@ export class Sheet {
       if (band.middle !== undefined && band.middle.trim() !== '') {
         this.strong(band.middle, centres[1] ?? 0, this.y + 17, 10, 'center');
       }
+      const boxes = this.columnBoxes(this.columns);
       for (const key of Object.keys(band.cells)) {
         const index = Number(key);
         const text = band.cells[index] ?? '';
-        this.moneyCell(text, centres[index] ?? 0, this.y + 17, index === 5 ? 11.5 : 10, 'center');
+        const box = boxes[index];
+        // The band is the table's last row: its figures end on the same guides as the rows above them.
+        const numeric = this.columns[index]?.numeric === true;
+        this.moneyCell(
+          text,
+          numeric ? (box === undefined ? 0 : box.left + box.width - 10) : (box?.centre ?? 0),
+          this.y + 17,
+          index === 5 ? 11.5 : 10,
+          numeric ? 'right' : 'center',
+        );
       }
       if (band.chip !== undefined) {
         this.dotChip(band.chip.text, centres[this.columns.length - 1] ?? 0, this.y + 5, band.chip.tone);
@@ -750,7 +769,7 @@ export class Sheet {
     this.doc.roundedRect(this.margin, this.y, this.usable, height, 6, 6, 'FD');
     let line = this.y + padding + 6;
     if (titleLine > 0) {
-      this.mixed(title, this.right - padding, line, 9, SHEET.text2);
+      this.mixed(title, this.right - padding, line, 9, SHEET.blockLabel);
       line += titleLine;
     }
     // The table's own columns, when the block follows one: the name starts where the item column starts and the
@@ -761,7 +780,7 @@ export class Sheet {
     const labelRight = labelBox === undefined ? this.right - padding : labelBox.left + labelBox.width - 10;
     const valueRight = valueBox === undefined ? this.margin + padding : valueBox.left + valueBox.width - 10;
     lines.forEach((item) => {
-      this.medium(item.label, labelRight, line, 9, SHEET.text2);
+      this.medium(item.label, labelRight, line, 9, SHEET.blockLabel);
       // The figure is right-aligned on its column, the way the table sets the same column's figures, and a value
       // too long for its column stops at the block's edge instead of writing over it.
       this.mixed(item.value, valueRight, line, 9, SHEET.ink, this.margin + padding + 2);

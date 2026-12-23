@@ -39,7 +39,7 @@ describe('the budget report', () => {
   it('names the previous window when the book can state it, and says nothing when it cannot', () => {
     const withPrevious = budgetReport(budget, progress, '2026-12-20', minor(850_000));
     const line = withPrevious.info.find((item) => item.label === S.previousPeriod);
-    expect(line?.value).toBe('8,500 ريال يمني');
+    expect(line?.value).toBe('8,500');
 
     const without = budgetReport(budget, progress, '2026-12-20', null);
     expect(without.info.some((item) => item.label === S.previousPeriod)).toBe(false);

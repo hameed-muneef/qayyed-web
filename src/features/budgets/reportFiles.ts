@@ -52,11 +52,11 @@ export async function budgetReportPdf(
   const columns: SheetColumn[] = [
     { title: report.columns[0] ?? '', width: 128, align: 'right' },
     { title: report.columns[1] ?? '', width: 82 },
-    { title: report.columns[2] ?? '', unit, width: 98 },
-    { title: report.columns[3] ?? '', unit, width: 98 },
-    { title: report.columns[4] ?? '', unit, width: 92 },
-    { title: report.columns[5] ?? '', unit, width: 78 },
-    { title: report.columns[6] ?? '', width: 58 },
+    { title: report.columns[2] ?? '', unit, width: 98, numeric: true },
+    { title: report.columns[3] ?? '', unit, width: 98, numeric: true },
+    { title: report.columns[4] ?? '', unit, width: 92, numeric: true },
+    { title: report.columns[5] ?? '', unit, width: 78, numeric: true },
+    { title: report.columns[6] ?? '', width: 58, numeric: true },
     // The state word is the longest cell on the page and the last column: it gets the room it needs.
     { title: report.columns[7] ?? '', width: 106 },
   ];

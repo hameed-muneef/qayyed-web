@@ -97,8 +97,8 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
     };
     // A cell carries the figure; the currency's whole name sits once, in the column's heading.
     const figure = (currency: string, amount: number): string => formatIn(currency, Math.abs(amount) as Minor);
-    const money = (currency: string, amount: number): string =>
-      formatIn(currency, Math.abs(amount) as Minor) + ' ' + currencyLabel(currency);
+    // The figure carries no currency: the header names it once, and the cards keep the unit under their numbers.
+    const money = (currency: string, amount: number): string => formatIn(currency, Math.abs(amount) as Minor);
     const codes: string[] = [];
     for (const row of rows) if (!codes.includes(row.entry.currency)) codes.push(row.entry.currency);
     const totals: StatementTotal[] = codes.map((currency) => {

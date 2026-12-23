@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { absAmount, addAmounts, formatIn, type Minor } from '../../domain/money';
 import type { LedgerEntry, Party } from '../../domain/types';
 import { statementOf, type StatementRow } from './selectors';
-import { currencyLabel, formatDay, statementReference } from './format';
+import { allAmountsLabel, currencyLabel, formatDay, statementReference } from './format';
 import { S, statementWords } from './strings';
 import { useMode } from '../../i18n/mode';
 import { useStored } from './useStored';
@@ -91,7 +91,8 @@ export function StatementTable({ party, entries, period, onPeriod }: Props) {
     if (row.entry.type === 'DEBT') debt = addAmounts(debt, row.entry.amountMinor);
     if (row.entry.type === 'PAYMENT') paid = addAmounts(paid, row.entry.amountMinor);
   }
-  const money = (minor: Minor): string => formatIn(active, minor) + ' ' + currencyLabel(active);
+  // The figure carries no currency: the header names it once, and the cards keep the unit under their own numbers.
+  const money = (minor: Minor): string => formatIn(active, minor);
   // The card and the table split the figure from the currency's whole name: the number is what the eye lands on.
   const unit = currencyLabel(active);
   // The window before this one, read the same way: a merchant reads a month against the month before it.
@@ -244,6 +245,7 @@ export function StatementTable({ party, entries, period, onPeriod }: Props) {
           { label: S.stmt.referenceLabel, value: reference },
           { label: S.period, value: periodText },
           { label: S.stmt.issuedOn, value: formatDay(todayIso()) },
+          { label: allAmountsLabel(active), value: '' },
         ]}
         cards={[
           { label: S.summaryDebt, value: figure(debt), unit: unit },
