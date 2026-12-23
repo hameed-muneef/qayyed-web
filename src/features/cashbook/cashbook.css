@@ -133,6 +133,13 @@
   font-variant-numeric: tabular-nums;
 }
 
+.qy-cash__scope {
+  font-size: 0.85rem;
+  color: #52606d;
+  border-inline-start: 3px solid #cbd2d9;
+  padding-inline-start: 0.6rem;
+}
+
 .qy-cash__undo {
   position: sticky;
   bottom: 1rem;

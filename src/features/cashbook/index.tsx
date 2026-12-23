@@ -46,9 +46,9 @@ function openingCurrency(): string {
 /**
  * الصندوق: the balance and today's figure, the form that writes a row, and the rows themselves.
  *
- * Every number on this screen comes from totalsFor() over the stored rows, so a row that is added, edited or
- * cancelled moves the figures in the same render. A cancelled row stays visible and stops counting; nothing here
- * deletes a row or edits one away.
+ * Every number on this screen comes from totalsFor() over the stored rows, so a row that is added or cancelled
+ * moves the figures in the same render. A cancelled row stays visible and stops counting; nothing here deletes a
+ * row or edits one. A correction is a cancel and a new row, which is what the contract asks for.
  */
 export default function CashbookScreen() {
   const { rows, today, readState, undoableId, add, cancel, undoCancel, dismissUndo } = useCashbook();
@@ -73,6 +73,11 @@ export default function CashbookScreen() {
   const draft = (): DraftInput => ({ ...form });
 
   const submit = () => {
+    // An unreadable book is not a book with nothing in it: writing here would replace bytes we could not read.
+    if (readState === 'unreadable') {
+      setError(S.unreadable);
+      return;
+    }
     const result = add(draft());
     if (!result.ok) {
       setError(REASONS[result.reason]);
@@ -86,6 +91,9 @@ export default function CashbookScreen() {
     <section className="qy-cash" dir="rtl">
       <h1 className="qy-cash__heading">{S.heading}</h1>
       <p className="qy-muted">{S.intro}</p>
+      <p className="qy-cash__scope" data-testid="cashbook-scope-note">
+        {S.scopeNote}
+      </p>
 
       {readState === 'unreadable' ? (
         <p className="qy-cash__error" role="alert" data-testid="cashbook-unreadable">
@@ -104,14 +112,24 @@ export default function CashbookScreen() {
               <h3>
                 {S.balance} · {total.currency}
               </h3>
-              <p className="qy-cash__figure" data-testid={`cashbook-balance-${total.currency}`}>
-                {formatIn(total.currency, total.balanceMinor)}
+              <p className="qy-cash__figure">
+                <bdi
+                  className="qy-cash__amount-text"
+                  dir="ltr"
+                  data-testid={`cashbook-balance-${total.currency}`}
+                >
+                  {formatIn(total.currency, total.balanceMinor)}
+                </bdi>
               </p>
               <p className="qy-cash__sub">
                 {S.todayTotal}:{' '}
-                <span data-testid={`cashbook-today-${total.currency}`}>
+                <bdi
+                  className="qy-cash__amount-text"
+                  dir="ltr"
+                  data-testid={`cashbook-today-${total.currency}`}
+                >
                   {formatIn(total.currency, total.todayNetMinor)}
-                </span>
+                </bdi>
               </p>
               <p className="qy-cash__sub">
                 {S.todayIn} {formatIn(total.currency, total.todayInMinor)} · {S.todayOut}{' '}
@@ -222,7 +240,7 @@ export default function CashbookScreen() {
         </label>
 
         <div className="qy-cash__actions">
-          <button type="submit" data-testid="cashbook-save">
+          <button type="submit" data-testid="cashbook-save" aria-disabled={readState === 'unreadable'}>
             {S.save}
           </button>
         </div>

@@ -161,6 +161,78 @@ test('a signed amount is its own LTR island, in every currency, whatever the row
   expect(currencyOutside).toBe('rtl');
 });
 
+test('the cards isolate a negative figure too, and the sign renders before the digits', async ({ page }) => {
+  await page.goto('/#/cashbook');
+
+  // One expense and no income: the balance and today's figure are both negative.
+  await page.getByTestId('cashbook-kind-expense').click();
+  await page.getByTestId('cashbook-amount').fill('1234.56');
+  await page.getByTestId('cashbook-category').fill('إيجار');
+  await page.getByTestId('cashbook-save').click();
+
+  for (const testId of ['cashbook-balance-SAR', 'cashbook-today-SAR']) {
+    const facts = await page.getByTestId(testId).evaluate((node) => {
+      const style = getComputedStyle(node);
+      const text = node.firstChild as Text;
+      const range = document.createRange();
+      range.setStart(text, 0);
+      range.setEnd(text, 1);
+      const first = range.getBoundingClientRect();
+      range.setStart(text, text.length - 1);
+      range.setEnd(text, text.length);
+      const last = range.getBoundingClientRect();
+      return {
+        direction: style.direction,
+        unicodeBidi: style.unicodeBidi,
+        firstChar: text.data.slice(0, 1),
+        lastChar: text.data.slice(-1),
+        firstLeft: first.left,
+        lastLeft: last.left,
+        whole: text.data,
+      };
+    });
+
+    expect(facts.whole).toContain('1,234.56');
+    expect(facts.direction).toBe('ltr');
+    expect(facts.unicodeBidi).toBe('isolate');
+    // The minus leads the figure and renders to the left of the last digit, not after it.
+    expect(SIGNS).toContain(facts.firstChar);
+    expect(SIGNS).not.toContain(facts.lastChar);
+    expect(facts.firstLeft).toBeLessThan(facts.lastLeft);
+  }
+});
+
+test('the scope note says what this delivery does not include', async ({ page }) => {
+  await page.goto('/#/cashbook');
+  const note = page.getByTestId('cashbook-scope-note');
+  await expect(note).toBeVisible();
+  await expect(note).toContainText('الفلاتر');
+  await expect(note).toContainText('التصدير');
+  await expect(note).toContainText('الديون');
+});
+
+test('an unreadable book cannot be written over by the ordinary save', async ({ page }) => {
+  await page.addInitScript((key) => {
+    window.localStorage.setItem(key, 'not json at all');
+  }, BOOK_KEY);
+
+  await page.goto('/#/cashbook');
+  await expect(page.getByTestId('cashbook-unreadable')).toBeVisible();
+
+  await page.getByTestId('cashbook-amount').fill('50');
+  await page.getByTestId('cashbook-category').fill('مبيعات');
+  // The button is aria-disabled, which Playwright treats as unclickable; force the click a real finger can still
+  // make, so the guard behind it is what gets tested rather than the attribute.
+  await page.getByTestId('cashbook-save').click({ force: true });
+
+  // The refusal is shown, nothing is written, and the unreadable bytes are still there, untouched.
+  await expect(page.getByTestId('cashbook-error')).toBeVisible();
+  await expect(page.getByTestId('cashbook-unreadable')).toBeVisible();
+  await expect(page.getByTestId(/^cashbook-row-/)).toHaveCount(0);
+  const stored = await page.evaluate((key) => window.localStorage.getItem(key), BOOK_KEY);
+  expect(stored).toBe('not json at all');
+});
+
 test('an unreadable book says so instead of showing a zero', async ({ page }) => {
   await page.addInitScript((key) => {
     window.localStorage.setItem(key, 'not json at all');
