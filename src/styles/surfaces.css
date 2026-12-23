@@ -1072,3 +1072,66 @@ html[data-font-scale] .qy-figure__value {
 html[data-font-scale] .qy-card__head {
   justify-content: flex-start;
 }
+
+/* ---- The week chart -------------------------------------------------------------------------- */
+/* Seven fixed columns, each with its own letter and date under it, and a track on the floor so an empty day reads as
+   an empty column rather than a dash. */
+.qy-week__chart {
+  display: grid;
+  /* The chart's height comes from its own content: bars, letter and date. A fixed height here cut the labels off
+     the bottom of the card. */
+  block-size: auto;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--qy-s-1);
+  align-items: end;
+  padding-block-end: var(--qy-s-1);
+  border-bottom: 1px solid var(--qy-border);
+}
+
+.qy-week__day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.qy-week__bars {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  inline-size: 100%;
+  block-size: 72px;
+  border-bottom: 1px solid color-mix(in srgb, var(--qy-border) 70%, transparent);
+}
+
+.qy-week__bar {
+  inline-size: 7px;
+  max-inline-size: 45%;
+  border-start-start-radius: 4px;
+  border-start-end-radius: 4px;
+  flex: none;
+}
+
+.qy-week__bar--teal {
+  background: var(--qy-teal, #14786e);
+}
+
+.qy-week__bar--navy {
+  background: var(--qy-navy, #1b396b);
+}
+
+.qy-week__letter {
+  font-size: var(--qy-fs-caption);
+  font-weight: var(--qy-fw-bold);
+  color: var(--qy-text-2);
+  line-height: 1.2;
+}
+
+.qy-week__date {
+  font-size: var(--qy-fs-micro);
+  color: var(--qy-text-2);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}

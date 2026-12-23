@@ -340,17 +340,19 @@ function BackupCard({ tx }: { readonly tx: (key: StringKey) => string }) {
   const last = state.lastBackupAt;
   return (
     <section className="qy-card" data-testid="home-backup">
+      {/* One row: the state and the way to act on it. A card with a single line of text and nothing else under it
+          was the tallest empty space on the page. */}
       <div className="qy-card__head">
         <h2 className="qy-card__title">{tx('home.backupTitle')}</h2>
+        <span className="qy-caption" data-testid="home-backup-state">
+          {last === null
+            ? tx('home.backupNever')
+            : tx('home.backupLast') + ' ' + new Date(last).toLocaleDateString('ar-EG')}
+        </span>
         <Link to="/settings/backup" className="qy-card__action">
           {tx('home.backupAction')}
         </Link>
       </div>
-      <p className="qy-caption">
-        {last === null
-          ? tx('home.backupNever')
-          : tx('home.backupLast') + ' ' + new Date(last).toLocaleDateString('ar-EG')}
-      </p>
     </section>
   );
 }

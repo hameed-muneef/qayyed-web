@@ -41,7 +41,10 @@ export function suppliersWithDebtCount(n: number): string {
 
 export interface WeekDay {
   readonly iso: string;
+  /** The weekday's first letter, from S.dayLetters: ح ن ث ر خ ج س for Sunday through Saturday. */
   readonly letter: string;
+  /** The day of the month, so a column is dated even when the letter alone is ambiguous. */
+  readonly dayOfMonth: string;
   readonly collected: Minor;
   readonly raised: Minor;
 }
@@ -74,6 +77,7 @@ export function weekDays(
       iso,
       // getDay(): 0 is Sunday, and the letters start at Monday.
       letter: DAY_LETTERS[(date.getDay() + 6) % 7] ?? '',
+      dayOfMonth: String(date.getDate()),
       collected: collected as Minor,
       raised: raised as Minor,
     };
@@ -142,16 +146,17 @@ export function WeekCard({
               <div className="qy-week__bars">
                 <span
                   className="qy-week__bar qy-week__bar--teal"
-                  style={{ height: barHeight(day.collected, max) }}
+                  style={{ blockSize: barHeight(day.collected, max) }}
                   aria-label={formatIn(currency, day.collected)}
                 />
                 <span
                   className="qy-week__bar qy-week__bar--navy"
-                  style={{ height: barHeight(day.raised, max) }}
+                  style={{ blockSize: barHeight(day.raised, max) }}
                   aria-label={formatIn(currency, day.raised)}
                 />
               </div>
               <span className="qy-week__letter">{day.letter}</span>
+              <span className="qy-week__date">{day.dayOfMonth}</span>
             </div>
           ))}
         </div>
@@ -160,8 +165,8 @@ export function WeekCard({
   );
 }
 
-/** A day with nothing on it keeps a sliver so the seven days stay countable; the tallest bar fills the box. */
+/** A day with nothing on it has no bar at all: an empty column is a real zero, a sliver is a small amount. */
 function barHeight(value: Minor, max: number): string {
-  if (value <= 0) return '3%';
-  return Math.min(100, Math.max(8, (value / max) * 100)).toFixed(1) + '%';
+  if (value <= 0 || max <= 0) return '0';
+  return Math.min(100, Math.max(6, (value / max) * 100)).toFixed(1) + '%';
 }
