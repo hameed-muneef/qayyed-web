@@ -15,6 +15,10 @@
  *
  * The browser may refuse localStorage (private mode, quota). Reads and writes then go to memory for the
  * rest of the session so the app keeps working; nothing here throws at a screen.
+ *
+ * Where the bytes actually sit is a backend, and it is decided once per launch by src/lib/sqlite: on the phone
+ * the same keys and the same envelopes are rows in a SQLite database, in a browser they are localStorage keys.
+ * Nothing in this file, and nothing above it, is different between the two.
  */
 
 export interface StoreOptions<T> {
@@ -52,11 +56,14 @@ interface Envelope {
   data: unknown;
 }
 
-/** Where a store keeps its bytes. The browser uses localStorage; tests and a refused browser use memory. */
+/** Where a store keeps its bytes. The browser uses localStorage; tests and a refused browser use memory; on the
+ * phone it is SQLite (src/lib/sqlite). */
 export interface StorageBackend {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
+  /** Every key this backend holds. Optional: a backend that cannot enumerate says so by not having it. */
+  keys?(): readonly string[];
 }
 
 export function createMemoryBackend(): StorageBackend {
@@ -69,10 +76,11 @@ export function createMemoryBackend(): StorageBackend {
     removeItem: (key) => {
       map.delete(key);
     },
+    keys: () => Array.from(map.keys()),
   };
 }
 
-function browserBackend(): StorageBackend | null {
+function browserBackend(): Storage | null {
   try {
     if (typeof localStorage === 'undefined') return null;
     const probe = '__qy_probe__';
@@ -85,6 +93,18 @@ function browserBackend(): StorageBackend | null {
 }
 
 const fallbackBackend = createMemoryBackend();
+
+/** The keys localStorage holds right now, for a caller that needs to walk the whole book. */
+function localKeys(): string[] {
+  const local = browserBackend();
+  if (!local) return [];
+  const out: string[] = [];
+  for (let index = 0; index < local.length; index += 1) {
+    const key = local.key(index);
+    if (key !== null) out.push(key);
+  }
+  return out;
+}
 
 /** localStorage when the browser allows it, memory otherwise, so a refused write never throws at a screen. */
 const defaultBackend: StorageBackend = {
@@ -109,7 +129,66 @@ const defaultBackend: StorageBackend = {
     browserBackend()?.removeItem(key);
     fallbackBackend.removeItem(key);
   },
+  keys: () => Array.from(new Set([...localKeys(), ...(fallbackBackend.keys?.() ?? [])])),
 };
+
+/**
+ * Where the stores actually keep their bytes. Every store is created when its feature module is first imported,
+ * which is before the phone's database has been opened (opening it is asynchronous), so a store must not
+ * capture a backend: it asks this one at each read and write, and the launch swaps what it points at once.
+ */
+let activeBackend: StorageBackend = defaultBackend;
+
+/** Called once by src/lib/sqlite when the launch has decided where the book lives. */
+export function setStorageBackend(backend: StorageBackend): void {
+  activeBackend = backend;
+}
+
+export function activeStorageBackend(): StorageBackend {
+  return activeBackend;
+}
+
+const lateBackend: StorageBackend = {
+  getItem: (key) => activeBackend.getItem(key),
+  setItem: (key, value) => {
+    activeBackend.setItem(key, value);
+  },
+  removeItem: (key) => {
+    activeBackend.removeItem(key);
+  },
+  keys: () => activeBackend.keys?.() ?? [],
+};
+
+/**
+ * The whole book as one thing: every key the active backend holds, read and written as the raw envelope strings
+ * the stores keep. Backup and restore need to walk every store without importing one, so they need this and not
+ * the browser's localStorage.
+ */
+export interface BookStorageView {
+  keys(): readonly string[];
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+  /** Resolves when a write has reached the device's disk. Immediate on the browser backend. */
+  flush(): Promise<void>;
+}
+
+export function bookStorage(): BookStorageView {
+  return {
+    keys: () => activeBackend.keys?.() ?? [],
+    getItem: (key) => activeBackend.getItem(key),
+    setItem: (key, value) => {
+      activeBackend.setItem(key, value);
+    },
+    removeItem: (key) => {
+      activeBackend.removeItem(key);
+    },
+    flush: async () => {
+      const flush = (activeBackend as { flush?: () => Promise<void> }).flush;
+      if (typeof flush === 'function') await flush.call(activeBackend);
+    },
+  };
+}
 
 function isEnvelope(value: unknown): value is Envelope {
   return typeof value === 'object' && value !== null && 'v' in value && 'data' in value;
@@ -118,7 +197,7 @@ function isEnvelope(value: unknown): value is Envelope {
 export function defineStore<T>(
   key: string,
   options: StoreOptions<T>,
-  backend: StorageBackend = defaultBackend,
+  backend: StorageBackend = lateBackend,
 ): Store<T> {
   const listeners = new Set<(value: T) => void>();
   let cached: ReadResult | undefined;
