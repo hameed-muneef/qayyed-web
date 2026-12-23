@@ -571,12 +571,29 @@
  * date or an amount is never squeezed into a column narrow enough to break it between digits.
  */
 html[data-font-scale] .qy-stmt__table td {
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: 2px;
+  /* Block, not a grid with a shrinking column: a grid column with a zero minimum lets the value be squeezed
+     below its own width, which is what broke a figure between digits. A block never narrows the text. */
+  display: block;
   text-align: start;
 }
 
+html[data-font-scale] .qy-stmt__table td::before {
+  display: block;
+  margin-block-end: 2px;
+}
+
+/* The label and its value line up on the same edge, or the pair reads as two unrelated lines. */
+html[data-font-scale] .qy-stmt__table td,
 html[data-font-scale] .qy-stmt__table td.num,
+html[data-font-scale] .qy-stmt__table td::before,
+html[data-font-scale] .qy-stmt__total td {
+  /* Right, not "start": a numeric cell carries its own LTR direction, and "start" would then mean left. */
+  text-align: right;
+}
+
+html[data-font-scale] .qy-stmt__table td.num,
+html[data-font-scale] .qy-stmt__table td.wide,
 html[data-font-scale] .qy-stmt__total td {
   white-space: nowrap;
+  overflow-wrap: normal;
 }

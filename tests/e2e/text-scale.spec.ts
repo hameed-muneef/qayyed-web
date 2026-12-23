@@ -17,7 +17,8 @@ async function clipped(page: import('./fixtures').Page): Promise<string[]> {
     for (const element of Array.from(document.querySelectorAll<HTMLElement>(selector))) {
       const style = getComputedStyle(element);
       if (style.display === 'none' || style.visibility === 'hidden') continue;
-      if (element.scrollWidth > element.clientWidth + 1) {
+      // A value that wraps is as broken as one that is cut: it needs more than one box to be drawn.
+      if (element.scrollWidth > element.clientWidth + 1 || element.getClientRects().length > 1) {
         out.push((element.textContent ?? '').trim().slice(0, 40));
       }
     }

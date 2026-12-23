@@ -160,7 +160,7 @@ export function StatementTable({ party, entries }: Props) {
                     {entry.reference}
                   </td>
                   <td className="wide" data-label={S.stmt.colStatement}>
-                    {entry.description === null
+                    {entry.description === null || entry.description.trim() === ''
                       ? rowLabel(row, entries, words)
                       : rowLabel(row, entries, words) + ' · ' + entry.description}
                   </td>
