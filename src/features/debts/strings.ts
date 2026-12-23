@@ -183,6 +183,7 @@ export const S = {
     closing: 'الرصيد النهائي',
     opening: 'رصيد أول المدة',
     referenceLabel: 'رقم الكشف',
+    qrCaption: 'رمز الكشف',
     carriedBalance: 'رصيد سابق',
     reconciliation: 'من أين جاء الرصيد',
     wordOwedToThem: 'دين عنده',

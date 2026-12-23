@@ -127,6 +127,7 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       heading: S.statementTitle,
       reference: statementReference(partyId, todayIso()),
       referenceLabel: S.stmt.referenceLabel,
+      qrCaption: S.stmt.qrCaption,
       shopName: business.name === '' ? S.title : business.name,
       registry: business.registry ?? null,
       partyName: party?.name ?? '',

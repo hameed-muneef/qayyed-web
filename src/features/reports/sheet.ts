@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf';
+import QRCode from 'qrcode';
 import { base64, shaped } from '../cashbook/reportFiles';
 
 /**
@@ -66,6 +67,12 @@ export interface SheetBand {
   readonly chip?: { readonly text: string; readonly tone: Tone };
 }
 
+export interface SheetQr {
+  /** What the code carries: a reference and a date, never an amount and never a customer's details. */
+  readonly payload: string;
+  readonly caption: string;
+}
+
 export interface SheetHeader {
   readonly brand: string;
   readonly brandLine: string | null;
@@ -73,6 +80,7 @@ export interface SheetHeader {
   /** The one thing the sheet is about: the party on a statement, the budget on a report. */
   readonly subtitle: string | null;
   readonly facts: readonly SheetFact[];
+  readonly qr?: SheetQr;
 }
 
 export interface SheetFooter {
@@ -182,9 +190,32 @@ export class Sheet {
     this.doc.text(arabic ? shaped(value) : value, x - labelWidth - 6, baseline, { align: 'right' });
   }
 
+  /** A real QR, drawn from its own modules: it scans, and it carries nothing that identifies a person. */
+  private drawQr(qr: SheetQr, x: number, top: number, size: number): void {
+    const code = QRCode.create(qr.payload, { errorCorrectionLevel: 'M' });
+    const modules = code.modules;
+    const quiet = 2;
+    const cell = size / (modules.size + quiet * 2);
+    this.fill([255, 255, 255]);
+    this.doc.rect(x, top, size, size, 'F');
+    this.fill(SHEET.ink);
+    for (let row = 0; row < modules.size; row += 1) {
+      for (let column = 0; column < modules.size; column += 1) {
+        if (modules.get(row, column) === 1) {
+          this.doc.rect(x + (column + quiet) * cell, top + (row + quiet) * cell, cell, cell, 'F');
+        }
+      }
+    }
+    this.doc.setFont('NotoNaskh');
+    this.doc.setFontSize(6.5);
+    this.ink(SHEET.text2);
+    this.doc.text(shaped(qr.caption), x + size / 2, top + size + 9, { align: 'center' });
+  }
+
   /** The brand block on the right and the document's own identity on the left, then the cards. */
   start(cards: readonly SheetCard[]): void {
-    const { brand, brandLine, title, subtitle, facts } = this.header;
+    const { brand, brandLine, title, subtitle, facts, qr } = this.header;
+    if (qr !== undefined) this.drawQr(qr, this.margin, 34, 56);
     let brandLeft = this.right;
     if (this.logo !== null) {
       this.doc.addImage(this.logo, 'PNG', this.right - 40, 34, 40, 40);

@@ -34,6 +34,8 @@ export interface StatementFile {
   readonly registry: string | null;
   readonly reference: string;
   readonly referenceLabel: string;
+  /** The code's own words: the reference, the issue date and the app, and nothing else. */
+  readonly qrCaption: string;
   readonly partyName: string;
   readonly partyPhone: string | null;
   readonly phoneLabel: string;
@@ -88,7 +90,14 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
   );
 
   const sheet = await Sheet.create(
-    { brand: file.shopName, brandLine: file.registry, title: file.heading, subtitle: file.partyName, facts },
+    {
+      brand: file.shopName,
+      brandLine: file.registry,
+      title: file.heading,
+      subtitle: file.partyName,
+      facts,
+      qr: { payload: 'QAYYED|STATEMENT|' + file.reference + '|' + file.issued, caption: file.qrCaption },
+    },
     { line: file.footerLine, pageLabel: file.pageLabel, signature: file.signature, issue: file.issued },
   );
 

@@ -51,8 +51,24 @@ export function displayCurrencyOf(profile: Business): string {
   return baseCurrencyOf(profile);
 }
 
+export const REGISTRY_MAX = 25;
+
+/**
+ * The commercial registry is optional: a shop that has one writes it, and it is printed on a statement only
+ * then. Digits, Latin letters and the separators registries actually use, and nothing that could break a line.
+ */
+export function checkRegistry(text: string): Decision<string> {
+  const registry = text.trim().replace(/\s+/g, ' ');
+  if (registry === '') return accept('');
+  if (hasControl(registry)) return refuse('registry-shape');
+  if (registry.length > REGISTRY_MAX) return refuse('registry-shape');
+  if (!/^[\p{L}\p{N}][\p{L}\p{N} /.-]*$/u.test(registry)) return refuse('registry-shape');
+  return accept(registry);
+}
+
 export interface ProfileInput {
   readonly name: string;
+  readonly registry?: string;
   readonly country: string;
   readonly defaultCurrency: string;
   readonly fxBase: string;
@@ -61,6 +77,8 @@ export interface ProfileInput {
 export function buildProfile(current: Business, input: ProfileInput, now: number): Decision<Business> {
   const name = checkName(input.name);
   if (!name.ok) return name;
+  const registry = checkRegistry(input.registry ?? '');
+  if (!registry.ok) return registry;
   if (input.country.trim() === '') return refuse('country-unknown');
   const defaultCurrency = input.defaultCurrency.trim().toUpperCase();
   const fxBase = input.fxBase.trim().toUpperCase();
@@ -68,6 +86,7 @@ export function buildProfile(current: Business, input: ProfileInput, now: number
   if (fxBase !== '' && !isKnown(fxBase)) return refuse('currency-unknown');
   return accept({
     name: name.value,
+    registry: registry.value,
     country: input.country.trim(),
     createdAt: current.createdAt > 0 ? current.createdAt : now,
     defaultCurrency,

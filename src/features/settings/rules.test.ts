@@ -203,3 +203,27 @@ describe('preferences', () => {
     expect(checkMode('shop')).toEqual({ ok: false, reason: 'mode-unknown' });
   });
 });
+
+describe('the commercial registry', () => {
+  const base = { name: 'متجر', country: 'YE', defaultCurrency: 'YER', fxBase: '' };
+  it('is optional', () => {
+    const result = buildProfile({ name: '', country: '', createdAt: 0, defaultCurrency: '', fxBase: '' }, base, 1);
+    expect(result.ok && result.value.registry).toBe('');
+  });
+  it('keeps what the merchant wrote', () => {
+    const result = buildProfile(
+      { name: '', country: '', createdAt: 0, defaultCurrency: '', fxBase: '' },
+      { ...base, registry: ' 1010456789 ' },
+      1,
+    );
+    expect(result.ok && result.value.registry).toBe('1010456789');
+  });
+  it('refuses a line that could break the header', () => {
+    const result = buildProfile(
+      { name: '', country: '', createdAt: 0, defaultCurrency: '', fxBase: '' },
+      { ...base, registry: '12|34' },
+      1,
+    );
+    expect(result.ok).toBe(false);
+  });
+});
