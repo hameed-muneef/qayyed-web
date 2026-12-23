@@ -791,3 +791,25 @@ html[data-font-scale] .qy-tx__amount {
   font-size: var(--qy-fs-0, 9px);
   color: var(--qy-text-2);
 }
+
+/* The wallet's amount field: the currency sits inside it, so the figure on screen always says what it is. */
+.qy-wallet__amount {
+  display: flex;
+  align-items: center;
+  gap: var(--qy-s-2);
+  position: relative;
+}
+
+.qy-wallet__amount .qy-input {
+  flex: 1 1 auto;
+  padding-inline-end: 56px;
+}
+
+.qy-wallet__currency {
+  position: absolute;
+  inset-inline-end: var(--qy-s-3);
+  font-size: var(--qy-fs-1);
+  color: var(--qy-text-2);
+  white-space: nowrap;
+  pointer-events: none;
+}

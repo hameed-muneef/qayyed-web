@@ -269,14 +269,22 @@ function WalletCard({
         }}
       >
         <label className="qy-field">
-          <span className="qy-caption">{PERSONAL.walletDeposit}</span>
-          <input
-            className="qy-input"
-            inputMode="numeric"
-            data-testid="wallet-amount"
-            value={amountText}
-            onChange={(event) => setAmountText(event.target.value)}
-          />
+          <span className="qy-caption">{S.amount}</span>
+          <span className="qy-wallet__amount">
+            <input
+              className="qy-input"
+              inputMode="numeric"
+              data-testid="wallet-amount"
+              aria-label={PERSONAL.walletDeposit + ' — ' + S.amount + ' ' + currencyLabel(currency)}
+              placeholder="0"
+              value={amountText}
+              onChange={(event) => setAmountText(event.target.value)}
+            />
+            {/* The currency sits in the field: the same digits are a different sum in a currency with another exponent. */}
+            <span className="qy-wallet__currency" data-testid="wallet-amount-currency">
+              {currencyLabel(currency)}
+            </span>
+          </span>
         </label>
         {shown.length > 1 ? (
           <label className="qy-field">
@@ -300,7 +308,12 @@ function WalletCard({
             {REFUSALS[refusal]}
           </p>
         )}
-        <button type="submit" className="qy-btn qy-btn--primary" data-testid="wallet-deposit" disabled={busy}>
+        <button
+          type="submit"
+          className="qy-btn qy-btn--primary"
+          data-testid="wallet-deposit"
+          disabled={busy || amountText.trim() === ''}
+        >
           {busy ? S.saving : PERSONAL.walletDeposit}
         </button>
       </form>
