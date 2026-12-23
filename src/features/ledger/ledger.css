@@ -1,0 +1,176 @@
+/* The home screen's own styles. Feature-local: the shared tokens and base classes stay in src/styles.
+   Every row wraps and every figure may break, so a narrow screen at a doubled font never scrolls sideways. */
+
+.qy-home {
+  padding-block-end: var(--qy-s-6);
+}
+
+.qy-home__curhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--qy-s-1) var(--qy-s-2);
+  min-inline-size: 0;
+}
+
+.qy-home__curcode {
+  font-size: var(--qy-fs-subsection);
+  font-weight: var(--qy-fw-heavy);
+  overflow-wrap: anywhere;
+}
+
+.qy-home__figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: var(--qy-s-3);
+  margin: 0;
+  min-inline-size: 0;
+}
+
+.qy-home__figure {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.qy-home__figure dt {
+  font-size: var(--qy-fs-caption);
+  line-height: var(--qy-lh-label);
+  color: var(--qy-text-2);
+}
+
+.qy-home__figure dd {
+  margin: 0;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  font-size: var(--qy-fs-subsection);
+  font-weight: var(--qy-fw-bold);
+  overflow-wrap: anywhere;
+}
+
+.qy-home__net {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--qy-s-1) var(--qy-s-2);
+  min-inline-size: 0;
+}
+
+.qy-home__netvalue {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--qy-s-1);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  font-weight: var(--qy-fw-bold);
+  overflow-wrap: anywhere;
+}
+
+.qy-home__collect {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--qy-s-1) var(--qy-s-3);
+  min-inline-size: 0;
+  padding-block: var(--qy-s-3);
+  border-block-end: 1px solid var(--qy-border);
+}
+
+.qy-home__collect:last-child {
+  border-block-end: 0;
+}
+
+.qy-home__collectname {
+  flex: 1 1 8rem;
+  min-inline-size: 0;
+  font-weight: var(--qy-fw-bold);
+  overflow-wrap: anywhere;
+}
+
+.qy-home__collectmeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--qy-s-1) var(--qy-s-2);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.qy-home__move {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--qy-s-1) var(--qy-s-3);
+  min-inline-size: 0;
+  padding-block: var(--qy-s-3);
+  border-block-end: 1px solid var(--qy-border);
+}
+
+.qy-home__move:last-child {
+  border-block-end: 0;
+}
+
+.qy-home__movebody {
+  display: flex;
+  flex: 1 1 9rem;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.qy-home__movetitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--qy-s-1);
+  font-weight: var(--qy-fw-bold);
+  overflow-wrap: anywhere;
+}
+
+.qy-home__amount {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
+.qy-home__ref {
+  font-variant-numeric: tabular-nums;
+  unicode-bidi: isolate;
+}
+
+.qy-home__form {
+  min-inline-size: 0;
+}
+
+.qy-home__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--qy-s-3);
+  min-inline-size: 0;
+}
+
+.qy-home__newparty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qy-s-2);
+  margin: 0;
+  padding: var(--qy-s-3);
+  min-inline-size: 0;
+  border: 1px solid var(--qy-border);
+  border-radius: var(--qy-r-field);
+}
+
+.qy-home__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qy-s-2);
+}

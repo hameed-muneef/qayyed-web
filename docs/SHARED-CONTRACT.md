@@ -25,6 +25,7 @@ may be imported.
 | `src/features/cashbook`, `src/features/ledger` | `src/features/debts/public.ts`    | party selectors, entry selectors, allocation selectors, debtsReadState() (absent/ok/unreadable), and the write functions the debts feature chooses to expose | read-only for the caller             |
 | `src/features/budgets`                         | `src/features/cashbook/public.ts` | the spending selector (what was actually spent on a category over a period) and the category list, in the shape the cashbook defines                         | read-only for the caller             |
 | `src/features/cashbook`                        | `src/features/settings/public.ts` | the book currency a new cash entry starts in, and any other settings field the cashbook is granted                                                           | read-only for the caller             |
+| `src/features/ledger`                          | `src/features/settings/public.ts` | the book currency a new entry starts in (`bookCurrency()`), and nothing else                                                                                 | read-only for the caller             |
 | `src/features/onboarding`                      | `src/features/settings/public.ts` | book identity and the initial book mode                                                                                                                      | read and write only for these values |
 
 What comes with it:
@@ -41,6 +42,10 @@ Decision<Business>`, the settings-owned wrapper over `buildProfile`, `businessSt
   selector `src/features/cashbook/public.ts` exports, never from a second count of cash rows.
 - **Worker B is the only writer of the book:** parties, entries, allocations. If A needs a shape or a rule that
   is not exported yet, B adds it to `public.ts`; A does not copy the rule into its own folder.
+- **The ledger reads one settings value: the book's currency.** `bookCurrency()` is the only export the home
+  screen takes from settings, and it is the first choice of the currency a new entry starts in. The rest of
+  the order (the currency this book used last, then the first the app knows) lives in
+  `src/features/ledger/currency.ts`, not in settings, and the ledger writes no settings key.
 - **Worker A never reads a `qy.settings.*` key and never writes to the settings store.** The book currency a
   new cash entry starts in comes from `src/features/settings/public.ts`; another field from settings is added
   there by C, not copied into the cashbook.
