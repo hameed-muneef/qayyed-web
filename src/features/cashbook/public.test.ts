@@ -172,12 +172,25 @@ describe('a book that is read and a book that is not', () => {
   });
 });
 
-describe('the period it is given', () => {
-  it('refuses a day that is not an ISO date', () => {
-    expect(() => spendingTotals({ start: '01-12-2026', end: '2026-12-31' })).toThrow(RangeError);
+describe('a period it cannot read', () => {
+  it('says null for a day that is not an ISO date, even when the book is readable', () => {
+    seed([row({ amountMinor: 1_000 })]);
+
+    expect(spendingTotals({ start: '01-12-2026', end: '2026-12-31' })).toBeNull();
+    expect(spendingTotals({ start: '2026-12-01', end: '31-12-2026' })).toBeNull();
   });
 
-  it('refuses a period that ends before it starts', () => {
-    expect(() => spendingTotals({ start: '2026-12-31', end: '2026-12-01' })).toThrow(RangeError);
+  it('says null for a period that ends before it starts', () => {
+    seed([row({ amountMinor: 1_000 })]);
+
+    expect(spendingTotals({ start: '2026-12-31', end: '2026-12-01' })).toBeNull();
+  });
+
+  it('still answers a single-day period', () => {
+    seed([row({ amountMinor: 1_000, dateIso: TODAY })]);
+
+    expect(spendingTotals({ start: TODAY, end: TODAY })).toEqual([
+      { category: 'طعام', currency: 'SAR', totalMinor: 1_000 },
+    ]);
   });
 });

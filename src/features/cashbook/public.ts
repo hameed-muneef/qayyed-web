@@ -28,16 +28,12 @@ function isDebtPayment(row: StoredRow): boolean {
   return row.source === 'AUTO_CUSTOMER' || row.source === 'AUTO_SUPPLIER';
 }
 
-/** The period is two ISO days; anything else is a caller's bug, and a guessed range would be a wrong figure. */
-function checkPeriod(period: { readonly start: string; readonly end: string }): void {
-  if (!isIsoDate(period.start) || !isIsoDate(period.end)) {
-    throw new RangeError('spendingTotals needs two ISO dates: ' + period.start + ' .. ' + period.end);
-  }
-  if (period.start > period.end) {
-    throw new RangeError(
-      'spendingTotals needs the start before the end: ' + period.start + ' .. ' + period.end,
-    );
-  }
+/**
+ * A period this selector can answer: two ISO days, the first not after the last. Anything else is not a period
+ * it can read, and a guessed range would be a wrong figure, so it is refused like an unreadable book.
+ */
+function isUsablePeriod(period: { readonly start: string; readonly end: string }): boolean {
+  return isIsoDate(period.start) && isIsoDate(period.end) && period.start <= period.end;
 }
 
 /**
@@ -50,13 +46,14 @@ function checkPeriod(period: { readonly start: string; readonly end: string }): 
  *
  * Returns:
  * - an empty list when the book is readable and nothing in the period matches;
- * - null when there is no book, or the stored book cannot be read. A book that cannot be read is never a book
- *   that spent nothing, so the caller is told null rather than a zero it would show as "no spending".
+ * - null when it cannot answer honestly: there is no book, the stored book cannot be read, or the period is not
+ *   two ISO days in order. A book that cannot be read is never a book that spent nothing, so the caller is told
+ *   null rather than a zero it would show as "no spending". Nothing here throws at a screen.
  *
  * Lines come back in the order their category and currency first appear in the book.
  */
 export function spendingTotals(period: { start: string; end: string }): readonly SpendingLine[] | null {
-  checkPeriod(period);
+  if (!isUsablePeriod(period)) return null;
 
   // get() falls back to an empty book on a payload it cannot read, which is why the state is asked first.
   if (cashbookStore.readState() !== 'ok') return null;
