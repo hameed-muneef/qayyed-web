@@ -1,16 +1,22 @@
 /**
  * The cashbook's own words. Typed and local to this folder so no other worker edits them
  * (docs/SHARED-CONTRACT.md: "Your own copy goes in src/features/<area>/strings.ts").
+ *
+ * Plain Arabic, no accounting jargon: the merchant reads "المتوقع" and "المعدود", not "الرصيد الافتتاحي".
  */
 export const cashStrings = {
   heading: 'الصندوق',
-  intro: 'الدخل والمصروف اليومي: تُكتب هنا، ويُحسب الرصيد وإجمالي اليوم من الصفوف نفسها.',
+  intro:
+    'الدخل والمصروف اليومي، مع دفعات الديون التي يسجّلها دفتر الديون: تُقرأ كلها هنا، ويُحسب كل رقم من الصفوف نفسها.',
   scopeNote:
-    'هذا التسليم للصندوق فقط: الفلاتر وإغلاق اليوم والتصدير وصفوف الديون غير متاحة فيه، وليست مطلوبة الآن.',
-  balance: 'الرصيد',
-  todayTotal: 'إجمالي اليوم',
-  todayIn: 'دخل اليوم',
-  todayOut: 'مصروف اليوم',
+    'هذا التسليم: صفوف الديون داخل الصندوق، والفلاتر، وإغلاق اليوم، وتصدير CSV. لا يشمل PDF ولا Excel، ولا قائمة الدفعات غير النقدية.',
+  balance: 'الصافي',
+  inLabel: 'دخل',
+  outLabel: 'مصروف',
+  rowCount: 'الحركات',
+  totalsTitle: 'الإجماليات',
+  totalsFollowFilters: 'الأرقام تتبع الفلاتر.',
+  totalsUnfiltered: 'كل الحركات.',
   noCurrency: 'لا حركات بعد',
   addIncome: 'دخل',
   addExpense: 'مصروف',
@@ -30,9 +36,12 @@ export const cashStrings = {
   undoDismiss: 'تم',
   unreadable:
     'تعذّرت قراءة دفتر الصندوق، فلا نعرض أرقامًا قد تكون غلط. افتح النسخة الاحتياطية أو أعد المحاولة.',
+  ledgerUnreadable:
+    'تعذّرت قراءة دفتر الديون، فلا نعرض دفعاته، ولا نحسب إجماليًا ولا نغلق يومًا حتى يُقرأ. حركات الصندوق نفسها محفوظة كما هي.',
   empty: 'لا حركات في الصندوق بعد.',
   amountRefused: 'اكتب مبلغًا صحيحًا أكبر من صفر.',
   categoryRefused: 'اكتب تصنيفًا للحركة.',
+  reservedRefused: 'هذا الاسم محجوز لصفوف الديون. اختر اسمًا آخر للتصنيف.',
   dateRefused: 'التاريخ غير صحيح.',
   futureDateRefused: 'لا يمكن تسجيل حركة بتاريخ بعد اليوم.',
   listTitle: 'الحركات',
@@ -45,6 +54,80 @@ export const cashStrings = {
   actions: 'إجراءات',
   income: 'دخل',
   expense: 'مصروف',
+
+  /* filters */
+  filterTitle: 'الفلاتر',
+  filterKind: 'النوع',
+  filterCategory: 'التصنيف',
+  filterCurrency: 'العملة',
+  filterSource: 'المصدر',
+  filterStatus: 'الحالة',
+  filterPeriod: 'الفترة',
+  filterFrom: 'من تاريخ',
+  filterTo: 'إلى تاريخ',
+  filterText: 'بحث',
+  filterMinAmount: 'من مبلغ',
+  filterMaxAmount: 'إلى مبلغ',
+  filterReset: 'مسح الفلاتر',
+  all: 'الكل',
+  periodAll: 'كل الفترات',
+  periodDay: 'اليوم',
+  periodWeek: 'الأسبوع (يبدأ السبت)',
+  periodMonth: 'الشهر',
+  periodYear: 'السنة',
+  sourceManual: 'يدوي',
+  sourceCustomer: 'تحصيل عميل',
+  sourceSupplier: 'سداد مورد',
+  statusActive: 'نشطة',
+  statusCancelled: 'ملغاة',
+  filterRangeRefused: 'التاريخ غير صحيح: تحقق من «من تاريخ» و«إلى تاريخ».',
+  filterAmountRefused: 'المبلغ لا يوافق عملة الصفوف: اكتب عددًا من الخانات التي تحملها العملة.',
+  noMatches: 'لا حركات تطابق الفلاتر.',
+  fromLedger: 'من الديون',
+
+  /* export */
+  exportCsv: 'تصدير CSV',
+  exportDone: 'تم تجهيز ملف CSV بالحركات المعروضة.',
+  exportFailed: 'لم يتم التصدير: المتصفح لم يسمح بتنزيل الملف.',
+
+  /* day closing */
+  closingTitle: 'إغلاق اليوم',
+  closingIntro: 'المتوقع من الدفتر، والمعدود في الدرج، والفرق بينهما. التصحيح مراجعة جديدة ولا يمحو ما قبله.',
+  closingDay: 'اليوم',
+  closingCurrency: 'العملة',
+  closingExpected: 'المتوقع',
+  closingCounted: 'المعدود',
+  closingDifference: 'الفرق',
+  closingStatus: 'الحالة',
+  closingNote: 'ملاحظة',
+  closingSave: 'حفظ الإغلاق',
+  closingRevise: 'تصحيح الإغلاق',
+  closingReason: 'سبب التصحيح',
+  closingRevision: 'مراجعة',
+  closingNone: 'لم يُغلق هذا اليوم بعد.',
+  closingStale: 'تغيّرت حركات هذا اليوم بعد الإغلاق. صحّحه ليُحسب الفرق من جديد.',
+  closingBalanced: 'متوازن',
+  closingShortage: 'نقص',
+  closingSurplus: 'زيادة',
+  closingNoCurrency: 'لا عملة في الدفتر بعد: سجّل حركة أولًا ليصير للإغلاق عملة.',
+  closingBlocked:
+    'لا يمكن إغلاق هذا اليوم: فيه دفعة من دفتر الديون لم تُسجَّل طريقة دفعها بعد (نقدي أو تحويل)، فلا نعرف هل دخلت الدرج. لا نحسب المتوقع ولا نحفظ إغلاقًا حتى تُسجَّل الطريقة.',
+  closingBlockedEntry: 'الدفعة التي تمنع الإغلاق',
+  closingBlockedUnknownParty: 'طرف غير معروف',
+  closingNonCash: 'غير نقدي، لا يدخل الدرج',
+  closingRefusals: {
+    method: 'لا يمكن إغلاق اليوم: فيه دفعة من دفتر الديون لم تُسجَّل طريقة دفعها بعد، فلا نعرف هل دخلت الدرج.',
+    currency: 'العملة غير معروفة.',
+    date: 'التاريخ غير صحيح.',
+    future: 'لا يمكن إغلاق يوم لم يأتِ بعد.',
+    counted: 'اكتب المبلغ المعدود بالأرقام، بلا كسور أكثر مما تحمله العملة.',
+    reason: 'اكتب سبب التصحيح.',
+    exists: 'هذا اليوم مغلق بالفعل. استخدم تصحيح الإغلاق.',
+    missing: 'لا إغلاق لهذا اليوم بعد.',
+    unreadable:
+      'تعذّرت قراءة دفتر الصندوق، فلا يمكن إغلاق يوم على أرقام لا نقرأها. افتح النسخة الاحتياطية أو أعد المحاولة.',
+    ledger: 'تعذّرت قراءة دفتر الديون، فلا يمكن إغلاق يوم لا نرى كل حركاته. أعد المحاولة بعد أن يُقرأ.',
+  },
 } as const;
 
 export type CashStringKey = keyof typeof cashStrings;

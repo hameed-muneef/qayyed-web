@@ -1,17 +1,23 @@
 import { useMemo, useState } from 'react';
 import { CURRENCIES } from '../../domain/currencies';
-import type { CashKind } from '../../domain/types';
 import { formatIn } from '../../domain/money';
+import type { CashKind } from '../../domain/types';
 import { todayIso } from '../../lib/dates';
 import './cashbook.css';
-import { feedOf, currenciesOf, totalsFor, type DraftInput } from './selectors';
+import { activeFilterCount, filterItems, NO_FILTER, type FeedFilter } from './filters';
+import { categoriesOf, currenciesOf, feedOf, totalsFor, type DraftInput } from './selectors';
 import { openingCurrency } from './currency';
+import { csvFileName, downloadCsv, toCsv } from './export';
+import { isReservedCategory } from './reserved';
+import { FiltersBar } from './FiltersBar';
+import { ClosingPanel } from './ClosingPanel';
 import { cashStrings as S } from './strings';
 import { useCashbook } from './useCashbook';
 
-const REASONS: Record<'amount' | 'category' | 'date' | 'future', string> = {
+const REASONS: Record<'amount' | 'category' | 'reserved' | 'date' | 'future', string> = {
   amount: S.amountRefused,
   category: S.categoryRefused,
+  reserved: S.reservedRefused,
   date: S.dateRefused,
   future: S.futureDateRefused,
 };
@@ -40,33 +46,57 @@ const EMPTY_FORM: Omit<FormState, 'currency'> = {
 };
 
 /**
- * الصندوق: the balance and today's figure, the form that writes a row, and the rows themselves.
+ * الصندوق: the day's figures, the form that writes a row, the filters, the rows, the closing and the export.
  *
- * Every number on this screen comes from totalsFor() over the stored rows, so a row that is added or cancelled
- * moves the figures in the same render. A cancelled row stays visible and stops counting; nothing here deletes a
- * row or edits one. A correction is a cancel and a new row, which is what the contract asks for.
+ * Every number on this screen comes from the rows: the totals from `totalsFor()` over what the filter kept, the
+ * closing from `figuresFor()` over the whole book. Nothing here deletes a row or edits one, and the ledger's own
+ * rows carry no button at all: a correction there is a reversal in the debts screen, which is what makes them
+ * appear as cancelled here.
  */
 export default function CashbookScreen() {
-  const { rows, today, readState, undoableId, add, cancel, undoCancel, dismissUndo } = useCashbook();
+  const {
+    items,
+    today,
+    readState,
+    undoableId,
+    ledgerFailed,
+    closings,
+    add,
+    cancel,
+    undoCancel,
+    dismissUndo,
+    closeDay,
+    reviseDay,
+  } = useCashbook();
   const [form, setForm] = useState<FormState>(() => ({ ...EMPTY_FORM, currency: openingCurrency() }));
   const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<FeedFilter>(NO_FILTER);
+  const [exportNote, setExportNote] = useState<string | null>(null);
 
-  const currencies = useMemo(() => currenciesOf(rows), [rows]);
-  const totals = useMemo(
-    () => currencies.map((currency) => totalsFor(rows, currency, today)),
-    [currencies, rows, today],
+  const bookCurrency = useMemo(() => openingCurrency(), []);
+  const filtered = useMemo(() => filterItems(items, filter, today), [items, filter, today]);
+  const totals = useMemo(() => {
+    const codes = currenciesOf(filtered.items);
+    return codes.map((currency) => totalsFor(filtered.items, currency));
+  }, [filtered.items]);
+  const feed = useMemo(() => feedOf(filtered.items), [filtered.items]);
+  const categories = useMemo(() => categoriesOf(items), [items]);
+  // The datalist offers the merchant's own categories: the reserved names belong to the ledger's rows, and
+  // offering one would only lead him into a refusal.
+  const suggestions = useMemo(
+    () => categories.filter((category) => !isReservedCategory(category)),
+    [categories],
   );
-  const feed = useMemo(() => feedOf(rows), [rows]);
-  const categories = useMemo(() => {
-    const seen: string[] = [];
-    for (const row of rows) if (!seen.includes(row.category)) seen.push(row.category);
-    return seen;
-  }, [rows]);
+  const bookCurrencies = useMemo(() => currenciesOf(items), [items]);
+  // The closing opens in the book's own currency when the book holds it, else in the first one it does hold:
+  // a merchant who worked all day in riyals must not find a closing panel set to a currency he never used.
+  const closingCurrency = bookCurrencies.includes(bookCurrency)
+    ? bookCurrency
+    : (bookCurrencies[0] ?? bookCurrency);
+  const activeCount = activeFilterCount(filter);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
-
-  const draft = (): DraftInput => ({ ...form });
 
   const submit = () => {
     // An unreadable book is not a book with nothing in it: writing here would replace bytes we could not read.
@@ -74,7 +104,7 @@ export default function CashbookScreen() {
       setError(S.unreadable);
       return;
     }
-    const result = add(draft());
+    const result = add({ ...form } satisfies DraftInput);
     if (!result.ok) {
       setError(REASONS[result.reason]);
       return;
@@ -82,6 +112,23 @@ export default function CashbookScreen() {
     setError(null);
     setForm({ ...EMPTY_FORM, currency: form.currency, kind: form.kind, dateIso: today });
   };
+
+  const exportCsv = () => {
+    // A file of an unreadable book would be a file of nothing, which is a figure the app did not compute.
+    if (readState === 'unreadable') {
+      setExportNote(S.unreadable);
+      return;
+    }
+    const done = downloadCsv(toCsv(filtered.items), csvFileName(today));
+    setExportNote(done ? S.exportDone : S.exportFailed);
+  };
+
+  const problemNote =
+    filtered.problems.length === 0
+      ? null
+      : filtered.problems.some((problem) => problem.code === 'range')
+        ? S.filterRangeRefused
+        : S.filterAmountRefused;
 
   return (
     <section className="qy-cash" dir="rtl">
@@ -97,9 +144,31 @@ export default function CashbookScreen() {
         </p>
       ) : null}
 
-      {readState === 'unreadable' ? null : totals.length === 0 ? (
+      {/* A ledger that could not be read is not a ledger with no payments: its rows are missing from the feed and
+          from every figure, so the totals and the closing are not shown at all. A balance that quietly left the
+          ledger's money out would be a figure a merchant would act on, and a closing built on it would be worse. */}
+      {ledgerFailed ? (
+        <p className="qy-cash__error" role="alert" data-testid="cashbook-ledger-unreadable">
+          {S.ledgerUnreadable}
+        </p>
+      ) : null}
+
+      {readState === 'unreadable' || ledgerFailed ? null : (
+        <h2 className="qy-cash__heading">{S.totalsTitle}</h2>
+      )}
+      {readState === 'unreadable' || ledgerFailed ? null : (
+        <p className="qy-muted" data-testid="cashbook-totals-note">
+          {activeCount === 0 ? S.totalsUnfiltered : S.totalsFollowFilters}
+        </p>
+      )}
+
+      {readState === 'unreadable' || ledgerFailed ? null : problemNote !== null ? (
+        <p className="qy-cash__error" role="alert" data-testid="cashbook-filter-error">
+          {problemNote}
+        </p>
+      ) : totals.length === 0 ? (
         <p className="qy-muted" data-testid="cashbook-empty">
-          {S.noCurrency}
+          {items.length === 0 ? S.noCurrency : S.noMatches}
         </p>
       ) : (
         <div className="qy-cash__totals">
@@ -114,22 +183,33 @@ export default function CashbookScreen() {
                   dir="ltr"
                   data-testid={`cashbook-balance-${total.currency}`}
                 >
-                  {formatIn(total.currency, total.balanceMinor)}
+                  {formatIn(total.currency, total.netMinor)}
                 </bdi>
               </p>
               <p className="qy-cash__sub">
-                {S.todayTotal}:{' '}
+                {S.inLabel}:{' '}
+                <bdi className="qy-cash__amount-text" dir="ltr" data-testid={`cashbook-in-${total.currency}`}>
+                  {formatIn(total.currency, total.inMinor)}
+                </bdi>
+                {' · '}
+                {S.outLabel}:{' '}
                 <bdi
                   className="qy-cash__amount-text"
                   dir="ltr"
-                  data-testid={`cashbook-today-${total.currency}`}
+                  data-testid={`cashbook-out-${total.currency}`}
                 >
-                  {formatIn(total.currency, total.todayNetMinor)}
+                  {formatIn(total.currency, total.outMinor)}
                 </bdi>
               </p>
               <p className="qy-cash__sub">
-                {S.todayIn} {formatIn(total.currency, total.todayInMinor)} · {S.todayOut}{' '}
-                {formatIn(total.currency, total.todayOutMinor)}
+                {S.rowCount}:{' '}
+                <bdi
+                  className="qy-cash__amount-text"
+                  dir="ltr"
+                  data-testid={`cashbook-count-${total.currency}`}
+                >
+                  {String(total.count)}
+                </bdi>
               </p>
             </article>
           ))}
@@ -200,7 +280,7 @@ export default function CashbookScreen() {
             onChange={(event) => set('category', event.target.value)}
           />
           <datalist id="cashbook-categories">
-            {categories.map((category) => (
+            {suggestions.map((category) => (
               <option key={category} value={category} />
             ))}
           </datalist>
@@ -248,10 +328,18 @@ export default function CashbookScreen() {
         )}
       </form>
 
+      <FiltersBar
+        filter={filter}
+        onChange={setFilter}
+        categories={categories}
+        currencies={bookCurrencies}
+        activeCount={activeCount}
+      />
+
       <h2 className="qy-cash__heading">{S.listTitle}</h2>
-      {readState === 'unreadable' ? null : feed.length === 0 ? (
+      {readState === 'unreadable' ? null : problemNote !== null ? null : feed.length === 0 ? (
         <p className="qy-muted" data-testid="cashbook-no-rows">
-          {S.empty}
+          {items.length === 0 ? S.empty : S.noMatches}
         </p>
       ) : (
         <div className="qy-cash__rows">
@@ -261,6 +349,7 @@ export default function CashbookScreen() {
               key={line.item.id}
               data-testid={`cashbook-row-${line.item.id}`}
               data-cancelled={line.item.cancelled}
+              data-source={line.item.source}
             >
               <span>{line.item.dateIso}</span>
               <span className="qy-cash__tag">{line.item.kind === 'INCOME' ? S.income : S.expense}</span>
@@ -279,7 +368,7 @@ export default function CashbookScreen() {
               {line.item.note === null ? null : <span className="qy-muted">{line.item.note}</span>}
               {line.item.cancelled ? (
                 <span className="qy-cash__tag">{S.cancelledRow}</span>
-              ) : (
+              ) : line.item.source === 'MANUAL' ? (
                 <span className="qy-cash__actions">
                   <button
                     type="button"
@@ -289,10 +378,55 @@ export default function CashbookScreen() {
                     {S.cancelRow}
                   </button>
                 </span>
+              ) : null}
+              {/* The ledger's caption takes a line of its own, under the row's facts: the amount is the one
+                  figure a merchant must read at a glance, so nothing is laid out beside it that could crowd it. */}
+              {line.item.source === 'MANUAL' ? null : (
+                <span className="qy-cash__row-source">
+                  <span
+                    className="qy-cash__tag qy-cash__tag--source"
+                    data-testid={`cashbook-source-${line.item.id}`}
+                  >
+                    {S.fromLedger}
+                    {line.item.reference === null ? '' : ' · ' + line.item.reference}
+                  </span>
+                </span>
               )}
             </article>
           ))}
         </div>
+      )}
+
+      <div className="qy-cash__export">
+        <button
+          type="button"
+          data-testid="cashbook-export"
+          aria-disabled={readState === 'unreadable'}
+          onClick={exportCsv}
+        >
+          {S.exportCsv}
+        </button>
+        {exportNote === null ? null : (
+          <p className="qy-cash__sub" role="status" data-testid="cashbook-export-note">
+            {exportNote}
+          </p>
+        )}
+      </div>
+
+      {readState === 'unreadable' || ledgerFailed ? null : bookCurrencies.length === 0 ? (
+        <p className="qy-muted" data-testid="cashbook-closing-no-currency">
+          {S.closingNoCurrency}
+        </p>
+      ) : (
+        <ClosingPanel
+          today={today}
+          defaultCurrency={closingCurrency}
+          currencies={bookCurrencies}
+          items={items}
+          closings={closings}
+          closeDay={closeDay}
+          reviseDay={reviseDay}
+        />
       )}
 
       {undoableId === null ? null : (

@@ -114,6 +114,8 @@
 .qy-cash__row-amount {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  /* The figure keeps its own width: it is never squeezed to make room for a tag beside it. */
+  flex: 0 0 auto;
 }
 
 .qy-cash__row-amount[data-kind='INCOME'] {
@@ -168,4 +170,104 @@
   border: 1px solid currentColor;
   border-radius: 999px;
   padding: 0 0.5rem;
+}
+
+/* The filters, the closing and the export.
+
+   Every control is a grid cell of at least 8rem that never grows past its column, so at 360px the panel is two
+   columns and nothing is cut off at the edge: a filter a merchant cannot reach is a filter that does not exist. */
+.qy-cash__filters {
+  border: 1px solid var(--qy-border, #d8dee6);
+  border-radius: 0.75rem;
+  padding: 0.5rem 1rem;
+  background: var(--qy-surface, #fff);
+}
+
+.qy-cash__filters-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.25rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.qy-cash__filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.qy-cash__filter-grid .qy-cash__field {
+  min-width: 0;
+}
+
+.qy-cash__field input,
+.qy-cash__field select {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 2.25rem;
+}
+
+.qy-cash__filter-reset {
+  display: flex;
+  align-items: flex-end;
+}
+
+.qy-cash__filter-reset button,
+.qy-cash__closing button,
+.qy-cash__export button {
+  min-height: 2.25rem;
+  padding: 0 0.9rem;
+  border-radius: 0.5rem;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.qy-cash__tag--source {
+  border-style: dashed;
+}
+
+/* The ledger's caption sits on a line of its own under the row's facts. A merchant reads the amount at a glance,
+   so the caption is never laid out beside it, at any width. */
+.qy-cash__row-source {
+  flex: 0 0 100%;
+  line-height: 1.4;
+}
+
+.qy-cash__export {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.qy-cash__closing {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  border: 1px solid var(--qy-border, #d8dee6);
+  border-radius: 0.75rem;
+  padding: 0.75rem 1rem;
+  background: var(--qy-surface, #fff);
+}
+
+.qy-cash__closing-blocked {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.qy-cash__closing-blockers {
+  margin: 0;
+  padding-inline-start: 1.2rem;
+  font-size: 0.95rem;
+}
+
+.qy-cash__closing-last {
+  border-inline-start: 3px solid var(--qy-border, #cbd2d9);
+  padding-inline-start: 0.6rem;
 }
