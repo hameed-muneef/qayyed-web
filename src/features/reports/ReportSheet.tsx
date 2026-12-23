@@ -24,6 +24,8 @@ export interface ReportCard {
 export interface ReportRow {
   readonly cells: readonly string[];
   readonly tone?: ReportTone;
+  /** The row's last cell is a word, not a state: it is written plainly instead of wearing a pill. */
+  readonly plain?: boolean;
 }
 
 export interface ReportSheetProps {
@@ -146,7 +148,9 @@ export function ReportTable({
                 {row.cells.map((cell, columnIndex) =>
                   columnIndex === last ? (
                     <td key={columnIndex}>
-                      {cell === '' ? null : (
+                      {cell === '' ? null : row.plain === true ? (
+                        <span className="qy-report__state">{cell}</span>
+                      ) : (
                         <span className="qy-report__chip" data-tone={row.tone ?? 'grey'}>
                           {cell}
                         </span>
@@ -202,7 +206,9 @@ export function ReportTable({
                 ),
               )}
             </dl>
-            {row.cells[row.cells.length - 1] === '' ? null : (
+            {row.cells[row.cells.length - 1] === '' ? null : row.plain === true ? (
+              <span className="qy-report__state">{row.cells[row.cells.length - 1]}</span>
+            ) : (
               <span className="qy-report__chip" data-tone={row.tone ?? 'grey'}>
                 {row.cells[row.cells.length - 1]}
               </span>

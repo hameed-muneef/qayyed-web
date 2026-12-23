@@ -9,6 +9,7 @@ import {
   paymentRemaining,
   statementOf,
 } from './selectors';
+import { statementReference } from './format';
 
 const entry = (
   over: Partial<LedgerEntry> & Pick<LedgerEntry, 'id' | 'type' | 'amountMinor'>,
@@ -157,5 +158,24 @@ describe('open debts and allocation remainders', () => {
     });
     const older = entry({ id: 'd0', type: 'DEBT', amountMinor: minor(500), entryDate: '2026-11-20' });
     expect(openDebts([debt, older, reversal], [], '2026-12-21').map((row) => row.entry.id)).toEqual(['d1']);
+  });
+});
+
+describe('the statement number', () => {
+  it('names one statement: the same sheet printed twice keeps its number', () => {
+    const period = '2026-12-01 — 2026-12-20';
+    expect(statementReference('party-nour', period, '2026-12-23')).toBe(
+      statementReference('party-nour', period, '2026-12-23'),
+    );
+  });
+  it('gives the same party another period its own number', () => {
+    expect(statementReference('party-nour', '2026-12-01 — 2026-12-20', '2026-12-23')).not.toBe(
+      statementReference('party-nour', '2026-11-01 — 2026-11-30', '2026-12-23'),
+    );
+  });
+  it('changes with the day it is issued on', () => {
+    expect(statementReference('party-nour', '2026-12-01 — 2026-12-20', '2026-12-23')).not.toBe(
+      statementReference('party-nour', '2026-12-01 — 2026-12-20', '2026-12-24'),
+    );
   });
 });

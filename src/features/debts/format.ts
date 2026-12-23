@@ -17,9 +17,15 @@ export function currencyLabel(code: string): string {
 }
 
 /** A statement's own reference: the year it was issued and a stable six digits taken from the party. */
-export function statementReference(partyId: string, issued: string): string {
+/**
+ * One statement's own number: the party, the period it covers and the day it was issued. Printing the same
+ * statement again gives the same number; the same party over another period is another statement, and another
+ * number. Nothing here is a running counter, so a sheet can be printed on two devices and still match.
+ */
+export function statementReference(partyId: string, period: string, issued: string): string {
+  const seed = partyId + '|' + period + '|' + issued;
   let hash = 0;
-  for (const character of partyId) hash = (hash * 31 + character.charCodeAt(0)) % 1000000;
+  for (const character of seed) hash = (hash * 31 + character.charCodeAt(0)) % 1000000;
   const year = issued.slice(0, 4);
   return 'S-' + year + '-' + String(hash).padStart(6, '0');
 }

@@ -37,6 +37,7 @@ export interface StatementFile {
   /** The code's own words: the reference, the issue date and the app, and nothing else. */
   readonly qrCaption: string;
   readonly partyName: string;
+  readonly customerLabel: string;
   readonly partyPhone: string | null;
   readonly phoneLabel: string;
   readonly periodLabel: string;
@@ -61,6 +62,7 @@ export interface StatementFile {
   readonly totals: readonly StatementTotal[];
   readonly pageLabel: string;
   readonly activeWord: string;
+  readonly totalWord: string;
   readonly footerLine: string;
   readonly signature: string;
 }
@@ -79,7 +81,8 @@ export function statementXlsx(file: StatementFile): Uint8Array {
 }
 
 export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
-  const facts: SheetFact[] = [];
+  // The customer opens the facts, the way the reference sheet sets them; the number follows the phone.
+  const facts: SheetFact[] = [{ label: file.customerLabel, value: file.partyName }];
   if (file.partyPhone !== null && file.partyPhone.trim() !== '') {
     facts.push({ label: file.phoneLabel, value: file.partyPhone });
   }
@@ -94,19 +97,23 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
       brand: file.shopName,
       brandLine: file.registry,
       title: file.heading,
-      subtitle: file.partyName,
+      subtitle: null,
       facts,
       qr: { payload: 'QAYYED|STATEMENT|' + file.reference + '|' + file.issued, caption: file.qrCaption },
     },
     { line: file.footerLine, pageLabel: file.pageLabel, signature: file.signature, issue: file.issued },
   );
 
+  // The currency's whole name is written beside every figure, smaller: the number is what the card is for.
+  const money = currencyLabel(file.totals[0]?.currency ?? 'YER');
+  const bare = (text: string): string => text.replace(' ' + money, '');
   const cards: SheetCard[] = [
-    { label: file.summaryLabels[0], value: file.summary.debt, accent: 'teal' },
-    { label: file.summaryLabels[1], value: file.summary.paid, accent: 'ink' },
+    { label: file.summaryLabels[0], value: bare(file.summary.debt), unit: money, accent: 'teal' },
+    { label: file.summaryLabels[1], value: bare(file.summary.paid), unit: money, accent: 'ink' },
     {
       label: file.summaryLabels[2],
-      value: file.summary.balance,
+      value: bare(file.summary.balance),
+      unit: money,
       accent: 'teal',
       chip:
         file.summary.state === ''
@@ -118,30 +125,38 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
 
   // The currency's whole name is long: it is written once, in the money columns' headings, and the cells keep
   // their figures alone.
-  const unit = file.totals[0] === undefined ? '' : currencyLabel(file.totals[0].currency);
   const columns: SheetColumn[] = [
-    { title: file.columns[0] ?? '', width: 60 },
-    { title: file.columns[1] ?? '', width: 64 },
-    { title: file.columns[2] ?? '', width: 180, align: 'right' },
-    { title: file.columns[3] ?? '', unit, width: 100 },
-    { title: file.columns[4] ?? '', unit, width: 100 },
-    { title: file.columns[5] ?? '', unit, width: 100 },
-    { title: file.columns[6] ?? '', unit, width: 110 },
-    { title: file.columns[7] ?? '', width: 80 },
+    { title: file.columns[0] ?? '', width: 58 },
+    { title: file.columns[1] ?? '', width: 62 },
+    { title: file.columns[2] ?? '', width: 200, align: 'right' },
+    { title: file.columns[3] ?? '', width: 96 },
+    { title: file.columns[4] ?? '', width: 96 },
+    { title: file.columns[5] ?? '', width: 96 },
+    { title: file.columns[6] ?? '', width: 106 },
+    { title: file.columns[7] ?? '', width: 72 },
   ];
-  const tones = file.rows.map((row) => ((row[7] ?? '') === file.activeWord ? 'ok' : 'grey') as 'ok' | 'grey');
-  sheet.table(columns, file.rows, tones);
+  // The currency rides with every figure, the way the reference sheet sets it; a normal row's state is a plain
+  // word, and only a row something happened to gets a pill.
+  const moneyColumns = new Set([3, 4, 5, 6]);
+  const rows = file.rows.map((row) =>
+    row.map((cell, index) => (cell === '' || !moneyColumns.has(index) ? cell : cell + ' ' + money)),
+  );
+  const tones = file.rows.map((row) => ((row[7] ?? '') === file.activeWord ? null : 'due') as 'due' | null);
+  const tail = 40 + (file.totals.length + (file.cancelledDebt > 0 ? 1 : 0) + (file.cancelledPayment > 0 ? 1 : 0)) * 28;
+  sheet.table(columns, rows, tones, tail + (file.reconciliation.length > 0 ? 34 : 0));
 
-  const figure = (text: string): string => text.replace(' ' + unit, '');
   const amount = (minor: number): string => formatIn(file.totals[0]?.currency ?? 'YER', Math.abs(minor) as Minor);
   const cancelled: SheetBand[] = [];
-  if (file.cancelledDebt > 0) cancelled.push({ label: file.cancelledDebtLabel, cells: { 5: amount(file.cancelledDebt) } });
+  if (file.cancelledDebt > 0) {
+    cancelled.push({ label: file.cancelledDebtLabel, cells: { 5: amount(file.cancelledDebt) + ' ' + money } });
+  }
   if (file.cancelledPayment > 0) {
-    cancelled.push({ label: file.cancelledPaymentLabel, cells: { 5: amount(file.cancelledPayment) } });
+    cancelled.push({ label: file.cancelledPaymentLabel, cells: { 5: amount(file.cancelledPayment) + ' ' + money } });
   }
   const bands: SheetBand[] = file.totals.map((total) => ({
     label: total.label,
-    cells: { 3: figure(total.debt), 4: figure(total.paid), 6: figure(total.balance) },
+    middle: file.totalWord,
+    cells: { 3: total.debt, 4: total.paid, 6: total.balance },
     chip: file.summary.state === '' ? undefined : { text: file.summary.state, tone: file.summary.stateTone },
   }));
   sheet.bands([...bands, ...cancelled]);

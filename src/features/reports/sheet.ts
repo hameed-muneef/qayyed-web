@@ -35,6 +35,8 @@ export const SHEET = {
   tealTint: [204, 251, 241],
   tealText: [15, 118, 110],
   footerGrey: [148, 163, 184],
+  cardBg: [240, 253, 250],
+  cardBorder: [204, 251, 241],
 } as const;
 
 type Colour = readonly [number, number, number];
@@ -47,7 +49,9 @@ export interface SheetFact {
 
 export interface SheetCard {
   readonly label: string;
+  /** The figure alone: the currency is drawn beside it, smaller, so the number stays the thing you read. */
   readonly value: string;
+  readonly unit?: string;
   readonly accent: 'ink' | 'teal';
   readonly chip?: { readonly text: string; readonly tone: Tone };
 }
@@ -63,6 +67,8 @@ export interface SheetColumn {
 
 export interface SheetBand {
   readonly label: string;
+  /** A word in the middle of the band: «الإجمالي الكلي» over the figures it belongs to. */
+  readonly middle?: string;
   readonly cells: Readonly<Record<number, string>>;
   readonly chip?: { readonly text: string; readonly tone: Tone };
 }
@@ -114,7 +120,7 @@ export class Sheet {
   private readonly header: SheetHeader;
   private readonly footerInfo: SheetFooter;
   private readonly margin = 36;
-  private readonly rowHeight = 22;
+  private readonly rowHeight = 26;
   private y = 0;
   private columns: readonly SheetColumn[] = [];
 
@@ -206,16 +212,47 @@ export class Sheet {
         }
       }
     }
+    if (qr.caption.trim() !== '') {
+      this.doc.setFont('NotoNaskh');
+      this.doc.setFontSize(6.5);
+      this.ink(SHEET.text2);
+      this.doc.text(shaped(qr.caption), x + size / 2, top + size + 9, { align: 'center' });
+    }
+  }
+
+  /**
+   * A cell that is a figure followed by the currency's whole name. The two are drawn in their own faces, the
+   * number in Latin and the name in Arabic, because the shaper reorders digits it meets.
+   */
+  private moneyCell(text: string, x: number, baseline: number, size: number, align: 'right' | 'center'): void {
+    const match = /^([\d][\d.,]*)\s+([\u0600-\u06FF].*)$/.exec(text);
+    if (match === null) {
+      this.doc.setFont(/[\u0600-\u06FF]/.test(text) ? 'NotoNaskh' : 'helvetica');
+      this.doc.setFontSize(size);
+      this.ink(SHEET.ink);
+      this.doc.text(/[\u0600-\u06FF]/.test(text) ? shaped(text) : text, x, baseline, { align });
+      return;
+    }
+    const [, figure = '', unit = ''] = match;
     this.doc.setFont('NotoNaskh');
-    this.doc.setFontSize(6.5);
-    this.ink(SHEET.text2);
-    this.doc.text(shaped(qr.caption), x + size / 2, top + size + 9, { align: 'center' });
+    this.doc.setFontSize(size);
+    const unitWidth = this.doc.getTextWidth(shaped(unit)) + 4;
+    this.doc.setFont('helvetica');
+    this.doc.setFontSize(size);
+    this.ink(SHEET.ink);
+    const figureWidth = this.doc.getTextWidth(figure);
+    const total = unitWidth + figureWidth;
+    // Right to left: the figure first, the currency's name in the space left of it.
+    const start = align === 'right' ? x - total : x - total / 2;
+    this.doc.text(figure, start + total, baseline, { align: 'right' });
+    this.doc.setFont('NotoNaskh');
+    this.doc.setFontSize(size);
+    this.doc.text(shaped(unit), start + unitWidth - 4, baseline, { align: 'right' });
   }
 
   /** The brand block on the right and the document's own identity on the left, then the cards. */
   start(cards: readonly SheetCard[]): void {
-    const { brand, brandLine, title, subtitle, facts, qr } = this.header;
-    if (qr !== undefined) this.drawQr(qr, this.margin, 34, 56);
+    const { brand, brandLine, title, subtitle, facts } = this.header;
     let brandLeft = this.right;
     if (this.logo !== null) {
       this.doc.addImage(this.logo, 'PNG', this.right - 40, 34, 40, 40);
@@ -260,37 +297,52 @@ export class Sheet {
 
   private drawCards(cards: readonly SheetCard[], top: number): number {
     if (cards.length === 0) return top;
-    const height = 50;
+    const height = 56;
     const gap = 12;
     const width = (this.usable - gap * (cards.length - 1)) / cards.length;
     cards.forEach((card, index) => {
       const left = this.right - width - index * (width + gap);
-      this.fill(SHEET.surface);
-      this.stroke(SHEET.border);
+      this.fill(SHEET.cardBg);
+      this.stroke(SHEET.cardBorder);
       this.doc.setLineWidth(0.8);
       this.doc.roundedRect(left, top, width, height, 8, 8, 'FD');
       this.doc.setFont('NotoNaskh');
       this.doc.setFontSize(8);
       this.ink(SHEET.text2);
-      this.doc.text(shaped(card.label), left + width - 12, top + 18, { align: 'right' });
+      this.doc.text(shaped(card.label), left + width - 12, top + 17, { align: 'right' });
+
+      // The figure in its own face, the currency's whole name smaller to its left: a card reads as one number.
+      const unit = card.unit === undefined ? '' : card.unit;
       this.doc.setFont('NotoNaskh');
-      this.doc.setFontSize(14);
+      this.doc.setFontSize(8.5);
+      const unitWidth = unit === '' ? 0 : this.doc.getTextWidth(shaped(unit)) + 5;
+      this.doc.setFont('helvetica');
+      this.doc.setFontSize(17);
+      const figureWidth = this.doc.getTextWidth(card.value);
+      const right = left + width - 12;
       this.ink(card.accent === 'teal' ? SHEET.primary : SHEET.ink);
-      this.doc.text(shaped(card.value), left + width - 12, top + 40, { align: 'right' });
+      this.doc.text(card.value, right - unitWidth, top + 40, { align: 'right' });
+      if (unit !== '') {
+        this.doc.setFont('NotoNaskh');
+        this.doc.setFontSize(8.5);
+        this.doc.text(shaped(unit), right, top + 40, { align: 'right' });
+      }
+
       if (card.chip !== undefined) {
         const tone = TONES[card.chip.tone];
         this.doc.setFont('NotoNaskh');
         this.doc.setFontSize(7.5);
         const label = shaped(card.chip.text);
         const chipWidth = this.doc.getTextWidth(label) + 14;
-        const chipLeft = left + width - 12 - chipWidth;
+        const chipLeft = left + (width - chipWidth) / 2;
         this.fill(tone.bg);
         this.stroke(tone.bordered ? SHEET.border : tone.bg);
         this.doc.setLineWidth(0.7);
-        this.doc.roundedRect(chipLeft, top + 44, chipWidth, 14, 7, 7, 'FD');
+        this.doc.roundedRect(chipLeft, top + 46, chipWidth, 13, 6.5, 6.5, 'FD');
         this.ink(tone.fg);
-        this.doc.text(label, chipLeft + chipWidth / 2, top + 54, { align: 'center' });
+        this.doc.text(label, chipLeft + chipWidth / 2, top + 55.5, { align: 'center' });
       }
+      void figureWidth;
     });
     return top + height + 14;
   }
@@ -327,56 +379,6 @@ export class Sheet {
     this.doc.text(label, centre, top + 16, { align: 'center' });
   }
 
-  table(columns: readonly SheetColumn[], rows: readonly (readonly string[])[], tones: readonly (Tone | null)[]): void {
-    this.columns = columns;
-    this.tableHead();
-    rows.forEach((row, index) => {
-      if (this.y + this.rowHeight > this.height - this.margin - 76) {
-        this.doc.addPage();
-        this.start([]);
-        this.tableHead();
-      }
-      if (index % 2 === 1) {
-        this.fill(SHEET.rowAlt);
-        this.doc.rect(this.margin, this.y, this.usable, this.rowHeight, 'F');
-      }
-      const boxes = this.columnBoxes(columns);
-      const centres = boxes.map((box) => box.centre);
-      const baseline = this.y + 15;
-      row.forEach((text, columnIndex) => {
-        const column = columns[columnIndex];
-        if (column === undefined) return;
-        if (column.align === 'right') {
-          const box = boxes[columnIndex];
-          this.doc.setFont('NotoNaskh');
-          this.doc.setFontSize(9);
-          this.ink(SHEET.ink);
-          this.doc.text(shaped(text), (box?.left ?? 0) + (box?.width ?? 0) - 10, baseline, { align: 'right' });
-          return;
-        }
-        if (!/[\u0600-\u06FF]/.test(text)) {
-          this.doc.setFont('helvetica');
-          this.doc.setFontSize(9);
-          this.ink(SHEET.ink);
-          this.doc.text(text, centres[columnIndex] ?? 0, baseline, { align: 'center' });
-          return;
-        }
-        this.doc.setFont('NotoNaskh');
-        this.doc.setFontSize(9);
-        this.ink(SHEET.text2);
-        this.doc.text(shaped(text), centres[columnIndex] ?? 0, baseline, { align: 'center' });
-      });
-      const tone = tones[index] ?? null;
-      const state = row[columns.length - 1] ?? '';
-      // A row with no state word (the opening balance, a heading row) gets no pill: an empty one reads as a gap.
-      if (tone !== null && state.trim() !== '') this.pill(state, centres[columns.length - 1] ?? 0, this.y, tone);
-      this.stroke(SHEET.border);
-      this.doc.setLineWidth(0.6);
-      this.doc.line(this.margin, this.y + this.rowHeight, this.right, this.y + this.rowHeight);
-      this.y += this.rowHeight;
-    });
-  }
-
   private tableHead(): void {
     const tall = this.columns.some((column) => column.unit !== undefined);
     const height = tall ? 32 : 26;
@@ -399,7 +401,69 @@ export class Sheet {
     this.y += height;
   }
 
-  /** A band under the table: the closing figures, in the same columns as the rows above them. */
+  /**
+   * `reserve` is the room the caller still needs under the last row: its bands, its reference box and the
+   * footer. A sheet that ends in more of them says so, instead of letting them spill onto a page of their own.
+   */
+  table(
+    columns: readonly SheetColumn[],
+    rows: readonly (readonly string[])[],
+    tones: readonly (Tone | null)[],
+    reserve = 76,
+  ): void {
+    this.columns = columns;
+    this.tableHead();
+    // A statement that ends on this page keeps the room its bands need; a long one only has to clear the footer,
+    // and its bands open the page they land on.
+    const fits = rows.length * this.rowHeight <= this.height - this.margin - reserve - this.y;
+    const keep = fits ? 0 : 44;
+    rows.forEach((row, index) => {
+      if (this.y + this.rowHeight > this.height - this.margin - keep) {
+        this.doc.addPage();
+        this.start([]);
+        this.tableHead();
+      }
+      if (index % 2 === 1) {
+        this.fill(SHEET.rowAlt);
+        this.doc.rect(this.margin, this.y, this.usable, this.rowHeight, 'F');
+      }
+      const boxes = this.columnBoxes(columns);
+      const centres = boxes.map((box) => box.centre);
+      const baseline = this.y + 15;
+      row.forEach((text, columnIndex) => {
+        const column = columns[columnIndex];
+        if (column === undefined) return;
+        const box = boxes[columnIndex];
+        if (column.align === 'right') {
+          this.doc.setFont('NotoNaskh');
+          this.doc.setFontSize(9);
+          this.ink(SHEET.ink);
+          this.doc.text(shaped(text), (box?.left ?? 0) + (box?.width ?? 0) - 10, baseline, { align: 'right' });
+          return;
+        }
+        if (columnIndex === columns.length - 1) {
+          // The state word is plain unless something happened to the row: a page of green pills says nothing.
+          const tone = tones[index] ?? null;
+          if (tone === null || text.trim() === '') {
+            this.doc.setFont('NotoNaskh');
+            this.doc.setFontSize(9);
+            this.ink(SHEET.text2);
+            this.doc.text(shaped(text), box?.centre ?? 0, baseline, { align: 'center' });
+          }
+          return;
+        }
+        this.moneyCell(text, box?.centre ?? 0, baseline, 9, 'center');
+      });
+      this.stroke(SHEET.border);
+      this.doc.setLineWidth(0.5);
+      this.doc.line(this.margin, this.y + this.rowHeight, this.right, this.y + this.rowHeight);
+      this.y += this.rowHeight;
+      const tone = tones[index] ?? null;
+      const state = row[columns.length - 1] ?? '';
+      if (tone !== null && state.trim() !== '') this.pill(state, centres[columns.length - 1] ?? 0, this.y - this.rowHeight, tone);
+    });
+  }
+
   bands(bands: readonly SheetBand[]): void {
     const centres = this.columnCentres(this.columns);
     bands.forEach((band) => {
@@ -410,14 +474,13 @@ export class Sheet {
       this.doc.roundedRect(this.margin, this.y, this.usable, 26, 6, 6, 'FD');
       this.ink(SHEET.ink);
       this.strong(shaped(band.label), this.right - 14, this.y + 18, 10, 'right');
+      if (band.middle !== undefined && band.middle.trim() !== '') {
+        this.strong(shaped(band.middle), centres[2] ?? 0, this.y + 18, 10, 'center');
+      }
       for (const key of Object.keys(band.cells)) {
         const index = Number(key);
         const text = band.cells[index] ?? '';
-        const arabic = /[\u0600-\u06FF]/.test(text);
-        this.doc.setFont(arabic ? 'NotoNaskh' : 'helvetica');
-        this.doc.setFontSize(index === 5 ? 11.5 : 10);
-        this.ink(SHEET.ink);
-        this.doc.text(arabic ? shaped(text) : text, centres[index] ?? 0, this.y + 18, { align: 'center' });
+        this.moneyCell(text, centres[index] ?? 0, this.y + 18, index === 5 ? 11.5 : 10, 'center');
       }
       if (band.chip !== undefined) {
         this.pill(band.chip.text, centres[this.columns.length - 1] ?? 0, this.y + 4, band.chip.tone);
@@ -471,7 +534,8 @@ export class Sheet {
       widths.reduce((sum, width) => sum + width, 0) + gap * (lines.length - 1) + 28 <= this.usable;
     const height = sideBySide ? 24 : 12 + lines.length * 13;
     // The box never runs off the page: it moves to a fresh sheet with the header, the way a table does.
-    if (this.y + 10 + height > this.height - this.margin - 30) {
+    // The footer rule is the floor, not the margin: the box may sit close to it, it may not cross it.
+    if (this.y + 10 + height > this.height - 38) {
       this.doc.addPage();
       this.start([]);
     }
@@ -481,17 +545,19 @@ export class Sheet {
     this.y += 8;
     this.fill(SHEET.infoBg);
     this.stroke(SHEET.infoBg);
-    this.doc.roundedRect(this.right - width, this.y, width, height, 6, 6, 'F');
+    // The box sits on the left, away from the corner the reference code owns.
+    const boxLeft = this.margin;
+    this.doc.roundedRect(boxLeft, this.y, width, height, 6, 6, 'F');
     this.ink(SHEET.primary);
     if (sideBySide) {
-      let cursor = this.right - 14;
+      let cursor = boxLeft + width - 14;
       lines.forEach((item, index) => {
         this.pair(item.label, item.value, cursor, this.y + 7, 9);
         cursor -= (widths[index] ?? 0) + gap;
       });
     } else {
       lines.forEach((item, index) => {
-        this.pair(item.label, item.value, this.right - 14, this.y + 2 + index * 13, 9);
+        this.pair(item.label, item.value, boxLeft + width - 14, this.y + 2 + index * 13, 9);
       });
     }
     this.y += height;
@@ -540,8 +606,8 @@ export class Sheet {
       this.doc.setFont('helvetica');
       this.doc.text(numbers, cursor, baseline, { align: 'right' });
 
-      // Right: the issue date, so a loose page can still be dated.
-      this.doc.text(this.footerInfo.issue, this.right, baseline, { align: 'right' });
+      // Right: the reference code, in the corner a scanner finds it, so a printed page can be traced back.
+      if (this.header.qr !== undefined) this.drawQr(this.header.qr, this.right - 50, this.height - 56, 44);
     }
     return new Uint8Array(this.doc.output('arraybuffer') as ArrayBuffer);
   }

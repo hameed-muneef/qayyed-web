@@ -35,6 +35,8 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
   const [refusal, setRefusal] = useState<RefusalCode | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  // The sheet covers the period the reader picked on screen: the export must not quietly print a different one.
+  const [sheetPeriod, setSheetPeriod] = useState<'all' | 'month'>('all');
   const business = useStored(businessStore);
 
   const allocations = useStored(allocationsStore);
@@ -72,7 +74,28 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       S.stmt.colRunning,
       S.stmt.colBalanceWord,
     ];
-    const rows = statementOf(entries, partyId);
+    const everything = statementOf(entries, partyId);
+    const month = todayIso().slice(0, 7);
+    const rows =
+      sheetPeriod === 'all' ? everything : everything.filter((row) => row.entry.entryDate.startsWith(month));
+    // What the account stood at when the period opened: the balance of the last row before it, in that currency.
+    const openingFor = (currency: string): number => {
+      const first = rows.find((row) => row.entry.currency === currency);
+      if (first === undefined) return 0;
+      for (let index = everything.indexOf(first) - 1; index >= 0; index -= 1) {
+        const previous = everything[index];
+        if (previous !== undefined && previous.entry.currency === currency) return previous.balance;
+      }
+      return 0;
+    };
+    // And where it stood when the period closed, which is the figure the sheet is about.
+    const closingFor = (currency: string): number => {
+      for (let index = rows.length - 1; index >= 0; index -= 1) {
+        const row = rows[index];
+        if (row !== undefined && row.entry.currency === currency) return row.balance;
+      }
+      return openingFor(currency);
+    };
     // A cell carries the figure; the currency's whole name sits once, in the column's heading.
     const figure = (currency: string, amount: number): string => formatIn(currency, Math.abs(amount) as Minor);
     const money = (currency: string, amount: number): string =>
@@ -88,7 +111,7 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
         if (row.entry.type === 'DEBT') debt += row.entry.amountMinor;
         if (row.entry.type === 'PAYMENT') paid += row.entry.amountMinor;
       }
-      const balance = balances.find((row) => row.currency === currency)?.balance ?? 0;
+      const balance = closingFor(currency);
       return {
         currency,
         label: S.stmt.balanceNow,
@@ -102,11 +125,12 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       dates.length === 0
         ? S.stmt.periodAll
         : (dates[0] ?? '') + ' — ' + (dates[dates.length - 1] ?? '');
+    const issued = todayIso();
     const headCurrency = totals[0]?.currency ?? 'YER';
     const headPaid = preview.find((row) => row.currency === headCurrency)?.paid ?? 0;
     const headDebt = preview.find((row) => row.currency === headCurrency)?.debt ?? 0;
-    const headBalance = balances.find((row) => row.currency === headCurrency)?.balance ?? 0;
-    const headSide = balances.find((row) => row.currency === headCurrency)?.side ?? 'RECEIVABLE';
+    const headBalance = closingFor(headCurrency);
+    const headSide = headBalance > 0 ? 'RECEIVABLE' : headBalance < 0 ? 'PAYABLE' : 'RECEIVABLE';
     // What a cancellation took away, split by what it took: a cancelled debt and a cancelled payment are two
     // different facts, and a reader adding one column would count both rows of the same pair twice.
     const cancelledByType = (type: 'DEBT' | 'PAYMENT'): number => {
@@ -122,21 +146,26 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
     const cancelledMinor = cancelledByType('DEBT') + cancelledByType('PAYMENT');
     // The account as it stood before the first entry on the sheet. The sheet lists every entry from the start,
     // so this is zero unless the book itself began with a balance; the reconciliation names it either way.
-    const openingMinor = 0;
+    const openingMinor = openingFor(headCurrency);
     return {
       heading: S.statementTitle,
-      reference: statementReference(partyId, todayIso()),
+      reference: statementReference(partyId, period, issued),
       referenceLabel: S.stmt.referenceLabel,
       qrCaption: S.stmt.qrCaption,
+      customerLabel: S.stmt.customerLabel,
+      totalWord: S.stmt.totalWord,
       shopName: business.name === '' ? S.title : business.name,
-      registry: business.registry ?? null,
+      registry:
+        business.registry === undefined || business.registry === ''
+          ? null
+          : 'السجل التجاري: ' + business.registry,
       partyName: party?.name ?? '',
       partyPhone: party?.phone ?? null,
       phoneLabel: S.phoneLabel,
       periodLabel: S.period,
       period,
       issuedLabel: S.stmt.issuedOn,
-      issued: todayIso(),
+      issued,
       columns,
       cancelled: cancelledMinor,
       cancelledDebt: cancelledByType('DEBT'),
@@ -421,7 +450,7 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
             {S.exportOpen}
           </button>
         </div>
-        <StatementTable party={party} entries={entries} />
+        <StatementTable party={party} entries={entries} period={sheetPeriod} onPeriod={setSheetPeriod} />
       </section>
 
       {exporting ? (
@@ -435,7 +464,12 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
           <div className="qy-sheet__panel">
             <div className="qy-sheet__head">
               <h2 className="qy-card__title">{S.exportTitle}</h2>
-              <button type="button" className="qy-btn qy-btn--ghost" onClick={() => setExporting(false)}>
+              <button
+                type="button"
+                className="qy-btn qy-btn--ghost"
+                data-testid="party-export-close"
+                onClick={() => setExporting(false)}
+              >
                 {S.exportClose}
               </button>
             </div>

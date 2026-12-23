@@ -129,6 +129,11 @@
   color: var(--qy-primary);
 }
 
+.qy-report__state {
+  font-size: 0.72rem;
+  color: var(--qy-text-2);
+}
+
 .qy-report__chip {
   display: inline-block;
   border-radius: 999px;
@@ -242,6 +247,9 @@
   text-align: center;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  /* A date or a reference is Latin: it keeps its own direction inside an Arabic row, so the hyphen never moves. */
+  direction: ltr;
+  unicode-bidi: isolate;
 }
 
 .qy-report__table tfoot td {
@@ -346,7 +354,12 @@
 }
 
 /* A state chip is a badge, not a bar: it stays the width of its own words. */
-.qy-report__item .qy-report__chip {
+.qy-report__item .qy-report__state {
+  font-size: 0.72rem;
+  color: var(--qy-text-2);
+}
+
+.qy-report__chip {
   justify-self: start;
   align-self: start;
 }
@@ -361,10 +374,24 @@
   }
 }
 
+@page {
+  size: A4 landscape;
+  margin: 10mm;
+}
+
 @media print {
   .qy-report {
     border: 0;
     padding: 0;
+    /* The sheet's pale washes are the report: keep them instead of letting the browser drop the background. */
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .qy-report__card,
+  .qy-report__band,
+  .qy-report__info {
+    break-inside: avoid;
   }
 
   .qy-report__actions {

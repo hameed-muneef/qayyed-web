@@ -25,6 +25,9 @@ import { ReportSheet, type ReportRow } from '../reports/ReportSheet';
 interface Props {
   readonly party: Party;
   readonly entries: readonly LedgerEntry[];
+  /** The period the sheet covers: the reader's choice on screen is the one the export prints. */
+  readonly period: Period;
+  readonly onPeriod: (period: Period) => void;
 }
 
 type Period = 'month' | 'all';
@@ -44,7 +47,7 @@ function rowLabel(
     : S.typeReversal + ' ' + word + ' ' + formatDay(target?.entryDate ?? '');
 }
 
-export function StatementTable({ party, entries }: Props) {
+export function StatementTable({ party, entries, period, onPeriod }: Props) {
   // Whose book this statement belongs to. The words follow it; the columns do not, because they are the
   // document's own headers in both books.
   const words = statementWords(useMode() === 'personal');
@@ -57,7 +60,7 @@ export function StatementTable({ party, entries }: Props) {
   }, [statement]);
 
   const [currency, setCurrency] = useState<string>(currencies[0] ?? '');
-  const [period, setPeriod] = useState<Period>('all');
+
   const active = currencies.includes(currency) ? currency : (currencies[0] ?? '');
 
   const month = new Date().toISOString().slice(0, 7);
@@ -107,8 +110,8 @@ export function StatementTable({ party, entries }: Props) {
   // The account as it stood before the first row on the sheet, so the running column has a starting point the
   // reader can check the first figure against.
   const openingRow: ReportRow = {
-    cells: ['', '', S.stmt.carriedBalance, '', '', '', formatIn(active, opening), ''],
-    tone: 'grey',
+    cells: ['', '', S.stmt.carriedBalance, '', '', '', money(opening), ''],
+    plain: true,
   };
 
   const reportRows: ReportRow[] = rows.map((row) => {
@@ -119,19 +122,21 @@ export function StatementTable({ party, entries }: Props) {
     const kind = rowLabel(row, entries, words);
     // A cancelled entry and the reversal that cancels it carry their money in the cancelled column, so the
     // running balance never moves by an amount the reader cannot see.
-    const cancelledAmount = row.reversed || entry.type === 'REVERSAL' ? formatIn(entry.currency, entry.amountMinor) : '';
+    const cancelledAmount =
+      row.reversed || entry.type === 'REVERSAL' ? formatIn(entry.currency, entry.amountMinor) + ' ' + currencyLabel(entry.currency) : '';
     return {
       cells: [
         formatDay(entry.entryDate),
         entry.reference,
         note === '' ? kind : kind + ' · ' + note,
-        isDebt ? formatIn(entry.currency, entry.amountMinor) : '',
-        isPayment ? formatIn(entry.currency, entry.amountMinor) : '',
+        isDebt ? formatIn(entry.currency, entry.amountMinor) + ' ' + currencyLabel(entry.currency) : '',
+        isPayment ? formatIn(entry.currency, entry.amountMinor) + ' ' + currencyLabel(entry.currency) : '',
         cancelledAmount,
-        formatIn(entry.currency, row.balance),
+        formatIn(entry.currency, row.balance) + ' ' + currencyLabel(entry.currency),
         row.reversed || entry.type === 'REVERSAL' ? S.rowCancelled : S.rowActive,
       ],
       tone: row.reversed || entry.type === 'REVERSAL' ? 'grey' : 'ok',
+      plain: !(row.reversed || entry.type === 'REVERSAL'),
     };
   });
 
@@ -150,7 +155,7 @@ export function StatementTable({ party, entries }: Props) {
               type="button"
               className="qy-chip qy-chip--pick"
               aria-pressed={period === item.id}
-              onClick={() => setPeriod(item.id)}
+              onClick={() => onPeriod(item.id)}
             >
               {item.label}
             </button>
@@ -183,10 +188,11 @@ export function StatementTable({ party, entries }: Props) {
             : 'السجل التجاري: ' + business.registry
         }
         title={S.statementTitle}
-        subtitle={party.name}
+        subtitle={null}
         facts={[
-          { label: S.stmt.referenceLabel, value: statementReference(party.id, todayIso()) },
+          { label: S.stmt.customerLabel, value: party.name },
           ...(party.phone === null ? [] : [{ label: S.phoneLabel, value: party.phone }]),
+          { label: S.stmt.referenceLabel, value: statementReference(party.id, periodText, todayIso()) },
           { label: S.period, value: periodText },
           { label: S.stmt.issuedOn, value: formatDay(todayIso()) },
         ]}
@@ -210,7 +216,7 @@ export function StatementTable({ party, entries }: Props) {
         totals={{
           label: S.stmt.closing,
           span: 3,
-          cells: [formatIn(active, debt), formatIn(active, paid), '', formatIn(active, closing)],
+          cells: [money(debt), money(paid), '', money(closing)],
           chip,
         }}
         info={
