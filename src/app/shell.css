@@ -169,6 +169,8 @@
   display: grid;
   place-items: center;
   width: 3rem;
+  /* At a doubled root font size the pill must not grow wider than its own column. */
+  max-width: 100%;
   height: 1.75rem;
   flex: none;
   border-radius: var(--qy-r-pill);

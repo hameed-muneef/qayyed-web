@@ -144,6 +144,8 @@ strong {
 }
 
 .qy-code {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   font-family: var(--qy-font-mono);
   font-size: 0.9em;
   direction: ltr;

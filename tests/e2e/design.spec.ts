@@ -13,6 +13,8 @@ async function overflow(page: Page): Promise<{ scrollWidth: number; clientWidth:
     let widest = '';
     let widestRight = 0;
     for (const el of Array.from(document.body.querySelectorAll('*'))) {
+      // The skip link parks itself off-screen on purpose; it is not a layout overflow.
+      if (el.classList.contains('qy-skip')) continue;
       const rect = el.getBoundingClientRect();
       if (rect.width === 0) continue;
       const over = Math.max(rect.right - window.innerWidth, -rect.left);
@@ -89,20 +91,23 @@ test.describe('the shell', () => {
 
   test('the theme is applied from the token set, in both directions', async ({ page }) => {
     await page.goto('/#/settings');
+    // The canvas colour is a gradient, so the token itself is what changes, not background-color.
     const read = () =>
       page.evaluate(() => ({
         theme: document.documentElement.getAttribute('data-theme'),
-        bg: getComputedStyle(document.body).backgroundColor,
+        bg: getComputedStyle(document.documentElement).getPropertyValue('--qy-bg').trim(),
       }));
 
     await page.getByTestId('theme-card').getByRole('button', { name: 'فاتح' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    const light = await read();
     await expect(page.getByTestId('theme-resolved')).toHaveText('فاتح');
 
     await page.getByTestId('theme-card').getByRole('button', { name: 'داكن' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await expect(page.getByTestId('theme-resolved')).toHaveText('داكن');
     const dark = await read();
-    expect(dark.bg).not.toBe('rgba(0, 0, 0, 0)');
+    expect(dark.bg).not.toBe('');
+    expect(dark.bg).not.toBe(light.bg);
   });
 });
