@@ -6,7 +6,7 @@ import { newId } from '../../lib/ids';
 import { cashbookStore, toCashItem, type CashRow } from './store';
 import { rememberCurrency } from './currency';
 import { mergeFeed, readDraft, type DraftInput, type DraftResult } from './selectors';
-import { readLedgerItems } from './ledgerRows';
+import { readLedgerItems, type LedgerRead } from './ledgerRows';
 import { closingsStore, recordClosing, reviseClosing, type CloseOutcome, type DailyClosing } from './closing';
 
 /** How long the undo offer stands after a cancel. The original app gives the same ten seconds. */
@@ -29,6 +29,8 @@ export interface CashbookApi {
   readonly readState: StoreReadState;
   /** The row whose cancel can still be undone, or null once the window has passed or it was undone. */
   readonly undoableId: string | null;
+  /** True when the ledger could not be read at all: its payments are missing from the rows and from every figure. */
+  readonly ledgerFailed: boolean;
   readonly closings: readonly DailyClosing[];
   add(input: DraftInput): DraftResult;
   cancel(id: string): void;
@@ -42,7 +44,7 @@ export function useCashbook(): CashbookApi {
   const [rows, setRows] = useState<readonly CashRow[]>(() => cashbookStore.get());
   const [readState, setReadState] = useState<StoreReadState>(() => cashbookStore.readState());
   const [closings, setClosings] = useState<readonly DailyClosing[]>(() => closingsStore.get());
-  const [ledger, setLedger] = useState<readonly CashItem[]>(() => readLedgerItems());
+  const [ledger, setLedger] = useState<LedgerRead>(() => readLedgerItems());
   const [undoableId, setUndoableId] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -94,7 +96,7 @@ export function useCashbook(): CashbookApi {
 
   const today = todayIso();
 
-  const items = useMemo(() => mergeFeed(rows.map(toCashItem), ledger), [rows, ledger]);
+  const items = useMemo(() => mergeFeed(rows.map(toCashItem), ledger.items), [rows, ledger]);
 
   const add = useCallback((input: DraftInput): DraftResult => {
     const result = readDraft(input, todayIso());
@@ -183,6 +185,7 @@ export function useCashbook(): CashbookApi {
     today,
     readState,
     undoableId,
+    ledgerFailed: ledger.failed,
     closings,
     add,
     cancel,

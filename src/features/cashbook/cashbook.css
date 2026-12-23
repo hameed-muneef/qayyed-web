@@ -114,6 +114,8 @@
 .qy-cash__row-amount {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  /* The figure keeps its own width: it is never squeezed to make room for a tag beside it. */
+  flex: 0 0 auto;
 }
 
 .qy-cash__row-amount[data-kind='INCOME'] {
@@ -227,6 +229,13 @@
 
 .qy-cash__tag--source {
   border-style: dashed;
+}
+
+/* The ledger's caption sits on a line of its own under the row's facts. A merchant reads the amount at a glance,
+   so the caption is never laid out beside it, at any width. */
+.qy-cash__row-source {
+  flex: 0 0 100%;
+  line-height: 1.4;
 }
 
 .qy-cash__export {

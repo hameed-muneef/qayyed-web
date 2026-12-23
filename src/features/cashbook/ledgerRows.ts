@@ -65,12 +65,28 @@ export function ledgerItems(
   return rows;
 }
 
+/** What a read of the ledger found: its rows, or the fact that the read itself failed. */
+export interface LedgerRead {
+  readonly items: readonly CashItem[];
+  /** True only when the read threw. An interface that returns an empty list is read as an empty list, not guessed. */
+  readonly failed: boolean;
+}
+
 /**
  * The rows the screen shows, read from the ledger as it is now.
  *
  * Archived parties are included: a payment to a party the merchant archived still belongs to the day it was
  * taken, and a row with no name would be a row he cannot place.
+ *
+ * A read that throws is reported as failed rather than shown as no payments: the cashbook then shows its own rows
+ * and says the ledger could not be read, because a zero standing in for a damaged ledger is the one figure a
+ * merchant would act on. `debts/public.ts` exposes no read state yet (see README), so an interface that answers
+ * with an empty list is taken at its word, not second-guessed.
  */
-export function readLedgerItems(mode: Mode = LEDGER_MODE): readonly CashItem[] {
-  return ledgerItems(readEntries(), readParties(true), mode);
+export function readLedgerItems(mode: Mode = LEDGER_MODE): LedgerRead {
+  try {
+    return { items: ledgerItems(readEntries(), readParties(true), mode), failed: false };
+  } catch {
+    return { items: [], failed: true };
+  }
 }

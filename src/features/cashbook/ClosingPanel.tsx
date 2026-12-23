@@ -164,6 +164,20 @@ export function ClosingPanel({
         )}
       </div>
 
+      <p className="qy-cash__sub" data-testid="cashbook-closing-all-cash">
+        {S.closingAllCash}
+      </p>
+
+      {figures.nonCashRows === 0 ? null : (
+        <p className="qy-cash__sub" data-testid="cashbook-closing-noncash">
+          {S.closingNonCash}:{' '}
+          <bdi className="qy-cash__amount-text" dir="ltr">
+            {formatIn(currency, figures.nonCashMinor)}
+          </bdi>{' '}
+          <span className="qy-cash__tag">{String(figures.nonCashRows)}</span>
+        </p>
+      )}
+
       {previewDifference === null ? null : (
         <p className="qy-cash__sub" data-testid="cashbook-closing-preview">
           {S.closingDifference}:{' '}

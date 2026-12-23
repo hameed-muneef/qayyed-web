@@ -37,6 +37,18 @@ import { defineStore } from '../../lib/storage';
 
 export type ClosingStatus = 'BALANCED' | 'SHORTAGE' | 'SURPLUS';
 
+/**
+ * How a row was paid, as far as the drawer is concerned: cash moves it, a transfer or a card does not.
+ *
+ * The ledger entry and the typed cash row both carry no payment method today (see the README's gaps), so this is an
+ * input the closing takes rather than a field it reads. Until it arrives, every row counts as cash, which is the
+ * only reading that never invents a method, and the screen says so.
+ */
+export type PaymentMethod = 'cash' | 'non-cash';
+
+/** Every row is cash: the default until a payment method exists on the rows. */
+export const ALL_CASH: (item: CashItem) => PaymentMethod = () => 'cash';
+
 /** One closing of one day: what was expected, what was counted, and what the merchant said about it. */
 export interface ClosingRevision {
   /** 1 for the first closing of the day, then 2, 3 ... for each correction. */
@@ -75,6 +87,9 @@ export interface DayFigures {
   readonly expectedMinor: Minor;
   /** How many live rows of that day the figures came from. */
   readonly rows: number;
+  /** The day's non-cash rows, net. They are in the feed and out of the drawer, so they are reported, not hidden. */
+  readonly nonCashMinor: Minor;
+  readonly nonCashRows: number;
 }
 
 export type CloseRefusal =
@@ -93,20 +108,34 @@ function signed(item: CashItem): Minor {
  * Rows dated after the day are ignored: they cannot be in the drawer on a day that has not happened yet, and a
  * closing is about one day's cash, not about the book as a whole.
  */
-export function figuresFor(items: readonly CashItem[], day: string, currency: string): DayFigures {
+export function figuresFor(
+  items: readonly CashItem[],
+  day: string,
+  currency: string,
+  methodOf: (item: CashItem) => PaymentMethod = ALL_CASH,
+): DayFigures {
   let opening: Minor = 0 as Minor;
   let income: Minor = 0 as Minor;
   let expense: Minor = 0 as Minor;
   let collections: Minor = 0 as Minor;
   let supplierPayments: Minor = 0 as Minor;
+  let nonCash: Minor = 0 as Minor;
+  let nonCashRows = 0;
   let rows = 0;
 
   for (const item of items) {
     if (item.cancelled) continue;
     if (item.currency !== currency) continue;
     if (item.dateIso > day) continue;
+    // A transfer or a card payment is in the book but not in the drawer: it never moves the expected figure.
+    const nonCashRow = methodOf(item) === 'non-cash';
     if (item.dateIso < day) {
-      opening = addAmounts(opening, signed(item));
+      if (!nonCashRow) opening = addAmounts(opening, signed(item));
+      continue;
+    }
+    if (nonCashRow) {
+      nonCash = addAmounts(nonCash, signed(item));
+      nonCashRows += 1;
       continue;
     }
     rows += 1;
@@ -130,6 +159,8 @@ export function figuresFor(items: readonly CashItem[], day: string, currency: st
     supplierPaymentsMinor: supplierPayments,
     expectedMinor: expected,
     rows,
+    nonCashMinor: nonCash,
+    nonCashRows,
   };
 }
 
@@ -240,6 +271,8 @@ export interface CloseInput {
   readonly items: readonly CashItem[];
   readonly today: string;
   readonly now?: number;
+  /** How each row was paid. Omitted means every row is cash (see PaymentMethod). */
+  readonly methodOf?: (item: CashItem) => PaymentMethod;
 }
 
 export interface ReviseInput extends CloseInput {
@@ -313,7 +346,7 @@ export function recordClosing(input: CloseInput): CloseOutcome {
   const counted = readCounted(input.currency, input.countedText);
   if (counted === null) return { ok: false, reason: 'counted' };
 
-  const figures = figuresFor(input.items, day, input.currency);
+  const figures = figuresFor(input.items, day, input.currency, input.methodOf);
   const revision = revisionOf(figures, counted, input, 1, null);
   const next = withRevision(closingsStore.get(), day, input.currency, revision);
   closingsStore.set(next);
@@ -342,7 +375,7 @@ export function reviseClosing(input: ReviseInput): CloseOutcome {
 
   const last = existing.revisions[existing.revisions.length - 1];
   const revisionNumber = (last?.revision ?? 0) + 1;
-  const figures = figuresFor(input.items, day, input.currency);
+  const figures = figuresFor(input.items, day, input.currency, input.methodOf);
   const revision = revisionOf(figures, counted, input, revisionNumber, reason);
   closingsStore.set(withRevision(closingsStore.get(), day, input.currency, revision));
   return {

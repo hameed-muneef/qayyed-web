@@ -113,6 +113,34 @@ describe('what the book says should be in the drawer', () => {
   });
 });
 
+describe('the payment method decides the drawer', () => {
+  it('leaves a transfer out of the expected figure and reports it instead', () => {
+    const items = [
+      item({ id: 'cash-in', kind: 'INCOME', amountMinor: 25_000 }),
+      item({ id: 'transfer', kind: 'INCOME', amountMinor: 90_000 }),
+    ];
+    const methodOf = (row: CashItem) => (row.id === 'transfer' ? ('non-cash' as const) : ('cash' as const));
+
+    const cashOnly = figuresFor(items, TODAY, 'SAR', methodOf);
+    expect(cashOnly.expectedMinor).toBe(25_000);
+    expect(cashOnly.nonCashMinor).toBe(90_000);
+    expect(cashOnly.nonCashRows).toBe(1);
+    expect(cashOnly.rows).toBe(1);
+
+    // Until a method exists on the rows, every row is cash: the default never invents a transfer.
+    const byDefault = figuresFor(items, TODAY, 'SAR');
+    expect(byDefault.expectedMinor).toBe(115_000);
+    expect(byDefault.nonCashRows).toBe(0);
+  });
+
+  it('keeps a non-cash row out of the opening balance too, since it never entered the drawer', () => {
+    const items = [item({ id: 'old-transfer', kind: 'INCOME', amountMinor: 40_000, dateIso: YESTERDAY })];
+    const methodOf = () => 'non-cash' as const;
+    expect(figuresFor(items, TODAY, 'SAR', methodOf).expectedMinor).toBe(0);
+    expect(figuresFor(items, TODAY, 'SAR').expectedMinor).toBe(40_000);
+  });
+});
+
 describe('the difference and the status', () => {
   it('is balanced at zero, a shortage below it and a surplus above it', () => {
     expect(statusOf(minor(0))).toBe('BALANCED');

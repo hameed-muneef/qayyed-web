@@ -36,6 +36,8 @@ export const cashStrings = {
   undoDismiss: 'تم',
   unreadable:
     'تعذّرت قراءة دفتر الصندوق، فلا نعرض أرقامًا قد تكون غلط. افتح النسخة الاحتياطية أو أعد المحاولة.',
+  ledgerUnreadable:
+    'تعذّرت قراءة دفتر الديون، فلا نعرض دفعاته ولا نحسبها في الأرقام. الأرقام هنا لحركات الصندوق وحدها.',
   empty: 'لا حركات في الصندوق بعد.',
   amountRefused: 'اكتب مبلغًا صحيحًا أكبر من صفر.',
   categoryRefused: 'اكتب تصنيفًا للحركة.',
@@ -108,6 +110,8 @@ export const cashStrings = {
   closingShortage: 'نقص',
   closingSurplus: 'زيادة',
   closingNoCurrency: 'لا عملة في الدفتر بعد: سجّل حركة أولًا ليصير للإغلاق عملة.',
+  closingAllCash: 'كل حركة تُحسب نقدًا في الدرج حتى يصل نوع الدفع من دفتر الديون.',
+  closingNonCash: 'غير نقدي، لا يدخل الدرج',
   closingRefusals: {
     currency: 'العملة غير معروفة.',
     date: 'التاريخ غير صحيح.',

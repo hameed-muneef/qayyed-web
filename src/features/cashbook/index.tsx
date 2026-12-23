@@ -59,6 +59,7 @@ export default function CashbookScreen() {
     today,
     readState,
     undoableId,
+    ledgerFailed,
     closings,
     add,
     cancel,
@@ -140,6 +141,14 @@ export default function CashbookScreen() {
       {readState === 'unreadable' ? (
         <p className="qy-cash__error" role="alert" data-testid="cashbook-unreadable">
           {S.unreadable}
+        </p>
+      ) : null}
+
+      {/* A ledger that could not be read is not a ledger with no payments: the rows are missing, and saying so is
+          the only honest thing the screen can do until the debts feature exposes its own read state. */}
+      {ledgerFailed ? (
+        <p className="qy-cash__error" role="alert" data-testid="cashbook-ledger-unreadable">
+          {S.ledgerUnreadable}
         </p>
       ) : null}
 
@@ -352,15 +361,6 @@ export default function CashbookScreen() {
                 <span className="qy-cash__currency">{line.item.currency}</span>
               </span>
               {line.item.note === null ? null : <span className="qy-muted">{line.item.note}</span>}
-              {line.item.source === 'MANUAL' ? null : (
-                <span
-                  className="qy-cash__tag qy-cash__tag--source"
-                  data-testid={`cashbook-source-${line.item.id}`}
-                >
-                  {S.fromLedger}
-                  {line.item.reference === null ? '' : ' · ' + line.item.reference}
-                </span>
-              )}
               {line.item.cancelled ? (
                 <span className="qy-cash__tag">{S.cancelledRow}</span>
               ) : line.item.source === 'MANUAL' ? (
@@ -374,6 +374,19 @@ export default function CashbookScreen() {
                   </button>
                 </span>
               ) : null}
+              {/* The ledger's caption takes a line of its own, under the row's facts: the amount is the one
+                  figure a merchant must read at a glance, so nothing is laid out beside it that could crowd it. */}
+              {line.item.source === 'MANUAL' ? null : (
+                <span className="qy-cash__row-source">
+                  <span
+                    className="qy-cash__tag qy-cash__tag--source"
+                    data-testid={`cashbook-source-${line.item.id}`}
+                  >
+                    {S.fromLedger}
+                    {line.item.reference === null ? '' : ' · ' + line.item.reference}
+                  </span>
+                </span>
+              )}
             </article>
           ))}
         </div>

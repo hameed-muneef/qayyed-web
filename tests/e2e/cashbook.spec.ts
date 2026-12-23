@@ -46,6 +46,32 @@ function ledgerEntry(over: Record<string, unknown>): Record<string, unknown> {
 }
 
 /**
+ * The geometry of one ledger row: the caption and the amount must not share a box, at any width, and the row must
+ * not push the page sideways. Read off the client rects, which is what the eye sees, not off the CSS that claims it.
+ */
+async function ledgerRowGeometry(page: Page, rowId: string) {
+  return page.evaluate((id) => {
+    const row = document.querySelector('[data-testid="cashbook-row-' + id + '"]');
+    if (row === null) throw new Error('no row ' + id);
+    const amount = row.querySelector('.qy-cash__row-amount');
+    const tag = row.querySelector('.qy-cash__tag--source');
+    if (amount === null || tag === null) throw new Error('no amount or no caption in ' + id);
+    const a = amount.getBoundingClientRect();
+    const t = tag.getBoundingClientRect();
+    const r = row.getBoundingClientRect();
+    const intersects = !(t.right <= a.left || t.left >= a.right || t.bottom <= a.top || t.top >= a.bottom);
+    return {
+      intersects,
+      captionBelowAmount: t.top >= a.bottom - 0.5,
+      rowOverflow: row.scrollWidth - row.clientWidth,
+      rowInsideViewport: r.left >= -0.5 && r.right <= window.innerWidth + 0.5,
+      amountText: (amount.textContent ?? '').trim(),
+      captionText: (tag.textContent ?? '').trim(),
+    };
+  }, rowId);
+}
+
+/**
  * Seed the ledger's two keys the way the debts feature writes them, and nothing else: the cashbook reads them
  * through src/features/debts/public.ts, so this is the same data path a merchant's payment takes.
  */
@@ -454,6 +480,17 @@ test('the ledger payments show in the feed, read-only, and a reversed one is can
   await expect(page.getByTestId('cashbook-out-SAR')).toHaveText('0');
   await expect(page.getByTestId('cashbook-count-SAR')).toHaveText('1');
 
+  // The caption and the figure are two boxes that never touch, and the caption has its own line.
+  for (const rowId of ['ledger:e2', 'ledger:e3']) {
+    const geometry = await ledgerRowGeometry(page, rowId);
+    expect(geometry.intersects, rowId + ' caption overlaps the amount').toBe(false);
+    expect(geometry.captionBelowAmount, rowId + ' caption is on its own line').toBe(true);
+    expect(geometry.rowOverflow, rowId + ' row overflows sideways').toBeLessThanOrEqual(1);
+    expect(geometry.rowInsideViewport, rowId + ' row is inside the screen').toBe(true);
+    expect(geometry.amountText.length).toBeGreaterThan(0);
+    expect(geometry.captionText).toContain('من الديون');
+  }
+
   // Read-only: no cancel button anywhere on a ledger row, and no edit or delete control either.
   await expect(page.getByTestId(/^cashbook-cancel-ledger:/)).toHaveCount(0);
   await expect(collected.getByRole('button')).toHaveCount(0);
@@ -706,5 +743,25 @@ test.describe('the filters at 360px, in Arabic, right to left', () => {
     await page.getByTestId('cashbook-filter-text').fill('طعام');
     await expect(page.getByTestId(/^cashbook-row-/)).toHaveCount(1);
     await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('-20');
+  });
+
+  test('a ledger row keeps its caption off the amount at 360px', async ({ page }) => {
+    await seedLedger(page);
+    await page.goto('/#/cashbook');
+    await expect(page.getByTestId('cashbook-row-ledger:e2')).toBeVisible();
+
+    for (const rowId of ['ledger:e2', 'ledger:e3']) {
+      const geometry = await ledgerRowGeometry(page, rowId);
+      expect(geometry.intersects, rowId + ' caption overlaps the amount').toBe(false);
+      expect(geometry.captionBelowAmount, rowId + ' caption is on its own line').toBe(true);
+      expect(geometry.rowOverflow, rowId + ' row overflows sideways').toBeLessThanOrEqual(1);
+      expect(geometry.rowInsideViewport, rowId + ' row is inside the screen').toBe(true);
+    }
+
+    // And the whole page still fits the phone.
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(1);
   });
 });
