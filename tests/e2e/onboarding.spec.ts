@@ -111,7 +111,9 @@ test('the welcome screen opens the existing backup screen and does not promise a
   page,
 }) => {
   await page.goto('/#/onboarding');
-  await expect(page.getByTestId('onboarding-backup')).toHaveAttribute('href', '#/settings/backup');
+  // The invitation opens the backup screen; it is a button now, so the journey is the click and the screen.
+  await page.getByTestId('onboarding-backup').click();
+  await expect(page.getByTestId('backup-screen')).toBeVisible();
   await expect(page.getByText('استعادة نسخة قديمة ليست جزءًا من هذه الشاشة بعد')).toBeVisible();
 
   await page.getByTestId('onboarding-backup').click();

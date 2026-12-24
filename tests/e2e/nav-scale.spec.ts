@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const NAV_LABELS = ['الرئيسية', 'الصندوق', 'الميزانيات', 'الديون', 'الإعدادات'];
+const NAV_LABELS = ['الرئيسية', 'الديون', 'الصندوق', 'الميزانية', 'المزيد'];
 
 interface Box {
   readonly name: string;
@@ -84,7 +84,7 @@ test.describe('the bottom bar at 360px', () => {
     }
 
     // The last tab is the one that used to fall off the screen: it still navigates.
-    await nav.getByRole('link', { name: 'الإعدادات' }).click();
-    await expect(page.getByTestId('theme-card')).toBeVisible();
+    await nav.getByRole('link', { name: 'المزيد' }).click();
+    await expect(page.getByTestId('settings-screen')).toBeVisible();
   });
 });
