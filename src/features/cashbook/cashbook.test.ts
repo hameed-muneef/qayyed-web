@@ -111,7 +111,7 @@ describe('the totals are what the rows say', () => {
 });
 
 describe('the feed', () => {
-  it('prints the amount in the row currency and marks the direction', () => {
+  it('prints the amount in the row currency, with no sign in front of it', () => {
     const feed = feedOf([
       item({ kind: 'INCOME', amountMinor: 10_000 }),
       item({ kind: 'EXPENSE', amountMinor: 1_234, currency: 'KWD' }),
@@ -120,10 +120,11 @@ describe('the feed', () => {
     const outLine = feed.find((line) => line.item.kind === 'EXPENSE');
     // The app's own formatter drops a zero fraction: 100.00 is printed 100, and the test asks for what it prints.
     expect(inLine?.amountText).toBe('100');
-    expect(inLine?.signedText).toBe('+100');
+    // No sign: the row's own colour carries the direction, so both fields print the same figure.
+    expect(inLine?.signedText).toBe('100');
     // A three-decimal currency keeps its three decimals: the amount is not re-scaled to look like the others.
     expect(outLine?.amountText).toBe('1.234');
-    expect(outLine?.signedText).toBe('−1.234');
+    expect(outLine?.signedText).toBe('1.234');
   });
 
   it('puts the newest day first and keeps cancelled rows in the list', () => {

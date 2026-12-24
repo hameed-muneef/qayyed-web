@@ -1,5 +1,12 @@
 import type { CashItem, CashKind } from '../../domain/types';
-import { addAmounts, formatIn, minor, parseAmountIn, subtractAmounts, type Minor } from '../../domain/money';
+import {
+  addAmounts,
+  minor,
+  parseAmountIn,
+  subtractAmounts,
+  type Minor,
+  formatDisplayIn,
+} from '../../domain/money';
 import { isFuture, isIsoDate } from '../../lib/dates';
 import { isReservedCategory } from './reserved';
 import { isCashMethod, type CashMethod } from './store';
@@ -89,11 +96,13 @@ export function feedOf(items: readonly CashItem[]): readonly FeedLine[] {
     )
     .map((entry) => entry.item);
   return ordered.map((item) => {
-    const amountText = formatIn(item.currency, item.amountMinor);
+    const amountText = formatDisplayIn(item.currency, item.amountMinor);
     return {
       item,
       amountText,
-      signedText: (item.kind === 'INCOME' ? '+' : '−') + amountText,
+      // No sign in front of an amount any more: the row's own colour says which way the money went, so the
+      // figure is the figure. The field keeps its name because every row already reads it.
+      signedText: amountText,
     };
   });
 }

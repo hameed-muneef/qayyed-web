@@ -36,7 +36,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { formatIn } from '../../domain/money';
+import { formatDisplayIn } from '../../domain/money';
 import type { Budget, CashItem, LedgerEntry, Mode, Party } from '../../domain/types';
 import { saveBytes } from '../../lib/download';
 import type { CustomReminder } from '../../lib/reminders';
@@ -686,25 +686,25 @@ export function SmartSearchModal(props: SmartSearchModalProps) {
                         {sum.incomeMinor > 0 ? (
                           <span className="qy-ss__metric qy-ss__metric--in">
                             <span>دخل</span>
-                            <bdi>{hidden ? MASK : '+' + formatIn(sum.currency, sum.incomeMinor)}</bdi>
+                            <bdi>{hidden ? MASK : formatDisplayIn(sum.currency, sum.incomeMinor)}</bdi>
                           </span>
                         ) : null}
                         {sum.expenseMinor > 0 ? (
                           <span className="qy-ss__metric qy-ss__metric--out">
                             <span>مصروف</span>
-                            <bdi>{hidden ? MASK : '−' + formatIn(sum.currency, sum.expenseMinor)}</bdi>
+                            <bdi>{hidden ? MASK : formatDisplayIn(sum.currency, sum.expenseMinor)}</bdi>
                           </span>
                         ) : null}
                         {sum.receivableMinor > 0 ? (
                           <span className="qy-ss__metric qy-ss__metric--rec">
                             <span>لك</span>
-                            <bdi>{hidden ? MASK : formatIn(sum.currency, sum.receivableMinor)}</bdi>
+                            <bdi>{hidden ? MASK : formatDisplayIn(sum.currency, sum.receivableMinor)}</bdi>
                           </span>
                         ) : null}
                         {sum.payableMinor > 0 ? (
                           <span className="qy-ss__metric qy-ss__metric--pay">
                             <span>عليك</span>
-                            <bdi>{hidden ? MASK : formatIn(sum.currency, sum.payableMinor)}</bdi>
+                            <bdi>{hidden ? MASK : formatDisplayIn(sum.currency, sum.payableMinor)}</bdi>
                           </span>
                         ) : null}
                       </div>

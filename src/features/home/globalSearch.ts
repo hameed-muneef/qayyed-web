@@ -2,7 +2,7 @@
  * Global book search: searches parties, cashbook rows, debt entries, and budgets from one bar.
  */
 
-import { formatIn } from '../../domain/money';
+import { formatDisplayIn } from '../../domain/money';
 import type { Budget, CashEntry, LedgerEntry, Party } from '../../domain/types';
 
 export interface SearchHitParty {
@@ -79,7 +79,7 @@ export function searchBook(
   const cash: SearchHitCash[] = data.cash
     .filter((row) => !row.cancelled)
     .filter((row) => {
-      const amount = formatIn(row.currency, row.amountMinor);
+      const amount = formatDisplayIn(row.currency, row.amountMinor);
       return (
         norm(row.category).includes(needle) ||
         (row.note !== null && norm(row.note).includes(needle)) ||
@@ -91,7 +91,7 @@ export function searchBook(
       id: row.id,
       category: row.category,
       note: row.note,
-      amountText: formatIn(row.currency, row.amountMinor),
+      amountText: formatDisplayIn(row.currency, row.amountMinor),
       currency: row.currency,
       dateIso: row.dateIso,
       kind: row.kind,
@@ -100,7 +100,7 @@ export function searchBook(
   const entries: SearchHitEntry[] = data.entries
     .filter((entry) => {
       const partyName = partyById.get(entry.partyId)?.name ?? '';
-      const amount = formatIn(entry.currency, entry.amountMinor);
+      const amount = formatDisplayIn(entry.currency, entry.amountMinor);
       return (
         norm(entry.reference).includes(needle) ||
         norm(partyName).includes(needle) ||
@@ -114,7 +114,7 @@ export function searchBook(
       reference: entry.reference,
       partyName: partyById.get(entry.partyId)?.name ?? '',
       description: entry.description,
-      amountText: formatIn(entry.currency, entry.amountMinor),
+      amountText: formatDisplayIn(entry.currency, entry.amountMinor),
       currency: entry.currency,
       entryDate: entry.entryDate,
     }));

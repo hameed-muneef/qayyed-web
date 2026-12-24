@@ -16,7 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { UnifiedExportSheet } from '../../components/report/UnifiedExportSheet';
-import { addAmounts, formatIn, minor, subtractAmounts, type Minor } from '../../domain/money';
+import { addAmounts, minor, subtractAmounts, type Minor, formatDisplayIn } from '../../domain/money';
 import type { Mode, Party } from '../../domain/types';
 import { todayIso } from '../../lib/dates';
 import { privacyStore } from '../../lib/privacy';
@@ -182,7 +182,7 @@ function DebtsList({
   }, [currencyOptions, pickedCurrency, fallbackCurrency]);
 
   const curFullName = fullCurrencyName(viewCurrency);
-  const fmt = (amount: Minor): string => (hidden ? MASK : formatIn(viewCurrency, amount));
+  const fmt = (amount: Minor): string => (hidden ? MASK : formatDisplayIn(viewCurrency, amount));
 
   // Exact integer Minor KPI summary for viewCurrency
   const kpi = useMemo(() => {
@@ -351,7 +351,7 @@ function DebtsList({
               <div className="qy-debts__hero-main">
                 <span className="qy-debts__hero-label">صافي الديون ({curFullName})</span>
                 <p className="qy-debts__hero-net" data-testid="debts-hero-net">
-                  {kpi.netMinor > 0 && !hidden ? '+' : ''}
+                  {/* No sign: the net is a figure, and the screen's own colour carries the direction. */}
                   {fmt(kpi.netMinor)}
                 </p>
                 <span className="qy-debts__hero-cur">
@@ -640,7 +640,7 @@ function DebtsList({
                                     {row.side === 'RECEIVABLE' ? S.owedToYou : S.owedByYou}
                                   </span>
                                   <span className="qy-debts__money-val">
-                                    {hidden ? MASK : formatIn(row.currency, row.balance)}{' '}
+                                    {hidden ? MASK : formatDisplayIn(row.currency, row.balance)}{' '}
                                     {currencyLabel(row.currency)}
                                   </span>
                                 </span>
@@ -872,7 +872,7 @@ function OpenDebtsView({
                   >
                     <span className="qy-caption">{S.debtRemaining}</span>
                     <span className="qy-debts__money-val">
-                      {hidden ? MASK : formatIn(debt.entry.currency, debt.remaining)}{' '}
+                      {hidden ? MASK : formatDisplayIn(debt.entry.currency, debt.remaining)}{' '}
                       {currencyLabel(debt.entry.currency)}
                     </span>
                   </span>
@@ -1010,7 +1010,7 @@ function AllInstallmentsView({
                 <div className="qy-debts__row-end">
                   <span className="qy-debts__money">
                     <span className="qy-debts__money-val">
-                      {hidden ? MASK : formatIn(inst.currency, inst.amountMinor)}{' '}
+                      {hidden ? MASK : formatDisplayIn(inst.currency, inst.amountMinor)}{' '}
                       {currencyLabel(inst.currency)}
                     </span>
                   </span>

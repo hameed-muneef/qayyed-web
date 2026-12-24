@@ -3,7 +3,7 @@ import { Image as ImageIcon, MessageCircle } from 'lucide-react';
 import { AmountInput } from '../../components/AmountInput';
 import { ReceiptShareModal } from '../../components/report/ReceiptShareModal';
 import type { ReceiptCardData } from '../../components/report/receiptCard';
-import { formatIn, type Minor } from '../../domain/money';
+import { type Minor, formatDisplayIn } from '../../domain/money';
 import type { LedgerEntry } from '../../domain/types';
 import { whatsappPhoneLink } from '../../lib/share';
 import { businessStore, prefsStore } from '../settings/store';
@@ -188,7 +188,7 @@ export function EntryView({ entry, onBack }: Props) {
           <div className="qy-debts__money">
             <span className="qy-caption">{S.entryAmount}</span>
             <span>
-              <span className="qy-amount">{formatIn(entry.currency, entry.amountMinor)}</span>{' '}
+              <span className="qy-amount">{formatDisplayIn(entry.currency, entry.amountMinor)}</span>{' '}
               {currencyLabel(entry.currency)}
             </span>
           </div>
@@ -211,7 +211,7 @@ export function EntryView({ entry, onBack }: Props) {
           <p className="qy-caption">
             {S.unallocated}:{' '}
             <span className="qy-amount" data-testid="payment-remaining">
-              {formatIn(entry.currency, remaining)}
+              {formatDisplayIn(entry.currency, remaining)}
             </span>{' '}
             {currencyLabel(entry.currency)}
           </p>
@@ -234,7 +234,7 @@ export function EntryView({ entry, onBack }: Props) {
             <div key={allocation.id} className="qy-debts__row">
               <span className="qy-debts__rowmain">
                 <span>
-                  <span className="qy-amount">{formatIn(entry.currency, allocation.amountMinor)}</span>{' '}
+                  <span className="qy-amount">{formatDisplayIn(entry.currency, allocation.amountMinor)}</span>{' '}
                   {currencyLabel(entry.currency)}
                 </span>
                 <span className="qy-caption">
@@ -274,7 +274,7 @@ export function EntryView({ entry, onBack }: Props) {
             <label key={debt.entry.id} className="qy-debts__field">
               <span className="qy-label">
                 {formatDay(debt.entry.entryDate)} · {S.debtRemaining}{' '}
-                <span className="qy-amount">{formatIn(entry.currency, debt.remaining)}</span>
+                <span className="qy-amount">{formatDisplayIn(entry.currency, debt.remaining)}</span>
               </span>
               <AmountInput
                 value={split[debt.entry.id] ?? ''}

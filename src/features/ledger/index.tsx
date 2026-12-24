@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { BookOpen, Check, Plus, Undo2 } from 'lucide-react';
 import { Icon, MOVEMENT_ICON } from '../../components/icon';
-import { absAmount, formatIn } from '../../domain/money';
+import { absAmount, formatDisplayIn } from '../../domain/money';
 import { todayIso } from '../../lib/dates';
 import type { Allocation, LedgerEntry, Party } from '../../domain/types';
 import { Link } from '../../app/router';
@@ -84,7 +84,7 @@ function CurrencyCard({ row }: { readonly row: CurrencySummary }) {
           <dt>{H.owedToMe}</dt>
           <dd>
             <bdi className="qy-amount" dir="ltr">
-              {formatIn(row.currency, row.receivable)}
+              {formatDisplayIn(row.currency, row.receivable)}
             </bdi>
           </dd>
         </div>
@@ -92,7 +92,7 @@ function CurrencyCard({ row }: { readonly row: CurrencySummary }) {
           <dt>{H.iOwe}</dt>
           <dd>
             <bdi className="qy-amount" dir="ltr">
-              {formatIn(row.currency, row.payable)}
+              {formatDisplayIn(row.currency, row.payable)}
             </bdi>
           </dd>
         </div>
@@ -108,7 +108,7 @@ function CurrencyCard({ row }: { readonly row: CurrencySummary }) {
           ) : (
             <>
               <bdi className="qy-amount" dir="ltr">
-                {formatIn(row.currency, absAmount(row.net))}
+                {formatDisplayIn(row.currency, absAmount(row.net))}
               </bdi>{' '}
               <span className="qy-caption">{row.net > 0 ? H.netMine : H.netOurs}</span>
             </>
@@ -280,7 +280,7 @@ export default function HomeScreen() {
                   <span className="qy-home__collectname">{row.partyName}</span>
                   <span className="qy-home__collectmeta">
                     <bdi className="qy-amount" dir="ltr">
-                      {formatIn(row.currency, row.remaining)}
+                      {formatDisplayIn(row.currency, row.remaining)}
                     </bdi>
                     <span className="qy-caption">{currencyShort(row.currency)}</span>
                     <span className={'qy-chip' + (row.overdue ? ' qy-chip--warning' : '')}>
@@ -328,14 +328,14 @@ export default function HomeScreen() {
                       <span className="qy-caption">
                         {H.allocated}:{' '}
                         <bdi className="qy-amount" dir="ltr">
-                          {formatIn(row.entry.currency, row.allocated)}
+                          {formatDisplayIn(row.entry.currency, row.allocated)}
                         </bdi>
                       </span>
                     )}
                   </span>
                   <span className="qy-home__amount">
                     <bdi className="qy-amount" dir="ltr">
-                      {formatIn(row.entry.currency, row.entry.amountMinor)}
+                      {formatDisplayIn(row.entry.currency, row.entry.amountMinor)}
                     </bdi>
                     <span className="qy-caption">{currencyShort(row.entry.currency)}</span>
                   </span>

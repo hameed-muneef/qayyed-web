@@ -6,7 +6,7 @@
  * All money math stays strictly in integer Minor units via `src/domain/money.ts`.
  */
 
-import { addAmounts, formatIn, minor, subtractAmounts, type Minor } from '../../domain/money';
+import { addAmounts, minor, subtractAmounts, type Minor, formatDisplayIn } from '../../domain/money';
 import type { Budget, CashEntry, CashItem, LedgerEntry, Party } from '../../domain/types';
 import { ageInDays, bucketOfDays, isOverdue, type AgedDebt, type AgingBucket } from './AgingCard';
 import type { OpenDebt } from '../debts/selectors';
@@ -276,7 +276,7 @@ export function runSmartSearch(
       if (filters.todayOnly && row.dateIso !== data.today) continue;
       if (filters.currency !== '' && row.currency !== filters.currency) continue;
       if (filters.category !== '' && row.category !== filters.category) continue;
-      const amt = formatIn(row.currency, row.amountMinor);
+      const amt = formatDisplayIn(row.currency, row.amountMinor);
       const plainAmt = String(row.amountMinor);
       const match =
         needle === '' ||
@@ -290,7 +290,7 @@ export function runSmartSearch(
         kind: 'cash',
         title: row.category,
         subtitle: (row.kind === 'INCOME' ? 'دخل' : 'مصروف') + (row.note ? ' · ' + row.note : ''),
-        amountText: (row.kind === 'INCOME' ? '+' : '−') + amt,
+        amountText: amt,
         currency: row.currency,
         dateIso: row.dateIso,
         route: '/cashbook',
@@ -304,7 +304,7 @@ export function runSmartSearch(
       if (filters.currency !== '' && entry.currency !== filters.currency) continue;
       if (filters.category !== '') continue;
       const partyName = partyById.get(entry.partyId)?.name ?? '';
-      const amt = formatIn(entry.currency, entry.amountMinor);
+      const amt = formatDisplayIn(entry.currency, entry.amountMinor);
       const match =
         needle === '' ||
         norm(partyName).includes(needle) ||

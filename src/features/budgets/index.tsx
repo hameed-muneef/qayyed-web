@@ -23,7 +23,7 @@ import {
 import { AmountInput } from '../../components/AmountInput';
 import { UnifiedExportSheet } from '../../components/report/UnifiedExportSheet';
 import { CURRENCIES, exponentOf } from '../../domain/currencies';
-import { absAmount, amountTextPlain, formatIn, subtractAmounts, type Minor } from '../../domain/money';
+import { absAmount, amountTextPlain, subtractAmounts, type Minor, formatDisplayIn } from '../../domain/money';
 import type { Budget, Mode } from '../../domain/types';
 import { monthPeriod, todayIso } from '../../lib/dates';
 import { bookIdentity } from '../settings/public';
@@ -221,7 +221,7 @@ export default function BudgetsScreen() {
         const diff = subtractAmounts(row.spent, row.line.budgetedMinor);
         list.push({
           id: `over-${row.line.category}`,
-          text: `تجاوز بند «${row.line.category}» السقف بمقدار ${formatIn(activeBudget.currency, diff)} ${currencyName(activeBudget.currency)}.`,
+          text: `تجاوز بند «${row.line.category}» السقف بمقدار ${formatDisplayIn(activeBudget.currency, diff)} ${currencyName(activeBudget.currency)}.`,
           tone: 'over',
         });
       } else if (alertPrefs.warnNear && row.percent >= alertPrefs.nearPercent) {
@@ -318,8 +318,8 @@ export default function BudgetsScreen() {
 
   const availableTodayDisplay =
     progress?.availableToday !== null && progress?.availableToday !== undefined && progress.availableToday > 0
-      ? formatIn(viewCurrency, progress.availableToday)
-      : formatIn(viewCurrency, 0 as Minor);
+      ? formatDisplayIn(viewCurrency, progress.availableToday)
+      : formatDisplayIn(viewCurrency, 0 as Minor);
 
   const filteredLines = useMemo(() => {
     if (progress === null) return [];
@@ -467,7 +467,7 @@ export default function BudgetsScreen() {
             <div className="qy-budgets__hero-center">
               <p className="qy-budgets__hero-remaining">
                 <bdi className="qy-budgets__num" dir="ltr" data-testid="budget-remaining">
-                  {formatIn(viewCurrency, remainingMinor)}
+                  {formatDisplayIn(viewCurrency, remainingMinor)}
                 </bdi>
               </p>
               <span className="qy-budgets__hero-cur">{viewCurName}</span>
@@ -507,7 +507,7 @@ export default function BudgetsScreen() {
                 <span className="qy-budgets__hero-cell-label">المخطط</span>
                 <span className="qy-budgets__hero-cell-val">
                   <bdi className="qy-budgets__num" dir="ltr" data-testid="budget-planned">
-                    {formatIn(viewCurrency, plannedMinor)}
+                    {formatDisplayIn(viewCurrency, plannedMinor)}
                   </bdi>
                 </span>
                 <span className="qy-budgets__hero-cell-sub">{viewCurName}</span>
@@ -525,7 +525,7 @@ export default function BudgetsScreen() {
                 </span>
                 <span className="qy-budgets__hero-cell-val">
                   <bdi className="qy-budgets__num" dir="ltr" data-testid="budget-spent">
-                    {formatIn(viewCurrency, spentMinor)}
+                    {formatDisplayIn(viewCurrency, spentMinor)}
                   </bdi>
                 </span>
                 <span className="qy-budgets__hero-cell-sub">{viewCurName}</span>
@@ -550,7 +550,7 @@ export default function BudgetsScreen() {
                 </span>
                 <span className="qy-budgets__hero-cell-val">
                   <bdi className="qy-budgets__num" dir="ltr" data-testid="budget-overspend">
-                    {formatIn(viewCurrency, overspendMinor)}
+                    {formatDisplayIn(viewCurrency, overspendMinor)}
                   </bdi>
                 </span>
                 <span className="qy-budgets__hero-cell-sub">{viewCurName}</span>
@@ -910,19 +910,19 @@ export default function BudgetsScreen() {
                         <div>
                           <span className="qy-budgets__line-num-label">المخطط</span>
                           <strong className="qy-budgets__num" dir="ltr">
-                            {formatIn(activeBudget.currency, row.line.budgetedMinor)}
+                            {formatDisplayIn(activeBudget.currency, row.line.budgetedMinor)}
                           </strong>
                         </div>
                         <div>
                           <span className="qy-budgets__line-num-label">المصروف</span>
                           <strong className="qy-budgets__num" dir="ltr">
-                            {formatIn(activeBudget.currency, spent)}
+                            {formatDisplayIn(activeBudget.currency, spent)}
                           </strong>
                         </div>
                         <div>
                           <span className="qy-budgets__line-num-label">المتبقي</span>
                           <strong className="qy-budgets__num" dir="ltr">
-                            {formatIn(activeBudget.currency, rem)}
+                            {formatDisplayIn(activeBudget.currency, rem)}
                           </strong>
                         </div>
                       </div>
@@ -958,7 +958,7 @@ export default function BudgetsScreen() {
                                   <span className="qy-cash__sub">{formatDay(entry.dateIso)}</span>
                                 </div>
                                 <strong className="qy-budgets__num" dir="ltr">
-                                  {formatIn(entry.currency, entry.amountMinor)}{' '}
+                                  {formatDisplayIn(entry.currency, entry.amountMinor)}{' '}
                                   <span className="qy-cash__sub">{fullCurrencyName(entry.currency)}</span>
                                 </strong>
                               </div>
@@ -1157,7 +1157,7 @@ export default function BudgetsScreen() {
                     <span>الدخل المسجّل في الفترة</span>
                     <strong>
                       <bdi className="qy-budgets__num" dir="ltr">
-                        {formatIn(activeBudget.currency, businessIncome)}
+                        {formatDisplayIn(activeBudget.currency, businessIncome)}
                       </bdi>{' '}
                       {viewCurName}
                     </strong>
@@ -1168,7 +1168,7 @@ export default function BudgetsScreen() {
                     </span>
                     <strong>
                       <bdi className="qy-budgets__num" dir="ltr">
-                        {formatIn(
+                        {formatDisplayIn(
                           activeBudget.currency,
                           absAmount(subtractAmounts(businessIncome, plannedMinor)),
                         )}
@@ -1636,8 +1636,8 @@ function SavingsGoalsPanel({
                 </div>
                 <div className="qy-budgets__line-foot">
                   <span className="qy-cash__sub">
-                    {formatIn(goal.currency, goal.savedMinor)} / {formatIn(goal.currency, goal.targetMinor)}{' '}
-                    {fullCurrencyName(goal.currency)}
+                    {formatDisplayIn(goal.currency, goal.savedMinor)} /{' '}
+                    {formatDisplayIn(goal.currency, goal.targetMinor)} {fullCurrencyName(goal.currency)}
                   </span>
                   <div className="qy-budgets__manage-btns">
                     {rem > 0 ? (

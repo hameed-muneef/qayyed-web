@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { BarChart3, CheckCircle2, ClipboardCheck } from 'lucide-react';
 import { AmountInput } from '../../components/AmountInput';
-import { formatIn, parseAmountIn, subtractAmounts, type Minor } from '../../domain/money';
+import { parseAmountIn, subtractAmounts, type Minor, formatDisplayIn } from '../../domain/money';
 import type { CashItem } from '../../domain/types';
 import {
   blockingEntries,
@@ -146,7 +146,7 @@ export function ClosingPanel({
                 {blocker.reference === null ? null : <span className="qy-muted"> · {blocker.reference}</span>}
                 {' · '}
                 <bdi className="qy-cash__amount-text" dir="ltr">
-                  {formatIn(blocker.currency, blocker.amountMinor)}
+                  {formatDisplayIn(blocker.currency, blocker.amountMinor)}
                 </bdi>{' '}
                 <span className="qy-cash__currency">{fullCurrencyName(blocker.currency)}</span>
               </li>
@@ -160,7 +160,7 @@ export function ClosingPanel({
               <span>{S.closingExpected}</span>
               <p className="qy-cash__figure" data-testid="cashbook-closing-expected">
                 <bdi className="qy-cash__amount-text" dir="ltr">
-                  {formatIn(currency, figures === null ? (0 as Minor) : figures.expectedMinor)}
+                  {formatDisplayIn(currency, figures === null ? (0 as Minor) : figures.expectedMinor)}
                 </bdi>{' '}
                 <span className="qy-cash__currency">{fullCurrencyName(currency)}</span>
               </p>
@@ -208,7 +208,7 @@ export function ClosingPanel({
             <p className="qy-cash__sub" data-testid="cashbook-closing-noncash">
               {S.closingNonCash}:{' '}
               <bdi className="qy-cash__amount-text" dir="ltr">
-                {formatIn(currency, figures.nonCashMinor)}
+                {formatDisplayIn(currency, figures.nonCashMinor)}
               </bdi>{' '}
               · {String(figures.nonCashRows)} {figures.nonCashRows === 1 ? 'حركة' : 'حركات'}
             </p>
@@ -219,7 +219,7 @@ export function ClosingPanel({
               {S.closingDifference}:{' '}
               <strong>
                 <bdi className="qy-cash__amount-text" dir="ltr">
-                  {formatIn(currency, previewDifference)}
+                  {formatDisplayIn(currency, previewDifference)}
                 </bdi>
               </strong>{' '}
               · <span className="qy-cash__tag">{statusLabel(statusOf(previewDifference))}</span>
@@ -240,12 +240,12 @@ export function ClosingPanel({
                 {' · '}
                 {S.closingCounted}:{' '}
                 <bdi className="qy-cash__amount-text" dir="ltr" data-testid="cashbook-closing-counted-value">
-                  {formatIn(currency, last.countedMinor)}
+                  {formatDisplayIn(currency, last.countedMinor)}
                 </bdi>
                 {' · '}
                 {S.closingDifference}:{' '}
                 <bdi className="qy-cash__amount-text" dir="ltr" data-testid="cashbook-closing-difference">
-                  {formatIn(currency, last.differenceMinor)}
+                  {formatDisplayIn(currency, last.differenceMinor)}
                 </bdi>{' '}
                 ·{' '}
                 <strong className="qy-cash__tag" data-testid="cashbook-closing-status">

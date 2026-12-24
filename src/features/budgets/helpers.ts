@@ -8,9 +8,9 @@ import {
   absAmount,
   addAmounts,
   amountTextPlain,
-  formatIn,
   subtractAmounts,
   type Minor,
+  formatDisplayIn,
 } from '../../domain/money';
 import type { Budget, BudgetPeriod } from '../../domain/types';
 import { csvCell } from '../../components/report/files';
@@ -295,22 +295,22 @@ export function buildBudgetSummaryText(
 
   const lines = [
     `تقرير الميزانية — ${budget.name} (${curName})`,
-    `المخطط: ${formatIn(budget.currency, progress.planned)} ${curName}`,
-    `المصروف: ${formatIn(budget.currency, spent)} ${curName} (${String(pct)}%)`,
-    `المتبقي: ${formatIn(budget.currency, remaining)} ${curName}`,
+    `المخطط: ${formatDisplayIn(budget.currency, progress.planned)} ${curName}`,
+    `المصروف: ${formatDisplayIn(budget.currency, spent)} ${curName} (${String(pct)}%)`,
+    `المتبقي: ${formatDisplayIn(budget.currency, remaining)} ${curName}`,
   ];
   if (overspend > 0) {
-    lines.push(`التجاوز: ${formatIn(budget.currency, overspend)} ${curName}`);
+    lines.push(`التجاوز: ${formatDisplayIn(budget.currency, overspend)} ${curName}`);
   }
   if (includeBusinessSummary) {
     const income = incomeIn(budget.period, budget.currency);
     if (income !== null) {
-      lines.push(`الدخل المسجّل: ${formatIn(budget.currency, income)} ${curName}`);
+      lines.push(`الدخل المسجّل: ${formatDisplayIn(budget.currency, income)} ${curName}`);
       const diff = subtractAmounts(income, progress.planned);
       lines.push(
         diff < 0
-          ? `العجز المتوقع: ${formatIn(budget.currency, absAmount(diff))} ${curName}`
-          : `الفائض المتوقع: ${formatIn(budget.currency, diff)} ${curName}`,
+          ? `العجز المتوقع: ${formatDisplayIn(budget.currency, absAmount(diff))} ${curName}`
+          : `الفائض المتوقع: ${formatDisplayIn(budget.currency, diff)} ${curName}`,
       );
     }
   }

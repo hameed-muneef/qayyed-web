@@ -38,7 +38,14 @@ import { UnifiedExportSheet } from '../../components/report/UnifiedExportSheet';
 import type { UnifiedReportKind } from '../../components/report/unifiedReportData';
 import { VoiceEntryButton } from '../../components/VoiceEntryButton';
 import { CURRENCIES, exponentOf } from '../../domain/currencies';
-import { addAmounts, amountTextPlain, formatIn, minor, parseAmount, type Minor } from '../../domain/money';
+import {
+  addAmounts,
+  amountTextPlain,
+  minor,
+  parseAmount,
+  type Minor,
+  formatDisplayIn,
+} from '../../domain/money';
 import type { CashKind, Mode, Side } from '../../domain/types';
 import { quickSwitchMode } from '../../lib/books';
 import { todayIso } from '../../lib/dates';
@@ -154,7 +161,7 @@ export default function HomeScreen() {
   }, [currencyOptions, pickedCurrency, fallbackCurrency]);
   const curName = fullCurrencyName(viewCurrency);
 
-  const fmt = (amount: Minor): string => (hidden ? MASK : formatIn(viewCurrency, amount));
+  const fmt = (amount: Minor): string => (hidden ? MASK : formatDisplayIn(viewCurrency, amount));
 
   // Real figures strictly for `viewCurrency` (including currency exchange liquidity adjustments)
   const cashTotals = useMemo(() => {
@@ -745,7 +752,9 @@ export default function HomeScreen() {
               </span>
               <strong className="qy-dash__stat-val">
                 <bdi className="qy-dash__num">
-                  {hidden ? MASK : formatIn(consolidatedNet.baseCurrency, consolidatedNet.totalNetBaseMinor)}
+                  {hidden
+                    ? MASK
+                    : formatDisplayIn(consolidatedNet.baseCurrency, consolidatedNet.totalNetBaseMinor)}
                 </bdi>
               </strong>
               <span className="qy-dash__stat-cur">
@@ -804,7 +813,7 @@ export default function HomeScreen() {
                             <bdi className="qy-dash__num">
                               {hidden
                                 ? MASK
-                                : formatIn(item.installment.currency, item.installment.amountMinor)}
+                                : formatDisplayIn(item.installment.currency, item.installment.amountMinor)}
                             </bdi>{' '}
                             {item.installment.currency} · {tag}
                           </span>
@@ -966,7 +975,7 @@ export default function HomeScreen() {
                     />
                     <span>{op.category}</span>
                     <bdi className="qy-dash__num" style={{ color: '#64748b', fontSize: '0.74rem' }}>
-                      {hidden ? MASK : formatIn(op.currency, op.amountMinor)}
+                      {hidden ? MASK : formatDisplayIn(op.currency, op.amountMinor)}
                     </bdi>
                   </button>
                 ))}
@@ -1417,8 +1426,8 @@ export default function HomeScreen() {
                     </span>
                   </span>
                   <strong dir="ltr">
-                    {formatIn(debtCurrency, quickDebtLimitProjection.projectedUsed)} /{' '}
-                    {formatIn(debtCurrency, quickDebtLimitProjection.limitMinor)}
+                    {formatDisplayIn(debtCurrency, quickDebtLimitProjection.projectedUsed)} /{' '}
+                    {formatDisplayIn(debtCurrency, quickDebtLimitProjection.limitMinor)}
                   </strong>
                 </div>
               ) : null}

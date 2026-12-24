@@ -137,3 +137,16 @@ export function parseAmountIn(currency: string, text: string): Minor | null {
 export function formatIn(currency: string, amount: Minor): string {
   return formatAmount(amount, exponentOf(currency));
 }
+
+/**
+ * The figure as a screen prints it: the magnitude, with no sign in front of it.
+ *
+ * The owner asked for no plus or minus on any amount the app shows. A direction that matters is carried by the
+ * colour the screen already gives it (a cashbook row is coloured by its kind, a balance by its side), so the
+ * number itself stays a plain figure with the same separators and the same decimals as before. The signed form
+ * is still what formatIn() returns, because an export is a document for an accountant and keeps its sign.
+ */
+export function formatDisplayIn(currency: string, amount: Minor): string {
+  const magnitude = (amount < 0 ? -amount : amount) as Minor;
+  return formatAmount(magnitude, exponentOf(currency));
+}

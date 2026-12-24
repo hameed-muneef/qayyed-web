@@ -3,7 +3,7 @@ import { FileOutput, MessageCircle, ShieldAlert } from 'lucide-react';
 import { AmountInput } from '../../components/AmountInput';
 import { UnifiedExportSheet } from '../../components/report/UnifiedExportSheet';
 import { CURRENCIES, exponentOf } from '../../domain/currencies';
-import { amountTextPlain, formatIn, parseAmount, type Minor } from '../../domain/money';
+import { amountTextPlain, parseAmount, type Minor, formatDisplayIn } from '../../domain/money';
 import { entriesStore, partiesStore } from './store';
 import { useStored } from './useStored';
 import { partyBalances, statementOf } from './selectors';
@@ -138,7 +138,8 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       return openingFor(currency);
     };
     // A cell carries the figure; the currency's whole name sits once, in the column's heading.
-    const money = (currency: string, amount: number): string => formatIn(currency, Math.abs(amount) as Minor);
+    const money = (currency: string, amount: number): string =>
+      formatDisplayIn(currency, Math.abs(amount) as Minor);
     const codes: string[] = [];
     for (const row of rows) if (!codes.includes(row.entry.currency)) codes.push(row.entry.currency);
     const totals: StatementTotal[] = codes.map((currency) => {
@@ -437,7 +438,7 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
                   className={row.side === 'RECEIVABLE' ? 'qy-debts__money-in' : 'qy-debts__money-out'}
                   data-testid="party-total"
                 >
-                  <span className="qy-amount">{formatIn(row.currency, row.balance)}</span>{' '}
+                  <span className="qy-amount">{formatDisplayIn(row.currency, row.balance)}</span>{' '}
                   {currencyLabel(row.currency)}
                 </span>
               </div>
@@ -457,7 +458,7 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
                   ) : (
                     <>
                       <span className="qy-amount">
-                        {formatIn(currentLimit.currency, currentLimit.limitMinor)}
+                        {formatDisplayIn(currentLimit.currency, currentLimit.limitMinor)}
                       </span>{' '}
                       {currencyLabel(currentLimit.currency)}
                       {limitStatus === 'exceeded'
@@ -691,9 +692,9 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
                 {preview.map((row) => (
                   <tr key={row.currency}>
                     <td>{currencyName(row.currency)}</td>
-                    <td>{formatIn(row.currency, row.paid)}</td>
-                    <td>{formatIn(row.currency, row.debt)}</td>
-                    <td>{formatIn(row.currency, row.net)}</td>
+                    <td>{formatDisplayIn(row.currency, row.paid)}</td>
+                    <td>{formatDisplayIn(row.currency, row.debt)}</td>
+                    <td>{formatDisplayIn(row.currency, row.net)}</td>
                   </tr>
                 ))}
               </tbody>

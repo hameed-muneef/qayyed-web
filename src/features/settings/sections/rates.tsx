@@ -3,7 +3,7 @@
 import { ArrowLeftRight } from 'lucide-react';
 import { useState } from 'react';
 import { currencyOf } from '../../../domain/currencies';
-import { formatIn, minor } from '../../../domain/money';
+import { minor, formatDisplayIn } from '../../../domain/money';
 import type { Business, FxRate } from '../../../domain/types';
 import { daysBetween, isIsoDate, todayIso } from '../../../lib/dates';
 import { Amount, Button, MessageLine, Section, TextField, type Message } from '../fields';
@@ -98,12 +98,12 @@ function RateRow({
         />
       </div>
       <p className="qy-caption">
-        {s.ratesOneUnit}: <Amount>{unit === null ? '—' : formatIn(base, unit)}</Amount>{' '}
+        {s.ratesOneUnit}: <Amount>{unit === null ? '—' : formatDisplayIn(base, unit)}</Amount>{' '}
         {baseCurrency?.short ?? base}
         {hundred.ok ? (
           <>
             {' · 100 '}
-            {code} = <Amount>{formatIn(base, hundred.value)}</Amount> {baseCurrency?.short ?? base}
+            {code} = <Amount>{formatDisplayIn(base, hundred.value)}</Amount> {baseCurrency?.short ?? base}
           </>
         ) : null}
       </p>

@@ -28,7 +28,7 @@ import { ReceiptShareModal } from '../../components/report/ReceiptShareModal';
 import type { ReceiptCardData } from '../../components/report/receiptCard';
 import { UnifiedExportSheet } from '../../components/report/UnifiedExportSheet';
 import { CURRENCIES, exponentOf } from '../../domain/currencies';
-import { addAmounts, amountTextPlain, formatIn, parseAmount } from '../../domain/money';
+import { addAmounts, amountTextPlain, parseAmount, formatDisplayIn } from '../../domain/money';
 import type { CashKind } from '../../domain/types';
 import { newId } from '../../lib/ids';
 import { businessStore, prefsStore } from '../settings/store';
@@ -553,7 +553,7 @@ export default function CashbookScreen() {
                 dir="ltr"
                 data-testid={`cashbook-balance-${viewCurrency}`}
               >
-                {formatIn(viewCurrency, heroSummary.netMinor)}
+                {formatDisplayIn(viewCurrency, heroSummary.netMinor)}
               </bdi>
             </p>
             <span className="qy-cash__hero-cur-name">{viewCurName}</span>
@@ -580,7 +580,7 @@ export default function CashbookScreen() {
                 <span className="qy-cash__hero-cell-label">الدخل</span>
                 <span className="qy-cash__hero-cell-val">
                   <bdi className="qy-cash__amount-text" dir="ltr" data-testid={`cashbook-in-${viewCurrency}`}>
-                    {formatIn(viewCurrency, heroSummary.inMinor)}
+                    {formatDisplayIn(viewCurrency, heroSummary.inMinor)}
                   </bdi>
                 </span>
                 <span className="qy-cash__hero-cell-cur">{viewCurName}</span>
@@ -599,7 +599,7 @@ export default function CashbookScreen() {
                     dir="ltr"
                     data-testid={`cashbook-out-${viewCurrency}`}
                   >
-                    {formatIn(viewCurrency, heroSummary.outMinor)}
+                    {formatDisplayIn(viewCurrency, heroSummary.outMinor)}
                   </bdi>
                 </span>
                 <span className="qy-cash__hero-cell-cur">{viewCurName}</span>
@@ -614,7 +614,7 @@ export default function CashbookScreen() {
                 <span className="qy-cash__hero-cell-label">نقداً</span>
                 <span className="qy-cash__hero-cell-val">
                   <bdi className="qy-cash__amount-text" dir="ltr">
-                    {formatIn(viewCurrency, heroSummary.liquidity.drawerMinor)}
+                    {formatDisplayIn(viewCurrency, heroSummary.liquidity.drawerMinor)}
                   </bdi>
                 </span>
                 <span className="qy-cash__hero-cell-cur">{viewCurName}</span>
@@ -629,7 +629,7 @@ export default function CashbookScreen() {
                 <span className="qy-cash__hero-cell-label">بنك</span>
                 <span className="qy-cash__hero-cell-val">
                   <bdi className="qy-cash__amount-text" dir="ltr">
-                    {formatIn(viewCurrency, heroSummary.liquidity.nonCashMinor)}
+                    {formatDisplayIn(viewCurrency, heroSummary.liquidity.nonCashMinor)}
                   </bdi>
                 </span>
                 <span className="qy-cash__hero-cell-cur">{viewCurName}</span>
@@ -1198,7 +1198,7 @@ export default function CashbookScreen() {
                           <span className="qy-cash__sub">
                             {tpl.kind === 'INCOME' ? 'دخل' : 'مصروف'} ·{' '}
                             <bdi className="qy-cash__amount-text" dir="ltr">
-                              {formatIn(tpl.currency, tpl.amountMinor)}
+                              {formatDisplayIn(tpl.currency, tpl.amountMinor)}
                             </bdi>{' '}
                             {fullCurrencyName(tpl.currency)}
                           </span>
@@ -1303,7 +1303,7 @@ export default function CashbookScreen() {
                             <span className="qy-cash__sub">
                               {tr.dateIso} ·{' '}
                               <bdi className="qy-cash__amount-text" dir="ltr">
-                                {formatIn(tr.currency, tr.amountMinor)}
+                                {formatDisplayIn(tr.currency, tr.amountMinor)}
                               </bdi>{' '}
                               {fullCurrencyName(tr.currency)}
                               {tr.note !== null ? ' · ' + tr.note : ''}

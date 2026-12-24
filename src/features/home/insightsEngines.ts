@@ -6,7 +6,7 @@
  *  4. Unified Smart Alerts Center ("مركز التنبيهات الذكي")
  */
 
-import { addAmounts, formatIn, minor, subtractAmounts, type Minor } from '../../domain/money';
+import { addAmounts, minor, subtractAmounts, type Minor, formatDisplayIn } from '../../domain/money';
 import type { Budget, CashItem, CashKind, FxRate, LedgerEntry, Mode, Party } from '../../domain/types';
 import { daysBetween } from '../../lib/dates';
 import {
@@ -490,7 +490,7 @@ export function computeSmartNotifications(input: {
             : u.status === 'today'
               ? `قسط مستحق اليوم (${sideWord}): ${partyName}`
               : `قسط خلال ${String(u.daysDiff)} أيام (${sideWord}): ${partyName}`,
-        subtitle: `المبلغ ${formatIn(u.installment.currency, u.installment.amountMinor)} ${u.installment.currency} · الاستحقاق ${u.installment.dueDateIso}`,
+        subtitle: `المبلغ ${formatDisplayIn(u.installment.currency, u.installment.amountMinor)} ${u.installment.currency} · الاستحقاق ${u.installment.dueDateIso}`,
         route: '/debts',
         actionLabel: 'تم السداد',
         installmentId: u.installment.id,
@@ -518,7 +518,7 @@ export function computeSmartNotifications(input: {
         category: 'recurring',
         tone: 'warn',
         title: `التزام متكرر مستحق: ${tpl.label}`,
-        subtitle: `${formatIn(tpl.currency, tpl.amountMinor)} ${tpl.currency} · ${tpl.frequency === 'weekly' ? 'أسبوعي' : 'شهري'}`,
+        subtitle: `${formatDisplayIn(tpl.currency, tpl.amountMinor)} ${tpl.currency} · ${tpl.frequency === 'weekly' ? 'أسبوعي' : 'شهري'}`,
         route: '/cashbook',
         actionLabel: 'سجّل الآن',
         recurringTemplate: tpl,
@@ -538,7 +538,7 @@ export function computeSmartNotifications(input: {
         category: 'overdue',
         tone: 'danger',
         title: `دين متأخر (${sideLabel}): ${partyName}`,
-        subtitle: `${formatIn(row.entry.currency, row.remaining)} ${row.entry.currency} · استحق في ${row.entry.dueDate ?? row.entry.entryDate}`,
+        subtitle: `${formatDisplayIn(row.entry.currency, row.remaining)} ${row.entry.currency} · استحق في ${row.entry.dueDate ?? row.entry.entryDate}`,
         route: '/debts',
         actionLabel: 'متابعة',
         whatsapp:
@@ -577,7 +577,7 @@ export function computeSmartNotifications(input: {
           diff === 0
             ? `دين مستحق اليوم (${sideLabel}): ${partyName}`
             : `دين يستحق خلال ${String(diff)} أيام (${sideLabel}): ${partyName}`,
-        subtitle: `${formatIn(row.entry.currency, row.remaining)} ${row.entry.currency} · الموعد ${row.entry.dueDate!}`,
+        subtitle: `${formatDisplayIn(row.entry.currency, row.remaining)} ${row.entry.currency} · الموعد ${row.entry.dueDate!}`,
         route: '/debts',
         actionLabel: 'عرض',
         whatsapp:

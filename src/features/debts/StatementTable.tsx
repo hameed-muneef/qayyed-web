@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { absAmount, addAmounts, formatIn, type Minor } from '../../domain/money';
+import { absAmount, addAmounts, type Minor, formatDisplayIn } from '../../domain/money';
 import type { LedgerEntry, Party } from '../../domain/types';
 import { statementOf, type StatementRow } from './selectors';
 import { allAmountsLabel, currencyName, formatDay, statementReference } from './format';
@@ -91,7 +91,7 @@ export function StatementTable({ party, entries, period, onPeriod, brand, brandL
     if (row.entry.type === 'DEBT') debt = addAmounts(debt, row.entry.amountMinor);
     if (row.entry.type === 'PAYMENT') paid = addAmounts(paid, row.entry.amountMinor);
   }
-  const money = (minor: Minor): string => formatIn(active, minor);
+  const money = (minor: Minor): string => formatDisplayIn(active, minor);
   // The card and the table split the figure from the currency's whole name: the number is what the eye lands on.
   const unit = currencyName(active);
   // The window before this one, read the same way: a merchant reads a month against the month before it.
@@ -127,7 +127,7 @@ export function StatementTable({ party, entries, period, onPeriod, brand, brandL
     if (row.entry.type === 'DEBT') cancelledDebt = addAmounts(cancelledDebt, row.entry.amountMinor);
     if (row.entry.type === 'PAYMENT') cancelledPayment = addAmounts(cancelledPayment, row.entry.amountMinor);
   }
-  const figure = (minor: Minor): string => formatIn(active, minor);
+  const figure = (minor: Minor): string => formatDisplayIn(active, minor);
   // The sheet is addressed to the party: what they owe the shop is the red one and says so, what the shop owes
   // them is the green one, and a settled account says «خالص» rather than showing a colour with no words.
   const chip =

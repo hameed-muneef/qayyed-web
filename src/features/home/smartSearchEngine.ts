@@ -15,7 +15,7 @@
  * Never sums across different currencies.
  */
 
-import { addAmounts, formatIn, minor, parseAmountIn, type Minor } from '../../domain/money';
+import { addAmounts, minor, parseAmountIn, type Minor, formatDisplayIn } from '../../domain/money';
 import type { Budget, CashItem, LedgerEntry, Party } from '../../domain/types';
 import { addDays, monthPeriod } from '../../lib/dates';
 import type { CustomReminder } from '../../lib/reminders';
@@ -86,7 +86,8 @@ export interface SmartHit {
   readonly title: string;
   readonly metaParts: readonly string[];
   readonly amountMinor: Minor | null;
-  readonly amountPrefix: '+' | '−' | '';
+  /** Always '' now: no amount the app shows carries a sign. Kept so the hit shape does not change under its callers. */
+  readonly amountPrefix: '' | '';
   readonly amountText: string | null;
   readonly currency: string | null;
   readonly dateIso: string | null;
@@ -304,7 +305,7 @@ export function executeSmartSearch(
       continue;
     }
 
-    const formatted = formatIn(item.currency, item.amountMinor);
+    const formatted = formatDisplayIn(item.currency, item.amountMinor);
     const kindWord = item.kind === 'INCOME' ? 'دخل' : 'مصروف';
     const methodWord = methodLabel(item.transactionType);
     if (
@@ -337,7 +338,7 @@ export function executeSmartSearch(
       title: item.category,
       metaParts: meta,
       amountMinor: item.amountMinor,
-      amountPrefix: item.kind === 'INCOME' ? '+' : '−',
+      amountPrefix: '',
       amountText: formatted,
       currency: item.currency,
       dateIso: item.dateIso,
@@ -377,8 +378,8 @@ export function executeSmartSearch(
       const party = partyById.get(entry.partyId);
       const partyName = party?.name ?? entry.reference;
       const sideWord = entry.side === 'RECEIVABLE' ? 'دين لك' : 'دين عليك';
-      const formattedOriginal = formatIn(entry.currency, entry.amountMinor);
-      const formattedEffective = formatIn(entry.currency, effectiveAmount);
+      const formattedOriginal = formatDisplayIn(entry.currency, entry.amountMinor);
+      const formattedEffective = formatDisplayIn(entry.currency, effectiveAmount);
 
       if (
         !matchesNeedle(needle, numericNeedle, [
@@ -488,8 +489,8 @@ export function executeSmartSearch(
                 : 'طرف';
         const meta: string[] = [roleLabel];
         if (party.phone !== null && party.phone.trim() !== '') meta.push(party.phone.trim());
-        if (primaryCur !== null && recSum > 0) meta.push(`لك ${formatIn(primaryCur, recSum)}`);
-        if (primaryCur !== null && paySum > 0) meta.push(`عليك ${formatIn(primaryCur, paySum)}`);
+        if (primaryCur !== null && recSum > 0) meta.push(`لك ${formatDisplayIn(primaryCur, recSum)}`);
+        if (primaryCur !== null && paySum > 0) meta.push(`عليك ${formatDisplayIn(primaryCur, paySum)}`);
 
         allHits.push({
           id: 'party-' + party.id,
@@ -503,7 +504,7 @@ export function executeSmartSearch(
           amountPrefix: '',
           amountText:
             primaryCur !== null && (recSum > 0 || paySum > 0)
-              ? formatIn(primaryCur, recSum > 0 ? recSum : paySum)
+              ? formatDisplayIn(primaryCur, recSum > 0 ? recSum : paySum)
               : null,
           currency: primaryCur,
           dateIso: null,
@@ -572,7 +573,7 @@ export function executeSmartSearch(
             : undefined;
       if (query.category !== '' && matchedLine === undefined) continue;
 
-      const plannedText = formatIn(budget.currency, planned);
+      const plannedText = formatDisplayIn(budget.currency, planned);
       if (
         !matchesNeedle(needle, numericNeedle, [
           budget.name,
@@ -640,7 +641,7 @@ export function executeSmartSearch(
 
       const party = partyById.get(inst.partyId);
       const partyName = party?.name ?? 'طرف';
-      const formatted = formatIn(inst.currency, inst.amountMinor);
+      const formatted = formatDisplayIn(inst.currency, inst.amountMinor);
       const statusText = isPaid ? 'مسدد' : isLate ? 'قسط متأخر' : 'قسط قادم';
 
       if (
@@ -715,8 +716,8 @@ export function executeSmartSearch(
         continue;
       }
 
-      const fromFmt = formatIn(ex.fromCurrency, ex.fromAmountMinor);
-      const toFmt = formatIn(ex.toCurrency, ex.toAmountMinor);
+      const fromFmt = formatDisplayIn(ex.fromCurrency, ex.fromAmountMinor);
+      const toFmt = formatDisplayIn(ex.toCurrency, ex.toAmountMinor);
       if (
         !matchesNeedle(needle, numericNeedle, [
           'مصارفه',
@@ -774,7 +775,7 @@ export function executeSmartSearch(
       continue;
     }
 
-    const formatted = formatIn(tpl.currency, tpl.amountMinor);
+    const formatted = formatDisplayIn(tpl.currency, tpl.amountMinor);
     const freqWord = tpl.frequency === 'weekly' ? 'أسبوعي' : 'شهري';
     if (!matchesNeedle(needle, numericNeedle, [tpl.label, tpl.category, 'متكرر', freqWord, formatted])) {
       continue;
@@ -794,7 +795,7 @@ export function executeSmartSearch(
       title: tpl.label,
       metaParts: meta,
       amountMinor: tpl.amountMinor,
-      amountPrefix: tpl.kind === 'INCOME' ? '+' : '−',
+      amountPrefix: '',
       amountText: formatted,
       currency: tpl.currency,
       dateIso: tpl.lastPostedIso ?? null,

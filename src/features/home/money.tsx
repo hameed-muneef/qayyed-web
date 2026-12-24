@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import { formatIn, type Minor } from '../../domain/money';
+import { type Minor, formatDisplayIn } from '../../domain/money';
 import { HIDDEN_AMOUNT } from '../../lib/privacy';
 
 /**
@@ -10,7 +10,7 @@ import { HIDDEN_AMOUNT } from '../../lib/privacy';
  */
 export type Money = (currency: string, amount: Minor | number) => string;
 
-const MoneyContext = createContext<Money>((currency, amount) => formatIn(currency, amount as Minor));
+const MoneyContext = createContext<Money>((currency, amount) => formatDisplayIn(currency, amount as Minor));
 
 export const MoneyProvider = MoneyContext.Provider;
 
@@ -19,5 +19,5 @@ export function useMoney(): Money {
 }
 
 export function moneyFormatter(hidden: boolean): Money {
-  return hidden ? () => HIDDEN_AMOUNT : (currency, amount) => formatIn(currency, amount as Minor);
+  return hidden ? () => HIDDEN_AMOUNT : (currency, amount) => formatDisplayIn(currency, amount as Minor);
 }
