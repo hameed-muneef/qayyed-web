@@ -34,6 +34,20 @@ async function overflow(page: Page): Promise<{ scrollWidth: number; clientWidth:
     for (const el of Array.from(document.body.querySelectorAll('*'))) {
       // The skip link parks itself off-screen on purpose; it is not a layout overflow.
       if (el.classList.contains('qy-skip')) continue;
+      // A strip that scrolls sideways holds its own overflow on purpose (the debts filters do): the page does not
+      // scroll, and a thumb can reach the rest. That is a scroll strip, not a broken layout.
+      let scrolls = false;
+      for (let node = el.parentElement; node !== null; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        if (
+          (style.overflowX === 'auto' || style.overflowX === 'scroll') &&
+          node.scrollWidth > node.clientWidth
+        ) {
+          scrolls = true;
+          break;
+        }
+      }
+      if (scrolls) continue;
       const rect = el.getBoundingClientRect();
       if (rect.width === 0) continue;
       const over = Math.max(rect.right - window.innerWidth, -rect.left);
