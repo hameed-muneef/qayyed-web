@@ -242,3 +242,85 @@ test('at a doubled root font the statement card gives the date its own line, unb
   // And it is one line, not a date broken in two: its box is one line box tall.
   expect(boxes.head.height).toBeLessThanOrEqual(boxes.head.lineHeight * 1.6);
 });
+
+/**
+ * The row that used to run off the screen: at 360 the filter row overflowed by 129px (measured on 4d9d0d0), and
+ * the same row is checked at 320 while it is here. What must not happen is the page scrolling sideways; a strip
+ * that holds its own overflow on purpose is how the tabs and the filters stay reachable on a narrow phone.
+ */
+test('nothing overflows the screen on the debts row, at 360 and at 320', async ({ page }) => {
+  const party = (id: string, name: string) => ({
+    id,
+    name,
+    phone: null,
+    isCustomer: true,
+    isSupplier: false,
+    archivedAt: null,
+    createdAt: 1,
+  });
+  const entry = (id: string, partyId: string, reference: string) => ({
+    id,
+    reference,
+    type: 'DEBT',
+    partyId,
+    side: 'RECEIVABLE',
+    currency: 'YER',
+    amountMinor: 500_000,
+    entryDate: '2026-12-01',
+    dueDate: null,
+    description: null,
+    createdAt: 1,
+    reversesEntryId: null,
+    correctionOfId: null,
+    actor: 'merchant',
+    purpose: '',
+  });
+
+  for (const width of [360, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.addInitScript(
+      (payload) => {
+        window.localStorage.setItem('qy.debts.parties', JSON.stringify({ v: 1, data: payload.parties }));
+        window.localStorage.setItem('qy.debts.entries', JSON.stringify({ v: 1, data: payload.entries }));
+      },
+      {
+        parties: [party('p1', 'أحمد علي'), party('p2', 'شركة النور للتجارة والتوزيع المحدودة')],
+        entries: [entry('e1', 'p1', 'D-000001'), entry('e2', 'p2', 'D-000002')],
+      },
+    );
+    await page.goto('/#/debts');
+    await expect(page.getByTestId('party-row').first()).toBeVisible();
+
+    const box = await page.evaluate(() => {
+      const doc = document.documentElement;
+      const outside: string[] = [];
+      for (const el of Array.from(document.body.querySelectorAll('*'))) {
+        if (el.classList.contains('qy-skip')) continue;
+        let scrolls = false;
+        for (let node = el.parentElement; node !== null; node = node.parentElement) {
+          const style = getComputedStyle(node);
+          if (
+            (style.overflowX === 'auto' || style.overflowX === 'scroll') &&
+            node.scrollWidth > node.clientWidth
+          ) {
+            scrolls = true;
+            break;
+          }
+        }
+        if (scrolls) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.width === 0) continue;
+        const over = Math.max(rect.right - window.innerWidth, -rect.left);
+        if (over > 1) outside.push(el.tagName.toLowerCase() + '.' + String(el.className).slice(0, 40));
+      }
+      return {
+        scroll: Math.max(doc.scrollWidth, document.body.scrollWidth),
+        client: doc.clientWidth,
+        outside,
+      };
+    });
+
+    expect(box.outside, 'nothing stands outside the screen at ' + width).toEqual([]);
+    expect(box.scroll, 'the page does not scroll sideways at ' + width).toBeLessThanOrEqual(box.client + 1);
+  }
+});

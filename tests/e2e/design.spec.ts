@@ -74,13 +74,6 @@ test.describe('every screen at 360px', () => {
 
   for (const route of ROUTES) {
     test('fits the screen at the normal font size: ' + route, async ({ page }) => {
-      // The debts screen does not do this yet: at 360 its own filter button overflows the screen by 129.4px
-      // (button.qy-debts__filter-btn), measured on 4d9d0d0. Reported to the owner on 24 Dec 2026.
-      test.fixme(
-        route === '/debts',
-        'a filter button on the debts screen overflows by 129px at 360 — reported',
-      );
-
       await openRoute(page, route);
       // The screen's own title, wherever it sits: a phone has no bar on most routes.
       await expect(page.locator('h1').first()).toBeVisible();
