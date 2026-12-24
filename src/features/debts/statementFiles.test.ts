@@ -101,6 +101,21 @@ describe('the statement file', () => {
   });
 });
 
+describe('the figures the statement prints', () => {
+  it('prints magnitudes, with no sign in front of any amount', () => {
+    // Every amount cell is digits, separators and nothing else: no '+', no '-', no U+2212. A statement is a
+    // document the customer reads, and the columns already say which side the money is on.
+    for (const row of file.rows) {
+      for (const cell of row.slice(2, 5)) {
+        // A dash is the sheet's own "nothing here" mark, not a sign in front of a figure.
+        expect(cell, JSON.stringify(row)).toMatch(/^[0-9,. —]*$/);
+      }
+    }
+    const csv = statementCsv(file);
+    expect(csv).not.toMatch(/[+\u2212]/);
+  });
+});
+
 describe('the statement PDF', () => {
   const realFetch = globalThis.fetch;
 

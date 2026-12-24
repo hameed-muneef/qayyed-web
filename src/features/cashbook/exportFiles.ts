@@ -13,7 +13,7 @@ import {
   type SheetColumn,
   type Tone,
 } from '../../components/report/sheet';
-import { formatIn, type Minor } from '../../domain/money';
+import { type Minor, formatDisplayIn } from '../../domain/money';
 import type { CashItem } from '../../domain/types';
 import { toCsv } from './export';
 import { fullCurrencyName } from './flags';
@@ -79,11 +79,11 @@ export function buildCashbookSummaryText(input: {
   const curName = fullCurrencyName(input.currency);
   return [
     `ملخص الصندوق (${curName}) — ${input.today}`,
-    `الصافي: ${formatIn(input.currency, input.netMinor)} ${curName}`,
-    `الدخل: ${formatIn(input.currency, input.inMinor)} ${curName}`,
-    `المصروف: ${formatIn(input.currency, input.outMinor)} ${curName}`,
-    `نقداً: ${formatIn(input.currency, input.drawerMinor)} ${curName}`,
-    `بنك: ${formatIn(input.currency, input.nonCashMinor)} ${curName}`,
+    `الصافي: ${formatDisplayIn(input.currency, input.netMinor)} ${curName}`,
+    `الدخل: ${formatDisplayIn(input.currency, input.inMinor)} ${curName}`,
+    `المصروف: ${formatDisplayIn(input.currency, input.outMinor)} ${curName}`,
+    `نقداً: ${formatDisplayIn(input.currency, input.drawerMinor)} ${curName}`,
+    `بنك: ${formatDisplayIn(input.currency, input.nonCashMinor)} ${curName}`,
   ].join('\n');
 }
 
@@ -115,19 +115,19 @@ export async function buildCashbookPdfBlob(input: CashbookPdfInput): Promise<Blo
   const cards: SheetCard[] = [
     {
       label: 'الدخل',
-      value: formatIn(input.currency, input.inMinor),
+      value: formatDisplayIn(input.currency, input.inMinor),
       unit: curName,
       accent: 'ink',
     },
     {
       label: 'المصروف',
-      value: formatIn(input.currency, input.outMinor),
+      value: formatDisplayIn(input.currency, input.outMinor),
       unit: curName,
       accent: 'ink',
     },
     {
       label: 'الصافي',
-      value: formatIn(input.currency, input.netMinor),
+      value: formatDisplayIn(input.currency, input.netMinor),
       unit: curName,
       accent: 'ink',
     },
@@ -155,7 +155,7 @@ export async function buildCashbookPdfBlob(input: CashbookPdfInput): Promise<Blo
       KIND_AR[item.kind],
       categoryText,
       methodLabel(item),
-      formatIn(item.currency, item.amountMinor),
+      formatDisplayIn(item.currency, item.amountMinor),
       item.cancelled ? 'ملغاة' : 'نشطة',
     ];
   });
@@ -169,7 +169,7 @@ export async function buildCashbookPdfBlob(input: CashbookPdfInput): Promise<Blo
     {
       label: 'صافي الصندوق',
       cells: {
-        4: `${formatIn(input.currency, input.netMinor)} ${curName}`,
+        4: `${formatDisplayIn(input.currency, input.netMinor)} ${curName}`,
       },
     },
   ];
@@ -178,8 +178,8 @@ export async function buildCashbookPdfBlob(input: CashbookPdfInput): Promise<Blo
   sheet.block(
     'توزيع الرصيد:',
     [
-      { label: 'نقداً', value: `${formatIn(input.currency, input.drawerMinor)} ${curName}` },
-      { label: 'بنك', value: `${formatIn(input.currency, input.nonCashMinor)} ${curName}` },
+      { label: 'نقداً', value: `${formatDisplayIn(input.currency, input.drawerMinor)} ${curName}` },
+      { label: 'بنك', value: `${formatDisplayIn(input.currency, input.nonCashMinor)} ${curName}` },
     ],
     { label: 2, value: 4 },
   );

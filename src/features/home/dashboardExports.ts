@@ -6,7 +6,7 @@
 
 import { csvCell } from '../../components/report/files';
 import { Sheet, type SheetBand, type SheetCard, type SheetColumn } from '../../components/report/sheet';
-import { formatIn, minor, addAmounts } from '../../domain/money';
+import { minor, addAmounts, formatDisplayIn } from '../../domain/money';
 import type { Budget, CashItem, LedgerEntry, Mode, Party } from '../../domain/types';
 import { buildBudgetCsvBlob, buildBudgetSummaryText } from '../budgets/helpers';
 import { budgetReport } from '../budgets/report';
@@ -231,8 +231,8 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
     for (const b of buckets) totalAll = addAmounts(totalAll, b.totalMinor);
     const summaryLines = [
       `تقرير أعمار الديون (${curName}) — ${input.today}`,
-      ...buckets.map((b) => `• ${b.label}: ${formatIn(input.currency, b.totalMinor)} ${curName}`),
-      `الإجمالي: ${formatIn(input.currency, totalAll)} ${curName}`,
+      ...buckets.map((b) => `• ${b.label}: ${formatDisplayIn(input.currency, b.totalMinor)} ${curName}`),
+      `الإجمالي: ${formatDisplayIn(input.currency, totalAll)} ${curName}`,
     ];
     const summaryText = summaryLines.join('\n');
 
@@ -244,7 +244,7 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
           p.partyName,
           p.phone ?? '—',
           String(p.debtCount),
-          formatIn(input.currency, p.remainingMinor),
+          formatDisplayIn(input.currency, p.remainingMinor),
         ]);
       }
     }
@@ -273,7 +273,7 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
     );
     const cards: SheetCard[] = buckets.map((b) => ({
       label: b.label,
-      value: formatIn(input.currency, b.totalMinor),
+      value: formatDisplayIn(input.currency, b.totalMinor),
       unit: curName,
       accent: 'ink',
     }));
@@ -292,7 +292,7 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
       100,
     );
     const bands: SheetBand[] = [
-      { label: 'الإجمالي', cells: { 4: `${formatIn(input.currency, totalAll)} ${curName}` } },
+      { label: 'الإجمالي', cells: { 4: `${formatDisplayIn(input.currency, totalAll)} ${curName}` } },
     ];
     sheet.bands(bands);
     const bytes = sheet.finish();
@@ -316,9 +316,9 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
       const last = c.revisions[c.revisions.length - 1];
       return [
         c.dateIso,
-        last ? formatIn(c.currency, last.expectedMinor) : '0',
-        last ? formatIn(c.currency, last.countedMinor) : '0',
-        last ? formatIn(c.currency, last.differenceMinor) : '0',
+        last ? formatDisplayIn(c.currency, last.expectedMinor) : '0',
+        last ? formatDisplayIn(c.currency, last.countedMinor) : '0',
+        last ? formatDisplayIn(c.currency, last.differenceMinor) : '0',
         last ? statusAr(last.status) : '—',
         last?.note ?? '—',
       ];
@@ -412,7 +412,7 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
       partyById.get(e.partyId)?.name ?? '—',
       typeAr(e),
       e.description ?? e.reference,
-      formatIn(e.currency, e.amountMinor),
+      formatDisplayIn(e.currency, e.amountMinor),
     ];
   });
 
@@ -420,8 +420,8 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
   const summaryText = [
     `كشف حساب — ${subject} (${curName})`,
     `الفترة: ${input.period.label}`,
-    `إجمالي الديون: ${formatIn(input.currency, totalDebt)} ${curName}`,
-    `إجمالي السداد: ${formatIn(input.currency, totalPaid)} ${curName}`,
+    `إجمالي الديون: ${formatDisplayIn(input.currency, totalDebt)} ${curName}`,
+    `إجمالي السداد: ${formatDisplayIn(input.currency, totalPaid)} ${curName}`,
   ].join('\n');
 
   if (input.format === 'csv') {
@@ -448,8 +448,8 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
     { line: 'تقرير صادر عن تطبيق قيّد', pageLabel: 'صفحة', signature: brand, issue: input.today },
   );
   sheet.start([
-    { label: 'الديون', value: formatIn(input.currency, totalDebt), unit: curName, accent: 'ink' },
-    { label: 'السداد', value: formatIn(input.currency, totalPaid), unit: curName, accent: 'ink' },
+    { label: 'الديون', value: formatDisplayIn(input.currency, totalDebt), unit: curName, accent: 'ink' },
+    { label: 'السداد', value: formatDisplayIn(input.currency, totalPaid), unit: curName, accent: 'ink' },
   ]);
   const columns: SheetColumn[] = [
     { title: 'التاريخ', width: 78 },

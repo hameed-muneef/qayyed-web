@@ -278,6 +278,15 @@ test.describe('the exports', () => {
     expect(text).toContain('"120,000"');
     // The data rows carry figures alone; the closing row is where the currency is named.
     expect(text.split('\r\n')[1]).not.toContain('ريال يمني');
+    // No amount carries a sign: the columns say which side the money is on, so a figure is a figure.
+    const figures = text
+      .split('\r\n')
+      .slice(1)
+      .flatMap((line) => line.split(','))
+      .map((cell) => cell.replace(/"/g, ''))
+      .filter((cell) => /^[0-9]/.test(cell));
+    expect(figures.length).toBeGreaterThan(0);
+    for (const figure of figures) expect(figure).not.toMatch(/^[+\u2212-]/);
   });
 });
 

@@ -1,5 +1,5 @@
 import { allAmountsLabel, currencyName, formatDay } from './format';
-import { formatIn, type Minor } from '../../domain/money';
+import { type Minor, formatDisplayIn } from '../../domain/money';
 import { csvCell } from '../../components/report/files';
 import {
   Sheet,
@@ -176,7 +176,7 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
   sheet.table(columns, rows, tones, tail + (file.reconciliation.length > 0 ? 34 : 0), struck, [1, 2, 3]);
 
   const amount = (minor: number): string =>
-    formatIn(file.totals[0]?.currency ?? 'YER', Math.abs(minor) as Minor);
+    formatDisplayIn(file.totals[0]?.currency ?? 'YER', Math.abs(minor) as Minor);
   // One label on the closing row, and nothing written in the middle of it: the row is a single sentence.
   const bands: SheetBand[] = file.totals.map((total) => ({
     label: total.label,

@@ -11,7 +11,7 @@
  *    and recurring monthly shortage patterns.
  */
 
-import { addAmounts, formatIn, minor, subtractAmounts, type Minor } from '../../domain/money';
+import { addAmounts, minor, subtractAmounts, type Minor, formatDisplayIn } from '../../domain/money';
 import type { CashItem } from '../../domain/types';
 import {
   figuresFor,
@@ -138,15 +138,15 @@ function shiftDaysIso(dateIso: string, deltaDays: number): string {
 
 function formatPlain(value: Minor, currency: string): string {
   const n = Number(value);
-  if (n < 0) return `-${formatIn(currency, minor(Math.abs(n)))}`;
-  return formatIn(currency, value);
+  if (n < 0) return `-${formatDisplayIn(currency, minor(Math.abs(n)))}`;
+  return formatDisplayIn(currency, value);
 }
 
 function formatSigned(value: Minor, currency: string): string {
   const n = Number(value);
-  if (n > 0) return `+${formatIn(currency, value)}`;
-  if (n < 0) return `-${formatIn(currency, minor(Math.abs(n)))}`;
-  return formatIn(currency, minor(0));
+  if (n > 0) return `+${formatDisplayIn(currency, value)}`;
+  if (n < 0) return `-${formatDisplayIn(currency, minor(Math.abs(n)))}`;
+  return formatDisplayIn(currency, minor(0));
 }
 
 function buildReportCode(dateIso: string, currencies: readonly string[], revision: number): string {

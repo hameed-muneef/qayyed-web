@@ -9,7 +9,7 @@
  *  - Adapts automatically to `business` vs `personal` mode (beneficiary metadata & stamp visibility).
  */
 
-import { addAmounts, formatIn, minor, subtractAmounts, type Minor } from '../../domain/money';
+import { addAmounts, minor, subtractAmounts, type Minor, formatDisplayIn } from '../../domain/money';
 import type { Budget, CashItem, LedgerEntry, Mode, Party } from '../../domain/types';
 import { budgetProgress, type SpendingRow } from '../../features/budgets/rules';
 import type { DailyClosing } from '../../features/cashbook/closing';
@@ -339,7 +339,7 @@ function formatSignedAmount(
   sign: 'plus' | 'minus' | 'neutral',
 ): string {
   const raw = amountMinor < 0 ? minor(-amountMinor) : amountMinor;
-  const formatted = formatIn(currency, raw);
+  const formatted = formatDisplayIn(currency, raw);
   if (sign === 'plus') return `+${formatted}`;
   if (sign === 'minus') return `-${formatted}`;
   return formatted;
@@ -428,9 +428,10 @@ function buildCurrencySection(
         budgetedMinor: budgeted,
         spentMinor: spent,
         remainingMinor: remaining,
-        budgetedText: formatIn(currency, budgeted),
-        spentText: formatIn(currency, spent),
-        remainingText: remaining < 0 ? `-${formatIn(currency, remAbs)}` : formatIn(currency, remAbs),
+        budgetedText: formatDisplayIn(currency, budgeted),
+        spentText: formatDisplayIn(currency, spent),
+        remainingText:
+          remaining < 0 ? `-${formatDisplayIn(currency, remAbs)}` : formatDisplayIn(currency, remAbs),
         percentText: `${String(pct)}%`,
         statusLabel,
         statusTone: tone,
@@ -459,10 +460,12 @@ function buildCurrencySection(
         budgetName: matchingBudget.name,
         periodLabel: formatArabicPeriod(matchingBudget.period.start, matchingBudget.period.end),
         rows,
-        totalBudgetedText: formatIn(currency, totalPlanned),
-        totalSpentText: formatIn(currency, totalSpent),
+        totalBudgetedText: formatDisplayIn(currency, totalPlanned),
+        totalSpentText: formatDisplayIn(currency, totalSpent),
         totalRemainingText:
-          totalRemaining < 0 ? `-${formatIn(currency, totalRemAbs)}` : formatIn(currency, totalRemAbs),
+          totalRemaining < 0
+            ? `-${formatDisplayIn(currency, totalRemAbs)}`
+            : formatDisplayIn(currency, totalRemAbs),
         totalPercentText: totalPctFormatted,
         totalStatusLabel: totalStatus,
         totalStatusTone: totalTone,
@@ -473,9 +476,9 @@ function buildCurrencySection(
       budgetName: null,
       periodLabel: null,
       rows: [],
-      totalBudgetedText: formatIn(currency, minor(0)),
-      totalSpentText: formatIn(currency, minor(0)),
-      totalRemainingText: formatIn(currency, minor(0)),
+      totalBudgetedText: formatDisplayIn(currency, minor(0)),
+      totalSpentText: formatDisplayIn(currency, minor(0)),
+      totalRemainingText: formatDisplayIn(currency, minor(0)),
       totalPercentText: '0%',
       totalStatusLabel: 'لا توجد ميزانية',
       totalStatusTone: 'ok',
@@ -511,14 +514,14 @@ function buildCurrencySection(
     {
       id: 'income',
       label: 'إجمالي الدخل',
-      amountText: formatIn(currency, periodTotals.inMinor),
+      amountText: formatDisplayIn(currency, periodTotals.inMinor),
       currencyName: curName,
       sign: 'neutral',
     },
     {
       id: 'expense',
       label: 'إجمالي المصروف',
-      amountText: formatIn(currency, periodTotals.outMinor),
+      amountText: formatDisplayIn(currency, periodTotals.outMinor),
       currencyName: curName,
       sign: 'minus',
     },
@@ -545,7 +548,7 @@ function buildCurrencySection(
       label: b.label,
       tag: tagByBand[b.id],
       totalMinor: b.totalMinor,
-      totalText: formatIn(currency, b.totalMinor),
+      totalText: formatDisplayIn(currency, b.totalMinor),
       tone: b.dotTone,
       partyCount: b.parties.length,
     }));
@@ -558,7 +561,7 @@ function buildCurrencySection(
           partyName: p.partyName,
           phone: p.phone !== null && p.phone.trim() !== '' ? p.phone : '—',
           debtCount: p.debtCount,
-          remainingText: formatIn(currency, p.remainingMinor),
+          remainingText: formatDisplayIn(currency, p.remainingMinor),
           tone: b.dotTone,
         });
       }
@@ -566,9 +569,9 @@ function buildCurrencySection(
 
     agingSection = {
       segments,
-      receivableTotalText: formatIn(currency, receivableMinor),
+      receivableTotalText: formatDisplayIn(currency, receivableMinor),
       receivableCount: receivableParties.size,
-      payableTotalText: formatIn(currency, payableMinor),
+      payableTotalText: formatDisplayIn(currency, payableMinor),
       payableCount: payableParties.size,
       receivableUnitLabel: input.mode === 'business' ? 'عملاء' : 'أشخاص',
       payableUnitLabel: input.mode === 'business' ? 'موردين' : 'أشخاص',
@@ -724,9 +727,9 @@ function buildCurrencySection(
       if (!last) {
         return {
           dateIso: c.dateIso,
-          expectedText: formatIn(currency, minor(0)),
-          countedText: formatIn(currency, minor(0)),
-          differenceText: formatIn(currency, minor(0)),
+          expectedText: formatDisplayIn(currency, minor(0)),
+          countedText: formatDisplayIn(currency, minor(0)),
+          differenceText: formatDisplayIn(currency, minor(0)),
           statusLabel: '—',
           statusTone: 'ok',
           note: '—',
@@ -739,8 +742,8 @@ function buildCurrencySection(
         last.differenceMinor > 0 ? 'plus' : last.differenceMinor < 0 ? 'minus' : 'neutral';
       return {
         dateIso: c.dateIso,
-        expectedText: formatIn(currency, last.expectedMinor),
-        countedText: formatIn(currency, last.countedMinor),
+        expectedText: formatDisplayIn(currency, last.expectedMinor),
+        countedText: formatDisplayIn(currency, last.countedMinor),
         differenceText: formatSignedAmount(currency, last.differenceMinor, diffSign),
         statusLabel,
         statusTone,
@@ -754,8 +757,8 @@ function buildCurrencySection(
     currencyName: curName,
     currencyHeaderLabel,
     kpis,
-    cashDrawerText: formatIn(currency, liq.drawerMinor),
-    cashBankText: formatIn(currency, liq.nonCashMinor),
+    cashDrawerText: formatDisplayIn(currency, liq.drawerMinor),
+    cashBankText: formatDisplayIn(currency, liq.nonCashMinor),
     budgetSection,
     agingSection,
     movementsHeading,
