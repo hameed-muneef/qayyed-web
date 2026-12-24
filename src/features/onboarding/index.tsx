@@ -23,6 +23,7 @@ import {
   countryList,
   type Message,
 } from '../settings/public';
+import { RestoreCard } from '../backup/sections/restore';
 import { openBook } from './openBook';
 import {
   EMPTY_DRAFT,
@@ -65,13 +66,14 @@ function currencyName(code: string): string {
 export default function OnboardingScreen() {
   const [identity, setIdentity] = useState(bookIdentity);
   const [step, setStep] = useState<Step>('welcome');
+  const [restoring, setRestoring] = useState(false);
+  const [restoredNow, setRestoredNow] = useState(false);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [message, setMessage] = useState<Message | null>(null);
   const [errorField, setErrorField] = useState<Field | null>(null);
 
-  // A book that already exists opens on the card below, unless this run just saved it and is showing the
-  // result screen.
-  if (identity.named && step !== 'done') {
+  // A book that already exists opens on the card below, unless this run just saved or restored it.
+  if (identity.named && step !== 'done' && !restoring) {
     return (
       <section className="qy-onboarding" data-testid="onboarding-screen">
         <div className="qy-onboarding__hero qy-card qy-stack" data-testid="onboarding-already-open">
@@ -122,11 +124,44 @@ export default function OnboardingScreen() {
     <section className="qy-onboarding" data-testid="onboarding-screen">
       <header className="qy-onboarding__head">
         <p className="qy-caption" data-testid="onboarding-step">
-          {step === 'done' ? s.doneTitle : s.stepOf(stepNumber(step))}
+          {restoring ? s.welcomeBackup : step === 'done' ? s.doneTitle : s.stepOf(stepNumber(step))}
         </p>
       </header>
 
-      {step === 'welcome' ? (
+      {restoring ? (
+        <div className="qy-stack" data-testid="onboarding-restore">
+          <RestoreCard
+            refresh={() => {
+              const latest = bookIdentity();
+              setIdentity(latest);
+              if (latest.named) setRestoredNow(true);
+            }}
+          />
+          {restoredNow ? (
+            <Link
+              className="qy-btn qy-btn--primary qy-btn--block"
+              to="/"
+              data-testid="onboarding-restore-home"
+            >
+              <Home size={18} aria-hidden="true" />
+              {s.doneHome}
+            </Link>
+          ) : null}
+          <Button
+            tone="ghost"
+            onClick={() => {
+              setRestoring(false);
+              setRestoredNow(false);
+            }}
+            testId="onboarding-back"
+            icon={<ArrowLeft size={18} />}
+          >
+            {s.back}
+          </Button>
+        </div>
+      ) : null}
+
+      {!restoring && step === 'welcome' ? (
         <div className="qy-onboarding__hero qy-card qy-stack">
           <h2>{s.welcomeTitle}</h2>
           <p className="qy-muted">{s.welcomeBody}</p>
@@ -138,19 +173,20 @@ export default function OnboardingScreen() {
           >
             {s.welcomeStart}
           </Button>
-          <Link
+          <button
+            type="button"
             className="qy-btn qy-btn--tonal qy-btn--block"
-            to="/settings/backup"
             data-testid="onboarding-backup"
+            onClick={() => setRestoring(true)}
           >
             <Database size={18} aria-hidden="true" />
             {s.welcomeBackup}
-          </Link>
+          </button>
           <Note>{s.welcomeBackupNote}</Note>
         </div>
       ) : null}
 
-      {step === 'mode' ? (
+      {!restoring && step === 'mode' ? (
         <div className="qy-onboarding__hero qy-card qy-stack">
           <h2>{s.modeTitle}</h2>
           <p className="qy-muted">{s.modeBody}</p>

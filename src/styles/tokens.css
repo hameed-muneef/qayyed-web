@@ -1,253 +1,271 @@
-/* Qayyed design tokens: the one source of truth for colour, type, space, shape, depth and state.
- *
- * Rules that keep this file honest:
- *   1. Every value a screen paints comes from here. A raw hex, px radius or font size in a component is a bug.
- *   2. Light and dark are two complete sets. Nothing is mixed: a token exists in both blocks or in neither.
- *   3. Text and icon colours meet WCAG AA (4.5:1 body, 3:1 large text and UI borders) against the surface they
- *      are meant to sit on. docs/DESIGN.md lists the pairs that were measured.
- *   4. Colour is never the only signal. Each state also carries a word and an icon; the -tint/-border pairs
- *      exist so a state can be shown as a filled block instead of coloured text.
- *   5. Type is in rem so the whole app follows the root font size (the accessibility lever). Space is in rem
- *      for the same reason. Tap targets, borders and radii stay in px: a 48px finger target does not grow.
- *
- * The palette is the one that shipped in the Compose app (Theme.kt), widened here into a full system:
- * teal = money in / owed to me, rust = money out / I owe, amber = needs attention.
- */
+/* Qayyed design tokens: Exact Purple (#6D28D9) + Deep Navy (#1E3A5F) + Slate Light Palette. */
 
 :root,
 :root[data-theme='light'] {
   color-scheme: light;
 
-  /* ---- Canvas and surfaces ---------------------------------------------------------------- */
-  --qy-bg: #f2f5f4;
-  --qy-bg-end: #e7eeec;
+  /* ---- Canvas and surfaces (Option 1: Soft Pearl Gray — rollback to #f8fafc / #f1f5f9 / #e2e8f0) -- */
+  --qy-bg: #eef2f7;
+  --qy-bg-end: #e5ebf3;
   --qy-surface: #ffffff;
-  --qy-surface-2: #f4f7f6;
-  --qy-surface-3: #eaf0ee;
-  --qy-border: #d3ded9;
-  --qy-border-strong: #b6c6c0;
-  --qy-overlay: rgba(17, 28, 34, 0.42);
-  --qy-selection: rgba(31, 102, 98, 0.16);
+  --qy-surface-2: #f8fafc;
+  --qy-surface-3: #f1f5f9;
+  --qy-border: #dde4ee;
+  --qy-border-strong: #cbd5e1;
+  --qy-divider: #e2e8f0;
+  --qy-overlay: rgba(15, 23, 42, 0.45);
+  --qy-selection: rgba(109, 40, 217, 0.16);
 
-  /* ---- Text ------------------------------------------------------------------------------- */
-  --qy-text: #142028;
-  --qy-text-2: #4a5a66;
-  --qy-text-3: #5c6c78;
-  --qy-text-on-tint: #142028;
+  /* ---- Text -------------------------------------------------------------------------------- */
+  --qy-text: #1e3a5f;
+  --qy-text-2: #64748b;
+  --qy-text-3: #94a3b8;
+  --qy-text-on-tint: #1e3a5f;
 
-  /* ---- Brand and money colours ------------------------------------------------------------ */
-  --qy-primary: #1f6662;
-  --qy-primary-hover: #1a5854;
-  --qy-primary-press: #154844;
+  /* ---- Primary Brand (#6D28D9 Purple + #1E3A5F Deep Navy) ---------------------------------- */
+  --qy-primary: #6d28d9;
+  --qy-primary-hover: #5b21b6;
+  --qy-primary-press: #4c1d95;
   --qy-on-primary: #ffffff;
-  --qy-primary-tint: #e2f0ec;
-  --qy-teal: #1e6e5c;
-  --qy-teal-tint: #e4f3ee;
-  --qy-on-teal: #ffffff;
-  --qy-rust: #a84642;
-  --qy-rust-tint: #faeceb;
-  --qy-on-rust: #ffffff;
-  --qy-amber: #8c5f18;
-  --qy-amber-tint: #fbf3e0;
-  --qy-blue: #2d5f8b;
-  --qy-blue-tint: #e8f1f8;
-  --qy-lav: #4e6288;
-  --qy-lav-tint: #ecf0f6;
+  --qy-primary-tint: #f3e8ff;
 
-  /* ---- State: success, warning, error, info -----------------------------------------------
-     The `-text` value is the colour that passes AA on its own `-tint`; the plain value is for icons and
-     borders on a plain surface. Screens use the trio, never the bare colour on a tint. */
-  --qy-success: #1e6e5c;
-  --qy-success-text: #14574a;
-  --qy-success-tint: #e4f3ee;
-  --qy-success-border: #bcded4;
+  --qy-navy: #1e3a5f;
+  --qy-navy-hover: #162c49;
+  --qy-navy-tint: #eef3f9;
+
+  --qy-hero-start: #6d28d9;
+  --qy-hero-mid: #4a319c;
+  --qy-hero-end: #1e3a5f;
+  --qy-hero-text: #ffffff;
+  --qy-hero-muted: rgba(255, 255, 255, 0.82);
+  --qy-hero-glass: rgba(255, 255, 255, 0.11);
+  --qy-hero-glass-border: rgba(255, 255, 255, 0.2);
+
+  --qy-blue: #1e3a5f;
+  --qy-blue-tint: #eef3f9;
+  --qy-lav: #7c3aed;
+  --qy-lav-tint: #f5f3ff;
+
+  /* ---- Financial Semantics ----------------------------------------------------------------- */
+  --qy-teal: #16a34a;
+  --qy-teal-tint: #ecfdf5;
+  --qy-on-teal: #ffffff;
+
+  --qy-rust: #dc2626;
+  --qy-rust-tint: #fef2f2;
+  --qy-on-rust: #ffffff;
+
+  --qy-amber: #b45309;
+  --qy-amber-tint: #fffbeb;
+
+  /* ---- State trios ------------------------------------------------------------------------- */
+  --qy-success: #16a34a;
+  --qy-success-text: #15803d;
+  --qy-success-tint: #ecfdf5;
+  --qy-success-border: #bbf7d0;
   --qy-on-success: #ffffff;
 
-  --qy-warning: #8c5f18;
-  --qy-warning-text: #744d10;
-  --qy-warning-tint: #fbf3e0;
-  --qy-warning-border: #e7d3a3;
+  --qy-warning: #b45309;
+  --qy-warning-text: #92400e;
+  --qy-warning-tint: #fffbeb;
+  --qy-warning-border: #fde68a;
 
-  --qy-error: #a84642;
-  --qy-error-text: #8f3835;
-  --qy-error-tint: #faeceb;
-  --qy-error-border: #e9c2c0;
+  --qy-error: #dc2626;
+  --qy-error-text: #b91c1c;
+  --qy-error-tint: #fef2f2;
+  --qy-error-border: #fecaca;
   --qy-on-error: #ffffff;
 
-  --qy-info: #2d5f8b;
-  --qy-info-text: #24506f;
-  --qy-info-tint: #e8f1f8;
-  --qy-info-border: #c3d8e8;
+  --qy-info: #1e3a5f;
+  --qy-info-text: #1e3a5f;
+  --qy-info-tint: #eef3f9;
+  --qy-info-border: #cbd5e1;
 
-  /* Kept for callers that already ask for `danger`; it is the error colour. */
-  --qy-danger: #a84642;
+  --qy-danger: #dc2626;
 
-  /* ---- Disabled: a real colour, not a faded one, so the label stays readable ----------------- */
-  --qy-disabled-bg: #edf1f0;
-  --qy-disabled-fg: #6a7a84;
-  --qy-disabled-border: #dbe3e0;
+  /* ---- Disabled ---------------------------------------------------------------------------- */
+  --qy-disabled-bg: #f1f5f9;
+  --qy-disabled-fg: #94a3b8;
+  --qy-disabled-border: #e2e8f0;
 
   /* ---- Focus ------------------------------------------------------------------------------- */
-  --qy-focus: #1f6662;
-  --qy-focus-ring: rgba(31, 102, 98, 0.35);
+  --qy-focus: #6d28d9;
+  --qy-focus-ring: rgba(109, 40, 217, 0.24);
 
-  /* ---- App bar and bottom navigation -------------------------------------------------------- */
-  --qy-bar: #1c2d3a;
-  --qy-bar-end: #233b48;
-  --qy-on-bar: #f6faf9;
-  --qy-on-bar-muted: #cfdde5;
-  --qy-bar-accent: #9cd8d0;
-  --qy-bar-surface: rgba(255, 255, 255, 0.12);
-  --qy-bar-border: rgba(255, 255, 255, 0.16);
-  --qy-nav-bg: #1c2d3a;
-  --qy-nav-border: rgba(255, 255, 255, 0.14);
-  --qy-nav-active: #ffffff;
-  --qy-nav-inactive: #b6c8d2;
-  --qy-nav-indicator: rgba(95, 168, 161, 0.24);
+  /* ---- Minimal White App Bar & Navigation -------------------------------------------------- */
+  --qy-bar: #ffffff;
+  --qy-bar-end: #ffffff;
+  --qy-on-bar: #1e3a5f;
+  --qy-on-bar-muted: #64748b;
+  --qy-bar-accent: #6d28d9;
+  --qy-bar-surface: #f1f5f9;
+  --qy-bar-border: #e2e8f0;
+
+  --qy-nav-bg: #ffffff;
+  --qy-nav-border: #e2e8f0;
+  --qy-nav-active: #6d28d9;
+  --qy-nav-inactive: #64748b;
+  --qy-nav-indicator: #f3e8ff;
 
   /* ---- Depth ------------------------------------------------------------------------------- */
-  --qy-shadow-1: 0 1px 2px rgba(20, 32, 40, 0.06);
-  --qy-shadow-2: 0 4px 12px rgba(20, 32, 40, 0.08);
-  --qy-shadow-3: 0 12px 28px rgba(20, 32, 40, 0.12);
-  --qy-shadow-nav: 0 -6px 18px rgba(20, 32, 40, 0.1);
+  --qy-shadow-1: 0 2px 8px rgba(15, 23, 42, 0.045), 0 1px 2px rgba(15, 23, 42, 0.03);
+  --qy-shadow-2: 0 10px 25px rgba(30, 58, 95, 0.09);
+  --qy-shadow-3: 0 18px 40px rgba(30, 58, 95, 0.14);
+  --qy-shadow-nav: 0 -4px 16px rgba(15, 23, 42, 0.05);
 
   /* ---- Loading ----------------------------------------------------------------------------- */
-  --qy-skeleton: #e3eae7;
-  --qy-skeleton-sheen: rgba(255, 255, 255, 0.65);
+  --qy-skeleton: #e2e8f0;
+  --qy-skeleton-sheen: rgba(255, 255, 255, 0.72);
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  --qy-bg: #111920;
-  --qy-bg-end: #0b1218;
-  --qy-surface: #19242d;
-  --qy-surface-2: #1f2c36;
-  --qy-surface-3: #243340;
-  --qy-border: #2c3c49;
-  --qy-border-strong: #3d5160;
-  --qy-overlay: rgba(3, 8, 12, 0.62);
-  --qy-selection: rgba(123, 196, 188, 0.24);
+  --qy-bg: #0b0f1c;
+  --qy-bg-end: #111827;
+  --qy-surface: #151c2e;
+  --qy-surface-2: #1c253c;
+  --qy-surface-3: #24304d;
+  --qy-border: #2a3654;
+  --qy-border-strong: #3b4b73;
+  --qy-divider: #232e4a;
+  --qy-overlay: rgba(5, 8, 18, 0.7);
+  --qy-selection: rgba(139, 92, 246, 0.28);
 
-  --qy-text: #eff4f6;
-  --qy-text-2: #b3c3cd;
-  --qy-text-3: #9aacb8;
-  --qy-text-on-tint: #eff4f6;
+  --qy-text: #f8fafc;
+  --qy-text-2: #94a3b8;
+  --qy-text-3: #64748b;
+  --qy-text-on-tint: #f8fafc;
 
-  --qy-primary: #7bc4bc;
-  --qy-primary-hover: #8fd0c8;
-  --qy-primary-press: #6cb6ae;
-  --qy-on-primary: #0e2322;
-  --qy-primary-tint: #17332f;
-  --qy-teal: #6ec5b0;
-  --qy-teal-tint: #173432;
-  --qy-on-teal: #0b2421;
-  --qy-rust: #e3948f;
-  --qy-rust-tint: #392325;
-  --qy-on-rust: #2d1211;
-  --qy-amber: #ebc579;
-  --qy-amber-tint: #3a301f;
-  --qy-blue: #8cb9e3;
-  --qy-blue-tint: #1d334a;
-  --qy-lav: #a6b9d9;
-  --qy-lav-tint: #243146;
+  --qy-primary: #8b5cf6;
+  --qy-primary-hover: #a78bfa;
+  --qy-primary-press: #7c3aed;
+  --qy-on-primary: #ffffff;
+  --qy-primary-tint: rgba(139, 92, 246, 0.18);
 
-  --qy-success: #6ec5b0;
-  --qy-success-text: #a8e3d4;
-  --qy-success-tint: #173432;
-  --qy-success-border: #2c5a52;
-  --qy-on-success: #0b2421;
+  --qy-navy: #1e3a5f;
+  --qy-navy-hover: #284b7a;
+  --qy-navy-tint: rgba(30, 58, 95, 0.35);
 
-  --qy-warning: #ebc579;
-  --qy-warning-text: #f3d79a;
-  --qy-warning-tint: #3a301f;
-  --qy-warning-border: #5c4a26;
+  --qy-hero-start: #6d28d9;
+  --qy-hero-mid: #4a319c;
+  --qy-hero-end: #1e3a5f;
+  --qy-hero-text: #ffffff;
+  --qy-hero-muted: rgba(255, 255, 255, 0.84);
+  --qy-hero-glass: rgba(255, 255, 255, 0.11);
+  --qy-hero-glass-border: rgba(255, 255, 255, 0.2);
 
-  --qy-error: #e3948f;
-  --qy-error-text: #f4b7b3;
-  --qy-error-tint: #392325;
-  --qy-error-border: #5c3334;
-  --qy-on-error: #2d1211;
+  --qy-blue: #60a5fa;
+  --qy-blue-tint: rgba(96, 165, 250, 0.16);
+  --qy-lav: #a78bfa;
+  --qy-lav-tint: rgba(167, 139, 250, 0.16);
 
-  --qy-info: #8cb9e3;
-  --qy-info-text: #b6d4f0;
-  --qy-info-tint: #1d334a;
-  --qy-info-border: #31506d;
+  --qy-teal: #34d399;
+  --qy-teal-tint: rgba(52, 211, 153, 0.14);
+  --qy-on-teal: #05261b;
 
-  --qy-danger: #e3948f;
+  --qy-rust: #f87171;
+  --qy-rust-tint: rgba(248, 113, 113, 0.14);
+  --qy-on-rust: #2e0a12;
 
-  --qy-disabled-bg: #1d2830;
-  --qy-disabled-fg: #8595a0;
-  --qy-disabled-border: #2a3944;
+  --qy-amber: #fbbf24;
+  --qy-amber-tint: rgba(251, 191, 36, 0.14);
 
-  --qy-focus: #7bc4bc;
-  --qy-focus-ring: rgba(123, 196, 188, 0.4);
+  --qy-success: #34d399;
+  --qy-success-text: #6ee7b7;
+  --qy-success-tint: rgba(52, 211, 153, 0.14);
+  --qy-success-border: rgba(52, 211, 153, 0.32);
+  --qy-on-success: #05261b;
 
-  --qy-bar: #15212b;
-  --qy-bar-end: #1b2c38;
-  --qy-on-bar: #eff4f6;
-  --qy-on-bar-muted: #b8c8d3;
-  --qy-bar-accent: #8ed3cb;
-  --qy-bar-surface: rgba(255, 255, 255, 0.09);
-  --qy-bar-border: rgba(142, 178, 198, 0.18);
-  --qy-nav-bg: #142029;
-  --qy-nav-border: rgba(142, 178, 198, 0.16);
-  --qy-nav-active: #eff8f7;
-  --qy-nav-inactive: #9fb2c0;
-  --qy-nav-indicator: rgba(123, 196, 188, 0.22);
+  --qy-warning: #fbbf24;
+  --qy-warning-text: #fcd34d;
+  --qy-warning-tint: rgba(251, 191, 36, 0.14);
+  --qy-warning-border: rgba(251, 191, 36, 0.32);
 
-  --qy-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --qy-shadow-2: 0 4px 12px rgba(0, 0, 0, 0.38);
-  --qy-shadow-3: 0 12px 28px rgba(0, 0, 0, 0.45);
-  --qy-shadow-nav: 0 -6px 18px rgba(0, 0, 0, 0.4);
+  --qy-error: #f87171;
+  --qy-error-text: #fca5a5;
+  --qy-error-tint: rgba(248, 113, 113, 0.14);
+  --qy-error-border: rgba(248, 113, 113, 0.32);
+  --qy-on-error: #2e0a12;
 
-  --qy-skeleton: #22303a;
+  --qy-info: #60a5fa;
+  --qy-info-text: #93c5fd;
+  --qy-info-tint: rgba(96, 165, 250, 0.14);
+  --qy-info-border: rgba(96, 165, 250, 0.32);
+
+  --qy-danger: #f87171;
+
+  --qy-disabled-bg: #1e293b;
+  --qy-disabled-fg: #64748b;
+  --qy-disabled-border: #334155;
+
+  --qy-focus: #a78bfa;
+  --qy-focus-ring: rgba(139, 92, 246, 0.35);
+
+  --qy-bar: #111827;
+  --qy-bar-end: #111827;
+  --qy-on-bar: #f8fafc;
+  --qy-on-bar-muted: #94a3b8;
+  --qy-bar-accent: #a78bfa;
+  --qy-bar-surface: rgba(139, 92, 246, 0.12);
+  --qy-bar-border: #232e4a;
+
+  --qy-nav-bg: #111827;
+  --qy-nav-border: #232e4a;
+  --qy-nav-active: #a78bfa;
+  --qy-nav-inactive: #94a3b8;
+  --qy-nav-indicator: rgba(139, 92, 246, 0.18);
+
+  --qy-shadow-1: 0 2px 8px rgba(0, 0, 0, 0.35);
+  --qy-shadow-2: 0 10px 25px rgba(0, 0, 0, 0.45);
+  --qy-shadow-3: 0 18px 40px rgba(0, 0, 0, 0.55);
+  --qy-shadow-nav: 0 -4px 16px rgba(0, 0, 0, 0.4);
+
+  --qy-skeleton: #1e293b;
   --qy-skeleton-sheen: rgba(255, 255, 255, 0.06);
 }
 
 :root {
-  /* ---- Space: a 4pt grid in rem, so padding follows the text it wraps ------------------------ */
-  --qy-s-1: 0.25rem; /* 4 */
-  --qy-s-2: 0.5rem; /* 8 */
-  --qy-s-3: 0.75rem; /* 12 */
-  --qy-s-4: 1rem; /* 16 */
-  --qy-s-5: 1.5rem; /* 24 */
-  --qy-s-6: 2rem; /* 32 */
-  --qy-s-7: 2.5rem; /* 40 */
+  /* Shared light-mode canvas token (Option 1: Soft Pearl Gray — rollback to #f8fafc) */
+  --qy-light-bg: #eef2f7;
+  --qy-s-1: 0.25rem;
+  --qy-s-2: 0.5rem;
+  --qy-s-3: 0.75rem;
+  --qy-s-4: 1rem;
+  --qy-s-5: 1.5rem;
+  --qy-s-6: 2rem;
+  --qy-s-7: 2.5rem;
 
-  /* ---- Shape -------------------------------------------------------------------------------- */
   --qy-r-sm: 10px;
-  --qy-r-card: 16px;
+  --qy-r-card: 18px;
   --qy-r-field: 14px;
   --qy-r-sheet: 24px;
   --qy-r-pill: 999px;
 
-  /* ---- Tap targets: 48dp floor (Material), 56dp for a primary control ------------------------ */
   --qy-tap: 48px;
-  --qy-tap-lg: 56px;
-  --qy-control-h: max(56px, 3.25rem);
+  --qy-tap-lg: 54px;
+  --qy-control-h: max(50px, 3.1rem);
   --qy-border-w: 1px;
 
-  /* ---- Motion ------------------------------------------------------------------------------- */
   --qy-ease: cubic-bezier(0.2, 0, 0, 1);
-  --qy-dur-fast: 120ms;
+  --qy-dur-fast: 130ms;
   --qy-dur: 180ms;
-  --qy-dur-slow: 320ms;
+  --qy-dur-slow: 300ms;
 
-  /* ---- Type: Tajawal (SIL OFL, bundled through @fontsource), Arabic first, Latin digits ----- */
   --qy-font: Tajawal, 'Noto Sans Arabic', 'Segoe UI', system-ui, sans-serif;
   --qy-font-mono: ui-monospace, SFMono-Regular, 'Cascadia Mono', Menlo, monospace;
 
-  --qy-fs-display: 1.75rem; /* 28 */
-  --qy-fs-title: 1.5rem; /* 24  page title */
-  --qy-fs-number: 1.5rem; /* 24  a headline amount */
-  --qy-fs-section: 1.125rem; /* 18  card title */
-  --qy-fs-subsection: 1rem; /* 16  a label that heads a block */
-  --qy-fs-body: 1rem; /* 16 */
-  --qy-fs-body-sm: 0.9375rem; /* 15 */
-  --qy-fs-label: 0.875rem; /* 14  field label */
-  --qy-fs-caption: 0.8125rem; /* 13  help text */
-  --qy-fs-micro: 0.75rem; /* 12  nav label */
+  --qy-fs-display: 1.75rem;
+  --qy-fs-title: 1.45rem;
+  --qy-fs-number: 1.5rem;
+  --qy-fs-section: 1.125rem;
+  --qy-fs-subtitle: 1.0625rem;
+  --qy-fs-subsection: 1rem;
+  --qy-fs-body: 1rem;
+  --qy-fs-body-sm: 0.9375rem;
+  --qy-fs-label: 0.875rem;
+  --qy-fs-caption: 0.8125rem;
+  --qy-fs-micro: 0.75rem;
 
   --qy-fw-regular: 400;
   --qy-fw-medium: 500;
@@ -258,7 +276,6 @@
   --qy-lh-label: 1.45;
   --qy-lh-body: 1.6;
 
-  /* ---- Stacking order: one ladder, so nothing guesses a z-index ------------------------------ */
   --qy-z-base: 0;
   --qy-z-bar: 20;
   --qy-z-nav: 30;

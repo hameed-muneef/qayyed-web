@@ -1,5 +1,9 @@
 import { useMemo, useState } from 'react';
-import { formatIn, type Minor } from '../../domain/money';
+import { FileOutput, MessageCircle, ShieldAlert } from 'lucide-react';
+import { AmountInput } from '../../components/AmountInput';
+import { UnifiedExportSheet } from '../../components/report/UnifiedExportSheet';
+import { CURRENCIES, exponentOf } from '../../domain/currencies';
+import { amountTextPlain, formatIn, parseAmount, type Minor } from '../../domain/money';
 import { entriesStore, partiesStore } from './store';
 import { useStored } from './useStored';
 import { partyBalances, statementOf } from './selectors';
@@ -7,6 +11,7 @@ import { setPartyArchived } from './write';
 import { REFUSALS, S, type RefusalCode } from './strings';
 import { currencyLabel, currencyName, defaultCurrencyFor, formatDay, statementReference } from './format';
 import { EntryForm } from './EntryForm';
+import { InstallmentsPanel } from './InstallmentsPanel';
 import { StatementTable, type StatementPeriod } from './StatementTable';
 import {
   statementCsv,
@@ -16,9 +21,18 @@ import {
   type StatementTotal,
 } from './statementFiles';
 import { bookIdentity } from '../settings/public';
+import { prefsStore } from '../settings/store';
 import { saveBytes } from '../../lib/download';
-import { whatsappLink } from '../../lib/share';
+import { whatsappLink, whatsappPhoneLink } from '../../lib/share';
 import { todayIso } from '../../lib/dates';
+import {
+  buildReminderMessage,
+  creditLimitPolicyStore,
+  creditLimitsStore,
+  creditLimitState,
+  setCreditLimit,
+  setCreditLimitPolicy,
+} from './whatsapp';
 
 interface Props {
   readonly partyId: string;
@@ -32,12 +46,21 @@ type FormState = { readonly side: 'RECEIVABLE' | 'PAYABLE'; readonly type: 'DEBT
 export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
   const parties = useStored(partiesStore);
   const entries = useStored(entriesStore);
+  const prefs = useStored(prefsStore);
+  const limits = useStored(creditLimitsStore);
+  const limitPolicy = useStored(creditLimitPolicyStore);
   const [form, setForm] = useState<FormState>(null);
   const [refusal, setRefusal] = useState<RefusalCode | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [unifiedExportOpen, setUnifiedExportOpen] = useState(false);
   // The sheet covers the period the reader picked on screen: the export must not quietly print a different one.
   const [period, setPeriod] = useState<StatementPeriod>('all');
+  const [editingLimit, setEditingLimit] = useState(false);
+  const [limitText, setLimitText] = useState('');
+  const [limitCurrency, setLimitCurrency] = useState(
+    () => limits[partyId]?.currency ?? defaultCurrencyFor(entries, partyId),
+  );
 
   // The book's own name and registry, printed at the top of the sheet. Read once per render: the identity is
   // written on another screen, and this one is rebuilt from the book whenever an entry changes.
@@ -324,6 +347,43 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
     );
   };
 
+  const currentLimit = limits[party.id];
+  const receivables = balances
+    .filter((row) => row.side === 'RECEIVABLE' && row.balance > 0)
+    .map((row) => ({ currency: row.currency, amountMinor: row.balance }));
+  const limitStatus = prefs.mode === 'business' ? creditLimitState(balances, currentLimit) : 'none';
+  const reminderHref =
+    receivables.length > 0
+      ? whatsappPhoneLink(
+          party.phone,
+          buildReminderMessage({
+            mode: prefs.mode,
+            partyName: party.name,
+            businessName: identity.profile.name,
+            receivables,
+          }),
+        )
+      : null;
+
+  const saveLimit = (): void => {
+    const trimmed = limitText.trim();
+    if (trimmed === '') {
+      setCreditLimit(party.id, null);
+      setEditingLimit(false);
+      setMessage('تم إلغاء الحد الائتماني لهذا العميل.');
+      return;
+    }
+    const minor = parseAmount(trimmed, exponentOf(limitCurrency));
+    if (minor === null || minor <= 0) {
+      setRefusal('amountInvalid');
+      return;
+    }
+    setCreditLimit(party.id, { currency: limitCurrency, limitMinor: minor });
+    setEditingLimit(false);
+    setRefusal(null);
+    setMessage('تم حفظ الحد الائتماني.');
+  };
+
   return (
     <section className="qy-debts" data-testid="party-view">
       <div className="qy-debts__actions">
@@ -333,10 +393,28 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       </div>
 
       <div className="qy-card qy-stack">
-        <h2 className="qy-debts__name">{party.name}</h2>
+        <div className="qy-row">
+          <h2 className="qy-debts__name">{party.name}</h2>
+          {reminderHref !== null ? (
+            <a
+              href={reminderHref}
+              target="_blank"
+              rel="noreferrer"
+              className="qy-btn qy-btn--tonal qy-btn--sm"
+              data-testid="party-whatsapp-remind"
+            >
+              <MessageCircle size={16} aria-hidden="true" />
+              <span>تذكير عبر واتساب</span>
+            </a>
+          ) : null}
+        </div>
         <div className="qy-debts__tags">
-          {party.isCustomer ? <span className="qy-debts__tag">{S.customerTag}</span> : null}
-          {party.isSupplier ? <span className="qy-debts__tag">{S.supplierTag}</span> : null}
+          {prefs.mode === 'business' && party.isCustomer ? (
+            <span className="qy-debts__tag">{S.customerTag}</span>
+          ) : null}
+          {prefs.mode === 'business' && party.isSupplier ? (
+            <span className="qy-debts__tag">{S.supplierTag}</span>
+          ) : null}
           {party.archivedAt === null ? null : (
             <span className="qy-debts__tag qy-debts__tag--warn">{S.archivedTag}</span>
           )}
@@ -366,6 +444,97 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
             ))}
           </div>
         )}
+
+        {prefs.mode === 'business' && party.isCustomer ? (
+          <div className="qy-stack" style={{ paddingTop: '8px', borderTop: '1px solid var(--qy-border)' }}>
+            <div className="qy-row">
+              <span className="qy-inline qy-caption">
+                <ShieldAlert size={15} aria-hidden="true" />
+                <span>
+                  الحد الائتماني:{' '}
+                  {currentLimit === undefined ? (
+                    'غير محدد'
+                  ) : (
+                    <>
+                      <span className="qy-amount">
+                        {formatIn(currentLimit.currency, currentLimit.limitMinor)}
+                      </span>{' '}
+                      {currencyLabel(currentLimit.currency)}
+                      {limitStatus === 'exceeded'
+                        ? ' · متجاوز!'
+                        : limitStatus === 'near'
+                          ? ' · قريب من الحد'
+                          : ' · ضمن الحد'}
+                    </>
+                  )}
+                </span>
+              </span>
+              <button
+                type="button"
+                className="qy-btn qy-btn--ghost qy-btn--sm"
+                data-testid="party-limit-toggle"
+                onClick={() => {
+                  setEditingLimit(!editingLimit);
+                  setLimitText(
+                    currentLimit === undefined
+                      ? ''
+                      : amountTextPlain(currentLimit.limitMinor, exponentOf(currentLimit.currency)),
+                  );
+                }}
+              >
+                {editingLimit ? 'إغلاق' : currentLimit === undefined ? 'تحديد حد' : 'تعديل الحد'}
+              </button>
+            </div>
+            {editingLimit ? (
+              <div className="qy-stack">
+                <div className="qy-grid-2">
+                  <AmountInput
+                    className="qy-input"
+                    placeholder="اتركه فارغًا لإلغاء الحد"
+                    value={limitText}
+                    data-testid="party-limit-input"
+                    onValueChange={setLimitText}
+                  />
+                  <div className="qy-inline">
+                    <select
+                      className="qy-select"
+                      value={limitCurrency}
+                      onChange={(event) => setLimitCurrency(event.target.value)}
+                    >
+                      {CURRENCIES.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.code}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="qy-btn qy-btn--primary qy-btn--sm"
+                      data-testid="party-limit-save"
+                      onClick={saveLimit}
+                    >
+                      حفظ
+                    </button>
+                  </div>
+                </div>
+                <label className="qy-debts__field">
+                  <span className="qy-caption">الإجراء عند تجاوز السقف (100%):</span>
+                  <select
+                    className="qy-select"
+                    value={limitPolicy}
+                    data-testid="party-limit-policy"
+                    onChange={(event) =>
+                      setCreditLimitPolicy(event.target.value === 'block' ? 'block' : 'warn')
+                    }
+                  >
+                    <option value="warn">تحذير مع السماح بالتأكيد</option>
+                    <option value="block">منع إضافة دين جديد عند التجاوز</option>
+                  </select>
+                </label>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       {party.archivedAt === null ? (
@@ -440,17 +609,34 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
         />
       )}
 
+      <InstallmentsPanel
+        partyId={party.id}
+        defaultCurrency={defaultCurrencyFor(entries, party.id)}
+        defaultSide={party.isCustomer ? 'RECEIVABLE' : 'PAYABLE'}
+      />
+
       <section className="qy-card qy-stack" data-testid="party-statement">
         <div className="qy-debts__statementhead">
           <h3>{S.statement}</h3>
-          <button
-            type="button"
-            className="qy-btn qy-btn--tonal qy-btn--sm"
-            data-testid="party-export-open"
-            onClick={() => setExporting(true)}
-          >
-            {S.exportOpen}
-          </button>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <button
+              type="button"
+              className="qy-btn qy-btn--primary qy-btn--sm"
+              data-testid="party-unified-export-open"
+              onClick={() => setUnifiedExportOpen(true)}
+            >
+              <FileOutput size={14} aria-hidden="true" />
+              <span>تصدير A4</span>
+            </button>
+            <button
+              type="button"
+              className="qy-btn qy-btn--tonal qy-btn--sm"
+              data-testid="party-export-open"
+              onClick={() => setExporting(true)}
+            >
+              {S.exportOpen}
+            </button>
+          </div>
         </div>
         <StatementTable
           party={party}
@@ -462,6 +648,14 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
           onOpenEntry={onOpenEntry}
         />
       </section>
+
+      <UnifiedExportSheet
+        open={unifiedExportOpen}
+        onClose={() => setUnifiedExportOpen(false)}
+        initialKind="statement"
+        initialCurrency={defaultCurrencyFor(entries, party.id)}
+        initialPartyId={party.id}
+      />
 
       {exporting ? (
         <div

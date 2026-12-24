@@ -1,0 +1,138 @@
+/* Compact inline calculator UI attached to AmountInput — light RTL Qayyed aesthetic */
+
+.qy-amt-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  direction: rtl;
+}
+
+.qy-amt-field-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.qy-amt-field-row > input {
+  width: 100%;
+}
+
+.qy-amt-field-row--with-calc > input {
+  padding-inline-end: 40px;
+}
+
+.qy-amt-calc-toggle {
+  position: absolute;
+  inset-inline-end: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #6d28d9;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    border-color 0.14s ease;
+}
+
+.qy-amt-calc-toggle:hover,
+.qy-amt-calc-toggle[aria-pressed='true'] {
+  background: #f3e8ff;
+  border-color: #c4b5fd;
+  color: #5b21b6;
+}
+
+.qy-amt-calc-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: 0.82rem;
+  color: #1e3a5f;
+  cursor: pointer;
+  letter-spacing: 0 !important;
+  font-variant-ligatures: normal;
+}
+
+.qy-amt-calc-preview:hover {
+  border-color: #c4b5fd;
+  background: #faf5ff;
+}
+
+.qy-amt-calc-preview strong {
+  font-variant-numeric: tabular-nums;
+  color: #1e3a5f;
+  font-weight: 800;
+}
+
+.qy-amt-calc-pad {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+  padding: 8px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  direction: ltr;
+}
+
+.qy-amt-calc-key {
+  min-height: 34px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #1e3a5f;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    background 0.12s ease,
+    transform 0.08s ease;
+}
+
+.qy-amt-calc-key:active {
+  transform: scale(0.96);
+}
+
+.qy-amt-calc-key:hover {
+  background: #f1f5f9;
+}
+
+.qy-amt-calc-key--op {
+  background: #f3e8ff;
+  border-color: #ddd6fe;
+  color: #6d28d9;
+}
+
+.qy-amt-calc-key--eq {
+  background: #6d28d9;
+  border-color: #6d28d9;
+  color: #ffffff;
+  grid-column: span 2;
+}
+
+.qy-amt-calc-key--eq:hover {
+  background: #5b21b6;
+}
+
+.qy-amt-calc-key--clear {
+  background: #fff1f2;
+  border-color: #fecdd3;
+  color: #be123c;
+}

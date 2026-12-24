@@ -30,7 +30,7 @@ export const KEY_PATTERN = /^qy\.[a-z0-9]+(\.[a-z0-9]+)+$/;
  * the backup feature's own state, and the theme (a plain string index.html reads before the first paint, and
  * a screen preference rather than a book's data).
  */
-export const DEVICE_PREFIXES: readonly string[] = ['qy.backup.', 'qy.prefs.'];
+export const DEVICE_PREFIXES: readonly string[] = ['qy.backup.', 'qy.prefs.', 'qy.books.', 'qy.voice.'];
 
 export function isDeviceKey(key: string): boolean {
   return DEVICE_PREFIXES.some((prefix) => key.startsWith(prefix));

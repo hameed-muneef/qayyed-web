@@ -1,0 +1,117 @@
+/* Minimal RTL Voice-to-Entry button & compact status bar */
+
+.qy-voice-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid #ddd6fe;
+  background: #faf5ff;
+  color: #6d28d9;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  letter-spacing: 0 !important;
+  font-variant-ligatures: normal;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.qy-voice-trigger:hover {
+  background: #f3e8ff;
+  border-color: #c4b5fd;
+}
+
+.qy-voice-trigger--active {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #dc2626;
+}
+
+.qy-voice-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  direction: rtl;
+  letter-spacing: 0 !important;
+  font-variant-ligatures: normal;
+}
+
+.qy-voice-bar__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.qy-voice-bar__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #1e3a5f;
+}
+
+.qy-voice-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #6d28d9;
+  display: inline-block;
+}
+
+.qy-voice-dot--live {
+  background: #ef4444;
+  animation: qy-voice-pulse 1.1s infinite ease-in-out;
+}
+
+.qy-voice-dot--ok {
+  background: #10b981;
+}
+
+.qy-voice-dot--warn {
+  background: #f59e0b;
+}
+
+@keyframes qy-voice-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(1.25);
+  }
+}
+
+.qy-voice-engine {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #64748b;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.qy-voice-bar__text {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #475569;
+  line-height: 1.45;
+}
+
+.qy-voice-bar__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { BarChart3, CheckCircle2, ClipboardCheck } from 'lucide-react';
+import { AmountInput } from '../../components/AmountInput';
 import { formatIn, parseAmountIn, subtractAmounts, type Minor } from '../../domain/money';
 import type { CashItem } from '../../domain/types';
 import {
@@ -12,6 +14,7 @@ import {
   type DailyClosing,
 } from './closing';
 import { cashStrings as S } from './strings';
+import { fullCurrencyName } from './flags';
 
 interface Props {
   readonly today: string;
@@ -28,6 +31,7 @@ interface Props {
     note: string,
     reason: string,
   ) => CloseOutcome;
+  readonly onExportClosurePdf?: (dayIso: string, currency: string) => void;
 }
 
 function currencyOptions(currencies: readonly string[], fallback: string): readonly string[] {
@@ -42,16 +46,6 @@ function statusLabel(status: ClosingStatus): string {
 
 /**
  * إغلاق اليوم: what the book says should be in the drawer, what the merchant counted, and the difference.
- *
- * The expected figure is computed from the whole book on every render, never from the filtered feed: a merchant
- * who narrowed the feed to one category is still closing the day's cash. When the day's rows changed after it was
- * closed, the panel says so and offers a correction, which is a new revision with a reason.
- *
- * A day that holds a payment from the ledger whose payment method is not recorded cannot be closed at all. The
- * panel does not compute an expected figure for it, shows no difference, and offers no button: an expected figure
- * built on "this payment was probably cash" is an assumption, and a closing is the one row a merchant would trust
- * as the day's truth. It names the payment that blocks the save instead, party and reference, the way the feed
- * shows it, so he knows what to fix in the debts screen.
  */
 export function ClosingPanel({
   today,
@@ -61,6 +55,7 @@ export function ClosingPanel({
   closings,
   closeDay,
   reviseDay,
+  onExportClosurePdf,
 }: Props) {
   const options = currencyOptions(currencies, defaultCurrency);
   const [day, setDay] = useState(today);
@@ -75,7 +70,6 @@ export function ClosingPanel({
 
   const closing = blocked ? undefined : latestClosing(closings, day, currency);
   const last = closing === undefined ? undefined : closing.revisions[closing.revisions.length - 1];
-  // Nothing is computed for a blocked day, so no figure on this panel can be read as the day's expected cash.
   const figures = blocked ? null : figuresFor(items, day, currency);
   const stale = closing === undefined ? false : isStale(closing, items);
   const previewCounted: Minor | null =
@@ -97,10 +91,15 @@ export function ClosingPanel({
 
   return (
     <section className="qy-cash__closing" data-testid="cashbook-closing" aria-label={S.closingTitle}>
-      <h2 className="qy-cash__heading">{S.closingTitle}</h2>
-      <p className="qy-muted">{S.closingIntro}</p>
+      <div className="qy-stack" style={{ gap: '4px' }}>
+        <div className="qy-inline">
+          <ClipboardCheck size={18} aria-hidden="true" />
+          <h2 className="qy-cash__section-title">{S.closingTitle}</h2>
+        </div>
+        <p className="qy-caption">{S.closingIntro}</p>
+      </div>
 
-      <div className="qy-cash__filter-grid">
+      <div className="qy-cash__grid">
         <label className="qy-cash__field">
           {S.closingDay}
           <input
@@ -127,7 +126,7 @@ export function ClosingPanel({
           >
             {options.map((code) => (
               <option key={code} value={code}>
-                {code}
+                {fullCurrencyName(code)}
               </option>
             ))}
           </select>
@@ -149,41 +148,44 @@ export function ClosingPanel({
                 <bdi className="qy-cash__amount-text" dir="ltr">
                   {formatIn(blocker.currency, blocker.amountMinor)}
                 </bdi>{' '}
-                <span className="qy-cash__currency">{blocker.currency}</span>
+                <span className="qy-cash__currency">{fullCurrencyName(blocker.currency)}</span>
               </li>
             ))}
           </ul>
         </div>
       ) : (
         <>
-          <div className="qy-cash__filter-grid">
+          <div className="qy-cash__closing-compare">
             <div className="qy-cash__field">
               <span>{S.closingExpected}</span>
               <p className="qy-cash__figure" data-testid="cashbook-closing-expected">
                 <bdi className="qy-cash__amount-text" dir="ltr">
                   {formatIn(currency, figures === null ? (0 as Minor) : figures.expectedMinor)}
                 </bdi>{' '}
-                <span className="qy-cash__currency">{currency}</span>
+                <span className="qy-cash__currency">{fullCurrencyName(currency)}</span>
               </p>
             </div>
 
             <label className="qy-cash__field">
               {S.closingCounted}
-              <input
+              <AmountInput
                 data-testid="cashbook-closing-counted"
-                inputMode="decimal"
+                placeholder="0.00"
                 value={countedText}
-                onChange={(event) => {
-                  setCountedText(event.target.value);
+                onValueChange={(next) => {
+                  setCountedText(next);
                   setError(null);
                 }}
               />
             </label>
+          </div>
 
+          <div className="qy-cash__grid">
             <label className="qy-cash__field">
               {S.closingNote}
               <input
                 data-testid="cashbook-closing-note"
+                placeholder="مثال: درج المساء"
                 value={note}
                 onChange={(event) => setNote(event.target.value)}
               />
@@ -194,6 +196,7 @@ export function ClosingPanel({
                 {S.closingReason}
                 <input
                   data-testid="cashbook-closing-reason"
+                  placeholder="اذكر سبب التصحيح"
                   value={reason}
                   onChange={(event) => setReason(event.target.value)}
                 />
@@ -207,22 +210,24 @@ export function ClosingPanel({
               <bdi className="qy-cash__amount-text" dir="ltr">
                 {formatIn(currency, figures.nonCashMinor)}
               </bdi>{' '}
-              <span className="qy-cash__tag">{String(figures.nonCashRows)}</span>
+              · {String(figures.nonCashRows)} {figures.nonCashRows === 1 ? 'حركة' : 'حركات'}
             </p>
           ) : null}
 
           {previewDifference === null ? null : (
             <p className="qy-cash__sub" data-testid="cashbook-closing-preview">
               {S.closingDifference}:{' '}
-              <bdi className="qy-cash__amount-text" dir="ltr">
-                {formatIn(currency, previewDifference)}
-              </bdi>{' '}
-              <span className="qy-cash__tag">{statusLabel(statusOf(previewDifference))}</span>
+              <strong>
+                <bdi className="qy-cash__amount-text" dir="ltr">
+                  {formatIn(currency, previewDifference)}
+                </bdi>
+              </strong>{' '}
+              · <span className="qy-cash__tag">{statusLabel(statusOf(previewDifference))}</span>
             </p>
           )}
 
           {last === undefined ? (
-            <p className="qy-muted" data-testid="cashbook-closing-none">
+            <p className="qy-caption" data-testid="cashbook-closing-none">
               {S.closingNone}
             </p>
           ) : (
@@ -242,9 +247,10 @@ export function ClosingPanel({
                 <bdi className="qy-cash__amount-text" dir="ltr" data-testid="cashbook-closing-difference">
                   {formatIn(currency, last.differenceMinor)}
                 </bdi>{' '}
-                <span className="qy-cash__tag" data-testid="cashbook-closing-status">
+                ·{' '}
+                <strong className="qy-cash__tag" data-testid="cashbook-closing-status">
                   {statusLabel(last.status)}
-                </span>
+                </strong>
               </p>
               {last.correctionReason === null ? null : (
                 <p className="qy-cash__sub" data-testid="cashbook-closing-reason-shown">
@@ -264,21 +270,42 @@ export function ClosingPanel({
             {closing === undefined ? (
               <button
                 type="button"
+                className="qy-btn qy-btn--primary"
                 data-testid="cashbook-closing-save"
                 onClick={() => accept(closeDay(day, currency, countedText, note))}
               >
-                {S.closingSave}
+                <CheckCircle2 size={17} aria-hidden="true" />
+                <span>{S.closingSave}</span>
               </button>
             ) : (
               <button
                 type="button"
+                className="qy-btn qy-btn--primary"
                 data-testid="cashbook-closing-revise"
                 onClick={() => accept(reviseDay(day, currency, countedText, note, reason))}
               >
-                {S.closingRevise}
+                <CheckCircle2 size={17} aria-hidden="true" />
+                <span>{S.closingRevise}</span>
               </button>
             )}
           </div>
+
+          {onExportClosurePdf !== undefined && last !== undefined ? (
+            <button
+              type="button"
+              className="qy-exec__quick-cta"
+              data-testid="closing-export-intelligence-pdf"
+              onClick={() => onExportClosurePdf(day, currency)}
+            >
+              <span className="qy-exec__quick-cta-ico" aria-hidden="true">
+                <BarChart3 size={18} strokeWidth={2.2} />
+              </span>
+              <span className="qy-exec__quick-cta-text">
+                <strong>تصدير تقرير الجرد والإغلاق (PDF)</strong>
+                <span>مطابقة الدرج، توزيع السيولة، ومقارنة الإغلاقات — جاهز للاعتماد</span>
+              </span>
+            </button>
+          ) : null}
         </>
       )}
 

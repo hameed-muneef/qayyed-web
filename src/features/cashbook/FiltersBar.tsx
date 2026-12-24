@@ -1,3 +1,5 @@
+import { RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { AmountInput } from '../../components/AmountInput';
 import {
   NO_FILTER,
   type FeedFilter,
@@ -7,6 +9,7 @@ import {
   type StatusFilter,
 } from './filters';
 import { cashStrings as S } from './strings';
+import { fullCurrencyName } from './flags';
 
 interface Props {
   readonly filter: FeedFilter;
@@ -21,23 +24,26 @@ function options(values: readonly string[], current: string): readonly string[] 
 }
 
 /**
- * The feed's filters.
- *
- * They stay open above the feed, so a merchant on a 360px screen reaches every one of them without hunting for a
- * toggle, and every control is a labelled form field with a 1rem text size, so the phone does not zoom on focus.
- * The grid is `minmax(min(100%, 8rem), 1fr)`: two columns at 360px, four on a desktop, and no control ever wider
- * than the screen. The summary says how many fields are narrowing the view, so a merchant who scrolled past it
- * still knows why the feed is short.
+ * Advanced filters drawer — collapsed by default to keep the Cashbook clean and distraction-free.
  */
 export function FiltersBar({ filter, onChange, categories, currencies, activeCount }: Props) {
   const set = <K extends keyof FeedFilter>(key: K, value: FeedFilter[K]) =>
     onChange({ ...filter, [key]: value });
 
   return (
-    <details className="qy-cash__filters" open data-testid="cashbook-filters">
+    <details className="qy-cash__filters" data-testid="cashbook-filters">
       <summary className="qy-cash__filters-summary">
-        {S.filterTitle}
-        {activeCount === 0 ? null : <span className="qy-cash__tag">{String(activeCount)}</span>}
+        <span className="qy-cash__filters-summary-left">
+          <SlidersHorizontal size={15} aria-hidden="true" />
+          <span>فلاتر متقدمة (التصنيف، التاريخ، المبلغ، المصدر)</span>
+        </span>
+        {activeCount === 0 ? (
+          <span className="qy-caption">عرض المزيد</span>
+        ) : (
+          <span className="qy-cash__filter-count">
+            {String(activeCount)} {activeCount === 1 ? 'فلتر نشط' : 'فلاتر نشطة'}
+          </span>
+        )}
       </summary>
 
       <div className="qy-cash__filter-grid">
@@ -51,6 +57,21 @@ export function FiltersBar({ filter, onChange, categories, currencies, activeCou
             <option value="all">{S.all}</option>
             <option value="INCOME">{S.income}</option>
             <option value="EXPENSE">{S.expense}</option>
+          </select>
+        </label>
+
+        <label className="qy-cash__field">
+          {S.filterPeriod}
+          <select
+            data-testid="cashbook-filter-period"
+            value={filter.period}
+            onChange={(event) => set('period', event.target.value as PeriodPreset)}
+          >
+            <option value="all">{S.periodAll}</option>
+            <option value="day">{S.periodDay}</option>
+            <option value="week">{S.periodWeek}</option>
+            <option value="month">{S.periodMonth}</option>
+            <option value="year">{S.periodYear}</option>
           </select>
         </label>
 
@@ -80,7 +101,7 @@ export function FiltersBar({ filter, onChange, categories, currencies, activeCou
             <option value="">{S.all}</option>
             {options(currencies, filter.currency).map((currency) => (
               <option key={currency} value={currency}>
-                {currency}
+                {fullCurrencyName(currency)}
               </option>
             ))}
           </select>
@@ -114,21 +135,6 @@ export function FiltersBar({ filter, onChange, categories, currencies, activeCou
         </label>
 
         <label className="qy-cash__field">
-          {S.filterPeriod}
-          <select
-            data-testid="cashbook-filter-period"
-            value={filter.period}
-            onChange={(event) => set('period', event.target.value as PeriodPreset)}
-          >
-            <option value="all">{S.periodAll}</option>
-            <option value="day">{S.periodDay}</option>
-            <option value="week">{S.periodWeek}</option>
-            <option value="month">{S.periodMonth}</option>
-            <option value="year">{S.periodYear}</option>
-          </select>
-        </label>
-
-        <label className="qy-cash__field">
           {S.filterFrom}
           <input
             data-testid="cashbook-filter-from"
@@ -149,38 +155,34 @@ export function FiltersBar({ filter, onChange, categories, currencies, activeCou
         </label>
 
         <label className="qy-cash__field">
-          {S.filterText}
-          <input
-            data-testid="cashbook-filter-text"
-            type="search"
-            value={filter.text}
-            onChange={(event) => set('text', event.target.value)}
-          />
-        </label>
-
-        <label className="qy-cash__field">
           {S.filterMinAmount}
-          <input
+          <AmountInput
             data-testid="cashbook-filter-min"
-            inputMode="decimal"
+            placeholder="0"
             value={filter.minAmount}
-            onChange={(event) => set('minAmount', event.target.value)}
+            onValueChange={(next) => set('minAmount', next)}
           />
         </label>
 
         <label className="qy-cash__field">
           {S.filterMaxAmount}
-          <input
+          <AmountInput
             data-testid="cashbook-filter-max"
-            inputMode="decimal"
+            placeholder="∞"
             value={filter.maxAmount}
-            onChange={(event) => set('maxAmount', event.target.value)}
+            onValueChange={(next) => set('maxAmount', next)}
           />
         </label>
 
         <div className="qy-cash__filter-reset">
-          <button type="button" data-testid="cashbook-filter-reset" onClick={() => onChange(NO_FILTER)}>
-            {S.filterReset}
+          <button
+            type="button"
+            className="qy-btn qy-btn--tonal qy-btn--sm"
+            data-testid="cashbook-filter-reset"
+            onClick={() => onChange(NO_FILTER)}
+          >
+            <RotateCcw size={14} aria-hidden="true" />
+            <span>{S.filterReset}</span>
           </button>
         </div>
       </div>

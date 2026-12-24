@@ -5,9 +5,18 @@
  * lockout the lock screen enforces.
  */
 
-import { Lock, ShieldCheck, ShieldOff } from 'lucide-react';
+import { Fingerprint, Lock, ShieldCheck, ShieldOff } from 'lucide-react';
 import { useState } from 'react';
-import { Button, MessageLine, Note, Section, TextField, type Message } from '../fields';
+import { recordAuditEvent } from '../../../lib/auditLog';
+import {
+  AUTO_LOCK_OPTIONS,
+  autoLockStore,
+  registerPlatformBiometric,
+  setAutoLockTimeout,
+  setBiometricState,
+  type AutoLockTimeoutSec,
+} from '../autoLock';
+import { Button, MessageLine, Note, Section, SelectField, TextField, type Message } from '../fields';
 import { useNow, useStored } from '../hooks';
 import { lockNow, markUnlocked } from '../session';
 import {
@@ -25,6 +34,7 @@ type Mode = 'idle' | 'set' | 'change' | 'remove';
 
 export function SecuritySection() {
   const [prefs, writePrefs] = useStored(prefsStore);
+  const [autoLock] = useStored(autoLockStore);
   const [mode, setMode] = useState<Mode>('idle');
   const [current, setCurrent] = useState('');
   const [pin, setPin] = useState('');
@@ -84,6 +94,13 @@ export function SecuritySection() {
       }
       if (mode === 'remove') {
         writePrefs({ ...prefs, pin: null });
+        setBiometricState(false, null);
+        recordAuditEvent({
+          area: 'settings',
+          action: 'CANCEL',
+          entityId: 'pin-lock',
+          summary: 'إزالة رمز قفل الشاشة (PIN)',
+        });
         setMessage({ tone: 'ok', text: s.securityRemoved });
         reset();
         return;
@@ -91,8 +108,56 @@ export function SecuritySection() {
       const created = await createPinRecord(pin, Date.now());
       writePrefs({ ...prefs, pin: { ...created, failedAttempts: 0, lockedUntil: 0 } });
       markUnlocked();
+      recordAuditEvent({
+        area: 'settings',
+        action: mode === 'change' ? 'UPDATE' : 'CREATE',
+        entityId: 'pin-lock',
+        summary: mode === 'change' ? 'تغيير رمز قفل الشاشة (PIN)' : 'تفعيل رمز قفل الشاشة (PIN)',
+      });
       setMessage({ tone: 'ok', text: s.securitySaved });
       reset();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleTimeoutChange = (raw: string): void => {
+    const parsed = Number(raw);
+    const next: AutoLockTimeoutSec =
+      parsed === -1 || parsed === 0 || parsed === 30 || parsed === 60 || parsed === 300 ? parsed : 60;
+    setAutoLockTimeout(next);
+    recordAuditEvent({
+      area: 'settings',
+      action: 'UPDATE',
+      entityId: 'auto-lock',
+      summary: 'تعديل مدة القفل التلقائي',
+      after: AUTO_LOCK_OPTIONS.find((o) => o.value === next)?.label ?? String(next),
+    });
+    setMessage({ tone: 'ok', text: 'تم تحديث إعداد القفل التلقائي.' });
+  };
+
+  const handleBiometricToggle = async (): Promise<void> => {
+    if (autoLock.biometricEnabled) {
+      setBiometricState(false, null);
+      setMessage({ tone: 'info', text: 'تم إيقاف الفتح بالبصمة.' });
+      return;
+    }
+    setBusy(true);
+    setMessage(null);
+    try {
+      const result = await registerPlatformBiometric();
+      if (result.ok) {
+        setBiometricState(true, result.credentialId);
+        recordAuditEvent({
+          area: 'settings',
+          action: 'UPDATE',
+          entityId: 'biometric',
+          summary: 'تفعيل الفتح بالبصمة الحيوية',
+        });
+        setMessage({ tone: 'ok', text: 'تم تفعيل الفتح بالبصمة بنجاح.' });
+      } else {
+        setMessage({ tone: 'info', text: result.reason });
+      }
     } finally {
       setBusy(false);
     }
@@ -206,6 +271,31 @@ export function SecuritySection() {
           </div>
         </div>
       )}
+
+      {record !== null ? (
+        <div className="qy-stack" style={{ paddingTop: 8, borderTop: '1px solid var(--qy-border)' }}>
+          <SelectField
+            label="القفل التلقائي للتطبيق"
+            value={String(autoLock.timeoutSec)}
+            options={AUTO_LOCK_OPTIONS.map((o) => ({ value: String(o.value), label: o.label }))}
+            onChange={handleTimeoutChange}
+            testId="settings-autolock-timeout"
+          />
+          <div className="qy-row">
+            <span className="qy-muted">الفتح بالبصمة (اختياري)</span>
+            <Button
+              tone="tonal"
+              size="sm"
+              icon={<Fingerprint size={15} aria-hidden="true" />}
+              disabled={busy}
+              onClick={() => void handleBiometricToggle()}
+              testId="settings-biometric-toggle"
+            >
+              {autoLock.biometricEnabled ? 'إيقاف البصمة' : 'تفعيل البصمة'}
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       <MessageLine message={message} testId="settings-pin-message" />
       <Note tone="warn">{s.securityNotEncryption}</Note>

@@ -2,7 +2,14 @@ import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
 import type { StringKey } from '../i18n';
 
 export type RoutePath =
-  '/' | '/cashbook' | '/budgets' | '/debts' | '/settings' | '/settings/backup' | '/onboarding';
+  | '/'
+  | '/cashbook'
+  | '/budgets'
+  | '/debts'
+  | '/settings'
+  | '/settings/backup'
+  | '/settings/audit'
+  | '/onboarding';
 
 export type NavIcon = 'home' | 'cashbook' | 'budgets' | 'debts' | 'settings';
 
@@ -28,22 +35,22 @@ export const ROUTES: readonly RouteDef[] = [
     nav: { labelKey: 'nav.home', icon: 'home', order: 0 },
   },
   {
+    path: '/debts',
+    titleKey: 'debts.title',
+    component: lazy(() => import('../features/debts')),
+    nav: { labelKey: 'nav.debts', icon: 'debts', order: 1 },
+  },
+  {
     path: '/cashbook',
     titleKey: 'cashbook.title',
     component: lazy(() => import('../features/cashbook')),
-    nav: { labelKey: 'nav.cashbook', icon: 'cashbook', order: 1 },
+    nav: { labelKey: 'nav.cashbook', icon: 'cashbook', order: 2 },
   },
   {
     path: '/budgets',
     titleKey: 'budgets.title',
     component: lazy(() => import('../features/budgets')),
-    nav: { labelKey: 'nav.budgets', icon: 'budgets', order: 2 },
-  },
-  {
-    path: '/debts',
-    titleKey: 'debts.title',
-    component: lazy(() => import('../features/debts')),
-    nav: { labelKey: 'nav.debts', icon: 'debts', order: 3 },
+    nav: { labelKey: 'nav.budgets', icon: 'budgets', order: 3 },
   },
   {
     path: '/settings',
@@ -55,6 +62,12 @@ export const ROUTES: readonly RouteDef[] = [
     path: '/settings/backup',
     titleKey: 'backup.title',
     component: lazy(() => import('../features/backup')),
+    parent: '/settings',
+  },
+  {
+    path: '/settings/audit',
+    titleKey: 'audit.title',
+    component: lazy(() => import('../features/audit')),
     parent: '/settings',
   },
   {

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import QRCode from 'qrcode';
+import { brandingStore, brandingSubtitle } from '../../features/settings/branding';
+import { prefsStore } from '../../features/settings/store';
 import './report.css';
 
 /**
@@ -111,13 +113,19 @@ export function ReportHeader({
   subtitle,
   facts,
 }: Omit<ReportSheetProps, 'cards' | 'columns' | 'rows' | 'totals' | 'footer'>) {
+  const isBusiness = prefsStore.get().mode === 'business';
+  const branding = isBusiness ? brandingStore.get() : null;
+  const logoSrc = branding?.logoDataUrl ?? '/assets/logo_mark.png';
+  const contactLine = branding === null ? null : brandingSubtitle(branding);
+
   return (
     <header className="qy-report__head">
       <div className="qy-report__brand">
-        <img className="qy-report__mark" src="/assets/logo_mark.png" alt="" width={40} height={40} />
+        <img className="qy-report__mark" src={logoSrc} alt="" width={40} height={40} />
         <div>
           <p className="qy-report__shop">{brand}</p>
           {brandLine === null ? null : <p className="qy-report__registry">{brandLine}</p>}
+          {contactLine === null ? null : <p className="qy-report__registry">{contactLine}</p>}
         </div>
       </div>
       <div className="qy-report__identity">

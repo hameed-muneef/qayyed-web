@@ -20,8 +20,10 @@ html {
 body {
   margin: 0;
   min-height: 100dvh;
-  background: linear-gradient(180deg, var(--qy-bg) 0%, var(--qy-bg-end) 100%);
-  background-attachment: fixed;
+  direction: rtl;
+  letter-spacing: 0 !important;
+  font-variant-ligatures: normal;
+  background: var(--qy-bg);
   color: var(--qy-text);
   font-family: var(--qy-font);
   font-size: var(--qy-fs-body);
@@ -29,6 +31,21 @@ body {
   font-weight: var(--qy-fw-regular);
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+span,
+button,
+input,
+select,
+textarea,
+a {
+  letter-spacing: 0 !important;
+  font-variant-ligatures: normal;
 }
 
 ::selection {
@@ -321,7 +338,7 @@ strong {
   padding-block: 0.5rem;
   padding-inline: var(--qy-s-5);
   border: 1px solid var(--qy-btn-border);
-  border-radius: var(--qy-r-pill);
+  border-radius: var(--qy-r-field);
   background: var(--qy-btn-bg);
   color: var(--qy-btn-fg);
   font-size: var(--qy-fs-body);
@@ -332,18 +349,25 @@ strong {
   transition:
     background-color var(--qy-dur) var(--qy-ease),
     border-color var(--qy-dur) var(--qy-ease),
-    color var(--qy-dur) var(--qy-ease);
+    color var(--qy-dur) var(--qy-ease),
+    box-shadow var(--qy-dur) var(--qy-ease),
+    transform var(--qy-dur-fast) var(--qy-ease);
 }
 
 .qy-btn > svg {
   flex: none;
-  width: 1.25em;
-  height: 1.25em;
+  width: 1.2em;
+  height: 1.2em;
 }
 
 @media (hover: hover) {
   .qy-btn:hover:not(:disabled) {
-    filter: brightness(1.06);
+    filter: brightness(1.05);
+  }
+  .qy-btn--primary:hover:not(:disabled) {
+    background: var(--qy-primary-hover);
+    filter: none;
+    box-shadow: 0 6px 18px color-mix(in srgb, var(--qy-primary) 26%, transparent);
   }
   .qy-btn--tonal:hover:not(:disabled),
   .qy-btn--ghost:hover:not(:disabled) {
@@ -353,7 +377,8 @@ strong {
 }
 
 .qy-btn:active:not(:disabled) {
-  filter: brightness(0.94);
+  transform: translateY(1px);
+  filter: brightness(0.96);
 }
 
 .qy-btn--primary {
@@ -485,14 +510,14 @@ strong {
 .qy-field select {
   appearance: none;
   padding-inline-end: var(--qy-s-6);
-  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%234a5a66' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23505c78' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: left var(--qy-s-3) center;
   background-size: 1.25rem;
 }
 
 :root[data-theme='dark'] .qy-field select {
-  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23b3c3cd' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23a8b4d4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 
 .qy-field input:hover:not(:disabled),
@@ -613,7 +638,7 @@ strong {
   flex-wrap: wrap;
   background: var(--qy-surface-2);
   border: 1px solid var(--qy-border);
-  border-radius: var(--qy-r-pill);
+  border-radius: var(--qy-r-field);
 }
 
 .qy-segmented button {
@@ -875,19 +900,6 @@ strong {
 
 /* ---- Links --------------------------------------------------------------------------------- */
 
-/*
- * An anchor drawn as a control is not a link to be underlined.
- *
- * Every button, card action, tile and nav item in this app is sometimes an <a> and sometimes a <button>, because
- * the same control both navigates and acts. The browser's default underline follows the element, not the design, so
- * a merchant sees «أضف أول عميل» struck through as if it were body text with a link in it. This takes the default
- * away from any anchor that was given a class, which is every control here; a link with no class keeps it, and so do
- * .qy-link and the skip link, which are the two that are meant to read as links.
- */
-a[class]:not(.qy-link):not(.qy-skip) {
-  text-decoration: none;
-}
-
 .qy-link {
   color: var(--qy-primary);
   font-weight: var(--qy-fw-bold);
@@ -940,11 +952,375 @@ a[class]:not(.qy-link):not(.qy-skip) {
   }
 }
 
-/* ---- The fixed bottom bar reserves its own height -------------------------------------------
-   src/main.tsx measures the bar and publishes its height as --qy-nav-h. The scroll area reserves exactly
-   that much at its end, so the last control on a screen can always be scrolled clear of the bar and tapped,
-   at any root font size. The fallback is the bar's own minimum height, for the one frame before the first
-   measurement. */
+/* ---- The fixed bottom bar reserves its own height on mobile --------------------------------- */
 .qy-shell .qy-main {
   padding-block-end: calc(var(--qy-nav-h, 64px) + var(--qy-s-4));
+}
+
+@media (min-width: 960px) {
+  .qy-shell .qy-main {
+    padding-block-end: var(--qy-s-7);
+  }
+}
+
+/* ---- Unified responsive grids & modern primitives ------------------------------------------ */
+
+.qy-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--qy-s-3);
+}
+
+@media (min-width: 640px) {
+  .qy-grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.qy-desktop-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--qy-s-4);
+  align-items: start;
+}
+
+@media (min-width: 960px) {
+  .qy-desktop-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.qy-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--qy-s-2);
+  font-size: var(--qy-fs-caption);
+  color: var(--qy-text-2);
+}
+
+.qy-sheet__handle {
+  width: 2.5rem;
+  height: 4px;
+  border-radius: var(--qy-r-pill);
+  background: var(--qy-border-strong);
+  margin: 0 auto var(--qy-s-2);
+}
+
+/* ---- Book Switcher -------------------------------------------------------------------------- */
+
+.qy-bookbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--qy-s-2);
+  min-height: 44px;
+  padding: var(--qy-s-1) var(--qy-s-3);
+  border-radius: var(--qy-r-field);
+  border: 1px solid var(--qy-border);
+  background: var(--qy-surface);
+  color: var(--qy-text);
+  cursor: pointer;
+  text-align: start;
+  max-width: 100%;
+  transition:
+    background-color var(--qy-dur-fast) var(--qy-ease),
+    border-color var(--qy-dur-fast) var(--qy-ease);
+}
+
+.qy-bookbtn:hover {
+  background: var(--qy-surface-2);
+  border-color: var(--qy-border-strong);
+}
+
+.qy-bookbtn--rail {
+  width: 100%;
+  background: var(--qy-bar-surface);
+  border-color: var(--qy-bar-border);
+  color: var(--qy-on-bar);
+  padding: var(--qy-s-2) var(--qy-s-3);
+}
+
+.qy-bookbtn--rail:hover {
+  background: var(--qy-nav-indicator);
+  border-color: var(--qy-bar-accent);
+}
+
+.qy-bookbtn__icon {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--qy-r-sm);
+  background: var(--qy-primary-tint);
+  color: var(--qy-primary);
+  flex: none;
+}
+
+.qy-bookbtn--rail .qy-bookbtn__icon {
+  background: var(--qy-nav-indicator);
+  color: var(--qy-bar-accent);
+}
+
+.qy-bookbtn__meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.qy-bookbtn__name {
+  font-size: var(--qy-fs-body-sm);
+  font-weight: var(--qy-fw-bold);
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.qy-bookbtn__sub {
+  font-size: var(--qy-fs-micro);
+  color: var(--qy-text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.qy-bookbtn--rail .qy-bookbtn__sub {
+  color: var(--qy-on-bar-muted);
+}
+
+.qy-bookbtn__chev {
+  flex: none;
+  opacity: 0.75;
+}
+
+.qy-booklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--qy-s-2);
+}
+
+.qy-booklist__item {
+  display: flex;
+  align-items: center;
+  gap: var(--qy-s-2);
+  border: 1px solid var(--qy-border);
+  border-radius: var(--qy-r-field);
+  background: var(--qy-surface-2);
+  padding-inline-end: var(--qy-s-2);
+}
+
+.qy-booklist__item[data-active='true'] {
+  border-color: var(--qy-primary);
+  background: var(--qy-primary-tint);
+}
+
+.qy-booklist__pick {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--qy-s-3);
+  padding: var(--qy-s-3);
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  text-align: start;
+  min-height: 56px;
+}
+
+.qy-booklist__icon {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--qy-r-sm);
+  background: var(--qy-surface);
+  color: var(--qy-primary);
+  flex: none;
+}
+
+.qy-booklist__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.qy-booklist__title {
+  font-weight: var(--qy-fw-bold);
+  color: var(--qy-text);
+  overflow-wrap: anywhere;
+}
+
+.qy-booklist__check {
+  color: var(--qy-primary);
+  flex: none;
+}
+
+.qy-booklist__confirm {
+  display: flex;
+  align-items: center;
+  gap: var(--qy-s-1);
+}
+
+.qy-bookcreate {
+  padding-block-start: var(--qy-s-3);
+  border-top: 1px solid var(--qy-border);
+}
+
+/* ---- Interactive Quick Chips (Category & Template Selectors) -------------------------------- */
+
+.qy-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qy-s-2);
+}
+
+.qy-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--qy-s-1);
+  min-height: 40px;
+  padding: var(--qy-s-1) var(--qy-s-3);
+  border-radius: var(--qy-r-sm);
+  border: 1px solid var(--qy-border);
+  background: var(--qy-surface-2);
+  color: var(--qy-text);
+  font-size: var(--qy-fs-caption);
+  font-weight: var(--qy-fw-bold);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color var(--qy-dur-fast) var(--qy-ease),
+    border-color var(--qy-dur-fast) var(--qy-ease);
+}
+
+.qy-chip:hover {
+  border-color: var(--qy-primary);
+  background: var(--qy-primary-tint);
+}
+
+.qy-chip[aria-pressed='true'] {
+  background: var(--qy-primary);
+  border-color: var(--qy-primary);
+  color: var(--qy-on-primary);
+}
+
+/* ---- Empty State & Action Cards ------------------------------------------------------------- */
+
+.qy-empty-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--qy-s-3);
+  padding: var(--qy-s-6) var(--qy-s-4);
+  border: 1px dashed var(--qy-border-strong);
+  border-radius: var(--qy-r-card);
+  background: var(--qy-surface);
+}
+
+.qy-empty-card__icon {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: var(--qy-r-field);
+  background: var(--qy-primary-tint);
+  color: var(--qy-primary);
+}
+
+/* ---- Receipt Thumbnails & Photo Lightbox ---------------------------------------------------- */
+
+.qy-receipt-row {
+  display: flex;
+  align-items: center;
+  gap: var(--qy-s-3);
+  flex-wrap: wrap;
+}
+
+.qy-receipt-thumb {
+  width: 3rem;
+  height: 3rem;
+  border-radius: var(--qy-r-sm);
+  object-fit: cover;
+  border: 1px solid var(--qy-border);
+  cursor: pointer;
+}
+
+.qy-receipt-preview {
+  max-width: 100%;
+  max-height: 70dvh;
+  border-radius: var(--qy-r-field);
+  display: block;
+  margin: 0 auto;
+}
+
+/* ---- Savings Goals & Liquidity Bars --------------------------------------------------------- */
+
+.qy-goal-bar {
+  block-size: 8px;
+  width: 100%;
+  border-radius: var(--qy-r-pill);
+  background: var(--qy-surface-3);
+  overflow: hidden;
+}
+
+.qy-goal-bar__fill {
+  block-size: 100%;
+  background: linear-gradient(90deg, var(--qy-primary) 0%, var(--qy-blue) 100%);
+  border-radius: var(--qy-r-pill);
+  transition: transform var(--qy-dur) var(--qy-ease);
+}
+
+.qy-liquidity-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: var(--qy-s-3);
+}
+
+.qy-liquidity-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-inline-start: var(--qy-s-3);
+  border-inline-start: 1px solid var(--qy-border);
+}
+
+.qy-liquidity-cell:first-child {
+  padding-inline-start: 0;
+  border-inline-start: 0;
+}
+
+/* ---- Search Groups -------------------------------------------------------------------------- */
+
+.qy-search-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qy-s-1);
+}
+
+.qy-search-group__title {
+  font-size: var(--qy-fs-caption);
+  font-weight: var(--qy-fw-bold);
+  color: var(--qy-text-2);
+  padding-block-start: var(--qy-s-2);
+}
+
+/* ---- Brand Logo Preview in Settings --------------------------------------------------------- */
+
+.qy-brand-logo {
+  width: 4rem;
+  height: 4rem;
+  border-radius: var(--qy-r-field);
+  object-fit: contain;
+  border: 1px solid var(--qy-border);
+  background: var(--qy-surface-2);
+  padding: 4px;
 }

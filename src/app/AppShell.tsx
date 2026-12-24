@@ -1,6 +1,13 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
+import { BookSwitcher } from '../components/BookSwitcher';
+import { OfflineIndicator } from '../components/PWAInstallButton';
+import { ReminderBanner } from '../components/ReminderBanner';
 import { Icon, NAV_ICON } from '../components/icon';
+import { autoLockStore, shouldAutoLock } from '../features/settings/autoLock';
+import { LockGate } from '../features/settings/lock';
+import { isUnlocked, lockNow } from '../features/settings/session';
+import { prefsStore } from '../features/settings/store';
 import { t } from '../i18n';
 import { NAV_ROUTES, routeFor } from './routes';
 import { Link, useRouter } from './router';
@@ -59,6 +66,10 @@ export function AppShell() {
     if (nav === null) return;
 
     const measure = (): void => {
+      if (window.innerWidth >= 960) {
+        setCompact(false);
+        return;
+      }
       const labels = Array.from(nav.querySelectorAll<HTMLElement>('.qy-nav__label'));
       const item = nav.querySelector<HTMLElement>('.qy-nav__item');
       const itemWidth = item?.clientWidth ?? 0;
@@ -80,38 +91,98 @@ export function AppShell() {
     };
   }, []);
 
+  // Global Smart Auto-Lock watcher (inactivity + visibilitychange background/return)
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return undefined;
+    let lastActiveAt = Date.now();
+    let hiddenSince: number | null = null;
+
+    const touch = (): void => {
+      lastActiveAt = Date.now();
+    };
+
+    const checkLock = (): void => {
+      const hasPin = prefsStore.get().pin !== null;
+      if (!hasPin || !isUnlocked()) return;
+      const cfg = autoLockStore.get();
+      if (
+        shouldAutoLock({
+          hasPin,
+          timeoutSec: cfg.timeoutSec,
+          lastActiveAt,
+          hiddenSince,
+          now: Date.now(),
+        })
+      ) {
+        lockNow();
+      }
+    };
+
+    const onVisibility = (): void => {
+      if (document.visibilityState === 'hidden') {
+        hiddenSince = Date.now();
+        if (prefsStore.get().pin !== null && autoLockStore.get().timeoutSec === 0) {
+          lockNow();
+        }
+      } else {
+        checkLock();
+        hiddenSince = null;
+        lastActiveAt = Date.now();
+      }
+    };
+
+    const timer = window.setInterval(checkLock, 5_000);
+    window.addEventListener('pointerdown', touch, { passive: true });
+    window.addEventListener('keydown', touch, { passive: true });
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('pointerdown', touch);
+      window.removeEventListener('keydown', touch);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
+
   return (
     <div className="qy-shell">
       <a className="qy-skip" href="#main">
         {t('common.skipToContent')}
       </a>
 
-      <header className="qy-topbar">
-        <div className="qy-topbar__lead">
-          {parent === undefined ? (
-            <span className="qy-topbar__mark" aria-hidden="true">
-              <img src="/icons/icon-192.png" alt="" className="qy-topbar__mark-img" />
-            </span>
-          ) : (
-            <button
-              type="button"
-              className="qy-topbar__back"
-              aria-label={t('common.back')}
-              data-testid="topbar-back"
-              onClick={() => navigate(parent)}
-            >
-              <Icon glyph={ChevronRight} size="xl" />
-            </button>
-          )}
-          <h1 className="qy-topbar__title">{t(route.titleKey)}</h1>
-        </div>
-        <span className="qy-topbar__brand">{t('app.name')}</span>
-      </header>
+      {path === '/' ||
+      path === '/cashbook' ||
+      path === '/budgets' ||
+      path === '/debts' ||
+      path === '/settings' ? null : (
+        <header className="qy-topbar">
+          <div className="qy-topbar__lead">
+            {parent === undefined ? (
+              <span className="qy-topbar__mark" aria-hidden="true">
+                <img src="/icons/icon-192.png" alt="" className="qy-topbar__mark-img" />
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="qy-topbar__back"
+                aria-label={t('common.back')}
+                data-testid="topbar-back"
+                onClick={() => navigate(parent)}
+              >
+                <Icon glyph={ChevronRight} size="xl" />
+              </button>
+            )}
+            <h1 className="qy-topbar__title">{t(route.titleKey)}</h1>
+          </div>
+          <span className="qy-topbar__brand">{t('app.name')}</span>
+        </header>
+      )}
 
       <main id="main" className="qy-main" tabIndex={-1}>
-        <Suspense fallback={<ScreenSkeleton />}>
-          <Screen />
-        </Suspense>
+        <LockGate>
+          <Suspense fallback={<ScreenSkeleton />}>
+            <Screen />
+          </Suspense>
+        </LockGate>
       </main>
 
       <nav
@@ -120,9 +191,17 @@ export function AppShell() {
         data-compact={compact ? 'true' : 'false'}
         ref={navRef}
       >
+        <div className="qy-rail-head">
+          <span className="qy-topbar__mark" aria-hidden="true">
+            <img src="/icons/icon-192.png" alt="" className="qy-topbar__mark-img" />
+          </span>
+          <span className="qy-rail-head__title">{t('app.name')}</span>
+        </div>
+
         {NAV_ROUTES.map((item) => {
           const glyph = NAV_ICON[item.nav?.icon ?? 'home'];
-          const current = item.path === path;
+          const activePath = route.parent ?? path;
+          const current = item.path === activePath;
           return (
             <Link
               key={item.path}
@@ -137,7 +216,13 @@ export function AppShell() {
             </Link>
           );
         })}
+
+        <div className="qy-rail-foot">
+          <BookSwitcher variant="rail" />
+        </div>
       </nav>
+      <ReminderBanner />
+      <OfflineIndicator />
     </div>
   );
 }

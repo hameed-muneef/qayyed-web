@@ -7,3 +7,10 @@
 export function whatsappLink(text: string): string {
   return 'https://wa.me/?text=' + encodeURIComponent(text);
 }
+
+/** Opens WhatsApp pre-addressed to a phone number when digits are present, otherwise lets the user pick a chat. */
+export function whatsappPhoneLink(phone: string | null | undefined, text: string): string {
+  const digits = (phone ?? '').replace(/\D/g, '');
+  if (digits.length < 7) return whatsappLink(text);
+  return 'https://wa.me/' + digits + '?text=' + encodeURIComponent(text);
+}

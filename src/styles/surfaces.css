@@ -47,34 +47,23 @@
 /* ---- Summary card: the tonal wash with a coloured edge -------------------------------------- */
 
 .qy-summary {
-  --qy-sum-accent: var(--qy-teal);
-  --qy-sum-wash: var(--qy-teal-tint);
+  --qy-sum-accent: var(--qy-primary);
+  --qy-sum-wash: var(--qy-primary-tint);
   position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--qy-s-2);
-  padding: var(--qy-s-4) var(--qy-s-4) var(--qy-s-4) calc(var(--qy-s-4) + 6px);
-  padding-inline-start: calc(var(--qy-s-4) + 6px);
-  border: 1px solid color-mix(in srgb, var(--qy-sum-accent) 24%, transparent);
+  padding: var(--qy-s-4);
+  border: 1px solid color-mix(in srgb, var(--qy-sum-accent) 20%, var(--qy-border));
   border-radius: var(--qy-r-card);
-  background: linear-gradient(180deg, var(--qy-sum-wash) 0%, var(--qy-surface) 100%);
+  background: linear-gradient(160deg, var(--qy-sum-wash) 0%, var(--qy-surface) 75%);
   box-shadow: var(--qy-shadow-1);
   overflow: hidden;
   min-width: 0;
 }
 
-/* The stripe: 5px on the inline-start edge, which is the right edge in Arabic. */
-.qy-summary::before {
-  content: '';
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: 0;
-  width: 5px;
-  background: var(--qy-sum-accent);
-}
-
 :root[data-theme='dark'] .qy-summary {
-  background: linear-gradient(180deg, var(--qy-sum-wash) 0%, var(--qy-surface) 100%);
+  background: linear-gradient(160deg, var(--qy-sum-wash) 0%, var(--qy-surface) 80%);
   box-shadow: none;
 }
 
@@ -739,11 +728,11 @@ html[data-font-scale] .qy-tx__amount {
 }
 
 .qy-week__key--teal::before {
-  background: var(--qy-teal, #14786e);
+  background: var(--qy-primary);
 }
 
 .qy-week__key--navy::before {
-  background: var(--qy-navy, #1b396b);
+  background: var(--qy-blue);
 }
 
 .qy-week__chart {
@@ -781,11 +770,11 @@ html[data-font-scale] .qy-tx__amount {
 }
 
 .qy-week__bar--teal {
-  background: var(--qy-teal, #14786e);
+  background: var(--qy-primary);
 }
 
 .qy-week__bar--navy {
-  background: var(--qy-navy, #1b396b);
+  background: var(--qy-blue);
 }
 
 .qy-week__letter {
@@ -841,29 +830,16 @@ html[data-font-scale] .qy-tx__amount {
   box-shadow: none;
 }
 
-/* The two summary cards keep their colour: the edge stripe and a wash behind the figure. */
 .qy-card--teal {
   --qy-card-accent: var(--qy-teal);
-  background: linear-gradient(180deg, var(--qy-teal-tint) 0%, var(--qy-surface) 62%);
-  border-color: color-mix(in srgb, var(--qy-teal) 26%, transparent);
+  background: linear-gradient(160deg, var(--qy-teal-tint) 0%, var(--qy-surface) 64%);
+  border-color: color-mix(in srgb, var(--qy-teal) 22%, var(--qy-border));
 }
 
 .qy-card--rust {
   --qy-card-accent: var(--qy-rust);
-  background: linear-gradient(180deg, var(--qy-rust-tint) 0%, var(--qy-surface) 62%);
-  border-color: color-mix(in srgb, var(--qy-rust) 26%, transparent);
-}
-
-.qy-card--teal::before,
-.qy-card--rust::before {
-  content: '';
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: 0;
-  inline-size: 5px;
-  border-start-start-radius: var(--qy-r-card);
-  border-end-start-radius: var(--qy-r-card);
-  background: var(--qy-card-accent);
+  background: linear-gradient(160deg, var(--qy-rust-tint) 0%, var(--qy-surface) 64%);
+  border-color: color-mix(in srgb, var(--qy-rust) 22%, var(--qy-border));
 }
 
 .qy-card__head {
@@ -872,8 +848,6 @@ html[data-font-scale] .qy-tx__amount {
   justify-content: space-between;
   gap: var(--qy-s-2) var(--qy-s-3);
   min-inline-size: 0;
-  /* The header takes a second line when the text is large enough that the title and the action cannot share one:
-     a wrapped header is a layout, a clipped title is a missing word. */
   flex-wrap: wrap;
 }
 
@@ -885,7 +859,6 @@ html[data-font-scale] .qy-tx__amount {
   letter-spacing: 0.01em;
 }
 
-/* The one action shape: a pill at the end of the header, the same height and radius on every card. */
 .qy-card__action {
   display: inline-flex;
   align-items: center;
@@ -894,12 +867,15 @@ html[data-font-scale] .qy-tx__amount {
   min-block-size: 34px;
   padding-inline: var(--qy-s-3);
   border: 1px solid var(--qy-border);
-  border-radius: 999px;
+  border-radius: var(--qy-r-sm);
   background: var(--qy-surface-2);
-  color: var(--qy-text-2);
+  color: var(--qy-primary);
   font-size: var(--qy-fs-caption);
   font-weight: var(--qy-fw-bold);
   white-space: nowrap;
+  transition:
+    background-color var(--qy-dur-fast) var(--qy-ease),
+    border-color var(--qy-dur-fast) var(--qy-ease);
 }
 
 .qy-card__action svg {
@@ -908,7 +884,8 @@ html[data-font-scale] .qy-tx__amount {
 }
 
 .qy-card__action:hover {
-  color: var(--qy-text);
+  background: var(--qy-primary-tint);
+  border-color: color-mix(in srgb, var(--qy-primary) 30%, transparent);
 }
 
 /* One figure: the number in one size and weight everywhere, its currency smaller and a fixed gap away. */
@@ -1127,11 +1104,11 @@ html[data-font-scale] .qy-card__head {
 }
 
 .qy-week__bar--teal {
-  background: var(--qy-teal, #14786e);
+  background: var(--qy-primary);
 }
 
 .qy-week__bar--navy {
-  background: var(--qy-navy, #1b396b);
+  background: var(--qy-blue);
 }
 
 .qy-week__letter {
@@ -1209,17 +1186,17 @@ html[data-font-scale] .qy-card__head {
   font-size: var(--qy-fs-label);
 }
 
-/* A utility row: one line of state and its action, the width of the page, and no card around it. */
 .qy-utility {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--qy-s-2) var(--qy-s-3);
-  padding: var(--qy-s-2) var(--qy-s-3);
+  padding: var(--qy-s-2) var(--qy-s-4);
   border: 1px solid var(--qy-border);
-  border-radius: 999px;
-  background: var(--qy-surface-2);
+  border-radius: var(--qy-r-field);
+  background: var(--qy-surface);
+  box-shadow: var(--qy-shadow-1);
 }
 
 .qy-utility__title {
@@ -1282,40 +1259,54 @@ html[data-font-scale] .qy-card__head {
 .qy-kpi {
   display: flex;
   flex-direction: column;
-  /* The whole card is the way in, so the card is an anchor: its text is not a link to be underlined. */
   text-decoration: none;
   gap: var(--qy-s-2);
   min-inline-size: 0;
-  padding: var(--qy-s-3);
+  padding: var(--qy-s-4);
   border: 1px solid var(--qy-border);
   border-radius: var(--qy-r-card);
   background: var(--qy-surface);
   color: inherit;
   box-shadow: var(--qy-shadow-1);
+  transition:
+    border-color var(--qy-dur-fast) var(--qy-ease),
+    transform var(--qy-dur-fast) var(--qy-ease),
+    box-shadow var(--qy-dur-fast) var(--qy-ease);
+}
+
+.qy-kpi:hover {
+  border-color: color-mix(in srgb, var(--qy-primary) 34%, var(--qy-border));
+  box-shadow: var(--qy-shadow-2);
 }
 
 :root[data-theme='dark'] .qy-kpi {
   box-shadow: none;
 }
 
-/* A wide card takes the row to itself: the net and the week are the two the eye should land on. */
 .qy-kpi--wide {
   grid-column: 1 / -1;
+  background: linear-gradient(
+    135deg,
+    var(--qy-primary-tint) 0%,
+    var(--qy-surface) 58%,
+    var(--qy-blue-tint) 100%
+  );
+  border-color: color-mix(in srgb, var(--qy-primary) 24%, var(--qy-border));
 }
 
 .qy-kpi--teal {
-  background: linear-gradient(180deg, var(--qy-teal-tint) 0%, var(--qy-surface) 70%);
-  border-color: color-mix(in srgb, var(--qy-teal) 26%, transparent);
+  background: linear-gradient(160deg, var(--qy-teal-tint) 0%, var(--qy-surface) 75%);
+  border-color: color-mix(in srgb, var(--qy-teal) 24%, var(--qy-border));
 }
 
 .qy-kpi--rust {
-  background: linear-gradient(180deg, var(--qy-rust-tint) 0%, var(--qy-surface) 70%);
-  border-color: color-mix(in srgb, var(--qy-rust) 26%, transparent);
+  background: linear-gradient(160deg, var(--qy-rust-tint) 0%, var(--qy-surface) 75%);
+  border-color: color-mix(in srgb, var(--qy-rust) 24%, var(--qy-border));
 }
 
 .qy-kpi--amber {
-  background: linear-gradient(180deg, var(--qy-amber-tint) 0%, var(--qy-surface) 70%);
-  border-color: color-mix(in srgb, var(--qy-amber) 26%, transparent);
+  background: linear-gradient(160deg, var(--qy-amber-tint) 0%, var(--qy-surface) 75%);
+  border-color: color-mix(in srgb, var(--qy-amber) 24%, var(--qy-border));
 }
 
 .qy-kpi__label {
@@ -1397,16 +1388,17 @@ html[data-font-scale] .qy-card__head {
   z-index: var(--qy-z-skip);
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-block-size: 48px;
-  padding-inline: var(--qy-s-4);
+  gap: 8px;
+  min-block-size: 50px;
+  padding-inline: var(--qy-s-5);
   border: 0;
-  border-radius: 999px;
-  background: var(--qy-primary);
-  color: var(--qy-on-primary);
+  border-radius: var(--qy-r-field);
+  background: linear-gradient(135deg, var(--qy-hero-start) 0%, var(--qy-hero-end) 100%);
+  color: var(--qy-hero-text);
   font-size: var(--qy-fs-label);
   font-weight: var(--qy-fw-bold);
-  box-shadow: var(--qy-shadow-2, 0 8px 20px rgba(15, 23, 42, 0.24));
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--qy-primary) 34%, transparent);
+  cursor: pointer;
 }
 
 .qy-sheet {

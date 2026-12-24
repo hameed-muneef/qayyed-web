@@ -1,13 +1,20 @@
 import { useMemo, useState } from 'react';
+import { Image as ImageIcon, MessageCircle } from 'lucide-react';
+import { AmountInput } from '../../components/AmountInput';
+import { ReceiptShareModal } from '../../components/report/ReceiptShareModal';
+import type { ReceiptCardData } from '../../components/report/receiptCard';
 import { formatIn, type Minor } from '../../domain/money';
 import type { LedgerEntry } from '../../domain/types';
+import { whatsappPhoneLink } from '../../lib/share';
+import { businessStore, prefsStore } from '../settings/store';
 import { allocationsStore, entriesStore, partiesStore } from './store';
 import { useStored } from './useStored';
-import { liveAllocations, paymentRemaining } from './selectors';
+import { liveAllocations, partyBalances, paymentRemaining } from './selectors';
 import { allocatePayment, autoSplit, oldestOpenDebts, reverseEntry, voidAllocation } from './write';
 import { parsePositiveAmount } from './rules';
 import { REFUSALS, S, type RefusalCode } from './strings';
 import { amountForInput, currencyLabel, formatDay } from './format';
+import { buildPaymentReceiptText } from './whatsapp';
 
 interface Props {
   readonly entry: LedgerEntry;
@@ -19,6 +26,8 @@ export function EntryView({ entry, onBack }: Props) {
   const entries = useStored(entriesStore);
   const allocations = useStored(allocationsStore);
   const parties = useStored(partiesStore);
+  const prefs = useStored(prefsStore);
+  const business = useStored(businessStore);
 
   const [reason, setReason] = useState('');
   const [confirmReverse, setConfirmReverse] = useState(false);
@@ -26,6 +35,7 @@ export function EntryView({ entry, onBack }: Props) {
   const [refusal, setRefusal] = useState<RefusalCode | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [receiptModalOpen, setReceiptModalOpen] = useState(false);
 
   const live = useMemo(() => liveAllocations(entries, allocations), [entries, allocations]);
   const reversed = entries.some(
@@ -92,13 +102,83 @@ export function EntryView({ entry, onBack }: Props) {
   const typeLabel =
     entry.type === 'DEBT' ? S.typeDebt : entry.type === 'PAYMENT' ? S.typePayment : S.typeReversal;
 
+  const receiptHref =
+    entry.type === 'PAYMENT' && !reversed && party !== undefined
+      ? whatsappPhoneLink(
+          party.phone,
+          buildPaymentReceiptText({
+            mode: prefs.mode,
+            businessName: business.name,
+            partyName: party.name,
+            reference: entry.reference,
+            dateIso: entry.entryDate,
+            amountMinor: entry.amountMinor,
+            currency: entry.currency,
+            side: entry.side,
+            note: entry.description,
+          }),
+        )
+      : null;
+
+  const partyBalanceAfter = useMemo(() => {
+    if (party === undefined) return null;
+    const rows = partyBalances(entries, party.id);
+    const match = rows.find((r) => r.side === entry.side && r.currency === entry.currency);
+    return match ? match.balance : (0 as Minor);
+  }, [entries, party, entry.side, entry.currency]);
+
+  const receiptCardData: ReceiptCardData | null =
+    entry.type === 'PAYMENT' && !reversed && party !== undefined
+      ? {
+          receiptType: entry.side === 'RECEIVABLE' ? 'receipt' : 'voucher',
+          businessName: business.name,
+          partyName: party.name,
+          reference: entry.reference,
+          dateIso: entry.entryDate,
+          paidMinor: entry.amountMinor,
+          remainingMinor: partyBalanceAfter,
+          currency: entry.currency,
+          note: entry.description,
+        }
+      : null;
+
   return (
     <section className="qy-debts" data-testid="entry-view">
       <div className="qy-debts__actions">
         <button type="button" className="qy-btn qy-btn--tonal" onClick={onBack}>
           {S.back}
         </button>
+        {receiptCardData !== null ? (
+          <button
+            type="button"
+            className="qy-btn qy-btn--primary"
+            style={{ background: '#6d28d9', borderColor: '#6d28d9' }}
+            data-testid="entry-payment-receipt-image"
+            onClick={() => setReceiptModalOpen(true)}
+          >
+            <ImageIcon size={16} aria-hidden="true" />
+            <span>سند قبض / صرف (PDF وصورة)</span>
+          </button>
+        ) : null}
+        {receiptHref !== null ? (
+          <a
+            href={receiptHref}
+            target="_blank"
+            rel="noreferrer"
+            className="qy-btn qy-btn--tonal"
+            data-testid="entry-payment-receipt"
+          >
+            <MessageCircle size={16} aria-hidden="true" />
+            <span>إيصال نصي واتساب</span>
+          </a>
+        ) : null}
       </div>
+
+      <ReceiptShareModal
+        open={receiptModalOpen}
+        data={receiptCardData}
+        onClose={() => setReceiptModalOpen(false)}
+      />
 
       <div className="qy-card qy-stack">
         <h2>
@@ -196,12 +276,9 @@ export function EntryView({ entry, onBack }: Props) {
                 {formatDay(debt.entry.entryDate)} · {S.debtRemaining}{' '}
                 <span className="qy-amount">{formatIn(entry.currency, debt.remaining)}</span>
               </span>
-              <input
+              <AmountInput
                 value={split[debt.entry.id] ?? ''}
-                inputMode="decimal"
-                onChange={(event) =>
-                  setSplit((current) => ({ ...current, [debt.entry.id]: event.target.value }))
-                }
+                onValueChange={(next) => setSplit((current) => ({ ...current, [debt.entry.id]: next }))}
               />
             </label>
           ))}

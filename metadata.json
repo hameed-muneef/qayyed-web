@@ -1,0 +1,6 @@
+{
+  "name": "قيّد — Qayyed",
+  "description": "دفتر الحسابات والمصروفات والديون والميزانيات الذكي للأفراد والتجار يعمل محلياً بدون إنترنت",
+  "requestFramePermissions": ["microphone", "camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

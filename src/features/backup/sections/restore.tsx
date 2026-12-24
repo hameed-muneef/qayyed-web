@@ -17,6 +17,7 @@ import {
   useStored,
   type Message,
 } from '../../settings/public';
+import { refreshAllStores } from '../../../lib/storage';
 import { browserBookStorage, describeBook, replaceBook, restoreSnapshot, type BookSnapshot } from '../book';
 import {
   BackupRefusal,
@@ -107,6 +108,7 @@ export function RestoreCard({ refresh }: { readonly refresh: () => void }) {
       const result = replaceBook(browserBookStorage(), payload.stores);
       setUndo(result.previous);
       writeState(recordRestore(state, Date.now()));
+      refreshAllStores();
       refresh();
       setMessage({ tone: 'ok', text: s.swapped + ' (' + String(result.written) + ' ' + s.fileStores + ')' });
     } catch (error) {
@@ -118,6 +120,7 @@ export function RestoreCard({ refresh }: { readonly refresh: () => void }) {
     if (undo === null) return;
     restoreSnapshot(browserBookStorage(), undo);
     setUndo(null);
+    refreshAllStores();
     refresh();
     setMessage({ tone: 'ok', text: s.undone });
   };

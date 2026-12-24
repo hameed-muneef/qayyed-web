@@ -1,28 +1,35 @@
 /**
- * The screen lock, in front of the screens that can read the book out of the phone: settings and backup.
+ * The screen lock gate: PIN verification (PBKDF2-SHA256) + optional WebAuthn Platform Biometric unlock.
  *
- * The PIN itself is checked against the PBKDF2 hash in the preferences store, and a wrong try counts towards
- * a lockout. Being unlocked is a fact about this run of the app, not something stored: closing the app locks
- * it again.
+ * Subscribes to `subscribeLock` so locking from Settings or the Smart Auto-Lock timer locks immediately.
  */
 
-import { useState, type ReactNode } from 'react';
+import { Fingerprint } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { autoLockStore, verifyPlatformBiometric } from './autoLock';
 import { Button, MessageLine, TextField, type Message } from './fields';
 import { useNow, useStored } from './hooks';
 import { clearFailures, lockRemainingMs, registerFailure, verifyPin } from './pin';
-import { isUnlocked, markUnlocked } from './session';
+import { isUnlocked, markUnlocked, subscribeLock } from './session';
 import { prefsStore } from './store';
 import { refusal, s } from './strings';
 
 export function LockGate({ children }: { readonly children: ReactNode }) {
   const [prefs, writePrefs] = useStored(prefsStore);
+  const [autoLock] = useStored(autoLockStore);
+  const [unlockedState, setUnlockedState] = useState(() => isUnlocked());
   const [pin, setPin] = useState('');
   const [message, setMessage] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
   const now = useNow(1_000);
   const record = prefs.pin;
 
-  if (record === null || isUnlocked()) return <>{children}</>;
+  useEffect(() => {
+    setUnlockedState(isUnlocked());
+    return subscribeLock(() => setUnlockedState(isUnlocked()));
+  }, []);
+
+  if (record === null || unlockedState) return <>{children}</>;
 
   const remaining = lockRemainingMs(record, now);
   const locked = remaining > 0;
@@ -56,6 +63,24 @@ export function LockGate({ children }: { readonly children: ReactNode }) {
     }
   };
 
+  const unlockBiometric = async (): Promise<void> => {
+    if (locked || busy || !autoLock.biometricEnabled) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const ok = await verifyPlatformBiometric(autoLock.biometricCredentialId);
+      if (ok) {
+        writePrefs({ ...prefs, pin: clearFailures(record) });
+        markUnlocked();
+        setPin('');
+      } else {
+        setMessage({ tone: 'error', text: 'تعذّر التحقق بالبصمة. أدخل رمز PIN للمتابعة.' });
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <section className="qy-card qy-stack" data-testid="lock-gate">
       <h2>{s.lockedTitle}</h2>
@@ -76,10 +101,21 @@ export function LockGate({ children }: { readonly children: ReactNode }) {
         </p>
       ) : null}
       <MessageLine message={message} testId="lock-message" />
-      <div>
+      <div className="qy-actions">
         <Button onClick={() => void submit()} disabled={locked || busy || pin === ''} testId="lock-open">
           {busy ? s.securityChecking : s.lockedOpen}
         </Button>
+        {autoLock.biometricEnabled && autoLock.biometricCredentialId !== null ? (
+          <Button
+            tone="tonal"
+            icon={<Fingerprint size={16} aria-hidden="true" />}
+            disabled={locked || busy}
+            onClick={() => void unlockBiometric()}
+            testId="lock-biometric"
+          >
+            فتح بالبصمة
+          </Button>
+        ) : null}
       </div>
       <p className="qy-caption">{s.lockedNote}</p>
     </section>

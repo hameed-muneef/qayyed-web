@@ -1,8 +1,17 @@
-import { useState } from 'react';
-import { todayIso } from '../../lib/dates';
+import { useMemo, useState } from 'react';
+import { AmountInput } from '../../components/AmountInput';
+import { VoiceEntryButton } from '../../components/VoiceEntryButton';
+import { CURRENCIES, exponentOf } from '../../domain/currencies';
+import { formatIn, parseAmount } from '../../domain/money';
 import type { LedgerEntry, Party, Side } from '../../domain/types';
-import { CURRENCIES } from '../../domain/currencies';
+import { todayIso } from '../../lib/dates';
+import type { ParsedVoiceEntry } from '../../lib/voiceEntry';
+import { currencyLabel } from './format';
+import { partyBalances } from './selectors';
+import { entriesStore } from './store';
 import { REFUSALS, S, type RefusalCode } from './strings';
+import { useStored } from './useStored';
+import { creditLimitPolicyStore, creditLimitsStore, projectCreditLimit } from './whatsapp';
 import { addEntry } from './write';
 
 interface Props {
@@ -14,17 +23,52 @@ interface Props {
   readonly onCancel: () => void;
 }
 
-/** One form for a debt and for a payment: same fields, one line of difference in what the words say. */
+/**
+ * Debt / Payment form enhanced with:
+ * - Hybrid Voice-to-Entry (pre-fills fields for user confirmation)
+ * - Inline Calculator inside AmountInput
+ * - Real-time Customer Credit Limit check (80% amber dot / >=100% red dot + warn/block policy)
+ */
 export function EntryForm({ party, side, type, defaultCurrency, onSaved, onCancel }: Props) {
+  const entries = useStored(entriesStore);
+  const limits = useStored(creditLimitsStore);
+  const limitPolicy = useStored(creditLimitPolicyStore);
+
   const [amountText, setAmountText] = useState('');
   const [currency, setCurrency] = useState(defaultCurrency);
   const [entryDate, setEntryDate] = useState(todayIso());
   const [dueDate, setDueDate] = useState('');
   const [description, setDescription] = useState('');
   const [refusal, setRefusal] = useState<RefusalCode | null>(null);
+  const [limitError, setLimitError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const exponent = exponentOf(currency);
+  const balances = useMemo(() => partyBalances(entries, party.id), [entries, party.id]);
+
+  const limitProjection = useMemo(() => {
+    if (type !== 'DEBT' || side !== 'RECEIVABLE') return null;
+    const minor = parseAmount(amountText, exponent);
+    if (minor === null || minor <= 0) return null;
+    return projectCreditLimit(balances, limits[party.id], currency, minor, limitPolicy);
+  }, [type, side, amountText, exponent, balances, limits, party.id, currency, limitPolicy]);
+
+  const applyVoice = (parsed: ParsedVoiceEntry): void => {
+    if (parsed.amountText !== null) setAmountText(parsed.amountText);
+    if (parsed.currency !== null && CURRENCIES.some((c) => c.code === parsed.currency)) {
+      setCurrency(parsed.currency);
+    }
+    if (parsed.note.trim() !== '') setDescription(parsed.note);
+    setRefusal(null);
+    setLimitError(null);
+  };
+
   const submit = async (): Promise<void> => {
+    if (limitProjection?.blocked) {
+      setLimitError('تم منع الإضافة: المبلغ يتجاوز سقف الائتمان المحدد لهذا العميل.');
+      return;
+    }
+    setLimitError(null);
     setBusy(true);
     const result = await addEntry({
       partyId: party.id,
@@ -56,18 +100,24 @@ export function EntryForm({ party, side, type, defaultCurrency, onSaved, onCance
         void submit();
       }}
     >
-      <h3>
-        {heading} — {party.name}
-      </h3>
+      <div className="qy-row">
+        <h3>
+          {heading} — {party.name}
+        </h3>
+        <VoiceEntryButton onParsed={applyVoice} />
+      </div>
 
       <div className="qy-debts__grid">
         <label className="qy-debts__field">
           <span className="qy-label">{S.amount}</span>
-          <input
+          <AmountInput
             value={amountText}
-            onChange={(event) => setAmountText(event.target.value)}
-            inputMode="decimal"
-            autoComplete="off"
+            calculator
+            exponent={exponent}
+            onValueChange={(next) => {
+              setAmountText(next);
+              setLimitError(null);
+            }}
             placeholder="0"
           />
         </label>
@@ -94,6 +144,50 @@ export function EntryForm({ party, side, type, defaultCurrency, onSaved, onCance
         </label>
       </div>
 
+      {limitProjection !== null &&
+      (limitProjection.state === 'near' || limitProjection.state === 'exceeded') ? (
+        <div
+          role="status"
+          data-testid="credit-limit-banner"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            padding: '9px 12px',
+            borderRadius: 11,
+            background: '#f8fafc',
+            border: '1px solid #e2e8f0',
+            fontSize: '0.82rem',
+            color: '#1e3a5f',
+          }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontWeight: 700 }}>
+            <span
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: '50%',
+                background: limitProjection.state === 'exceeded' ? '#ef4444' : '#f59e0b',
+                flexShrink: 0,
+              }}
+              aria-hidden="true"
+            />
+            <span>
+              {limitProjection.state === 'exceeded'
+                ? limitProjection.blocked
+                  ? 'تجاوز سقف الائتمان — تم منع الإضافة'
+                  : 'تجاوز سقف الائتمان (تحذير)'
+                : 'قريب من سقف الائتمان'}
+            </span>
+          </span>
+          <span style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+            {formatIn(currency, limitProjection.projectedUsed)} /{' '}
+            {formatIn(currency, limitProjection.limitMinor)} {currencyLabel(currency)}
+          </span>
+        </div>
+      ) : null}
+
       <label className="qy-debts__field">
         <span className="qy-label">{S.description}</span>
         <input
@@ -103,6 +197,12 @@ export function EntryForm({ party, side, type, defaultCurrency, onSaved, onCance
         />
       </label>
 
+      {limitError !== null ? (
+        <p className="qy-debts__refusal" role="alert" data-testid="credit-limit-refusal">
+          {limitError}
+        </p>
+      ) : null}
+
       {refusal === null ? null : (
         <p className="qy-debts__refusal" role="alert" data-testid="refusal">
           {REFUSALS[refusal]}
@@ -110,7 +210,11 @@ export function EntryForm({ party, side, type, defaultCurrency, onSaved, onCance
       )}
 
       <div className="qy-debts__actions">
-        <button type="submit" className="qy-btn qy-btn--primary" disabled={busy}>
+        <button
+          type="submit"
+          className="qy-btn qy-btn--primary"
+          disabled={busy || Boolean(limitProjection?.blocked)}
+        >
           {busy ? S.saving : S.saveEntry}
         </button>
         <button type="button" className="qy-btn qy-btn--tonal" onClick={onCancel}>

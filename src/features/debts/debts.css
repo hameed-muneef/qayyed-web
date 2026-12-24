@@ -1,61 +1,576 @@
-/* The debts screen's own styles. Feature-local: shared tokens and base classes stay in src/styles. */
+/* Debts Screen ("الديون والذمم") — Executive Light-Mode RTL Styles */
 
 .qy-debts {
   display: flex;
   flex-direction: column;
-  gap: var(--qy-s-4);
-  padding-block-end: var(--qy-s-6);
+  gap: 14px;
+  padding-block-end: 28px;
+  direction: rtl;
+  letter-spacing: 0 !important;
 }
 
-.qy-debts__head {
+/* ---- 1. Top Header Bar (Matches Home & Cashbook) --------------------------------------------- */
+.qy-debts__topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.qy-debts__topbar-title {
   display: flex;
   flex-direction: column;
-  gap: var(--qy-s-1);
+  gap: 2px;
+  min-width: 0;
 }
 
+.qy-debts__topbar-title h1 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #1e3a5f;
+  line-height: 1.25;
+}
+
+.qy-debts__topbar-sub {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.qy-debts__topbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.qy-debts__icon-btn {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #1e3a5f;
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.qy-debts__icon-btn:hover {
+  border-color: #6d28d9;
+  color: #6d28d9;
+  background: #f5f3ff;
+}
+
+.qy-debts__cur-strip {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.qy-debts__cur-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.qy-debts__cur-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #475569;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.qy-debts__cur-btn[aria-pressed='true'] {
+  background: #1e3a5f;
+  border-color: #1e3a5f;
+  color: #ffffff;
+}
+
+/* ---- 2. Executive Gradient Hero Summary Card ------------------------------------------------- */
+.qy-debts__hero {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 16px 16px;
+  border-radius: 22px;
+  background: linear-gradient(135deg, #1e3a5f 0%, #2d3e7a 52%, #6d28d9 100%);
+  color: #ffffff;
+  box-shadow: 0 12px 28px rgba(30, 58, 95, 0.22);
+}
+
+.qy-debts__hero-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.qy-debts__hero-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.qy-debts__hero-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.qy-debts__hero-net {
+  margin: 0;
+  font-size: clamp(1.7rem, 6.5vw, 2.2rem);
+  font-weight: 800;
+  line-height: 1.15;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-align: right;
+}
+
+.qy-debts__hero-cur {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.qy-debts__hero-status {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.qy-debts__hero-dot {
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.qy-debts__hero-dot--ok {
+  background: #4ade80;
+}
+
+.qy-debts__hero-dot--warn {
+  background: #fbbf24;
+}
+
+.qy-debts__hero-dot--bad {
+  background: #f87171;
+}
+
+.qy-debts__hero-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.qy-debts__kpi {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  font: inherit;
+  text-align: start;
+  min-width: 0;
+}
+
+.qy-debts__kpi--btn {
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    transform 120ms ease;
+}
+
+.qy-debts__kpi--btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.qy-debts__kpi--btn:active {
+  transform: translateY(1px);
+}
+
+.qy-debts__kpi-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  inline-size: 100%;
+  gap: 6px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.qy-debts__kpi-val {
+  font-size: 1.04rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  color: #ffffff;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.qy-debts__kpi-sub {
+  font-size: 0.71rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.76);
+}
+
+/* ---- 3. Quick Actions Row -------------------------------------------------------------------- */
+.qy-debts__quick {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.qy-debts__qbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 46px;
+  padding: 0 14px;
+  border-radius: 13px;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    transform 120ms ease,
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.qy-debts__qbtn:active {
+  transform: translateY(1px);
+}
+
+.qy-debts__qbtn--primary {
+  border: 0;
+  background: #6d28d9;
+  color: #ffffff;
+  box-shadow: 0 6px 16px rgba(109, 40, 217, 0.22);
+}
+
+.qy-debts__qbtn--primary:hover {
+  background: #5b21b6;
+}
+
+.qy-debts__qbtn--secondary {
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e3a5f;
+}
+
+.qy-debts__qbtn--secondary:hover {
+  border-color: #6d28d9;
+  color: #6d28d9;
+  background: #f5f3ff;
+}
+
+/* ---- 4. Single-Row Segmented Tabs ------------------------------------------------------------ */
 .qy-debts__tabs {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--qy-s-2);
+  flex-wrap: nowrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 13px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.qy-debts__tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .qy-debts__tab {
-  min-height: var(--qy-tap);
-  padding: 0 var(--qy-s-4);
-  border-radius: var(--qy-r-pill);
-  border: 1px solid var(--qy-border);
-  background: var(--qy-surface);
-  color: var(--qy-text);
+  flex: 1 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 38px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 0;
+  background: transparent;
+  color: #475569;
+  font: inherit;
   font-weight: 700;
+  font-size: 0.82rem;
   cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.qy-debts__tab:hover {
+  color: #1e3a5f;
 }
 
 .qy-debts__tab[aria-selected='true'] {
-  background: var(--qy-primary);
-  border-color: var(--qy-primary);
-  color: var(--qy-on-primary);
+  background: #ffffff;
+  color: #6d28d9;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.qy-debts__tab-count {
+  font-size: 0.72rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.76;
+}
+
+/* ---- 5. Toolbar: Search + Sort + Compact Filter Strip ---------------------------------------- */
+.qy-debts__toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.qy-debts__search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.qy-debts__search-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.qy-debts__search-ico {
+  position: absolute;
+  inset-inline-start: 12px;
+  color: #64748b;
+  pointer-events: none;
+}
+
+.qy-debts__search {
+  inline-size: 100%;
+  min-height: 44px;
+  padding: 8px 36px;
+  border-radius: 12px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e3a5f;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.qy-debts__search:focus {
+  outline: none;
+  border-color: #6d28d9;
+  box-shadow: 0 0 0 3px rgba(109, 40, 217, 0.1);
+}
+
+.qy-debts__search-clear {
+  position: absolute;
+  inset-inline-end: 8px;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: #f1f5f9;
+  color: #475569;
+  cursor: pointer;
+}
+
+.qy-debts__sort {
+  flex: none;
+  min-height: 44px;
+  padding: 0 12px 0 28px;
+  border-radius: 12px;
+  border: 1px solid #cbd5e1;
+  background-color: #ffffff;
+  color: #1e3a5f;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: left 9px center;
+  background-size: 14px;
+  cursor: pointer;
+}
+
+.qy-debts__filters {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.qy-debts__filters::-webkit-scrollbar {
+  display: none;
+}
+
+.qy-debts__filter-btn {
+  flex: none;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #475569;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.qy-debts__filter-btn[aria-selected='true'],
+.qy-debts__filter-btn[aria-pressed='true'] {
+  background: #1e3a5f;
+  border-color: #1e3a5f;
+  color: #ffffff;
+}
+
+.qy-debts__filter-btn[data-danger='true'][aria-selected='true'],
+.qy-debts__filter-btn[data-danger='true'][aria-pressed='true'] {
+  background: #b91c1c;
+  border-color: #b91c1c;
+  color: #ffffff;
+}
+
+/* ---- 6. Clean List Container & Upgraded Party / Debt / Installment Cards --------------------- */
+.qy-debts__list-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
 }
 
 .qy-debts__row {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--qy-s-2) var(--qy-s-3);
+  gap: 10px;
   inline-size: 100%;
   min-inline-size: 0;
-  padding: var(--qy-s-3) 0;
-  border-block-end: 1px solid var(--qy-border);
-  background: none;
+  padding: 12px 14px;
+  border-block-end: 1px solid #f1f5f9;
+  background: transparent;
   border-inline: 0;
   border-block-start: 0;
+  text-align: start;
+  color: #1e3a5f;
+  transition: background-color 120ms ease;
+}
+
+.qy-debts__row:hover {
+  background: #f8fafc;
+}
+
+.qy-debts__row:last-child {
+  border-block-end: 0;
+}
+
+.qy-debts__row-hit {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  font: inherit;
   text-align: start;
   cursor: pointer;
   color: inherit;
 }
 
-.qy-debts__row:last-child {
-  border-block-end: 0;
+.qy-debts__avatar {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: 12px;
+  font-size: 0.86rem;
+  font-weight: 800;
+}
+
+.qy-debts__avatar--purple {
+  background: #f5f3ff;
+  color: #6d28d9;
+}
+
+.qy-debts__avatar--navy {
+  background: #f1f5f9;
+  color: #1e3a5f;
+}
+
+.qy-debts__avatar--danger {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.qy-debts__avatar--ok {
+  background: #ecfdf5;
+  color: #15803d;
 }
 
 .qy-debts__rowmain {
@@ -63,90 +578,156 @@
   flex-direction: column;
   gap: 2px;
   min-inline-size: 0;
-  flex: 1 1 12rem;
+  flex: 1 1 auto;
 }
 
 .qy-debts__name {
-  font-weight: 700;
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: #1e3a5f;
   overflow-wrap: anywhere;
+}
+
+.qy-debts__meta {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #64748b;
+  line-height: 1.35;
+}
+
+.qy-debts__meta-alert {
+  color: #dc2626;
+  font-weight: 700;
+}
+
+.qy-debts__row-end {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .qy-debts__amounts {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--qy-s-1) var(--qy-s-3);
-  justify-content: flex-end;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.qy-debts__money {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  min-inline-size: 0;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.qy-debts__money-val {
+  font-size: 0.92rem;
+  font-weight: 800;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.qy-debts__money-in .qy-debts__money-val,
+.qy-debts__money-in {
+  color: #15803d;
+}
+
+.qy-debts__money-out .qy-debts__money-val,
+.qy-debts__money-out {
+  color: #dc2626;
+}
+
+.qy-debts__wa-ico {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 36px;
+  block-size: 36px;
+  border-radius: 10px;
+  border: 1px solid #bbf7d0;
+  background: #ecfdf5;
+  color: #15803d;
+  text-decoration: none;
+  flex: none;
+}
+
+.qy-debts__wa-ico:hover {
+  background: #dcfce7;
+}
+
+.qy-debts__pay-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 34px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid #ddd6fe;
+  background: #f5f3ff;
+  color: #6d28d9;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.qy-debts__pay-btn:hover {
+  background: #ede9fe;
+}
+
+.qy-debts__toast {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #ecfdf5;
+  border: 1px solid #bbf7d0;
+  color: #15803d;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+/* ---- 7. Shared & Child View Styles (PartyView, EntryView, StatementTable, Modal Sheets) ------ */
+.qy-debts__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qy-s-1);
 }
 
 .qy-debts__tag {
-  display: inline-block;
-  padding: 0 10px;
-  border-radius: var(--qy-r-pill);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: var(--qy-fs-caption);
-  font-weight: 700;
-  background: var(--qy-surface-2);
-  border: 1px solid var(--qy-border);
+  font-weight: var(--qy-fw-bold);
   color: var(--qy-text-2);
 }
 
 .qy-debts__tag--in {
-  background: var(--qy-teal-tint);
-  border-color: var(--qy-teal);
   color: var(--qy-teal);
 }
 
 .qy-debts__tag--out {
-  background: var(--qy-rust-tint);
-  border-color: var(--qy-rust);
   color: var(--qy-rust);
 }
 
 .qy-debts__tag--warn {
-  background: var(--qy-amber-tint);
-  border-color: var(--qy-amber);
   color: var(--qy-amber);
 }
 
 .qy-debts__tags {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--qy-s-1);
-}
-
-.qy-debts__money {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-inline-size: 0;
-}
-
-.qy-debts__money-in {
-  color: var(--qy-teal);
-}
-
-.qy-debts__money-out {
-  color: var(--qy-rust);
+  gap: var(--qy-s-2);
 }
 
 .qy-debts__actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--qy-s-2);
-}
-
-.qy-debts__filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--qy-s-2);
-}
-
-.qy-debts__search {
-  inline-size: 100%;
-  min-height: var(--qy-tap);
-  padding: 0 var(--qy-s-3);
-  border-radius: var(--qy-r-field);
-  border: 1px solid var(--qy-border);
-  background: var(--qy-surface);
 }
 
 .qy-debts__grid {
@@ -182,8 +763,9 @@
 }
 
 .qy-debts__check input {
-  inline-size: 24px;
-  block-size: 24px;
+  inline-size: 22px;
+  block-size: 22px;
+  accent-color: #6d28d9;
 }
 
 .qy-debts__notice {
@@ -222,8 +804,6 @@
 
 .qy-debts__srow {
   display: grid;
-  /* Auto-fit rather than two fixed columns: at the normal font the amount sits beside the entry, and at a doubled
-     root font the column takes the whole row and each part gets its own line instead of being squeezed. */
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   gap: var(--qy-s-1) var(--qy-s-3);
   padding: var(--qy-s-2) 0;
@@ -231,7 +811,6 @@
   align-items: start;
 }
 
-/* A grid child that refuses to shrink is what pushes its neighbour over the edge. */
 .qy-debts__srow > * {
   min-inline-size: 0;
 }
@@ -253,8 +832,6 @@
 }
 
 .qy-debts__linkish {
-  /* The entry's name and its date are two lines of one button, so the button's height is the sum of both lines
-     instead of one line box the date's glyphs can bleed out of. */
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -273,31 +850,39 @@
 .qy-debts__log {
   display: flex;
   flex-direction: column;
-  gap: var(--qy-s-1);
-  font-size: var(--qy-fs-label);
 }
 
 .qy-debts__logrow {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--qy-s-1) var(--qy-s-3);
-  padding: var(--qy-s-2) 0;
-  border-block-end: 1px solid var(--qy-border);
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 11px 14px;
+  border-block-end: 1px solid #f1f5f9;
+  font-size: 0.84rem;
+}
+
+.qy-debts__logrow:last-child {
+  border-block-end: 0;
 }
 
 .qy-debts__logrow code {
   direction: ltr;
   unicode-bidi: isolate;
-  font-size: var(--qy-fs-caption);
-  overflow-wrap: anywhere;
+  font-size: 0.76rem;
+  color: #64748b;
 }
 
 .qy-debts__empty {
-  padding: var(--qy-s-4) 0;
-  color: var(--qy-text-2);
+  padding: 28px 16px;
+  text-align: center;
+  color: #64748b;
+  font-size: 0.86rem;
+  font-weight: 600;
+  margin: 0;
 }
 
-/* The statement section: the heading and its export control, then the sheet. */
 .qy-debts__statementhead {
   display: flex;
   align-items: center;
@@ -313,7 +898,6 @@
 .qy-stmt {
   display: grid;
   gap: var(--qy-s-3);
-  /* The sheet is a page inside a column: the column may not grow sideways because the page is wide. */
   min-inline-size: 0;
 }
 
@@ -330,66 +914,81 @@
   gap: var(--qy-s-1);
 }
 
-/* A period or a currency: the chosen one is filled, the others are quiet, and neither is a colour alone. */
 .qy-stmt__pick {
-  border: 1px solid var(--qy-border-strong);
+  border: 1px solid var(--qy-border);
   background: var(--qy-surface);
-  color: var(--qy-text);
-  border-radius: 999px;
-  padding: 4px 12px;
+  color: var(--qy-text-2);
+  border-radius: 10px;
+  padding: 6px 12px;
   font: inherit;
   font-size: var(--qy-fs-label);
+  font-weight: var(--qy-fw-bold);
   cursor: pointer;
+  transition:
+    background-color var(--qy-dur-fast) var(--qy-ease),
+    border-color var(--qy-dur-fast) var(--qy-ease);
 }
 
 .qy-stmt__pick[aria-pressed='true'] {
   background: var(--qy-primary);
   border-color: var(--qy-primary);
   color: var(--qy-on-primary);
-  font-weight: 700;
 }
 
-/* The page is wider than a phone: the column scrolls, the document never does. */
 .qy-stmt__sheet {
   min-inline-size: 0;
   overflow-x: auto;
   overscroll-behavior-x: contain;
 }
 
-/* The export sheet: a dialog over the page, never on it. */
 .qy-debts__sheet {
   position: fixed;
   inset: 0;
-  z-index: 40;
-  display: grid;
-  align-items: end;
-  background: var(--qy-overlay);
-  padding: var(--qy-s-3);
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.5);
+  backdrop-filter: blur(3px);
+  padding: 14px 12px;
+  direction: rtl;
+}
+
+@media (min-width: 640px) {
+  .qy-debts__sheet {
+    align-items: center;
+  }
 }
 
 .qy-debts__panel {
-  display: grid;
-  gap: var(--qy-s-3);
-  background: var(--qy-surface);
-  border-radius: 16px;
-  padding: var(--qy-s-4);
-  max-block-size: 90vh;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  inline-size: 100%;
+  max-inline-size: 520px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 20px;
+  padding: 18px;
+  max-block-size: 88dvh;
   overflow-y: auto;
-  /* Never wider than the phone it opens on, whatever the preview holds. */
   min-inline-size: 0;
-  overflow-x: auto;
+  box-shadow: 0 20px 44px rgba(15, 23, 42, 0.2);
 }
 
 .qy-debts__sheethead {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--qy-s-2);
+  gap: 10px;
 }
 
-.qy-debts__sheethead h2 {
+.qy-debts__sheethead h2,
+.qy-debts__sheethead h3 {
   margin: 0;
-  font-size: var(--qy-fs-title);
+  font-size: 1.06rem;
+  font-weight: 800;
+  color: #1e3a5f;
 }
 
 .qy-debts__preview {

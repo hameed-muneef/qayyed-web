@@ -1,501 +1,1439 @@
-import { useMemo } from 'react';
-import { ArrowDownLeft, ArrowUpRight, HandCoins, Users, Wallet } from 'lucide-react';
-import type { Minor } from '../../domain/money';
-import { todayIso } from '../../lib/dates';
-import '../../styles/fonts.css';
-import '../../styles/surfaces.css';
-import { homeText, type HomeKey } from './strings';
-import { Link } from '../../app/router';
-import { allocationsStore, entriesStore, partiesStore } from '../debts/store';
-import { cashbookStore, toCashItem } from '../cashbook/store';
-import { totalsFor } from '../cashbook/selectors';
-import { budgetsStore } from '../budgets/store';
-import { backupStateStore } from '../backup/state';
-import { businessStore, prefsStore } from '../settings/store';
-import { useStored as useWritable } from '../settings/hooks';
-import { WeekCard } from './WeekCard';
-import { HomeBar } from './HomeBar';
-import { QuickAdd } from './QuickAdd';
-import { Kpi, Ring } from './Kpi';
-import { MoneyProvider, moneyFormatter } from './money';
-import { privacyStore } from '../../lib/privacy';
-import { AgingCard, type AgedDebt } from './AgingCard';
-import { useStored } from '../debts/useStored';
-import { liveAllocations, openDebts } from '../debts/selectors';
-import { walletBalances, walletTotals } from '../debts/wallet';
-import { currencyLabel, formatDay } from '../debts/format';
-import { S } from '../debts/strings';
-
 /**
- * The home screen: the book's questions answered in the order a merchant asks them.
+ * Main Dashboard ("لوحة التحكم") — Minimalist Light-Mode RTL screen.
  *
- * Same shape as HomeScreen() in the Compose app (Screens.kt:464): the collection strip when something is
- * overdue, a summary card per direction with its own colour edge, the two actions, then the last rows of
- * the book. Every figure is computed from the stored ledger and never summed across currencies, because a
- * total that mixed two currencies is a number the merchant cannot spend.
+ * Single Source of Truth:
+ *  - "+ دخل" and "− مصروف" open the exact same `CashEntryModal` component and write through
+ *    `useCashbook().add(...)` into `qy.cashbook.entries` (linking automatically to active budget lines).
+ *  - Every number is computed from real stored books in one currency at a time (never summing currencies).
+ *  - Privacy toggle masks all amounts across the screen to "•••••".
  */
 
-interface CurrencyTotal {
-  readonly currency: string;
-  readonly total: Minor;
-  readonly count: number;
-}
+import { useEffect, useMemo, useState } from 'react';
+import {
+  BarChart3,
+  Bell,
+  CalendarClock,
+  CheckCircle2,
+  ChevronDown,
+  Eye,
+  EyeOff,
+  FileBarChart2,
+  FileText,
+  Landmark,
+  MessageCircle,
+  PieChart,
+  Plus,
+  Search,
+  Settings,
+  Store,
+  TrendingUp,
+  User,
+  Wallet,
+  X,
+  Zap,
+} from 'lucide-react';
+import { useRouter } from '../../app/router';
+import { AmountInput } from '../../components/AmountInput';
+import { UnifiedExportSheet } from '../../components/report/UnifiedExportSheet';
+import type { UnifiedReportKind } from '../../components/report/unifiedReportData';
+import { VoiceEntryButton } from '../../components/VoiceEntryButton';
+import { CURRENCIES, exponentOf } from '../../domain/currencies';
+import { addAmounts, amountTextPlain, formatIn, minor, parseAmount, type Minor } from '../../domain/money';
+import type { CashKind, Mode, Side } from '../../domain/types';
+import { quickSwitchMode } from '../../lib/books';
+import { todayIso } from '../../lib/dates';
+import { completeCustomReminder, customRemindersStore, reminderConfigStore } from '../../lib/reminders';
+import type { ParsedVoiceEntry } from '../../lib/voiceEntry';
+import { privacyStore } from '../../lib/privacy';
+import { whatsappLink, whatsappPhoneLink } from '../../lib/share';
+import { backupStateStore } from '../backup/state';
+import { budgetsStore } from '../budgets/store';
+import { budgetAlertsStore } from '../budgets/helpers';
+import { CashEntryModal } from '../cashbook/CashEntryModal';
+import { currencyExchangesStore, exchangeAdjustmentFor } from '../cashbook/exchange';
+import { markRecurringPosted, recurringStore, type RecurringTemplate } from '../cashbook/extras';
+import { currencyFlag, fullCurrencyName } from '../cashbook/flags';
+import { categoriesOf, totalsFor } from '../cashbook/selectors';
+import type { CashMethod } from '../cashbook/store';
+import { useCashbook } from '../cashbook/useCashbook';
+import { installmentsStore, markInstallmentPaid, upcomingInstallments } from '../debts/installments';
+import { openDebts, partyBalances } from '../debts/selectors';
+import { allocationsStore, entriesStore, partiesStore } from '../debts/store';
+import { REFUSALS as DEBT_REFUSALS } from '../debts/strings';
+import { useStored } from '../debts/useStored';
+import {
+  buildReminderMessage,
+  creditLimitPolicyStore,
+  creditLimitsStore,
+  projectCreditLimit,
+} from '../debts/whatsapp';
+import { addEntry, addParty } from '../debts/write';
+import { businessStore, prefsStore, ratesStore } from '../settings/store';
+import {
+  activeDashboardCurrencies,
+  agingBucketsForCurrency,
+  budgetSummaryForCurrency,
+  setPendingDebtsFilter,
+  type DashboardAgingBand,
+} from './dashboardHelpers';
+import { SmartSearchModal } from './SmartSearchModal';
+import {
+  computeCashflowForecast,
+  computeConsolidatedNetWorth,
+  computeFrequentOps,
+  computeSmartNotifications,
+  type FrequentOpShortcut,
+} from './insightsEngines';
+import './home.css';
 
-function totalsOf(
-  rows: readonly { readonly entry: { readonly currency: string }; readonly remaining: Minor }[],
-): CurrencyTotal[] {
-  const byCurrency = new Map<string, { total: Minor; count: number }>();
-  for (const row of rows) {
-    const seen = byCurrency.get(row.entry.currency) ?? { total: 0 as Minor, count: 0 };
-    byCurrency.set(row.entry.currency, {
-      total: (seen.total + row.remaining) as Minor,
-      count: seen.count + 1,
-    });
-  }
-  return [...byCurrency.entries()]
-    .map(([currency, value]) => ({ currency, total: value.total, count: value.count }))
-    .sort((a, b) => b.total - a.total);
-}
+type ActiveModal = null | 'search' | 'notifications' | 'aging' | 'export' | 'debt';
 
-/** Arabic counts a small number with its own plural: «دين مفتوح», «دينان مفتوحان», «3 ديون مفتوحة». */
-function openCountText(count: number, many: string, one: string, two: string, none: string): string {
-  // Arabic with a zero takes no number: «0 ديون مفتوحة» is not a sentence. The word alone carries it.
-  if (count === 0) return none;
-  if (count === 1) return one;
-  if (count === 2) return two;
-  return String(count) + ' ' + many;
-}
-
-function BackupCard({ tx }: { readonly tx: (key: HomeKey) => string }) {
-  const state = useStored(backupStateStore);
-  const last = state.lastBackupAt;
-  // A utility row, not a card: its content is one line, and a card holding one line is a card holding empty space.
-  return (
-    <section className="qy-utility" data-testid="home-backup">
-      <span className="qy-utility__title">{tx('home.backupTitle')}</span>
-      <span className="qy-caption" data-testid="home-backup-state">
-        {last === null
-          ? tx('home.backupNever')
-          : tx('home.backupLast') + ' ' + new Date(last).toLocaleDateString('ar-EG')}
-      </span>
-      <Link to="/settings/backup" className="qy-card__action">
-        {tx('home.backupAction')}
-      </Link>
-    </section>
-  );
-}
+const MASK = '•••••';
 
 export default function HomeScreen() {
-  const [prefs] = useWritable(prefsStore);
+  const { navigate } = useRouter();
+  const prefs = useStored(prefsStore);
+  const business = useStored(businessStore);
   const mode = prefs.mode;
-  const tx = (key: HomeKey): string => homeText(mode, key);
+  const hidden = useStored(privacyStore);
+  const today = todayIso();
+
+  // Single Source of Truth stores
+  const cashbook = useCashbook();
   const parties = useStored(partiesStore);
   const entries = useStored(entriesStore);
   const allocations = useStored(allocationsStore);
-  const today = todayIso();
-
-  const damaged =
-    partiesStore.readState() === 'unreadable' ||
-    entriesStore.readState() === 'unreadable' ||
-    allocationsStore.readState() === 'unreadable';
-
-  const open = useMemo(() => openDebts(entries, allocations, today), [entries, allocations, today]);
-  const receivable = useMemo(() => totalsOf(open.filter((row) => row.entry.side === 'RECEIVABLE')), [open]);
-  const payable = useMemo(() => totalsOf(open.filter((row) => row.entry.side === 'PAYABLE')), [open]);
-  const overdue = useMemo(() => open.filter((row) => row.overdue), [open]);
-  // The held line is a separate figure: a deposit is already a payment inside the total above it.
-  const held = useMemo(() => walletTotals(walletBalances(entries, allocations)), [entries, allocations]);
-  const heldOwed = held.filter((row) => row.side === 'RECEIVABLE');
-  const heldMine = held.filter((row) => row.side === 'PAYABLE');
-
-  const live = useMemo(() => liveAllocations(entries, allocations), [entries, allocations]);
-  const recent = useMemo(
-    () =>
-      entries
-        .slice()
-        .sort((a, b) => b.createdAt - a.createdAt)
-        .slice(0, 6)
-        .map((entry) => ({
-          entry,
-          party: parties.find((candidate) => candidate.id === entry.partyId) ?? null,
-          allocated: live
-            .filter((allocation) => allocation.debtEntryId === entry.id)
-            .reduce<Minor>((sum, allocation) => (sum + allocation.amountMinor) as Minor, 0 as Minor),
-        })),
-    [entries, parties, live],
-  );
-
   const budgets = useStored(budgetsStore);
-  const hidden = useStored(privacyStore);
-  const money = useMemo(() => moneyFormatter(hidden), [hidden]);
-  const book = useStored(businessStore);
-  const cash = useStored(cashbookStore);
-  // The week card counts the people still on each side of the book, in the words that side uses.
-  const debtors = useMemo(
-    () => new Set(open.filter((row) => row.entry.side === 'RECEIVABLE').map((row) => row.entry.partyId)).size,
-    [open],
-  );
-  const creditors = useMemo(
-    () => new Set(open.filter((row) => row.entry.side === 'PAYABLE').map((row) => row.entry.partyId)).size,
-    [open],
-  );
-  const currencies = useMemo(() => [...new Set(entries.map((entry) => entry.currency))].sort(), [entries]);
-  // The chart draws one currency, and the book's own display currency is the one it belongs to. A book that has
-  // not chosen one yet draws the currency its ledger uses most, so the chart is the book's movement and not the
-  // currency that happens to sort first.
-  const weekCurrency = useMemo(() => {
-    if (book.defaultCurrency !== '') return book.defaultCurrency;
-    const counts = new Map<string, number>();
-    for (const entry of entries) counts.set(entry.currency, (counts.get(entry.currency) ?? 0) + 1);
-    let best = '';
-    let top = 0;
-    for (const [currency, count] of counts) {
-      if (count > top) {
-        best = currency;
-        top = count;
+  const templates = useStored(recurringStore);
+  const alertSettings = useStored(budgetAlertsStore);
+  const exchanges = useStored(currencyExchangesStore);
+  const installments = useStored(installmentsStore);
+  const rates = useStored(ratesStore);
+  const limits = useStored(creditLimitsStore);
+  const limitPolicy = useStored(creditLimitPolicyStore);
+  const customReminders = useStored(customRemindersStore);
+  const reminderConfig = useStored(reminderConfigStore);
+  const backupState = useStored(backupStateStore);
+
+  const fallbackCurrency = business.defaultCurrency !== '' ? business.defaultCurrency : 'YER';
+
+  // Dynamic currency filter: ONLY currencies with actual transactions or exchanges.
+  const currencyOptions = useMemo(() => {
+    const base = [
+      ...activeDashboardCurrencies({
+        cashItems: cashbook.items,
+        ledgerEntries: entries,
+        budgets,
+        fallbackCurrency,
+      }),
+    ];
+    for (const ex of exchanges) {
+      if (ex.cancelled) continue;
+      if (!base.includes(ex.fromCurrency)) base.push(ex.fromCurrency);
+      if (!base.includes(ex.toCurrency)) base.push(ex.toCurrency);
+    }
+    return base;
+  }, [cashbook.items, entries, budgets, exchanges, fallbackCurrency]);
+
+  const [pickedCurrency, setPickedCurrency] = useState<string>(fallbackCurrency);
+  const viewCurrency = useMemo(() => {
+    if (currencyOptions.includes(pickedCurrency)) return pickedCurrency;
+    if (currencyOptions.includes(fallbackCurrency)) return fallbackCurrency;
+    return currencyOptions[0] ?? 'YER';
+  }, [currencyOptions, pickedCurrency, fallbackCurrency]);
+  const curName = fullCurrencyName(viewCurrency);
+
+  const fmt = (amount: Minor): string => (hidden ? MASK : formatIn(viewCurrency, amount));
+
+  // Real figures strictly for `viewCurrency` (including currency exchange liquidity adjustments)
+  const cashTotals = useMemo(() => {
+    const t = totalsFor(cashbook.items, viewCurrency);
+    const exDelta = exchangeAdjustmentFor(exchanges, viewCurrency).netDelta;
+    return { ...t, netMinor: addAmounts(t.netMinor, exDelta) };
+  }, [cashbook.items, exchanges, viewCurrency]);
+  const open = useMemo(() => openDebts(entries, allocations, today), [entries, allocations, today]);
+
+  const receivableTotal = useMemo(() => {
+    let sum = minor(0);
+    for (const row of open) {
+      if (row.entry.side === 'RECEIVABLE' && row.entry.currency === viewCurrency) {
+        sum = addAmounts(sum, row.remaining);
       }
     }
-    return best;
-  }, [book.defaultCurrency, entries]);
+    return sum;
+  }, [open, viewCurrency]);
 
-  // The aging card is built from the money owed to this book, aged from the day each debt was entered.
-  const aging = useMemo<readonly AgedDebt[]>(
+  const payableTotal = useMemo(() => {
+    let sum = minor(0);
+    for (const row of open) {
+      if (row.entry.side === 'PAYABLE' && row.entry.currency === viewCurrency) {
+        sum = addAmounts(sum, row.remaining);
+      }
+    }
+    return sum;
+  }, [open, viewCurrency]);
+
+  const budgetSummary = useMemo(
+    () => budgetSummaryForCurrency(budgets, cashbook.items, viewCurrency, today, alertSettings.nearPercent),
+    [budgets, cashbook.items, viewCurrency, today, alertSettings.nearPercent],
+  );
+
+  const agingBuckets = useMemo(
+    () => agingBucketsForCurrency(open, parties, viewCurrency, today),
+    [open, parties, viewCurrency, today],
+  );
+
+  // Active budget line categories for the unified CashEntryModal so expenses auto-link to budget lines
+  const activeBudgetCategories = useMemo(
+    () => (budgetSummary.budget ? budgetSummary.budget.lines.map((l) => l.category) : []),
+    [budgetSummary.budget],
+  );
+
+  const existingCategories = useMemo(() => categoriesOf(cashbook.items), [cashbook.items]);
+
+  // Smart Financial Planning & Alerts Engines
+  const cashflowForecast = useMemo(
     () =>
-      open
-        .filter((row) => row.entry.side === 'RECEIVABLE')
-        .map((row) => ({
-          partyName: parties.find((party) => party.id === row.entry.partyId)?.name ?? '',
-          currency: row.entry.currency,
-          remaining: row.remaining,
-          entryDate: row.entry.entryDate,
-          dueDate: row.entry.dueDate,
-        })),
-    [open, parties],
+      computeCashflowForecast({
+        currency: viewCurrency,
+        today,
+        currentBalanceMinor: cashTotals.netMinor,
+        templates,
+        installments,
+      }),
+    [viewCurrency, today, cashTotals.netMinor, templates, installments],
   );
 
-  // The grid's six figures: the first currency of each side, the cashbook's balance today, the active budget's share
-  // and the last seven days. One currency per card, never a sum across currencies.
-  const netRow = useMemo(() => {
-    const currency = receivable[0]?.currency ?? payable[0]?.currency ?? book.defaultCurrency;
-    const owed = receivable.find((row) => row.currency === currency)?.total ?? (0 as Minor);
-    const mine = payable.find((row) => row.currency === currency)?.total ?? (0 as Minor);
-    return { currency, net: (owed - mine) as number };
-  }, [receivable, payable, book.defaultCurrency]);
-  const owedRow = receivable[0] ?? { currency: book.defaultCurrency, total: 0 as Minor, count: 0 };
-  const oweRow = payable[0] ?? { currency: book.defaultCurrency, total: 0 as Minor, count: 0 };
-  // A cashbook that cannot be read is named, never shown as a zero the merchant would believe.
-  const cashUnreadable = cashbookStore.readState() === 'unreadable';
-  const cashRow = useMemo(() => {
-    const currency = book.defaultCurrency !== '' ? book.defaultCurrency : (cash[0]?.currency ?? '');
-    return { currency, balance: totalsFor(cash.map(toCashItem), currency).netMinor as number };
-  }, [cash, book.defaultCurrency]);
-  const budgetRow = useMemo(() => {
-    const budget = budgets[0];
-    if (budget === undefined) return { currency: book.defaultCurrency, left: 0, today: 0, percent: 0 };
-    const total = budget.lines.reduce((sum, line) => sum + line.budgetedMinor, 0) as number;
-    const spent = cash
-      .filter((row) => !row.cancelled && row.kind === 'EXPENSE' && row.currency === budget.currency)
-      .filter((row) => row.dateIso >= budget.period.start && row.dateIso <= budget.period.end)
-      .reduce((sum, row) => sum + row.amountMinor, 0) as number;
-    const left = Math.max(0, total - spent);
-    const daysLeft = Math.max(
-      1,
-      Math.round((Date.parse(budget.period.end) - Date.parse(today)) / 86_400_000) + 1,
-    );
-    return {
-      currency: budget.currency,
-      left,
-      // Whole units per day: a share of a share is not a figure a merchant can spend.
-      today: Math.round(left / daysLeft / 100) * 100,
-      percent: total === 0 ? 0 : (spent / total) * 100,
-    };
-  }, [budgets, cash, book.defaultCurrency, today]);
-  const weekRow = useMemo(() => {
-    const currency = weekCurrency;
-    const from = new Date(today + 'T00:00:00');
-    from.setDate(from.getDate() - 6);
-    const start =
-      from.getFullYear() +
-      '-' +
-      String(from.getMonth() + 1).padStart(2, '0') +
-      '-' +
-      String(from.getDate()).padStart(2, '0');
-    const inWeek = cash.filter(
-      (row) => !row.cancelled && row.currency === currency && row.dateIso >= start && row.dateIso <= today,
-    );
-    const income = inWeek
-      .filter((row) => row.kind === 'INCOME')
-      .reduce((sum, row) => sum + row.amountMinor, 0);
-    const expense = inWeek
-      .filter((row) => row.kind === 'EXPENSE')
-      .reduce((sum, row) => sum + row.amountMinor, 0);
-    const byCategory = new Map<string, number>();
-    for (const row of inWeek) {
-      if (row.kind !== 'EXPENSE') continue;
-      byCategory.set(row.category, (byCategory.get(row.category) ?? 0) + row.amountMinor);
-    }
-    let topCategory = '';
-    let top = 0;
-    for (const [name, amount] of byCategory)
-      if (amount > top) {
-        topCategory = name;
-        top = amount;
-      }
-    return { currency, net: (income - expense) as number, topCategory };
-  }, [cash, today, weekCurrency]);
+  const consolidatedNet = useMemo(
+    () =>
+      computeConsolidatedNetWorth({
+        currencies: currencyOptions,
+        baseCurrency: fallbackCurrency,
+        rates,
+        cashItems: cashbook.items,
+        exchanges,
+        openDebts: open,
+      }),
+    [currencyOptions, fallbackCurrency, rates, cashbook.items, exchanges, open],
+  );
 
-  const nothingYet = entries.length === 0;
+  const frequentOps = useMemo(
+    () => computeFrequentOps(cashbook.items, viewCurrency, 4),
+    [cashbook.items, viewCurrency],
+  );
+
+  const dueInstallments = useMemo(
+    () => upcomingInstallments(installments, today, reminderConfig.leadDays),
+    [installments, today, reminderConfig.leadDays],
+  );
+
+  const smartAlerts = useMemo(
+    () =>
+      computeSmartNotifications({
+        mode,
+        today,
+        viewCurrency,
+        currencies: currencyOptions,
+        baseCurrency: fallbackCurrency,
+        rates,
+        cashItems: cashbook.items,
+        closings: cashbook.closings,
+        budgets,
+        nearPercent: alertSettings.nearPercent,
+        templates,
+        parties,
+        entries,
+        openDebts: open,
+        creditLimits: limits,
+        installments,
+        customReminders,
+        reminderConfig,
+        backupState,
+      }),
+    [
+      mode,
+      today,
+      viewCurrency,
+      currencyOptions,
+      fallbackCurrency,
+      rates,
+      cashbook.items,
+      cashbook.closings,
+      budgets,
+      alertSettings.nearPercent,
+      templates,
+      parties,
+      entries,
+      open,
+      limits,
+      installments,
+      customReminders,
+      reminderConfig,
+      backupState,
+    ],
+  );
+
+  const notificationCount = smartAlerts.length;
+
+  // Modals & sheets state
+  const [activeModal, setActiveModal] = useState<ActiveModal>(null);
+  const [selectedAgingBand, setSelectedAgingBand] = useState<DashboardAgingBand>('d0');
+  const [cashModalOpen, setCashModalOpen] = useState(false);
+  const [cashModalKind, setCashModalKind] = useState<CashKind>('INCOME');
+  const [cashModalPrefill, setCashModalPrefill] = useState<{
+    readonly category: string;
+    readonly amountText: string;
+    readonly method: CashMethod;
+  }>({ category: '', amountText: '', method: 'cash' });
+  const [toast, setToast] = useState<string | null>(null);
+
+  // Keyboard shortcut: Ctrl+K / Cmd+K opens Smart Search instantly
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setActiveModal((prev) => (prev === 'search' ? null : 'search'));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  // Unified Export Hub selected report kind
+  const [exportKind, setExportKind] = useState<UnifiedReportKind>('comprehensive');
+
+  // Quick Debt modal state ("+ دين")
+  const [debtSide, setDebtSide] = useState<Side>('RECEIVABLE');
+  const [debtCurrency, setDebtCurrency] = useState<string>(viewCurrency);
+  const [debtPartyId, setDebtPartyId] = useState<string>('');
+  const [debtNewParty, setDebtNewParty] = useState<string>('');
+  const [debtCreatingParty, setDebtCreatingParty] = useState(false);
+  const [debtAmount, setDebtAmount] = useState('');
+  const [debtDueDate, setDebtDueDate] = useState('');
+  const [debtDesc, setDebtDesc] = useState('');
+  const [debtError, setDebtError] = useState<string | null>(null);
+
+  const activeParties = useMemo(() => parties.filter((p) => p.archivedAt === null), [parties]);
+
+  const showToast = (msg: string): void => {
+    setToast(msg);
+    window.setTimeout(() => setToast(null), 2600);
+  };
+
+  const openCashModal = (kind: CashKind): void => {
+    setCashModalKind(kind);
+    setCashModalPrefill({ category: '', amountText: '', method: 'cash' });
+    setCashModalOpen(true);
+  };
+
+  const openFrequentOp = (op: FrequentOpShortcut): void => {
+    setCashModalKind(op.kind);
+    setCashModalPrefill({
+      category: op.category,
+      amountText: amountTextPlain(op.amountMinor, exponentOf(op.currency)),
+      method: op.method,
+    });
+    setCashModalOpen(true);
+  };
+
+  const openDebtModal = (): void => {
+    setDebtSide('RECEIVABLE');
+    setDebtCurrency(viewCurrency);
+    setDebtPartyId(activeParties[0]?.id ?? '');
+    setDebtCreatingParty(activeParties.length === 0);
+    setDebtNewParty('');
+    setDebtAmount('');
+    setDebtDueDate('');
+    setDebtDesc('');
+    setDebtError(null);
+    setActiveModal('debt');
+  };
+
+  const openExportHub = (kind: UnifiedReportKind): void => {
+    setExportKind(kind);
+    setActiveModal('export');
+  };
+
+  const openAgingBucket = (band: DashboardAgingBand): void => {
+    setSelectedAgingBand(band);
+    setActiveModal('aging');
+  };
+
+  const postRecurringNow = (tpl: RecurringTemplate): void => {
+    const amountText = amountTextPlain(tpl.amountMinor, exponentOf(tpl.currency));
+    const res = cashbook.add({
+      kind: tpl.kind,
+      amountText,
+      currency: tpl.currency,
+      category: tpl.category,
+      method: tpl.method,
+      party: '',
+      note: 'متكرر · ' + tpl.label,
+      dateIso: today,
+    });
+    if (!res.ok) return;
+    markRecurringPosted(tpl.id, today);
+    showToast(`تم تسجيل «${tpl.label}» في الصندوق.`);
+  };
+
+  const quickDebtLimitProjection = useMemo(() => {
+    if (debtSide !== 'RECEIVABLE' || debtCreatingParty || debtPartyId === '') return null;
+    const amt = parseAmount(debtAmount, exponentOf(debtCurrency));
+    if (amt === null || amt <= 0) return null;
+    return projectCreditLimit(
+      partyBalances(entries, debtPartyId),
+      limits[debtPartyId],
+      debtCurrency,
+      amt,
+      limitPolicy,
+    );
+  }, [debtSide, debtCreatingParty, debtPartyId, debtAmount, debtCurrency, entries, limits, limitPolicy]);
+
+  const applyVoiceToQuickDebt = (parsed: ParsedVoiceEntry): void => {
+    if (parsed.debtSide !== null) setDebtSide(parsed.debtSide);
+    if (parsed.amountText !== null) setDebtAmount(parsed.amountText);
+    if (parsed.currency !== null && CURRENCIES.some((c) => c.code === parsed.currency)) {
+      setDebtCurrency(parsed.currency);
+    }
+    if (parsed.note.trim() !== '') setDebtDesc(parsed.note);
+    if (parsed.partyName !== null) {
+      const existing = activeParties.find((p) => p.name.includes(parsed.partyName!));
+      if (existing !== undefined) {
+        setDebtCreatingParty(false);
+        setDebtPartyId(existing.id);
+      } else {
+        setDebtCreatingParty(true);
+        setDebtNewParty(parsed.partyName);
+      }
+    }
+    setDebtError(null);
+  };
+
+  const submitQuickDebt = async (): Promise<void> => {
+    if (quickDebtLimitProjection?.blocked) {
+      setDebtError('تم منع الإضافة: المبلغ يتجاوز سقف الائتمان المحدد لهذا العميل.');
+      return;
+    }
+    let targetPartyId = debtPartyId;
+    if (debtCreatingParty || activeParties.length === 0) {
+      const created = await addParty({
+        name: debtNewParty,
+        phone: '',
+        isCustomer: debtSide === 'RECEIVABLE',
+        isSupplier: debtSide === 'PAYABLE',
+      });
+      if (!created.ok) {
+        setDebtError(DEBT_REFUSALS[created.code]);
+        return;
+      }
+      targetPartyId = created.value.id;
+    } else if (targetPartyId === '') {
+      setDebtError('اختر الشخص أو العميل أولاً.');
+      return;
+    }
+    const saved = await addEntry({
+      partyId: targetPartyId,
+      type: 'DEBT',
+      side: debtSide,
+      currency: debtCurrency,
+      amountText: debtAmount,
+      entryDate: today,
+      dueDate: debtDueDate,
+      description: debtDesc,
+    });
+    if (!saved.ok) {
+      setDebtError(DEBT_REFUSALS[saved.code]);
+      return;
+    }
+    setPickedCurrency(debtCurrency);
+    setActiveModal(null);
+    showToast('تم تسجيل الدين بنجاح.');
+  };
+
+  const selectedBucket = agingBuckets.find((b) => b.id === selectedAgingBand) ?? agingBuckets[0]!;
+
+  const handleQuickModeSwitch = (target: Mode): void => {
+    if (target === mode) return;
+    const res = quickSwitchMode(target, {
+      name: business.name,
+      mode,
+      country: business.country,
+      currency: fallbackCurrency,
+      createdAt: business.createdAt,
+    });
+    if (res.changed) {
+      showToast(
+        target === 'personal'
+          ? res.created
+            ? 'تم فتح دفتر شخصي مستقل بنجاح.'
+            : 'تم التبديل إلى الوضع الشخصي (دفتر مستقل).'
+          : res.created
+            ? 'تم فتح دفتر تجاري مستقل بنجاح.'
+            : 'تم التبديل إلى الوضع التجاري (دفتر مستقل).',
+      );
+    }
+  };
 
   return (
-    <MoneyProvider value={money}>
-      <div className="qy-stack qy-home" data-testid="home-screen">
-        <HomeBar tx={tx} />
-        {damaged ? (
-          <p className="qy-strip" role="alert" data-testid="home-damaged">
-            <span className="qy-strip__body">{tx('home.damaged')}</span>
-          </p>
-        ) : null}
-
-        {overdue.length > 0 ? (
-          <Link to="/debts" className="qy-strip" data-testid="home-overdue">
-            <HandCoins aria-hidden="true" />
-            <span className="qy-strip__body">
-              <span className="qy-strip__title">{tx('home.collectToday')}</span>
-              <span>
-                {String(overdue.length) +
-                  ' ' +
-                  (overdue.length === 1 ? tx('home.overdueOne') : tx('home.overdueMany'))}
-              </span>
+    <div className="qy-dash" data-testid="home-screen">
+      {/* 1. Minimal Top Bar */}
+      <header className="qy-dash__topbar">
+        <div className="qy-dash__brand">
+          <span className="qy-dash__logo" aria-hidden="true">
+            <img src="/icons/icon-192.png" alt="" />
+          </span>
+          <div className="qy-dash__brand-text">
+            <h1 className="qy-dash__title">قيّد</h1>
+            <span className="qy-dash__subtitle">
+              {business.name.trim() !== '' ? business.name.trim() : 'لوحة التحكم'} ·{' '}
+              {mode === 'personal' ? 'شخصي' : 'تجاري'}
             </span>
-          </Link>
-        ) : null}
-
-        {nothingYet ? (
-          <section className="qy-surface" data-testid="home-empty">
-            <div className="qy-hollow">
-              <span className="qy-hollow__icon" aria-hidden="true">
-                <Users size={22} />
-              </span>
-              <p className="qy-hollow__title">{tx('home.emptyTitle')}</p>
-              <p className="qy-hollow__body">{tx('home.emptyBody')}</p>
-            </div>
-            <div className="qy-actions" style={{ justifyContent: 'center', marginTop: 'var(--qy-s-3)' }}>
-              <Link to="/debts" className="qy-btn qy-btn--primary">
-                {tx('home.addPerson')}
-              </Link>
-            </div>
-          </section>
-        ) : null}
-
-        <h2 className="qy-section__title">{tx('home.sectionKey')}</h2>
-
-        {/* The grid a merchant reads first: the net, the two sides of the debt, the cash, the budget and the last week.
-          Each card is the way into the screen that explains it. */}
-        <section className="qy-kpi-grid" data-testid="home-kpi">
-          <Kpi
-            testId="kpi-net"
-            label={tx('home.kpiNet')}
-            value={money(netRow.currency, Math.abs(netRow.net))}
-            unit={currencyLabel(netRow.currency)}
-            tone={netRow.net > 0 ? 'teal' : netRow.net < 0 ? 'rust' : 'plain'}
-            wide
-            note={
-              netRow.net === 0 ? tx('home.netEven') : netRow.net > 0 ? tx('home.netMine') : tx('home.netOwed')
-            }
-            to="/debts"
-          />
-          <Kpi
-            testId="kpi-owed"
-            label={tx('home.kpiOwed')}
-            value={money(owedRow.currency, owedRow.total)}
-            unit={currencyLabel(owedRow.currency)}
-            tone="teal"
-            note={
-              openCountText(
-                owedRow.count,
-                tx('home.openMany'),
-                tx('home.openOne'),
-                tx('home.openTwo'),
-                tx('home.noneOpen'),
-              ) +
-              (heldOwed.length === 0
-                ? ''
-                : ' · ' +
-                  tx('home.heldLine') +
-                  ' ' +
-                  money(heldOwed[0]?.currency ?? '', heldOwed[0]?.total ?? 0))
-            }
-            to="/debts"
-          />
-          <Kpi
-            testId="kpi-owe"
-            label={tx('home.kpiOwe')}
-            value={money(oweRow.currency, oweRow.total)}
-            unit={currencyLabel(oweRow.currency)}
-            tone="rust"
-            note={
-              openCountText(
-                oweRow.count,
-                tx('home.openManyPayable'),
-                tx('home.openOnePayable'),
-                tx('home.openTwoPayable'),
-                tx('home.noneOpenPayable'),
-              ) +
-              (heldMine.length === 0
-                ? ''
-                : ' · ' +
-                  tx('home.heldLine') +
-                  ' ' +
-                  money(heldMine[0]?.currency ?? '', heldMine[0]?.total ?? 0))
-            }
-            to="/debts"
-          />
-          <Kpi
-            testId="kpi-cash"
-            label={tx('home.kpiCash')}
-            value={cashUnreadable ? '—' : money(cashRow.currency, cashRow.balance)}
-            unit={cashUnreadable ? undefined : currencyLabel(cashRow.currency)}
-            note={
-              cashUnreadable
-                ? tx('home.statsCashUnreadable')
-                : cashRow.balance === 0
-                  ? tx('home.cashBalanced')
-                  : cashRow.balance > 0
-                    ? tx('home.cashSurplus')
-                    : tx('home.cashShort')
-            }
-            to="/cashbook"
-          />
-          <Kpi
-            testId="kpi-budget"
-            label={tx('home.kpiBudget')}
-            value={money(budgetRow.currency, budgetRow.left)}
-            note={
-              tx('home.budgetLeftToday') +
-              ' ' +
-              money(budgetRow.currency, budgetRow.today) +
-              ' ' +
-              currencyLabel(budgetRow.currency)
-            }
-            ring={<Ring percent={budgetRow.percent} label={tx('home.kpiBudget')} />}
-            to="/budgets"
-          />
-          <Kpi
-            testId="kpi-week"
-            label={tx('home.kpiStats')}
-            value={money(weekRow.currency, Math.abs(weekRow.net))}
-            unit={currencyLabel(weekRow.currency)}
-            tone={weekRow.net > 0 ? 'teal' : weekRow.net < 0 ? 'rust' : 'plain'}
-            wide
-            note={
-              (weekRow.net === 0
-                ? tx('home.cashBalanced')
-                : weekRow.net > 0
-                  ? tx('home.cashSurplus')
-                  : tx('home.cashShort')) +
-              ' · ' +
-              tx('home.kpiWeekNote') +
-              ' · ' +
-              tx('home.kpiTopCategory') +
-              ' ' +
-              (weekRow.topCategory === '' ? tx('home.kpiNoCategory') : weekRow.topCategory)
-            }
-            to="/cashbook"
-          />
-        </section>
-
-        {/* The month's own breakdown is no longer a card here: the grid's six figures are the same money read once,
-          and the cashbook keeps the period-by-period table for the merchant who wants it. */}
-
-        <h2 className="qy-section__title">{tx('home.sectionDetails')}</h2>
-
-        <AgingCard
-          debts={aging}
-          today={today}
-          tx={tx}
-          partyColumn={mode === 'personal' ? tx('home.agingColPeople') : tx('home.agingColCustomers')}
-        />
-
-        <WeekCard
-          mode={mode}
-          entries={entries}
-          currency={weekCurrency}
-          showCurrency={currencies.length > 1}
-          debtors={debtors}
-          creditors={creditors}
-          today={today}
-          tx={tx}
-        />
-
-        <BackupCard tx={tx} />
-
-        <h2 className="qy-section__title">{tx('home.sectionRecent')}</h2>
-
-        <section className="qy-card" data-testid="home-recent">
-          <div className="qy-card__head">
-            <h2 className="qy-card__title">{tx('home.recent')}</h2>
-            <Link to="/debts" className="qy-card__action">
-              {tx('home.recentAll')}
-            </Link>
           </div>
-          {recent.length === 0 ? (
-            <p className="qy-hollow__body">{tx('home.noRows')}</p>
-          ) : (
-            <ul className="qy-tx-list">
-              {recent.map(({ entry, allocated }) => {
-                const direction = entry.side === 'RECEIVABLE' ? 'in' : 'out';
-                // The home page names no one: a row says what happened, when, and how much.
-                const kind =
-                  entry.type === 'DEBT'
-                    ? entry.side === 'RECEIVABLE'
-                      ? tx('home.rowDebtOwed')
-                      : tx('home.rowDebtOwe')
-                    : entry.type === 'PAYMENT'
-                      ? tx('home.rowPayment')
-                      : tx('home.rowReversal');
-                const meta = [formatDay(entry.entryDate)].filter((part) => part !== '');
+        </div>
+
+        <div className="qy-dash__topbar-actions">
+          <button
+            type="button"
+            className="qy-dash__icon-btn"
+            aria-label={hidden ? 'إظهار الأرقام' : 'إخفاء الأرقام'}
+            aria-pressed={hidden}
+            data-testid="home-privacy-toggle"
+            onClick={() => privacyStore.set(!hidden)}
+          >
+            {hidden ? <EyeOff size={20} aria-hidden="true" /> : <Eye size={20} aria-hidden="true" />}
+          </button>
+          <button
+            type="button"
+            className="qy-dash__icon-btn"
+            aria-label="بحث ذكي"
+            data-testid="home-search-btn"
+            onClick={() => setActiveModal('search')}
+          >
+            <Search size={20} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="qy-dash__icon-btn"
+            aria-label="التنبيهات"
+            data-testid="home-notifications-btn"
+            onClick={() => setActiveModal('notifications')}
+          >
+            <Bell size={20} aria-hidden="true" />
+            {notificationCount > 0 ? (
+              <span className="qy-dash__bell-badge" aria-label={`${String(notificationCount)} تنبيهات`}>
+                {notificationCount > 9 ? '9+' : String(notificationCount)}
+              </span>
+            ) : null}
+          </button>
+        </div>
+      </header>
+
+      {/* 2. Workspace Control Bar: Currency Filter + 1-Tap Personal/Business Mode Switcher */}
+      <div className="qy-dash__currency-bar">
+        <div className="qy-dash__pill">
+          <span className="qy-dash__pill-prefix">عرض:</span>
+          <span className="qy-dash__pill-flag" aria-hidden="true">
+            {currencyFlag(viewCurrency)}
+          </span>
+          <span>{curName}</span>
+          <ChevronDown size={15} className="qy-dash__pill-chev" aria-hidden="true" />
+          <select
+            className="qy-dash__pill-select"
+            aria-label="عرض العملة"
+            data-testid="dashboard-currency"
+            value={viewCurrency}
+            onChange={(event) => setPickedCurrency(event.target.value)}
+          >
+            {currencyOptions.map((code) => (
+              <option key={code} value={code}>
+                {fullCurrencyName(code)}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="qy-dash__mode-switch" role="group" aria-label="التبديل بين الوضع التجاري والشخصي">
+          <button
+            type="button"
+            className="qy-dash__mode-btn"
+            aria-pressed={mode === 'business'}
+            data-testid="home-mode-business"
+            onClick={() => handleQuickModeSwitch('business')}
+          >
+            <Store size={14} aria-hidden="true" />
+            <span>تجاري</span>
+          </button>
+          <button
+            type="button"
+            className="qy-dash__mode-btn"
+            aria-pressed={mode === 'personal'}
+            data-testid="home-mode-personal"
+            onClick={() => handleQuickModeSwitch('personal')}
+          >
+            <User size={14} aria-hidden="true" />
+            <span>شخصي</span>
+          </button>
+        </div>
+      </div>
+
+      {/* 3. Hero Summary Card (#1E3A5F -> #6D28D9) */}
+      <section className="qy-dash__hero" data-testid="dashboard-hero">
+        <div className="qy-dash__hero-head">
+          <span className="qy-dash__hero-label">
+            <Wallet size={18} aria-hidden="true" />
+            <span>إجمالي الرصيد</span>
+          </span>
+        </div>
+
+        <div className="qy-dash__hero-value-wrap">
+          <p className="qy-dash__hero-value" data-testid="dashboard-hero-balance">
+            <bdi className="qy-dash__num">{fmt(cashTotals.netMinor)}</bdi>
+          </p>
+          <span className="qy-dash__hero-currency">{curName}</span>
+        </div>
+
+        <div className="qy-dash__hero-strip">
+          <span>{mode === 'personal' ? 'الصافي • نقداً وحساب بنكي' : 'الصافي • صندوق وبنك'}</span>
+        </div>
+      </section>
+
+      {toast !== null ? (
+        <p className="qy-dash__notice" role="status">
+          {toast}
+        </p>
+      ) : null}
+
+      {/* 4. 2x2 Stats & Access Grid */}
+      <section className="qy-dash__stats-grid" data-testid="dashboard-stats-grid">
+        <button
+          type="button"
+          className="qy-dash__stat-card"
+          data-testid="stat-card-cashbook"
+          onClick={() => navigate('/cashbook')}
+        >
+          <span className="qy-dash__stat-head">
+            <span className="qy-dash__stat-title">الصندوق</span>
+            <Wallet size={17} className="qy-dash__stat-ico" aria-hidden="true" />
+          </span>
+          <strong className="qy-dash__stat-val">
+            <bdi className="qy-dash__num">{fmt(cashTotals.netMinor)}</bdi>
+          </strong>
+          <span className="qy-dash__stat-cur">{curName}</span>
+        </button>
+
+        <button
+          type="button"
+          className="qy-dash__stat-card"
+          data-testid="stat-card-budgets"
+          onClick={() => navigate('/budgets')}
+        >
+          <span className="qy-dash__stat-head">
+            <span className="qy-dash__stat-title">
+              {budgetSummary.status === 'near' ? (
+                <span className="qy-dash__dot qy-dash__dot--warn" aria-hidden="true" />
+              ) : budgetSummary.status === 'over' ? (
+                <span className="qy-dash__dot qy-dash__dot--danger" aria-hidden="true" />
+              ) : budgetSummary.status === 'ok' ? (
+                <span className="qy-dash__dot qy-dash__dot--ok" aria-hidden="true" />
+              ) : null}
+              <span>الميزانية</span>
+            </span>
+            <PieChart size={17} className="qy-dash__stat-ico" aria-hidden="true" />
+          </span>
+          <strong className="qy-dash__stat-val">
+            <bdi className="qy-dash__num">{fmt(budgetSummary.remainingMinor)}</bdi>
+          </strong>
+          <span className="qy-dash__stat-cur">{curName}</span>
+        </button>
+
+        <button
+          type="button"
+          className="qy-dash__stat-card"
+          data-testid="stat-card-receivable"
+          onClick={() => {
+            setPendingDebtsFilter('customers');
+            navigate('/debts');
+          }}
+        >
+          <span className="qy-dash__stat-head">
+            <span className="qy-dash__stat-title">
+              <span className="qy-dash__dot qy-dash__dot--ok" aria-hidden="true" />
+              <span>ديون لك</span>
+            </span>
+          </span>
+          <strong className="qy-dash__stat-val">
+            <bdi className="qy-dash__num">{fmt(receivableTotal)}</bdi>
+          </strong>
+          <span className="qy-dash__stat-cur">{curName}</span>
+        </button>
+
+        <button
+          type="button"
+          className="qy-dash__stat-card"
+          data-testid="stat-card-payable"
+          onClick={() => {
+            setPendingDebtsFilter('suppliers');
+            navigate('/debts');
+          }}
+        >
+          <span className="qy-dash__stat-head">
+            <span className="qy-dash__stat-title">
+              <span className="qy-dash__dot qy-dash__dot--danger" aria-hidden="true" />
+              <span>ديون عليك</span>
+            </span>
+          </span>
+          <strong className="qy-dash__stat-val">
+            <bdi className="qy-dash__num">{fmt(payableTotal)}</bdi>
+          </strong>
+          <span className="qy-dash__stat-cur">{curName}</span>
+        </button>
+      </section>
+
+      {/* 4B. Smart Financial Insights (End-of-Month Forecast + Consolidated Net Worth) */}
+      <section className="qy-dash__insights-grid" data-testid="dashboard-smart-insights">
+        <article className="qy-dash__insight-card" data-testid="insight-cashflow-forecast">
+          <span className="qy-dash__stat-head">
+            <span className="qy-dash__stat-title">
+              <span
+                className={
+                  cashflowForecast.warning === 'shortfall'
+                    ? 'qy-dash__dot qy-dash__dot--danger'
+                    : cashflowForecast.warning === 'tight'
+                      ? 'qy-dash__dot qy-dash__dot--warn'
+                      : 'qy-dash__dot qy-dash__dot--ok'
+                }
+                aria-hidden="true"
+              />
+              <span>توقّع نهاية الشهر</span>
+            </span>
+            <TrendingUp size={16} className="qy-dash__stat-ico" aria-hidden="true" />
+          </span>
+          <strong className="qy-dash__stat-val">
+            <bdi className="qy-dash__num">{fmt(cashflowForecast.projectedBalanceMinor)}</bdi>
+          </strong>
+          <span className="qy-dash__stat-cur">
+            {cashflowForecast.itemCount === 0
+              ? 'وفق الرصيد الحالي'
+              : `باحتساب ${String(cashflowForecast.itemCount)} استحقاقات قادمة`}
+          </span>
+        </article>
+
+        <article className="qy-dash__insight-card" data-testid="insight-consolidated-net">
+          <span className="qy-dash__stat-head">
+            <span className="qy-dash__stat-title">
+              <span className="qy-dash__dot qy-dash__dot--ok" aria-hidden="true" />
+              <span>صافي المركز المالي</span>
+            </span>
+            <Landmark size={16} className="qy-dash__stat-ico" aria-hidden="true" />
+          </span>
+          <strong className="qy-dash__stat-val">
+            <bdi className="qy-dash__num">
+              {hidden ? MASK : formatIn(consolidatedNet.baseCurrency, consolidatedNet.totalNetBaseMinor)}
+            </bdi>
+          </strong>
+          <span className="qy-dash__stat-cur">
+            {fullCurrencyName(consolidatedNet.baseCurrency)}
+            {consolidatedNet.missingRateCurrencies.length > 0
+              ? ` · بلا سعر صرف لـ ${consolidatedNet.missingRateCurrencies.join('، ')}`
+              : ' · صندوق + ديون لك − عليك'}
+          </span>
+        </article>
+      </section>
+
+      {/* 4C. Due Today & This Week Installments Card */}
+      {dueInstallments.length > 0 ? (
+        <section className="qy-dash__section" data-testid="dashboard-due-installments">
+          <div className="qy-row">
+            <h2 className="qy-dash__section-title">مستحقات اليوم وهذا الأسبوع</h2>
+            <button
+              type="button"
+              className="qy-btn qy-btn--ghost qy-btn--sm"
+              onClick={() => navigate('/debts')}
+            >
+              عرض الكل
+            </button>
+          </div>
+          <div className="qy-dash__card">
+            <div className="qy-dash__sheet-list">
+              {dueInstallments.slice(0, 3).map((item) => {
+                const pName = parties.find((p) => p.id === item.installment.partyId)?.name ?? 'طرف';
+                const dotClass =
+                  item.status === 'overdue'
+                    ? 'qy-dash__dot--danger'
+                    : item.status === 'today'
+                      ? 'qy-dash__dot--warn'
+                      : 'qy-dash__dot--ok';
+                const tag =
+                  item.status === 'overdue'
+                    ? `متأخر ${String(Math.abs(item.daysDiff))} يوم`
+                    : item.status === 'today'
+                      ? 'مستحق اليوم'
+                      : `خلال ${String(item.daysDiff)} أيام`;
                 return (
-                  <li key={entry.id}>
-                    <div className={'qy-tx qy-tx--' + direction} data-testid="home-tx">
-                      <span className="qy-tx__icon" aria-hidden="true">
-                        {entry.type === 'PAYMENT' ? (
-                          <Wallet />
-                        ) : entry.side === 'RECEIVABLE' ? (
-                          <ArrowDownLeft />
-                        ) : (
-                          <ArrowUpRight />
-                        )}
-                      </span>
-                      <span className="qy-tx__body">
-                        <span className="qy-tx__title">{kind}</span>
-                        <span className="qy-tx__meta">
-                          {meta.map((part) => (
-                            <span key={part}>{part}</span>
-                          ))}
-                          <span className="qy-tx__ref">{entry.reference}</span>
-                        </span>
-                      </span>
-                      <span className="qy-tx__amount">
-                        <bdi className="qy-cash__amount-text" dir="ltr">
-                          {money(entry.currency, entry.amountMinor)}
-                          <small>{currencyLabel(entry.currency)}</small>
-                        </bdi>
+                  <div
+                    key={item.installment.id}
+                    className="qy-dash__sheet-row"
+                    style={{ padding: '9px 11px' }}
+                  >
+                    <div className="qy-dash__row-info">
+                      <strong
+                        className="qy-dash__row-title"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                      >
+                        <span className={`qy-dash__dot ${dotClass}`} aria-hidden="true" />
+                        <span>{pName}</span>
+                      </strong>
+                      <span className="qy-dash__row-sub">
+                        <bdi className="qy-dash__num">
+                          {hidden ? MASK : formatIn(item.installment.currency, item.installment.amountMinor)}
+                        </bdi>{' '}
+                        {item.installment.currency} · {tag}
                       </span>
                     </div>
-                    {allocated > 0 ? (
-                      <p className="qy-caption" style={{ marginBlockEnd: 6 }}>
-                        {S.allocatedTo + ': ' + money(entry.currency, allocated)}
-                      </p>
-                    ) : null}
-                  </li>
+                    <button
+                      type="button"
+                      className="qy-btn qy-btn--tonal qy-btn--sm"
+                      onClick={() => {
+                        markInstallmentPaid(item.installment.id, today);
+                        showToast(`تم توثيق سداد قسط ${pName}.`);
+                      }}
+                    >
+                      <CheckCircle2 size={14} aria-hidden="true" />
+                      <span>تم السداد</span>
+                    </button>
+                  </div>
                 );
               })}
-            </ul>
-          )}
+            </div>
+          </div>
         </section>
+      ) : null}
 
-        <QuickAdd tx={tx} />
-      </div>
-    </MoneyProvider>
+      {/* 5. Compact Debt Aging Section ("أعمار الديون") */}
+      <section className="qy-dash__section" data-testid="dashboard-aging">
+        <h2 className="qy-dash__section-title">أعمار الديون</h2>
+        <div className="qy-dash__card">
+          <div className="qy-dash__aging-bar">
+            {agingBuckets.map((bucket) => (
+              <button
+                key={bucket.id}
+                type="button"
+                className="qy-dash__aging-cell"
+                data-testid={`aging-bucket-${bucket.id}`}
+                onClick={() => openAgingBucket(bucket.id)}
+              >
+                <span className="qy-dash__aging-label">
+                  <span className={`qy-dash__dot qy-dash__dot--${bucket.dotTone}`} aria-hidden="true" />
+                  <span>{bucket.label}</span>
+                </span>
+                <strong className="qy-dash__aging-val">
+                  <bdi className="qy-dash__num">{fmt(bucket.totalMinor)}</bdi>
+                </strong>
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 6. Unified Export Hub ("تصدير التقارير") */}
+      <section className="qy-dash__section" data-testid="dashboard-export-hub">
+        <h2 className="qy-dash__section-title">تصدير التقارير</h2>
+        <div className="qy-dash__card">
+          <div className="qy-dash__export-pills">
+            <button
+              type="button"
+              className="qy-dash__export-pill"
+              data-testid="export-pill-statement"
+              onClick={() => openExportHub('statement')}
+            >
+              <FileText size={14} aria-hidden="true" />
+              <span>كشف حساب</span>
+            </button>
+            <button
+              type="button"
+              className="qy-dash__export-pill"
+              data-testid="export-pill-cashbook"
+              onClick={() => openExportHub('cashbook')}
+            >
+              <Wallet size={14} aria-hidden="true" />
+              <span>الصندوق</span>
+            </button>
+            <button
+              type="button"
+              className="qy-dash__export-pill"
+              data-testid="export-pill-budget"
+              onClick={() => openExportHub('budget')}
+            >
+              <PieChart size={14} aria-hidden="true" />
+              <span>الميزانية</span>
+            </button>
+            <button
+              type="button"
+              className="qy-dash__export-pill"
+              data-testid="export-pill-aging"
+              onClick={() => openExportHub('aging')}
+            >
+              <CalendarClock size={14} aria-hidden="true" />
+              <span>أعمار الديون</span>
+            </button>
+            <button
+              type="button"
+              className="qy-dash__export-pill qy-dash__export-pill--primary"
+              data-testid="export-pill-comprehensive"
+              onClick={() => openExportHub('comprehensive')}
+            >
+              <FileBarChart2 size={14} aria-hidden="true" />
+              <span>تقرير شامل</span>
+            </button>
+            <button
+              type="button"
+              className="qy-dash__export-pill qy-dash__export-pill--primary"
+              data-testid="export-pill-executive"
+              onClick={() => openExportHub('executive')}
+            >
+              <BarChart3 size={14} aria-hidden="true" />
+              <span>تقرير تحليلي ذكي</span>
+            </button>
+            <button
+              type="button"
+              className="qy-dash__export-pill"
+              data-testid="export-pill-debts-intelligence"
+              onClick={() => openExportHub('debts_intelligence')}
+            >
+              <BarChart3 size={14} aria-hidden="true" />
+              <span>تحليل الديون</span>
+            </button>
+            {mode === 'business' ? (
+              <button
+                type="button"
+                className="qy-dash__export-pill"
+                data-testid="export-pill-closure-intelligence"
+                onClick={() => openExportHub('closure_intelligence')}
+              >
+                <FileBarChart2 size={14} aria-hidden="true" />
+                <span>تحليل الجرد والإغلاق</span>
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </section>
+
+      {/* 6B. Frequent Operations 1-Tap Shortcuts */}
+      {frequentOps.length > 0 ? (
+        <section className="qy-dash__section" data-testid="dashboard-frequent-ops">
+          <h2
+            className="qy-dash__section-title"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+          >
+            <Zap size={14} aria-hidden="true" />
+            <span>اختصارات سريعة</span>
+          </h2>
+          <div className="qy-dash__freq-strip">
+            {frequentOps.map((op) => (
+              <button
+                key={op.key}
+                type="button"
+                className="qy-dash__freq-chip"
+                data-testid={`frequent-op-${op.category}`}
+                onClick={() => openFrequentOp(op)}
+              >
+                <span
+                  className={
+                    op.kind === 'INCOME'
+                      ? 'qy-dash__dot qy-dash__dot--ok'
+                      : 'qy-dash__dot qy-dash__dot--danger'
+                  }
+                  aria-hidden="true"
+                />
+                <span>{op.category}</span>
+                <bdi className="qy-dash__num" style={{ color: '#64748b', fontSize: '0.74rem' }}>
+                  {hidden ? MASK : formatIn(op.currency, op.amountMinor)}
+                </bdi>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {/* 7. Quick Actions Row (+ دخل / − مصروف / + دين) */}
+      <section className="qy-dash__quick-row" data-testid="dashboard-quick-actions">
+        <button
+          type="button"
+          className="qy-dash__qbtn qy-dash__qbtn--income"
+          data-testid="quick-btn-income"
+          onClick={() => openCashModal('INCOME')}
+        >
+          <span>+ دخل</span>
+        </button>
+        <button
+          type="button"
+          className="qy-dash__qbtn qy-dash__qbtn--expense"
+          data-testid="quick-btn-expense"
+          onClick={() => openCashModal('EXPENSE')}
+        >
+          <span>− مصروف</span>
+        </button>
+        <button
+          type="button"
+          className="qy-dash__qbtn qy-dash__qbtn--debt"
+          data-testid="quick-btn-debt"
+          onClick={openDebtModal}
+        >
+          <span>+ دين</span>
+        </button>
+      </section>
+
+      {/* SHARED CASHBOOK MODAL (Single Source of Truth across Home, Cashbook & Budget) */}
+      <CashEntryModal
+        open={cashModalOpen}
+        initialKind={cashModalKind}
+        initialCategory={cashModalPrefill.category}
+        initialAmountText={cashModalPrefill.amountText}
+        initialMethod={cashModalPrefill.method}
+        currency={viewCurrency}
+        mode={mode}
+        today={today}
+        readState={cashbook.readState}
+        suggestions={existingCategories}
+        budgetCategories={activeBudgetCategories}
+        add={cashbook.add}
+        onClose={() => setCashModalOpen(false)}
+        onSaved={(kind) => {
+          setCashModalOpen(false);
+          showToast(kind === 'INCOME' ? 'تم تسجيل الدخل في الصندوق.' : 'تم تسجيل المصروف في الصندوق.');
+        }}
+      />
+
+      {/* SHEET 1: Aging Bucket Drill-Down + Direct WhatsApp Reminder */}
+      {activeModal === 'aging' ? (
+        <div
+          className="qy-cash__sheet"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`أعمار الديون — ${selectedBucket.label}`}
+          onClick={() => setActiveModal(null)}
+        >
+          <div className="qy-cash__sheet-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="qy-cash__sheet-head">
+              <h2 className="qy-cash__sheet-title">أعمار الديون · {selectedBucket.label}</h2>
+              <button
+                type="button"
+                className="qy-cash__close-btn"
+                aria-label="إغلاق"
+                onClick={() => setActiveModal(null)}
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+
+            {selectedBucket.parties.length === 0 ? (
+              <div className="qy-cash__empty">
+                <p className="qy-muted">لا توجد ديون مفتوحة ضمن فئة {selectedBucket.label} بهذه العملة.</p>
+              </div>
+            ) : (
+              <div className="qy-dash__sheet-list">
+                {selectedBucket.parties.map((party) => {
+                  const reminder = buildReminderMessage({
+                    mode,
+                    partyName: party.partyName,
+                    businessName: business.name,
+                    receivables: [{ currency: viewCurrency, amountMinor: party.remainingMinor }],
+                    overdueCount: party.overdueCount,
+                  });
+                  const waHref =
+                    party.phone !== null && party.phone.trim() !== ''
+                      ? whatsappPhoneLink(party.phone, reminder)
+                      : whatsappLink(reminder);
+                  return (
+                    <div key={party.partyId} className="qy-dash__sheet-row">
+                      <div className="qy-dash__row-info">
+                        <strong className="qy-dash__row-title">{party.partyName}</strong>
+                        <span className="qy-dash__row-sub">
+                          <bdi className="qy-dash__num">{fmt(party.remainingMinor)}</bdi> {curName}
+                        </span>
+                      </div>
+                      <a
+                        href={waHref}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="qy-dash__wa-btn"
+                        data-testid={`aging-wa-${party.partyId}`}
+                      >
+                        <MessageCircle size={15} aria-hidden="true" />
+                        <span>تذكير واتساب</span>
+                      </a>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : null}
+
+      {/* SHEET 2: Unified Export System Bottom Sheet (A4 Preview + PDF / Excel CSV + WhatsApp) */}
+      <UnifiedExportSheet
+        open={activeModal === 'export'}
+        onClose={() => setActiveModal(null)}
+        initialKind={exportKind}
+        initialCurrency={viewCurrency}
+      />
+
+      {/* SHEET 3: Executive Smart Search Modal (Full-App Search, Live Totals, CSV Export & WhatsApp) */}
+      <SmartSearchModal
+        open={activeModal === 'search'}
+        onClose={() => setActiveModal(null)}
+        onNavigate={(route) => navigate(route)}
+        onNotify={(msg) => showToast(msg)}
+        today={today}
+        mode={mode}
+        businessName={business.name}
+        hidden={hidden}
+        currencyOptions={currencyOptions}
+        existingCategories={existingCategories}
+        cashItems={cashbook.items}
+        parties={parties}
+        entries={entries}
+        openDebts={open}
+        budgets={budgets}
+        installments={installments}
+        exchanges={exchanges}
+        templates={templates}
+        customReminders={customReminders}
+      />
+
+      {/* SHEET 4: Unified Smart Alerts Center */}
+      {activeModal === 'notifications' ? (
+        <div
+          className="qy-cash__sheet"
+          role="dialog"
+          aria-modal="true"
+          aria-label="مركز التنبيهات الذكي"
+          onClick={() => setActiveModal(null)}
+        >
+          <div
+            className="qy-cash__sheet-panel qy-cash__sheet-panel--tall"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="qy-cash__sheet-head">
+              <h2 className="qy-cash__sheet-title">مركز التنبيهات ({String(notificationCount)})</h2>
+              <button
+                type="button"
+                className="qy-cash__close-btn"
+                aria-label="إغلاق"
+                onClick={() => setActiveModal(null)}
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+
+            {smartAlerts.length === 0 ? (
+              <div className="qy-cash__empty">
+                <p className="qy-muted">كل شيء على ما يرام — لا توجد تنبيهات حالياً.</p>
+              </div>
+            ) : (
+              <div className="qy-dash__sheet-list" data-testid="smart-alerts-list">
+                {smartAlerts.map((alert) => {
+                  const dotClass =
+                    alert.tone === 'danger'
+                      ? 'qy-dash__dot--danger'
+                      : alert.tone === 'warn'
+                        ? 'qy-dash__dot--warn'
+                        : 'qy-dash__dot--ok';
+                  const waHref =
+                    alert.whatsapp !== undefined
+                      ? (() => {
+                          const text = buildReminderMessage({
+                            mode,
+                            partyName: alert.whatsapp.partyName,
+                            businessName: business.name,
+                            receivables: [
+                              { currency: alert.whatsapp.currency, amountMinor: alert.whatsapp.amountMinor },
+                            ],
+                            overdueCount: alert.whatsapp.overdue ? 1 : 0,
+                          });
+                          return alert.whatsapp.phone !== null && alert.whatsapp.phone.trim() !== ''
+                            ? whatsappPhoneLink(alert.whatsapp.phone, text)
+                            : whatsappLink(text);
+                        })()
+                      : null;
+
+                  return (
+                    <div key={alert.id} className="qy-dash__sheet-row" style={{ flexWrap: 'wrap', gap: 8 }}>
+                      <div className="qy-dash__row-info">
+                        <strong
+                          className="qy-dash__row-title"
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                        >
+                          <span className={`qy-dash__dot ${dotClass}`} aria-hidden="true" />
+                          <span>{alert.title}</span>
+                        </strong>
+                        <span className="qy-dash__row-sub">{alert.subtitle}</span>
+                      </div>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                        {waHref !== null ? (
+                          <a
+                            href={waHref}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="qy-dash__wa-btn"
+                            aria-label={`تذكير واتساب — ${alert.whatsapp!.partyName}`}
+                          >
+                            <MessageCircle size={14} aria-hidden="true" />
+                            <span>واتساب</span>
+                          </a>
+                        ) : null}
+                        {alert.customReminderId !== undefined ? (
+                          <button
+                            type="button"
+                            className="qy-btn qy-btn--primary qy-btn--sm"
+                            onClick={() => {
+                              completeCustomReminder(alert.customReminderId!, today);
+                              showToast('تم إتمام التذكير بنجاح.');
+                            }}
+                          >
+                            <CheckCircle2 size={14} aria-hidden="true" />
+                            <span>{alert.actionLabel}</span>
+                          </button>
+                        ) : alert.installmentId !== undefined ? (
+                          <button
+                            type="button"
+                            className="qy-btn qy-btn--primary qy-btn--sm"
+                            onClick={() => {
+                              markInstallmentPaid(alert.installmentId!, today);
+                              showToast('تم توثيق سداد القسط.');
+                            }}
+                          >
+                            <CheckCircle2 size={14} aria-hidden="true" />
+                            <span>{alert.actionLabel}</span>
+                          </button>
+                        ) : alert.recurringTemplate !== undefined ? (
+                          <button
+                            type="button"
+                            className="qy-btn qy-btn--primary qy-btn--sm"
+                            onClick={() => postRecurringNow(alert.recurringTemplate!)}
+                          >
+                            <Plus size={14} aria-hidden="true" />
+                            <span>{alert.actionLabel}</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="qy-btn qy-btn--tonal qy-btn--sm"
+                            onClick={() => {
+                              setActiveModal(null);
+                              navigate(alert.route);
+                            }}
+                          >
+                            {alert.actionLabel}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid #e2e8f0' }}>
+              <button
+                type="button"
+                className="qy-btn qy-btn--tonal qy-btn--block"
+                onClick={() => {
+                  setActiveModal(null);
+                  navigate('/settings');
+                }}
+              >
+                <Settings size={15} aria-hidden="true" />
+                <span>إعدادات التذكير اليومي وإضافة تذكير مخصص</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* SHEET 5: Quick Debt Entry Modal ("+ دين") */}
+      {activeModal === 'debt' ? (
+        <div
+          className="qy-cash__sheet"
+          role="dialog"
+          aria-modal="true"
+          aria-label="إضافة دين جديد"
+          onClick={() => setActiveModal(null)}
+        >
+          <div className="qy-cash__sheet-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="qy-cash__sheet-head">
+              <h2 className="qy-cash__sheet-title">إضافة دين</h2>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <VoiceEntryButton onParsed={applyVoiceToQuickDebt} />
+                <button
+                  type="button"
+                  className="qy-cash__close-btn"
+                  aria-label="إغلاق"
+                  onClick={() => setActiveModal(null)}
+                >
+                  <X size={18} aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+
+            <form
+              className="qy-cash__form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void submitQuickDebt();
+              }}
+            >
+              <div className="qy-cash__kind">
+                <button
+                  type="button"
+                  data-kind="INCOME"
+                  aria-pressed={debtSide === 'RECEIVABLE'}
+                  onClick={() => setDebtSide('RECEIVABLE')}
+                >
+                  <span>دين لك</span>
+                </button>
+                <button
+                  type="button"
+                  data-kind="EXPENSE"
+                  aria-pressed={debtSide === 'PAYABLE'}
+                  onClick={() => setDebtSide('PAYABLE')}
+                >
+                  <span>دين عليك</span>
+                </button>
+              </div>
+
+              <div className="qy-cash__field">
+                <div className="qy-row">
+                  <span>{mode === 'business' ? 'العميل / المورد' : 'الشخص'}</span>
+                  {activeParties.length > 0 ? (
+                    <button
+                      type="button"
+                      className="qy-btn qy-btn--ghost qy-btn--sm"
+                      onClick={() => setDebtCreatingParty((v) => !v)}
+                    >
+                      {debtCreatingParty ? 'اختيار من القائمة' : '+ شخص جديد'}
+                    </button>
+                  ) : null}
+                </div>
+                {debtCreatingParty || activeParties.length === 0 ? (
+                  <input
+                    placeholder={mode === 'business' ? 'اسم العميل أو المورد' : 'اسم الشخص'}
+                    value={debtNewParty}
+                    autoFocus
+                    onChange={(e) => setDebtNewParty(e.target.value)}
+                  />
+                ) : (
+                  <select value={debtPartyId} onChange={(e) => setDebtPartyId(e.target.value)}>
+                    {activeParties.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              <div className="qy-cash__grid">
+                <label className="qy-cash__field">
+                  <span>المبلغ ({fullCurrencyName(debtCurrency)})</span>
+                  <AmountInput
+                    value={debtAmount}
+                    placeholder="0.00"
+                    calculator
+                    exponent={exponentOf(debtCurrency)}
+                    onValueChange={(next) => {
+                      setDebtAmount(next);
+                      setDebtError(null);
+                    }}
+                  />
+                </label>
+                <label className="qy-cash__field">
+                  <span>العملة</span>
+                  <select value={debtCurrency} onChange={(e) => setDebtCurrency(e.target.value)}>
+                    {CURRENCIES.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.nameAr}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              {quickDebtLimitProjection !== null &&
+              (quickDebtLimitProjection.state === 'near' || quickDebtLimitProjection.state === 'exceeded') ? (
+                <div
+                  role="status"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    padding: '8px 12px',
+                    borderRadius: 10,
+                    background: '#f8fafc',
+                    border: '1px solid #e2e8f0',
+                    fontSize: '0.8rem',
+                    color: '#1e3a5f',
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
+                    <span
+                      style={{
+                        width: 8,
+                        height: 8,
+                        borderRadius: '50%',
+                        background: quickDebtLimitProjection.state === 'exceeded' ? '#ef4444' : '#f59e0b',
+                      }}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {quickDebtLimitProjection.state === 'exceeded'
+                        ? quickDebtLimitProjection.blocked
+                          ? 'تجاوز سقف الائتمان — الإضافة ممنوعة'
+                          : 'تجاوز سقف الائتمان (تحذير)'
+                        : 'قريب من سقف الائتمان'}
+                    </span>
+                  </span>
+                  <strong dir="ltr">
+                    {formatIn(debtCurrency, quickDebtLimitProjection.projectedUsed)} /{' '}
+                    {formatIn(debtCurrency, quickDebtLimitProjection.limitMinor)}
+                  </strong>
+                </div>
+              ) : null}
+
+              <div className="qy-cash__grid">
+                <label className="qy-cash__field">
+                  <span>تاريخ الاستحقاق (اختياري)</span>
+                  <input type="date" value={debtDueDate} onChange={(e) => setDebtDueDate(e.target.value)} />
+                </label>
+                <label className="qy-cash__field">
+                  <span>ملاحظة (اختياري)</span>
+                  <input
+                    value={debtDesc}
+                    placeholder="البيان"
+                    onChange={(e) => setDebtDesc(e.target.value)}
+                  />
+                </label>
+              </div>
+
+              {debtError !== null ? (
+                <p className="qy-cash__error" role="alert">
+                  {debtError}
+                </p>
+              ) : null}
+
+              <button
+                type="submit"
+                disabled={Boolean(quickDebtLimitProjection?.blocked)}
+                className="qy-cash__action-btn qy-cash__action-btn--income"
+              >
+                حفظ الدين
+              </button>
+            </form>
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }

@@ -72,12 +72,13 @@ export const s = {
   securityRemoved: 'أُزيل القفل.',
   securityConfirmHint: 'الرمزان غير متطابقين.',
 
-  reminderTitle: 'تذكير التحصيل',
+  reminderTitle: 'التذكيرات والتنبيهات الذكية',
   reminderEnabled: 'تذكير يومي',
   reminderTime: 'الوقت',
   reminderSave: 'احفظ',
   reminderSaved: 'حُفظ التذكير.',
-  reminderNote: 'التنبيه نفسه يحتاج إشعارات الجهاز، ولم تُضف بعد. الإعداد محفوظ.',
+  reminderNote:
+    'يعمل التذكير التفاعلي داخل التطبيق تلقائياً عند حلول الموعد، ويمكنك تفعيل إشعارات الجهاز لاستلامه كإشعار نظام أيضاً.',
 
   bookTitle: 'الدفتر',
   bookMode: 'نوع الدفتر',

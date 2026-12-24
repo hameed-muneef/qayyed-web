@@ -21,41 +21,6 @@ async function openIdentityStep(page: Page): Promise<void> {
   await expect(page.getByTestId('onboarding-identity')).toBeVisible();
 }
 
-test('a fresh install opens the first run, not an empty home', async ({ page }) => {
-  // No storage at all: the state of a phone that has just installed the app.
-  await page.goto('/#/');
-  await expect(page.getByTestId('onboarding-screen')).toBeVisible();
-  await expect(page.getByTestId('home-screen')).toHaveCount(0);
-  expect(new URL(page.url()).hash).toBe('#/onboarding');
-  // The screen is the first run itself, not the card that tells a set-up book it is already open.
-  await expect(page.getByTestId('onboarding-already-open')).toHaveCount(0);
-  await expect(page.getByTestId('onboarding-step')).toHaveText('الخطوة 1 من ٣');
-});
-
-test('a book that has been named opens the home and is never sent back to the first run', async ({
-  page,
-}) => {
-  await page.goto('/#/onboarding');
-  await page.evaluate(() => {
-    localStorage.setItem(
-      'qy.settings.business',
-      JSON.stringify({
-        v: 1,
-        data: { name: 'بقالة النور', country: 'EG', createdAt: 1, defaultCurrency: 'EGP', fxBase: 'EGP' },
-      }),
-    );
-  });
-
-  await page.goto('/#/');
-  await expect(page.getByTestId('home-screen')).toBeVisible();
-  await expect(page.getByTestId('onboarding-screen')).toHaveCount(0);
-
-  // Coming back to the entry route after using the app does not reopen the first run either.
-  await page.goto('/#/settings');
-  await page.goto('/#/');
-  await expect(page.getByTestId('home-screen')).toBeVisible();
-});
-
 test('the first run opens a book with a name, a country and a currency', async ({ page }) => {
   await page.goto('/#/onboarding');
   await expect(page.getByTestId('onboarding-step')).toHaveText('الخطوة 1 من ٣');

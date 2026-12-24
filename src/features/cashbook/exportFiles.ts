@@ -1,0 +1,247 @@
+/**
+ * Cashbook export builders and multi-channel delivery (download + native OS file share for WhatsApp,
+ * Bluetooth, Nearby Share, AirDrop, etc.).
+ *
+ * Uses the app's shared RTL Arabic PDF engine (`Sheet`) so PDF exports render shaped Arabic text,
+ * full Arabic currency names, summary cards, and transaction tables cleanly without external dependencies.
+ */
+
+import {
+  Sheet,
+  type SheetBand,
+  type SheetCard,
+  type SheetColumn,
+  type Tone,
+} from '../../components/report/sheet';
+import { formatIn, type Minor } from '../../domain/money';
+import type { CashItem } from '../../domain/types';
+import { toCsv } from './export';
+import { fullCurrencyName } from './flags';
+import { feedOf } from './selectors';
+import { isCashMethod, type CashMethod } from './store';
+
+export type ExportFormat = 'pdf' | 'csv';
+export type ShareOutcome = 'shared' | 'cancelled' | 'unsupported' | 'failed';
+
+export interface CashbookPdfInput {
+  readonly items: readonly CashItem[];
+  readonly currency: string;
+  readonly today: string;
+  readonly netMinor: Minor;
+  readonly inMinor: Minor;
+  readonly outMinor: Minor;
+  readonly drawerMinor: Minor;
+  readonly nonCashMinor: Minor;
+  readonly activeCount: number;
+  readonly shopName: string;
+  readonly registry: string | null;
+}
+
+const KIND_AR: Readonly<Record<CashItem['kind'], string>> = {
+  INCOME: 'دخل',
+  EXPENSE: 'مصروف',
+};
+
+const METHOD_AR: Readonly<Record<CashMethod, string>> = {
+  cash: 'نقداً',
+  transfer: 'تحويل بنكي',
+  card: 'بطاقة',
+  cheque: 'شيك',
+  wallet: 'محفظة',
+};
+
+function methodLabel(item: CashItem): string {
+  if (item.source === 'AUTO_CUSTOMER') return 'تحصيل عميل';
+  if (item.source === 'AUTO_SUPPLIER') return 'سداد مورد';
+  if (item.transactionType !== null && isCashMethod(item.transactionType)) {
+    return METHOD_AR[item.transactionType];
+  }
+  return '—';
+}
+
+export function pdfFileName(today: string): string {
+  return 'cashbook-' + today + '.pdf';
+}
+
+export function buildCashbookCsvBlob(items: readonly CashItem[]): Blob {
+  return new Blob([toCsv(items)], { type: 'text/csv;charset=utf-8' });
+}
+
+export function buildCashbookSummaryText(input: {
+  readonly currency: string;
+  readonly today: string;
+  readonly netMinor: Minor;
+  readonly inMinor: Minor;
+  readonly outMinor: Minor;
+  readonly drawerMinor: Minor;
+  readonly nonCashMinor: Minor;
+}): string {
+  const curName = fullCurrencyName(input.currency);
+  return [
+    `ملخص الصندوق (${curName}) — ${input.today}`,
+    `الصافي: ${formatIn(input.currency, input.netMinor)} ${curName}`,
+    `الدخل: ${formatIn(input.currency, input.inMinor)} ${curName}`,
+    `المصروف: ${formatIn(input.currency, input.outMinor)} ${curName}`,
+    `نقداً: ${formatIn(input.currency, input.drawerMinor)} ${curName}`,
+    `بنك: ${formatIn(input.currency, input.nonCashMinor)} ${curName}`,
+  ].join('\n');
+}
+
+export async function buildCashbookPdfBlob(input: CashbookPdfInput): Promise<Blob> {
+  const curName = fullCurrencyName(input.currency);
+  const brand = input.shopName.trim() !== '' ? input.shopName.trim() : 'قيّد';
+  const brandLine = input.registry !== null && input.registry.trim() !== '' ? input.registry.trim() : null;
+
+  const sheet = await Sheet.create(
+    {
+      brand,
+      brandLine,
+      title: 'تقرير الصندوق',
+      subtitle: curName,
+      facts: [
+        { label: 'التاريخ:', value: input.today },
+        { label: 'العملة:', value: curName },
+        { label: 'عدد الحركات:', value: String(input.activeCount) },
+      ],
+    },
+    {
+      line: 'تقرير صادر عن تطبيق قيّد',
+      pageLabel: 'صفحة',
+      signature: brand,
+      issue: input.today,
+    },
+  );
+
+  const cards: SheetCard[] = [
+    {
+      label: 'الدخل',
+      value: formatIn(input.currency, input.inMinor),
+      unit: curName,
+      accent: 'ink',
+    },
+    {
+      label: 'المصروف',
+      value: formatIn(input.currency, input.outMinor),
+      unit: curName,
+      accent: 'ink',
+    },
+    {
+      label: 'الصافي',
+      value: formatIn(input.currency, input.netMinor),
+      unit: curName,
+      accent: 'ink',
+    },
+  ];
+  sheet.start(cards);
+
+  const lines = feedOf(input.items);
+  const columns: SheetColumn[] = [
+    { title: 'التاريخ', width: 76 },
+    { title: 'النوع', width: 56 },
+    { title: 'التصنيف', width: 146, align: 'right' },
+    { title: 'الطريقة', width: 84 },
+    { title: 'المبلغ', unit: curName, width: 108, numeric: true },
+    { title: 'الحالة', width: 70 },
+  ];
+
+  const rows = lines.map((line) => {
+    const item = line.item;
+    const categoryText =
+      item.partyName !== null && item.partyName.trim() !== ''
+        ? `${item.category} — ${item.partyName}`
+        : item.category;
+    return [
+      item.dateIso,
+      KIND_AR[item.kind],
+      categoryText,
+      methodLabel(item),
+      formatIn(item.currency, item.amountMinor),
+      item.cancelled ? 'ملغاة' : 'نشطة',
+    ];
+  });
+
+  const tones: (Tone | null)[] = lines.map((line) => (line.item.cancelled ? 'due' : null));
+  const struck = lines.map((line) => line.item.cancelled);
+
+  sheet.table(columns, rows, tones, 110, struck, [1, 2, 4]);
+
+  const bands: SheetBand[] = [
+    {
+      label: 'صافي الصندوق',
+      cells: {
+        4: `${formatIn(input.currency, input.netMinor)} ${curName}`,
+      },
+    },
+  ];
+  sheet.bands(bands);
+
+  sheet.block(
+    'توزيع الرصيد:',
+    [
+      { label: 'نقداً', value: `${formatIn(input.currency, input.drawerMinor)} ${curName}` },
+      { label: 'بنك', value: `${formatIn(input.currency, input.nonCashMinor)} ${curName}` },
+    ],
+    { label: 2, value: 4 },
+  );
+
+  const bytes = sheet.finish();
+  return new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' });
+}
+
+export function downloadBlob(blob: Blob, fileName: string): boolean {
+  if (typeof document === 'undefined' || typeof URL.createObjectURL !== 'function') return false;
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.rel = 'noopener';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  return true;
+}
+
+/**
+ * Shares an exported PDF or CSV file directly using the device's native share sheet
+ * (WhatsApp, Bluetooth, AirDrop, Nearby Share, Email, etc.).
+ */
+export async function shareExportFile(input: {
+  readonly blob: Blob;
+  readonly fileName: string;
+  readonly title: string;
+  readonly text: string;
+}): Promise<ShareOutcome> {
+  if (
+    typeof navigator === 'undefined' ||
+    typeof navigator.share !== 'function' ||
+    typeof File === 'undefined'
+  ) {
+    return 'unsupported';
+  }
+  const cleanMime = input.blob.type.split(';')[0]?.trim() || 'application/octet-stream';
+  const file = new File([input.blob], input.fileName, { type: cleanMime });
+  const canShareFiles =
+    typeof navigator.canShare === 'function' ? navigator.canShare({ files: [file] }) : false;
+
+  if (!canShareFiles) {
+    return 'unsupported';
+  }
+
+  try {
+    await navigator.share({
+      files: [file],
+      title: input.title,
+      text: input.text,
+    });
+    return 'shared';
+  } catch (err) {
+    if (err instanceof Error) {
+      if (err.name === 'AbortError') return 'cancelled';
+      // Inside iframes or restricted desktop browsers, navigator.canShare returns true
+      // while navigator.share throws NotAllowedError or TypeError.
+      if (err.name === 'NotAllowedError' || err.name === 'TypeError') return 'unsupported';
+    }
+    return 'failed';
+  }
+}

@@ -67,32 +67,36 @@ function RateRow({
           <span className="qy-muted">{currency?.nameAr ?? ''}</span>
         </span>
         {current === undefined ? (
-          <span className="qy-chip">{s.ratesMissing}</span>
+          <span className="qy-caption">{s.ratesMissing}</span>
         ) : stale ? (
-          <span className="qy-chip qy-chip--warning">{s.ratesStale}</span>
+          <span className="qy-caption" style={{ color: 'var(--qy-warning-text)', fontWeight: 700 }}>
+            {s.ratesStale}
+          </span>
         ) : (
           <span className="qy-caption" dir="ltr">
             {current.rateDate}
           </span>
         )}
       </div>
-      <TextField
-        label={s.ratesValue + ' (' + base + ')'}
-        value={value}
-        onChange={setValue}
-        inputMode="decimal"
-        dir="ltr"
-        testId={testIdPrefix + '-value'}
-      />
-      <TextField
-        label={s.ratesDate}
-        value={date}
-        onChange={setDate}
-        type="date"
-        dir="ltr"
-        hint={written}
-        testId={testIdPrefix + '-date'}
-      />
+      <div className="qy-grid-2">
+        <TextField
+          label={s.ratesValue + ' (' + base + ')'}
+          value={value}
+          onChange={setValue}
+          inputMode="decimal"
+          dir="ltr"
+          testId={testIdPrefix + '-value'}
+        />
+        <TextField
+          label={s.ratesDate}
+          value={date}
+          onChange={setDate}
+          type="date"
+          dir="ltr"
+          hint={written}
+          testId={testIdPrefix + '-date'}
+        />
+      </div>
       <p className="qy-caption">
         {s.ratesOneUnit}: <Amount>{unit === null ? '—' : formatIn(base, unit)}</Amount>{' '}
         {baseCurrency?.short ?? base}
@@ -118,6 +122,9 @@ export function RatesSection() {
   const base = displayCurrencyOf(profile);
   const others = effectiveCurrencies(profile, rows).filter((row) => row.enabled && row.code !== base);
 
+  // Only show exchange rates when the user actually has more than one active currency.
+  if (others.length === 0) return null;
+
   return (
     <Section
       title={s.ratesTitle}
@@ -125,19 +132,15 @@ export function RatesSection() {
       icon={<ArrowLeftRight size={18} />}
       testId="settings-rates"
     >
-      {others.length === 0 ? (
-        <p className="qy-caption">{s.ratesNoCurrencies}</p>
-      ) : (
-        others.map((row) => (
-          <RateRow
-            key={row.code + base}
-            profile={profile}
-            code={row.code}
-            rate={rateFor(rates, row.code)}
-            testIdPrefix={'settings-rate-' + row.code}
-          />
-        ))
-      )}
+      {others.map((row) => (
+        <RateRow
+          key={row.code + base}
+          profile={profile}
+          code={row.code}
+          rate={rateFor(rates, row.code)}
+          testIdPrefix={'settings-rate-' + row.code}
+        />
+      ))}
     </Section>
   );
 }
