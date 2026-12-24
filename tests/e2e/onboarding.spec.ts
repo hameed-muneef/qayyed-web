@@ -107,17 +107,23 @@ test('a saved book opens on the already-open card instead of the first run', asy
   await expect(page.getByTestId('onboarding-start')).toHaveCount(0);
 });
 
-test('the welcome screen opens the existing backup screen and does not promise a restore', async ({
+test('the welcome screen opens the restore card in place and does not promise a restore', async ({
   page,
 }) => {
   await page.goto('/#/onboarding');
-  // The invitation opens the backup screen; it is a button now, so the journey is the click and the screen.
-  await page.getByTestId('onboarding-backup').click();
-  await expect(page.getByTestId('backup-screen')).toBeVisible();
-  await expect(page.getByText('استعادة نسخة قديمة ليست جزءًا من هذه الشاشة بعد')).toBeVisible();
 
+  // The note under the invitation names what it does, in the screen's own words, before anything is opened.
+  await expect(page.getByText('استرجع دفترك فورًا من ملف نسخة احتياطية مشفّرة')).toBeVisible();
+
+  // The invitation opens the restore card on this screen rather than a separate route, so the journey is the card
+  // and the way back to the first run.
   await page.getByTestId('onboarding-backup').click();
-  await expect(page).toHaveURL(/#\/settings\/backup/);
+  await expect(page.getByTestId('onboarding-restore')).toBeVisible();
+  await expect(page.getByTestId('backup-restore')).toBeVisible();
+  await expect(page.getByTestId('backup-file')).toBeVisible();
+
+  await page.getByTestId('onboarding-back').click();
+  await expect(page.getByTestId('onboarding-start')).toBeVisible();
 });
 
 /**
