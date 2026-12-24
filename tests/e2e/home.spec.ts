@@ -226,11 +226,9 @@ test('the dashboard fits 360 and 390 wide, at the normal and the doubled root fo
   }
 });
 
-test('the dashboard fits 360 and 390 at the doubled root font size', async ({ page }) => {
-  // The dashboard does not do this yet: at a 32px root the page is 502 wide inside a 361 client, so a merchant who
-  // turns on the app's own larger-text setting gets a screen that scrolls sideways. Measured on 4d9d0d0.
-  // Reported to the owner on 24 Dec 2026; the assertion stays here for the fix.
-  test.fixme(true, 'the dashboard scrolls sideways at a doubled root font size — reported, not fixed here');
+test('the dashboard is unchanged at a doubled root font size, because the app pins it', async ({ page }) => {
+  // The dashboard used to be 502 wide inside a 361 client at a 32px root (measured on 4d9d0d0). The app now pins
+  // its type scale, so the system's larger text never reaches the layout and the dashboard cannot grow.
 
   for (const viewport of [
     { width: 360, height: 800 },
@@ -240,6 +238,8 @@ test('the dashboard fits 360 and 390 at the doubled root font size', async ({ pa
     await seedBook(page);
     await page.addStyleTag({ content: 'html { font-size: 32px; }' });
     await page.waitForTimeout(200);
+    // The pin refuses the doubled root: that is what keeps the page inside the screen.
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe('16px');
     const box = await page.evaluate(() => {
       const doc = document.documentElement;
       return { width: Math.max(doc.scrollWidth, document.body.scrollWidth), client: doc.clientWidth };

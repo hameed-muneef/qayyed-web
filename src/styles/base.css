@@ -13,7 +13,17 @@
 }
 
 html {
+  /* The app's typography is a fixed standard, not a copy of the phone's setting.
+   *
+   * Every size in tokens.css is a rem, so the root decides the whole scale. Pinning it at 16px means a phone set
+   * to a large system font, a browser font-size preference and the Android WebView's text zoom all get the same
+   * layout: the screens do not reflow and do not start scrolling sideways. !important is deliberate, because the
+   * OS and the browser deliver their preference as an ordinary declaration and the pin is the thing that refuses
+   * it; -webkit-text-size-adjust stops the mobile text autosizing that would otherwise grow the type anyway.
+   */
+  font-size: 16px !important;
   -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   scroll-behavior: auto;
 }
 

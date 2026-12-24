@@ -24,19 +24,8 @@ test('the profile refuses an empty name instead of saving one', async ({ page })
   await expect(page.getByTestId('settings-business-message')).toContainText('اكتب اسم المتجر');
 });
 
-test('the font size applies at once and is kept for the next launch', async ({ page }) => {
-  // The appearance section, which owns the font size, is not rendered by the settings screen since 4d9d0d0.
-  // Reported to the owner on 24 Dec 2026; the journey stays here for the day it comes back.
-  test.fixme(true, 'the settings screen does not render the appearance section — reported, not fixed here');
-
-  await page.goto('/#/settings');
-  await page.getByTestId('settings-font-1.3').click();
-  await expect(page.locator('html')).toHaveCSS('font-size', '20.8px');
-  await page.reload();
-  await expect(page.locator('html')).toHaveCSS('font-size', '20.8px');
-  await page.getByTestId('settings-font-1').click();
-  await expect(page.locator('html')).toHaveCSS('font-size', '16px');
-});
+// A text-size choice was dropped by the owner on 24 Dec 2026: the app pins one standard type scale, so there is no
+// setting to offer and no journey to keep. The pin is asserted where it bites, in design.spec and nav-scale.spec.
 
 test('the book currency cannot be switched off, and a second currency can be added', async ({ page }) => {
   await seedShop(page);
