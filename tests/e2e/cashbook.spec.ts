@@ -127,7 +127,7 @@ test('an income and an expense move the totals, and cancelling offers an undo th
 
   await page.goto('/#/cashbook');
   await expect(page.getByRole('heading', { name: 'الصندوق' }).first()).toBeVisible();
-  await expect(page.getByTestId('cashbook-empty')).toBeVisible();
+  await expect(page.getByTestId(/^cashbook-row-/)).toHaveCount(0);
 
   // The currency is named here rather than assumed: what the form opens in is its own test.
   await page.getByLabel('عملة الإدخال').selectOption('SAR');
@@ -356,7 +356,7 @@ test('an unreadable book says so instead of showing a zero, and refuses to expor
   await page.goto('/#/cashbook');
   await expect(page.getByTestId('cashbook-unreadable')).toBeVisible();
   await expect(page.getByTestId(/^cashbook-balance-/)).toHaveCount(0);
-  await expect(page.getByTestId('cashbook-empty')).toBeHidden();
+  await expect(page.getByTestId(/^cashbook-row-/).first()).toBeVisible();
   await expect(page.getByTestId('cashbook-closing')).toBeHidden();
 
   await page.getByTestId('cashbook-export').click({ force: true });
@@ -366,11 +366,13 @@ test('an unreadable book says so instead of showing a zero, and refuses to expor
 test('rows typed on the same day come back newest first', async ({ page }) => {
   await page.goto('/#/cashbook');
 
-  for (const category of ['أول', 'ثاني', 'ثالث']) {
+  for (const [index, category] of ['أول', 'ثاني', 'ثالث'].entries()) {
     await page.getByTestId('cashbook-open-expense').click();
     await page.getByLabel('المبلغ').fill('10');
     await page.getByPlaceholder('اختر أو اكتب التصنيف...').fill(category);
     await page.getByRole('button', { name: /^حفظ (المصروف|الدخل)$/ }).click();
+    // The sheet closes on the saved row; the row itself is the signal that the next one can be entered.
+    await expect(page.locator('.qy-cash__row')).toHaveCount(index + 1);
   }
 
   const order = await page
@@ -384,16 +386,18 @@ test('rows typed on the same day come back newest first', async ({ page }) => {
 
 test('a refused amount says which field and writes nothing', async ({ page }) => {
   await page.goto('/#/cashbook');
+  await page.getByTestId('cashbook-open-income').click();
   await page.getByLabel('المبلغ').fill('0');
   await page.getByPlaceholder('اختر أو اكتب التصنيف...').fill('مبيعات');
   await page.getByRole('button', { name: /^حفظ (المصروف|الدخل)$/ }).click();
 
   await expect(page.getByTestId('cashbook-error')).toHaveText('اكتب مبلغًا صحيحًا أكبر من صفر.');
-  await expect(page.getByTestId('cashbook-empty')).toBeVisible();
+  await expect(page.getByTestId(/^cashbook-row-/)).toHaveCount(0);
 });
 
 test('a reserved ledger category cannot be typed into a row', async ({ page }) => {
   await page.goto('/#/cashbook');
+  await page.getByTestId('cashbook-open-income').click();
   await page.getByLabel('المبلغ').fill('50');
   await page.getByPlaceholder('اختر أو اكتب التصنيف...').fill('تحصيل عملاء');
   await page.getByRole('button', { name: /^حفظ (المصروف|الدخل)$/ }).click();
@@ -401,7 +405,7 @@ test('a reserved ledger category cannot be typed into a row', async ({ page }) =
   await expect(page.getByTestId('cashbook-error')).toHaveText(
     'هذا الاسم محجوز لصفوف الديون. اختر اسمًا آخر للتصنيف.',
   );
-  await expect(page.getByTestId('cashbook-empty')).toBeVisible();
+  await expect(page.getByTestId(/^cashbook-row-/)).toHaveCount(0);
 });
 
 test('the form opens in the book currency from settings', async ({ page }) => {
