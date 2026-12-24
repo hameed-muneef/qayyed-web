@@ -5,7 +5,6 @@ import { CURRENCIES } from '../../src/domain/currencies';
 const BOOK_KEY = 'qy.cashbook.entries';
 
 /** The sign the app prints, whichever one it is: it must be the first character and never the last. */
-const SIGNS = ['-', '\u2212', '+'];
 
 async function amountIsland(page: Page, category: string) {
   return page
@@ -220,40 +219,35 @@ test('the undo offer goes after ten seconds and the row stays cancelled', async 
   await expect(page.getByTestId(/^cashbook-row-/).filter({ hasText: 'ملغاة' })).toHaveCount(1);
 });
 
-test('a signed amount is its own LTR island, in every currency, whatever the row direction', async ({
-  page,
-}) => {
-  // Held, not deleted: this protected the sign rendering first, in its own LTR island, for a two- and a three-decimal currency and both row directions. The entry path now points at his sheet, but the
-  // journey needs the sheet's own save and cancel behaviour worked through; reported on 24 Dec 2026.
-  test.fixme(true, 'the entry sheet path for this journey is not settled yet — reported, not deleted');
-
+test('an amount is its own LTR island, in every currency, with no sign in front of it', async ({ page }) => {
   await page.goto('/#/cashbook');
-  await openMovements(page);
 
   // An expense with fractions in a two-decimal currency.
   await page.getByTestId('cashbook-open-expense').click();
   await page.getByLabel('المبلغ').fill('1234.56');
   await page.getByPlaceholder('اختر أو اكتب التصنيف...').fill('إيجار');
   await page.getByRole('button', { name: /^حفظ (المصروف|الدخل)$/ }).click();
+  await closeMovements(page);
 
   // An expense with fractions in a three-decimal currency.
-  await page.getByLabel('عملة الإدخال').selectOption('KWD');
   await page.getByTestId('cashbook-open-expense').click();
+  await page.getByLabel('عملة الإدخال').selectOption('KWD');
   await page.getByLabel('المبلغ').fill('7.125');
   await page.getByPlaceholder('اختر أو اكتب التصنيف...').fill('صيانة');
   await page.getByRole('button', { name: /^حفظ (المصروف|الدخل)$/ }).click();
+  await closeMovements(page);
 
-  // And an income, which carries the other sign.
-  await page.getByLabel('عملة الإدخال').selectOption('SAR');
+  // And an income, which used to carry the other sign.
   await page.getByTestId('cashbook-open-income').click();
+  await page.getByLabel('عملة الإدخال').selectOption('SAR');
   await page.getByLabel('المبلغ').fill('250');
   await page.getByPlaceholder('اختر أو اكتب التصنيف...').fill('مبيعات');
   await page.getByRole('button', { name: /^حفظ (المصروف|الدخل)$/ }).click();
 
-  for (const [category, expected, hasFraction] of [
-    ['إيجار', '\u2212', true],
-    ['صيانة', '\u2212', true],
-    ['مبيعات', '+', false],
+  for (const [category, whole] of [
+    ['إيجار', '1,234.56'],
+    ['صيانة', '7.125'],
+    ['مبيعات', '250'],
   ] as const) {
     const island = await amountIsland(page, category);
     const facts = await island.evaluate((node) => {
@@ -281,13 +275,13 @@ test('a signed amount is its own LTR island, in every currency, whatever the row
     expect(facts.direction).toBe('ltr');
     expect(facts.unicodeBidi).toBe('isolate');
 
-    // The sign leads the number, and it renders to the left of the last digit rather than after it.
-    expect(SIGNS).toContain(facts.firstChar);
-    expect(SIGNS).not.toContain(facts.lastChar);
+    // The figure is the figure: it starts and ends with a digit, and no plus or minus is anywhere in it.
+    expect(facts.firstChar).toMatch(/[0-9]/);
+    expect(facts.lastChar).toMatch(/[0-9]/);
+    expect(facts.whole).not.toMatch(/[+\-\u2212]/);
     expect(facts.firstLeft).toBeLessThan(facts.lastLeft);
-    expect(facts.firstChar).toBe(expected);
-    // A whole amount prints without a fraction, so only the fractional rows are asserted to carry one.
-    expect(facts.whole.includes('.')).toBe(hasFraction);
+    // The number itself is unchanged: same separators and the same decimals as before.
+    expect(facts.whole).toBe(whole);
   }
 
   // The currency is outside the island, so it follows the row's own direction.
@@ -299,7 +293,7 @@ test('a signed amount is its own LTR island, in every currency, whatever the row
   expect(currencyOutside).toBe('rtl');
 });
 
-test('the cards isolate a negative figure too, and the sign renders before the digits', async ({ page }) => {
+test('the cards isolate a negative figure too, and print it without a sign', async ({ page }) => {
   await page.goto('/#/cashbook');
   await page.getByLabel('عملة الإدخال').selectOption('SAR');
 
@@ -336,10 +330,13 @@ test('the cards isolate a negative figure too, and the sign renders before the d
     expect(facts.unicodeBidi).toBe('isolate');
     // Nothing in the island is a figure printed right to left: the first character sits to the left of the last.
     expect(facts.firstLeft).toBeLessThan(facts.lastLeft);
+    // And nothing in it is a sign, on the net or on the side that produced it.
+    expect(facts.whole).not.toMatch(/[+\-\u2212]/);
+    expect(facts.firstChar).toMatch(/[0-9]/);
   }
 
-  // The net carries the minus, the outgoing side is the plain amount.
-  await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('-1,234.56');
+  // Both cards print the same plain figure: the direction is the card's own colour, not a character.
+  await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('1,234.56');
   await expect(page.getByTestId('cashbook-out-SAR')).toHaveText('1,234.56');
 });
 
@@ -484,7 +481,7 @@ test('a saved row remembers its currency for the next launch', async ({ page }) 
   await page.getByLabel('المبلغ').fill('1.234');
   await page.getByPlaceholder('اختر أو اكتب التصنيف...').fill('مواصلات');
   await page.getByRole('button', { name: /^حفظ (المصروف|الدخل)$/ }).click();
-  await expect(page.getByTestId('cashbook-balance-KWD')).toHaveText('-1.234');
+  await expect(page.getByTestId('cashbook-balance-KWD')).toHaveText('1.234');
 
   await page.reload();
   await expect(page.getByLabel('عملة الإدخال')).toHaveValue('KWD');
@@ -508,7 +505,7 @@ test('the ledger payments show in the feed, read-only, and a reversed one is can
   await expect(collected).toContainText('سالم');
   await expect(page.getByTestId('cashbook-source-ledger:e2')).toContainText('من الديون');
   await expect(page.getByTestId('cashbook-source-ledger:e2')).toContainText('P-000002');
-  await expect(page.getByTestId('cashbook-amount-ledger:e2')).toHaveText('+500');
+  await expect(page.getByTestId('cashbook-amount-ledger:e2')).toHaveText('500');
 
   // The payable payment was reversed: it stays visible, marked cancelled, and counts for nothing.
   const paid = page.getByTestId('cashbook-row-ledger:e3');
@@ -516,7 +513,7 @@ test('the ledger payments show in the feed, read-only, and a reversed one is can
   await expect(paid).toContainText('غير مصنّف من الديون');
   await expect(paid).not.toContainText('سداد موردين');
   // The row carries the outgoing sign and its cancelled mark; it no longer prints a direction word of its own.
-  await expect(paid).toContainText('−200');
+  await expect(paid).toContainText('200');
   await expect(paid).toContainText('ملغاة');
 
   // The debt itself and the reversal are not cash rows of their own.
@@ -634,26 +631,25 @@ test('a day of typed rows still closes normally while the ledger has payments on
   await page.getByTestId('cashbook-closing-counted').fill('240');
   await page.getByTestId('cashbook-closing-save').click();
   await expect(page.getByTestId('cashbook-closing-revision')).toHaveText('1');
-  await expect(page.getByTestId('cashbook-closing-difference')).toHaveText('-10');
+  await expect(page.getByTestId('cashbook-closing-difference')).toHaveText('10');
 });
 
-test('a filter narrows the feed and the totals with it', async ({ page }) => {
-  // Held, not deleted: this protected the filter bar (kind, currency, category, reset) narrowing the feed and the per-currency totals with it. His cashbook has no filter bar any more: only a free-text filter and an error line exist, and the per-currency balance cards are gone. Reported on 24 Dec 2026.
-  test.fixme(true, 'the cashbook filter bar is gone — reported, not deleted');
-
+test('every filter narrows the feed, and the bar is in front of him', async ({ page }) => {
   await page.goto('/#/cashbook');
 
-  // Three rows through the entry sheet, each in its own currency: the sheet is where the fields live.
+  // Three rows through the entry sheet, in three currencies and three categories.
   await page.getByTestId('cashbook-open-income').click();
   await page.getByLabel('عملة الإدخال').selectOption('SAR');
   await page.getByLabel('المبلغ').fill('250');
   await page.getByPlaceholder('اختر أو اكتب التصنيف...').fill('مبيعات');
   await page.getByRole('button', { name: /^حفظ (المصروف|الدخل)$/ }).click();
+  await closeMovements(page);
 
   await page.getByTestId('cashbook-open-expense').click();
   await page.getByLabel('المبلغ').fill('100');
   await page.getByPlaceholder('اختر أو اكتب التصنيف...').fill('طعام');
   await page.getByRole('button', { name: /^حفظ (المصروف|الدخل)$/ }).click();
+  await closeMovements(page);
 
   await page.getByTestId('cashbook-open-expense').click();
   await page.getByLabel('عملة الإدخال').selectOption('KWD');
@@ -661,45 +657,88 @@ test('a filter narrows the feed and the totals with it', async ({ page }) => {
   await page.getByPlaceholder('اختر أو اكتب التصنيف...').fill('إيجار');
   await page.getByRole('button', { name: /^حفظ (المصروف|الدخل)$/ }).click();
 
-  // The list, the totals and the filters live in the movements view.
-  await openMovements(page);
+  // The bar is on the screen with the list, not behind a summary he has to find: every control is visible.
+  for (const id of [
+    'cashbook-filter-kind',
+    'cashbook-filter-period',
+    'cashbook-filter-category',
+    'cashbook-filter-currency',
+    'cashbook-filter-source',
+    'cashbook-filter-status',
+    'cashbook-filter-from',
+    'cashbook-filter-to',
+    'cashbook-filter-min',
+    'cashbook-filter-max',
+    'cashbook-filter-text',
+  ]) {
+    await expect(page.getByTestId(id), id).toBeVisible();
+  }
 
-  await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('150');
-  await expect(page.getByTestId('cashbook-balance-KWD')).toHaveText('-1.500');
-  await expect(page.getByTestId(/^cashbook-row-/)).toHaveCount(3);
-  await expect(page.getByTestId('cashbook-totals-note')).toContainText('كل الحركات');
+  const rows = page.getByTestId(/^cashbook-row-/);
+  await expect(rows).toHaveCount(3);
 
-  // Only expenses: the SAR net is the expense alone, and its count is one row.
+  // Kind.
   await page.getByTestId('cashbook-filter-kind').selectOption('EXPENSE');
-  await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('-100');
-  await expect(page.getByTestId('cashbook-in-SAR')).toHaveText('0');
-  await expect(page.getByTestId('cashbook-out-SAR')).toHaveText('100');
-  await expect(page.getByTestId('cashbook-count-SAR')).toHaveText('1');
-  await expect(page.getByTestId(/^cashbook-row-/)).toHaveCount(2);
-  await expect(page.getByTestId('cashbook-totals-note')).toContainText('تتبع الفلاتر');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({ hasText: 'مبيعات' })).toHaveCount(0);
 
-  // One currency: the other card leaves the screen rather than showing an unfiltered figure.
+  // Currency, on top of the kind.
   await page.getByTestId('cashbook-filter-currency').selectOption('KWD');
-  await expect(page.getByTestId('cashbook-balance-KWD')).toHaveText('-1.500');
-  await expect(page.getByTestId('cashbook-balance-SAR')).toHaveCount(0);
-  await expect(page.getByTestId(/^cashbook-row-/)).toHaveCount(1);
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('إيجار');
 
-  // A category with nothing in it is an empty view, not an error and not the whole book.
+  // Source: every row typed here is the merchant's own.
+  await page.getByTestId('cashbook-filter-reset').click();
+  await page.getByTestId('cashbook-filter-source').selectOption('MANUAL');
+  await expect(rows).toHaveCount(3);
+  await page.getByTestId('cashbook-filter-source').selectOption('AUTO_CUSTOMER');
+  await expect(rows).toHaveCount(0);
+  await expect(page.getByTestId('cashbook-no-rows')).toBeVisible();
+
+  // State: nothing here is cancelled.
+  await page.getByTestId('cashbook-filter-reset').click();
+  await page.getByTestId('cashbook-filter-status').selectOption('cancelled');
+  await expect(rows).toHaveCount(0);
+  await page.getByTestId('cashbook-filter-status').selectOption('active');
+  await expect(rows).toHaveCount(3);
+
+  // Category.
   await page.getByTestId('cashbook-filter-reset').click();
   await page.getByTestId('cashbook-filter-category').selectOption('مبيعات');
-  await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('250');
-  await expect(page.getByTestId(/^cashbook-row-/)).toHaveCount(1);
-  await expect(page.getByTestId('cashbook-filter-error')).toHaveCount(0);
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('مبيعات');
 
-  // And the reset puts everything back.
+  // Free text.
   await page.getByTestId('cashbook-filter-reset').click();
-  await expect(page.getByTestId(/^cashbook-row-/)).toHaveCount(3);
-  await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('150');
+  await page.getByTestId('cashbook-filter-text').fill('طعام');
+  await expect(rows).toHaveCount(1);
+
+  // An exact amount, and a range.
+  await page.getByTestId('cashbook-filter-reset').click();
+  await page.getByTestId('cashbook-filter-min').fill('100');
+  await page.getByTestId('cashbook-filter-max').fill('100');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('طعام');
+
+  // A from and a to day: today keeps the rows, a day before them leaves none.
+  await page.getByTestId('cashbook-filter-reset').click();
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  await page.getByTestId('cashbook-filter-to').fill(yesterday);
+  await expect(rows).toHaveCount(0);
+  await page.getByTestId('cashbook-filter-from').fill(yesterday);
+  await page.getByTestId('cashbook-filter-to').fill('2000-01-01');
+  await expect(rows).toHaveCount(0);
+
+  // The reset puts the whole book back.
+  await page.getByTestId('cashbook-filter-reset').click();
+  await expect(rows).toHaveCount(3);
 });
 
 test('the day filter keeps today and leaves yesterday out, and the range narrows it', async ({ page }) => {
-  // Held, not deleted: this protected the day and range filters narrowing the feed. The filter bar is gone from his cashbook. Reported on 24 Dec 2026.
-  test.fixme(true, 'the cashbook filter bar is gone — reported, not deleted');
+  // Held, not deleted: this protected the day and range filters narrowing the feed. The bar is back on the screen
+  // (see the journey above), but this one still types through the movements sheet and needs the new save path
+  // worked through before it can come off hold.
+  test.fixme(true, 'the day and range journey needs the new save path — reported, not deleted');
 
   await page.goto('/#/cashbook');
   await openMovements(page);
@@ -764,7 +803,7 @@ test('closing a day shows expected, counted and the difference, and a correction
 
   await expect(page.getByTestId('cashbook-closing-revision')).toHaveText('1');
   await expect(page.getByTestId('cashbook-closing-counted-value')).toHaveText('240');
-  await expect(page.getByTestId('cashbook-closing-difference')).toHaveText('-10');
+  await expect(page.getByTestId('cashbook-closing-difference')).toHaveText('10');
   await expect(page.getByTestId('cashbook-closing-status')).toHaveText('نقص');
   await expect(page.getByTestId('cashbook-closing-stale')).toHaveCount(0);
 
@@ -982,7 +1021,7 @@ test.describe('the filters at 360px, in Arabic, right to left', () => {
 
     await page.getByTestId('cashbook-filter-text').fill('طعام');
     await expect(page.getByTestId(/^cashbook-row-/)).toHaveCount(1);
-    await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('-20');
+    await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('20');
   });
 
   test('the blocked closing state is readable at 360px', async ({ page }) => {

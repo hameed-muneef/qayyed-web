@@ -24,14 +24,19 @@ function options(values: readonly string[], current: string): readonly string[] 
 }
 
 /**
- * Advanced filters drawer — collapsed by default to keep the Cashbook clean and distraction-free.
+ * The feed's filter bar: kind, period, category, currency, source, state, a from and a to day, and an amount
+ * range, on top of the free-text box above it.
+ *
+ * It opens with the list rather than hiding behind a summary: a merchant who is told the screen filters has to be
+ * able to see the controls that do it, and the owner asked for the bar back after it went behind a collapsed
+ * drawer that read as "there is only the search box".
  */
 export function FiltersBar({ filter, onChange, categories, currencies, activeCount }: Props) {
   const set = <K extends keyof FeedFilter>(key: K, value: FeedFilter[K]) =>
     onChange({ ...filter, [key]: value });
 
   return (
-    <details className="qy-cash__filters" data-testid="cashbook-filters">
+    <details className="qy-cash__filters" data-testid="cashbook-filters" open>
       <summary className="qy-cash__filters-summary">
         <span className="qy-cash__filters-summary-left">
           <SlidersHorizontal size={15} aria-hidden="true" />
