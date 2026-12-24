@@ -111,19 +111,58 @@ test('the customer and supplier lists, and archive then restore', async ({ page 
 });
 
 test('damaged debts data is named, not shown as zero', async ({ page }) => {
-  // The debts screen does not do this yet: unreadable rows render as ordinary zeros. Reported on 24 Dec 2026.
-  test.fixme(true, 'the debts screen shows an unreadable ledger as zeros — reported, not fixed here');
-
   await page.goto('/#/debts');
   await page.evaluate(() => {
     localStorage.setItem('qy.debts.entries', 'not json at all');
   });
   await page.reload();
 
-  await expect(page.getByTestId('damaged-data')).toBeVisible();
-  // No invented empty book, and no button that would write over the damaged rows.
+  const state = page.getByTestId('damaged-data');
+  await expect(state).toBeVisible();
+  await expect(state).toContainText('تعذّرت قراءة دفتر الديون');
+  await expect(page.getByTestId('unreadable-retry')).toBeVisible();
+  // No invented empty book, no balances, and no button that would write over the damaged rows.
   await expect(page.getByText('لا يوجد أشخاص بعد')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'شخص جديد' })).toHaveCount(0);
+  await expect(page.getByText('دين لك')).toHaveCount(0);
+});
+
+/**
+ * The half that protects the file: a save attempted in that state is refused before any store is touched, so the
+ * bytes that could not be read are still the bytes on disk afterwards.
+ */
+test('a save on an unreadable debts book is refused and writes nothing', async ({ page }) => {
+  await page.goto('/#/debts');
+  await page.evaluate(() => {
+    localStorage.setItem('qy.debts.entries', 'not json at all');
+  });
+  await page.reload();
+
+  // The screen keeps the controls away, and the write path refuses anyway if it is reached.
+  const outcome = await page.evaluate(async () => {
+    // A computed specifier: the dev server resolves it at runtime, and the type checker has nothing to resolve.
+    const modulePath = '/src/features/debts/write.ts';
+    const write = (await import(/* @vite-ignore */ modulePath)) as {
+      addParty: (input: {
+        name: string;
+        phone: string;
+        isCustomer: boolean;
+        isSupplier: boolean;
+      }) => Promise<{ ok: boolean; code?: string }>;
+    };
+    const result = await write.addParty({
+      name: 'أحمد علي',
+      phone: '',
+      isCustomer: true,
+      isSupplier: false,
+    });
+    return { ok: result.ok, code: result.ok ? null : (result.code ?? null) };
+  });
+  expect(outcome).toEqual({ ok: false, code: 'bookUnreadable' });
+
+  // Nothing was written over it: the unreadable bytes are exactly what is still stored.
+  const bytes = await page.evaluate(() => localStorage.getItem('qy.debts.entries'));
+  expect(bytes).toBe('not json at all');
 });
 
 test('the debts screens keep their layout when the system asks for a larger font', async ({
@@ -202,4 +241,86 @@ test('at a doubled root font the statement card gives the date its own line, unb
   expect(intersects(boxes.head, boxes.title)).toBe(false);
   // And it is one line, not a date broken in two: its box is one line box tall.
   expect(boxes.head.height).toBeLessThanOrEqual(boxes.head.lineHeight * 1.6);
+});
+
+/**
+ * The row that used to run off the screen: at 360 the filter row overflowed by 129px (measured on 4d9d0d0), and
+ * the same row is checked at 320 while it is here. What must not happen is the page scrolling sideways; a strip
+ * that holds its own overflow on purpose is how the tabs and the filters stay reachable on a narrow phone.
+ */
+test('nothing overflows the screen on the debts row, at 360 and at 320', async ({ page }) => {
+  const party = (id: string, name: string) => ({
+    id,
+    name,
+    phone: null,
+    isCustomer: true,
+    isSupplier: false,
+    archivedAt: null,
+    createdAt: 1,
+  });
+  const entry = (id: string, partyId: string, reference: string) => ({
+    id,
+    reference,
+    type: 'DEBT',
+    partyId,
+    side: 'RECEIVABLE',
+    currency: 'YER',
+    amountMinor: 500_000,
+    entryDate: '2026-12-01',
+    dueDate: null,
+    description: null,
+    createdAt: 1,
+    reversesEntryId: null,
+    correctionOfId: null,
+    actor: 'merchant',
+    purpose: '',
+  });
+
+  for (const width of [360, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.addInitScript(
+      (payload) => {
+        window.localStorage.setItem('qy.debts.parties', JSON.stringify({ v: 1, data: payload.parties }));
+        window.localStorage.setItem('qy.debts.entries', JSON.stringify({ v: 1, data: payload.entries }));
+      },
+      {
+        parties: [party('p1', 'أحمد علي'), party('p2', 'شركة النور للتجارة والتوزيع المحدودة')],
+        entries: [entry('e1', 'p1', 'D-000001'), entry('e2', 'p2', 'D-000002')],
+      },
+    );
+    await page.goto('/#/debts');
+    await expect(page.getByTestId('party-row').first()).toBeVisible();
+
+    const box = await page.evaluate(() => {
+      const doc = document.documentElement;
+      const outside: string[] = [];
+      for (const el of Array.from(document.body.querySelectorAll('*'))) {
+        if (el.classList.contains('qy-skip')) continue;
+        let scrolls = false;
+        for (let node = el.parentElement; node !== null; node = node.parentElement) {
+          const style = getComputedStyle(node);
+          if (
+            (style.overflowX === 'auto' || style.overflowX === 'scroll') &&
+            node.scrollWidth > node.clientWidth
+          ) {
+            scrolls = true;
+            break;
+          }
+        }
+        if (scrolls) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.width === 0) continue;
+        const over = Math.max(rect.right - window.innerWidth, -rect.left);
+        if (over > 1) outside.push(el.tagName.toLowerCase() + '.' + String(el.className).slice(0, 40));
+      }
+      return {
+        scroll: Math.max(doc.scrollWidth, document.body.scrollWidth),
+        client: doc.clientWidth,
+        outside,
+      };
+    });
+
+    expect(box.outside, 'nothing stands outside the screen at ' + width).toEqual([]);
+    expect(box.scroll, 'the page does not scroll sideways at ' + width).toBeLessThanOrEqual(box.client + 1);
+  }
 });

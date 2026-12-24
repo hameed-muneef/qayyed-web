@@ -95,7 +95,13 @@ test('damaged budget data is named, not shown as an empty book', async ({ page }
   });
   await page.reload();
 
-  await expect(page.getByTestId('damaged-data')).toBeVisible();
+  const state = page.getByTestId('damaged-data');
+  await expect(state).toBeVisible();
+  await expect(state).toContainText('تعذّرت قراءة دفتر الميزانيات');
+  await expect(page.getByTestId('unreadable-retry')).toBeVisible();
+  // No figure stands in for the book that could not be read.
+  await expect(page.getByTestId('budget-hero-card')).toHaveCount(0);
+  await expect(page.getByTestId('budget-remaining')).toHaveCount(0);
   await expect(page.getByText('لا توجد ميزانية بعد')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'ميزانية جديدة' })).toHaveCount(0);
 });

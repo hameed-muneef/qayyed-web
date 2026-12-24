@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useRouter } from '../../app/router';
 import { AmountInput } from '../../components/AmountInput';
+import { UnreadableBook } from '../../components/UnreadableBook';
 import { ReceiptShareModal } from '../../components/report/ReceiptShareModal';
 import type { ReceiptCardData } from '../../components/report/receiptCard';
 import { UnifiedExportSheet } from '../../components/report/UnifiedExportSheet';
@@ -503,15 +504,11 @@ export default function CashbookScreen() {
       </div>
 
       {readState === 'unreadable' ? (
-        <p className="qy-cash__error" role="alert" data-testid="cashbook-unreadable">
-          {S.unreadable}
-        </p>
+        <UnreadableBook what="دفتر الصندوق" testId="cashbook-unreadable" />
       ) : null}
 
       {ledgerFailed ? (
-        <p className="qy-cash__error" role="alert" data-testid="cashbook-ledger-unreadable">
-          {S.ledgerUnreadable}
-        </p>
+        <UnreadableBook what="دفتر الديون الذي يقرأه الصندوق" testId="cashbook-ledger-unreadable" />
       ) : null}
 
       {savedNotice !== null ? (
@@ -519,6 +516,22 @@ export default function CashbookScreen() {
           {savedNotice}
         </p>
       ) : null}
+
+      {/* A book with nothing in it says so, and offers the one thing there is to do: start the first movement. */}
+      {readState === 'unreadable' || ledgerFailed || heroSummary.count > 0 || feed.length > 0 ? null : (
+        <section className="qy-cash__invite" data-testid="cashbook-empty-invite">
+          <p className="qy-cash__invite-title">لا حركات في الصندوق بعد.</p>
+          <p className="qy-cash__invite-text">ابدأ بأول حركة: دخل وصل، أو مصروف خرج. تُحفظ في هذا الجهاز.</p>
+          <button
+            type="button"
+            className="qy-btn qy-btn--primary"
+            data-testid="cashbook-empty-start"
+            onClick={() => openComposer('INCOME')}
+          >
+            تسجيل أول حركة
+          </button>
+        </section>
+      )}
 
       {/* 3. Hero Balance Card (#6D28D9 -> #1E3A5F) */}
       {readState === 'unreadable' || ledgerFailed ? null : (

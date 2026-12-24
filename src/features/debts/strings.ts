@@ -34,6 +34,8 @@ export const S = {
   emptyLog: 'لا توجد تعديلات مسجّلة بعد.',
   damagedData:
     'بيانات الديون على هذا الجهاز غير مقروءة. لا تعرض الشاشة أرصدة، لأن الصفر هنا سيكون ادعاءً لا حقيقة. راجع النسخة الاحتياطية.',
+  bookUnreadable:
+    'تعذّرت قراءة دفتر الديون، فلن نكتب فوقه. أعد المحاولة أو استعد نسخة احتياطية أولًا؛ الحفظ الآن قد يضيّع سجلاتك.',
 
   customerTag: 'عميل',
   supplierTag: 'مورّد',
@@ -190,6 +192,7 @@ export type RefusalCode =
   | 'roleRequired'
   | 'partyMissing'
   | 'partyArchived'
+  | 'bookUnreadable'
   | 'entryMissing'
   | 'notReversible'
   | 'alreadyReversed'
@@ -229,5 +232,7 @@ export const REFUSALS: Record<RefusalCode, string> = {
   allocationNothing: 'لم تحدّد أي مبلغ لتوزيعه.',
   allocationWrongAccount: 'الدين والدفعة ليسا للشخص نفسه وبالعملة والجهة نفسها.',
   allocationMissing: 'هذا التوزيع غير موجود.',
+  bookUnreadable:
+    'تعذّرت قراءة دفتر الديون، فلن نكتب فوقه. أعد المحاولة أو استعد نسخة احتياطية أولًا؛ الحفظ الآن قد يضيّع سجلاتك.',
   phoneTooLong: 'رقم الهاتف أطول من ٣٢ محرفًا.',
 };

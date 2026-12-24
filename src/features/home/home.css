@@ -372,6 +372,13 @@ body:has(.qy-dash) .qy-nav {
   font-weight: 800;
   color: #1e3a5f;
   line-height: 1.2;
+  /* A nine-figure amount used to run 11px past the card's edge at 360. The card is the boundary, so the figure
+   * breaks inside it rather than leaving it: the type stays the size it is, and the whole number is still read,
+   * across two lines when it has to. Shortening it to "1.0B" would be a different number to the merchant. */
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .qy-dash__stat-cur {

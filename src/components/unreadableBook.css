@@ -1,0 +1,32 @@
+/* The unreadable-book state: one card, no figures, two things he can do about it. */
+.qy-unreadable {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: var(--qy-error-tint);
+  border: 1px solid var(--qy-error-border);
+  color: var(--qy-error-text);
+}
+
+.qy-unreadable__title {
+  margin: 0;
+  font-size: var(--qy-fs-section);
+  font-weight: var(--qy-fw-bold);
+  color: var(--qy-error-text);
+}
+
+.qy-unreadable__text {
+  margin: 0;
+  font-size: var(--qy-fs-body-sm);
+  line-height: var(--qy-lh-body);
+  color: var(--qy-error-text);
+}
+
+.qy-unreadable__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}

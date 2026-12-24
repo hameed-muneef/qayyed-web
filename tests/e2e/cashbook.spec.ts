@@ -1062,3 +1062,26 @@ test('a saved movement is on the screen the merchant lands on', async ({ page })
   await save('INCOME', '125.50', 'مبيعات');
   await save('EXPENSE', '40.25', 'بقالة');
 });
+
+/**
+ * A book nobody has written in yet must not be a screen of zeros with nothing to press: it says there are no
+ * movements, and the button it offers opens the entry sheet on the first one.
+ */
+test('a new book invites the first movement', async ({ page }) => {
+  await page.goto('/#/cashbook');
+
+  const invite = page.getByTestId('cashbook-empty-invite');
+  await expect(invite).toBeVisible();
+  await expect(invite).toContainText('لا حركات في الصندوق بعد');
+
+  await page.getByTestId('cashbook-empty-start').click();
+  // The invitation opens the sheet he needs, not a tool he then has to find.
+  await page.getByLabel('المبلغ').fill('75');
+  await page.getByPlaceholder('اختر أو اكتب التصنيف...').fill('مبيعات');
+  await page.getByRole('button', { name: 'حفظ الدخل' }).click();
+  await expect(page.getByTestId(/^cashbook-row-/).first()).toContainText('مبيعات');
+
+  // Once the book has a row, the invitation is gone.
+  await closeMovements(page);
+  await expect(page.getByTestId('cashbook-empty-invite')).toHaveCount(0);
+});

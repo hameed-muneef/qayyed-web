@@ -33,6 +33,18 @@ import { allocationsStore, auditStore, countersStore, entriesStore, partiesStore
 /** No accounts in this app yet: the book itself is the actor of every row. */
 export const ACTOR = 'local';
 
+/**
+ * The one guard every write shares: a book that could not be read is never written over.
+ *
+ * Reading returns the empty book, so a save on top of it would replace records we never managed to read with a
+ * single new row. That is the difference between an app that is annoying and one that destroys a merchant's
+ * records, so the refusal happens before any store is touched.
+ */
+function refuseIfUnreadable(): { ok: false; code: 'bookUnreadable' } | null {
+  const states = [partiesStore.readState(), entriesStore.readState(), allocationsStore.readState()];
+  return states.includes('unreadable') ? { ok: false, code: 'bookUnreadable' } : null;
+}
+
 async function prepareLog(
   action: string,
   entityType: string,
@@ -58,6 +70,8 @@ function commitLog(row: AuditRow): void {
 }
 
 export async function addParty(input: PartyInput): Promise<Outcome<Party>> {
+  const blocked = refuseIfUnreadable();
+  if (blocked !== null) return blocked;
   const parties = partiesStore.get();
   const valid = validateParty(input, parties);
   if (!valid.ok) return valid;
@@ -78,6 +92,8 @@ export async function addParty(input: PartyInput): Promise<Outcome<Party>> {
 }
 
 export async function updateParty(id: string, input: PartyInput): Promise<Outcome<Party>> {
+  const blocked = refuseIfUnreadable();
+  if (blocked !== null) return blocked;
   const parties = partiesStore.get();
   const existing = parties.find((party) => party.id === id);
   if (existing === undefined) return refuse('partyMissing');
@@ -99,6 +115,8 @@ export async function updateParty(id: string, input: PartyInput): Promise<Outcom
 
 /** Archive keeps the history and takes the party out of the pickers; restore puts it back. */
 export async function setPartyArchived(id: string, archived: boolean): Promise<Outcome<Party>> {
+  const blocked = refuseIfUnreadable();
+  if (blocked !== null) return blocked;
   const parties = partiesStore.get();
   const existing = parties.find((party) => party.id === id);
   if (existing === undefined) return refuse('partyMissing');
@@ -117,6 +135,8 @@ export async function setPartyArchived(id: string, archived: boolean): Promise<O
 }
 
 export async function addEntry(input: EntryInput, today: string = todayIso()): Promise<Outcome<LedgerEntry>> {
+  const blocked = refuseIfUnreadable();
+  if (blocked !== null) return blocked;
   const parties = partiesStore.get();
   const entries = entriesStore.get();
   const valid = validateEntry(input, parties, today);
@@ -177,6 +197,8 @@ export async function allocatePayment(
   requested: readonly AllocationRequest[],
   origin: Allocation['origin'] = 'manual',
 ): Promise<Outcome<readonly Allocation[]>> {
+  const blocked = refuseIfUnreadable();
+  if (blocked !== null) return blocked;
   const entries = entriesStore.get();
   const allocations = allocationsStore.get();
   const payment = entries.find((entry) => entry.id === paymentEntryId);
@@ -211,6 +233,8 @@ export async function allocatePayment(
 
 /** Take a placement back without touching the ledger: the allocation is voided, both amounts return. */
 export async function voidAllocation(id: string): Promise<Outcome<Allocation>> {
+  const blocked = refuseIfUnreadable();
+  if (blocked !== null) return blocked;
   const allocations = allocationsStore.get();
   const existing = allocations.find((allocation) => allocation.id === id);
   if (existing === undefined) return refuse('allocationMissing');
@@ -227,6 +251,8 @@ export async function voidAllocation(id: string): Promise<Outcome<Allocation>> {
  * balance moves back. A reversal is refused once the row is already cancelled, and never cancels a reversal.
  */
 export async function reverseEntry(entryId: string, reason: string): Promise<Outcome<LedgerEntry>> {
+  const blocked = refuseIfUnreadable();
+  if (blocked !== null) return blocked;
   const entries = entriesStore.get();
   const allocations = allocationsStore.get();
   const target = entries.find((entry) => entry.id === entryId);
