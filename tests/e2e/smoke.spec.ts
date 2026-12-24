@@ -1,12 +1,29 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 const NAV = ['الرئيسية', 'الصندوق', 'الميزانيات', 'الديون', 'الإعدادات'];
+
+/** A book that has been through the first run, so the shell opens on its home and not on the first-run flow. */
+const BOOK = {
+  name: 'بقالة النور',
+  country: 'EG',
+  createdAt: 1,
+  defaultCurrency: 'EGP',
+  fxBase: 'EGP',
+};
+
+async function openSetUpBook(page: Page, hash = '/'): Promise<void> {
+  await page.goto('/#/onboarding');
+  await page.evaluate((book) => {
+    localStorage.setItem('qy.settings.business', JSON.stringify({ v: 1, data: book }));
+  }, BOOK);
+  await page.goto(hash);
+}
 
 test('the shell loads in Arabic, right to left, with no page errors', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(String(error)));
 
-  await page.goto('/');
+  await openSetUpBook(page);
 
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
@@ -17,7 +34,7 @@ test('the shell loads in Arabic, right to left, with no page errors', async ({ p
 });
 
 test('every bottom-nav destination opens its screen', async ({ page }) => {
-  await page.goto('/');
+  await openSetUpBook(page);
   for (const label of NAV) {
     // The bottom nav's own label, not a home card that also leads to the same screen.
     await page.getByRole('link', { name: label, exact: true }).click();
@@ -26,7 +43,7 @@ test('every bottom-nav destination opens its screen', async ({ page }) => {
 });
 
 test('an unknown hash falls back to home instead of a blank screen', async ({ page }) => {
-  await page.goto('/#/not-a-route');
+  await openSetUpBook(page, '/#/not-a-route');
   await expect(page.getByRole('heading', { name: 'الرئيسية' }).first()).toBeVisible();
 });
 

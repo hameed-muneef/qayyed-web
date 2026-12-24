@@ -92,6 +92,16 @@ test('the lock covers the whole app, not only the settings screen', async ({ pag
   await page.getByTestId('settings-pin-save').click();
   await expect(page.getByTestId('settings-lock-state')).toContainText('القفل مفعّل');
 
+  // The lock covers the app a set-up install opens: a named book, so the screen behind it is the home.
+  await page.evaluate(() => {
+    localStorage.setItem(
+      'qy.settings.business',
+      JSON.stringify({
+        v: 1,
+        data: { name: 'بقالة النور', country: 'EG', createdAt: 1, defaultCurrency: 'EGP', fxBase: 'EGP' },
+      }),
+    );
+  });
   await page.goto('/#/');
   await page.reload();
   await expect(page.getByTestId('lock-gate')).toBeVisible();
