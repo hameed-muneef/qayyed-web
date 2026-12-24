@@ -308,3 +308,70 @@ test('no control sits on top of a card at 360 or 390', async ({ page }) => {
     expect(overlaps, 'no stat card sits under the entry buttons at ' + viewport.width).toEqual([]);
   }
 });
+
+/**
+ * The sign is gone from every amount, so the colour is what tells a merchant the net went the other way. This
+ * proves the dashboard actually marks it: the figure is coloured with the app's own negative colour, and it goes
+ * back to its ordinary colour when the net is positive again.
+ */
+test('a negative figure is marked, not just a smaller number', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await seedBook(page);
+  await expect(page.getByTestId('dashboard-stats-grid')).toBeVisible();
+
+  const read = () =>
+    page.evaluate(() => {
+      const hero = document.querySelector('[data-testid="dashboard-hero-balance"]');
+      const card = document.querySelector('[data-testid="stat-card-cashbook"] .qy-dash__stat-val');
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--qy-danger)';
+      document.body.appendChild(probe);
+      const danger = getComputedStyle(probe).color;
+      probe.remove();
+      const tint = document.createElement('span');
+      tint.style.color = 'var(--qy-error-tint)';
+      document.body.appendChild(tint);
+      const errorTint = getComputedStyle(tint).color;
+      tint.remove();
+      const heroNum = hero === null ? null : hero.querySelector('.qy-dash__num');
+      return {
+        heroNegative: hero?.getAttribute('data-negative') === 'true',
+        heroColor: heroNum === null ? '' : getComputedStyle(heroNum).color,
+        cardNegative: card?.getAttribute('data-negative') === 'true',
+        cardColor: card === null ? '' : getComputedStyle(card).color,
+        danger,
+        errorTint,
+      };
+    });
+
+  const positive = await read();
+  expect(positive.cardNegative).toBe(false);
+
+  // One expense and no income: the net is negative, and both the hero and the card say so in colour.
+  await page.getByTestId('quick-btn-expense').click();
+  await page.getByLabel('المبلغ').fill('500');
+  await page.getByPlaceholder('اختر أو اكتب التصنيف...').fill('بقالة');
+  await page.getByRole('button', { name: 'حفظ المصروف' }).click();
+  await expect(page.getByTestId('dashboard-stats-grid')).toBeVisible();
+
+  const negative = await read();
+  expect(negative.cardNegative).toBe(true);
+  expect(negative.heroNegative).toBe(true);
+  // The card sits on white, so it takes the app's danger colour itself.
+  expect(negative.cardColor).toBe(negative.danger);
+  // The hero is a deep gradient, where that red is unreadable: it takes the app's error tint instead.
+  expect(negative.heroColor).toBe(negative.errorTint);
+  expect(negative.cardColor).not.toBe(positive.cardColor);
+  expect(negative.heroColor).not.toBe(positive.heroColor);
+
+  // An income that outweighs it puts the net back in the black, and the colour comes back with it.
+  await page.getByTestId('quick-btn-income').click();
+  await page.getByLabel('المبلغ').fill('900');
+  await page.getByPlaceholder('اختر أو اكتب التصنيف...').fill('مبيعات');
+  await page.getByRole('button', { name: 'حفظ الدخل' }).click();
+  await expect(page.getByTestId('dashboard-stats-grid')).toBeVisible();
+
+  const back = await read();
+  expect(back.cardNegative).toBe(false);
+  expect(back.cardColor).toBe(positive.cardColor);
+});

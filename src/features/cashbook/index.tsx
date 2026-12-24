@@ -547,7 +547,7 @@ export default function CashbookScreen() {
           </div>
 
           <div className="qy-cash__hero-center">
-            <p className="qy-cash__hero-net">
+            <p className="qy-cash__hero-net" data-negative={heroSummary.netMinor < 0}>
               <bdi
                 className="qy-cash__amount-text"
                 dir="ltr"

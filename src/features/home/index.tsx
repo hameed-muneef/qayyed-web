@@ -610,7 +610,11 @@ export default function HomeScreen() {
             </div>
 
             <div className="qy-dash__hero-value-wrap">
-              <p className="qy-dash__hero-value" data-testid="dashboard-hero-balance">
+              <p
+                className="qy-dash__hero-value"
+                data-negative={cashTotals.netMinor < 0}
+                data-testid="dashboard-hero-balance"
+              >
                 <bdi className="qy-dash__num">{fmt(cashTotals.netMinor)}</bdi>
               </p>
               <span className="qy-dash__hero-currency">{curName}</span>
@@ -639,7 +643,7 @@ export default function HomeScreen() {
                 <span className="qy-dash__stat-title">الصندوق</span>
                 <Wallet size={17} className="qy-dash__stat-ico" aria-hidden="true" />
               </span>
-              <strong className="qy-dash__stat-val">
+              <strong className="qy-dash__stat-val" data-negative={cashTotals.netMinor < 0}>
                 <bdi className="qy-dash__num">{fmt(cashTotals.netMinor)}</bdi>
               </strong>
               <span className="qy-dash__stat-cur">{curName}</span>
@@ -664,7 +668,7 @@ export default function HomeScreen() {
                 </span>
                 <PieChart size={17} className="qy-dash__stat-ico" aria-hidden="true" />
               </span>
-              <strong className="qy-dash__stat-val">
+              <strong className="qy-dash__stat-val" data-negative={budgetSummary.remainingMinor < 0}>
                 <bdi className="qy-dash__num">{fmt(budgetSummary.remainingMinor)}</bdi>
               </strong>
               <span className="qy-dash__stat-cur">{curName}</span>
@@ -685,7 +689,7 @@ export default function HomeScreen() {
                   <span>ديون لك</span>
                 </span>
               </span>
-              <strong className="qy-dash__stat-val">
+              <strong className="qy-dash__stat-val" data-negative={receivableTotal < 0}>
                 <bdi className="qy-dash__num">{fmt(receivableTotal)}</bdi>
               </strong>
               <span className="qy-dash__stat-cur">{curName}</span>
@@ -706,7 +710,7 @@ export default function HomeScreen() {
                   <span>ديون عليك</span>
                 </span>
               </span>
-              <strong className="qy-dash__stat-val">
+              <strong className="qy-dash__stat-val" data-negative={payableTotal < 0}>
                 <bdi className="qy-dash__num">{fmt(payableTotal)}</bdi>
               </strong>
               <span className="qy-dash__stat-cur">{curName}</span>
@@ -732,7 +736,10 @@ export default function HomeScreen() {
                 </span>
                 <TrendingUp size={16} className="qy-dash__stat-ico" aria-hidden="true" />
               </span>
-              <strong className="qy-dash__stat-val">
+              <strong
+                className="qy-dash__stat-val"
+                data-negative={cashflowForecast.projectedBalanceMinor < 0}
+              >
                 <bdi className="qy-dash__num">{fmt(cashflowForecast.projectedBalanceMinor)}</bdi>
               </strong>
               <span className="qy-dash__stat-cur">

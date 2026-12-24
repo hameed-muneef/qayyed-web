@@ -350,8 +350,12 @@ function DebtsList({
             <div className="qy-debts__hero-top">
               <div className="qy-debts__hero-main">
                 <span className="qy-debts__hero-label">صافي الديون ({curFullName})</span>
-                <p className="qy-debts__hero-net" data-testid="debts-hero-net">
-                  {/* No sign: the net is a figure, and the screen's own colour carries the direction. */}
+                <p
+                  className="qy-debts__hero-net"
+                  data-negative={kpi.netMinor < 0}
+                  data-testid="debts-hero-net"
+                >
+                  {/* No sign: the net is a figure, and the colour of this card carries the direction. */}
                   {fmt(kpi.netMinor)}
                 </p>
                 <span className="qy-debts__hero-cur">
