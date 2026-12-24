@@ -49,7 +49,11 @@ type View =
 
 const MASK = '•••••';
 
-const BUSINESS_FILTERS: readonly { readonly id: Filter; readonly label: string; readonly danger?: boolean }[] = [
+const BUSINESS_FILTERS: readonly {
+  readonly id: Filter;
+  readonly label: string;
+  readonly danger?: boolean;
+}[] = [
   { id: 'all', label: S.filters.all },
   { id: 'customers', label: S.filters.customers },
   { id: 'suppliers', label: S.filters.suppliers },
@@ -58,7 +62,11 @@ const BUSINESS_FILTERS: readonly { readonly id: Filter; readonly label: string; 
   { id: 'archived', label: S.filters.archived },
 ];
 
-const PERSONAL_FILTERS: readonly { readonly id: Filter; readonly label: string; readonly danger?: boolean }[] = [
+const PERSONAL_FILTERS: readonly {
+  readonly id: Filter;
+  readonly label: string;
+  readonly danger?: boolean;
+}[] = [
   { id: 'all', label: S.filters.all },
   { id: 'withBalance', label: 'لديه رصيد' },
   { id: 'overdue', label: 'متأخر', danger: true },
@@ -227,10 +235,7 @@ function DebtsList({
 
   const activeFilters = mode === 'personal' ? PERSONAL_FILTERS : BUSINESS_FILTERS;
 
-  const activePartiesCount = useMemo(
-    () => parties.filter((p) => p.archivedAt === null).length,
-    [parties],
-  );
+  const activePartiesCount = useMemo(() => parties.filter((p) => p.archivedAt === null).length, [parties]);
 
   const visible = useMemo(() => {
     const archived = filter === 'archived';
@@ -458,7 +463,11 @@ function DebtsList({
       <div className="qy-debts__tabs" role="tablist" aria-label={S.title}>
         {(
           [
-            { id: 'parties', label: mode === 'personal' ? 'الأشخاص' : S.tabs.parties, count: activePartiesCount },
+            {
+              id: 'parties',
+              label: mode === 'personal' ? 'الأشخاص' : S.tabs.parties,
+              count: activePartiesCount,
+            },
             { id: 'open', label: 'المفتوحة', count: debts.length },
             { id: 'installments', label: 'الأقساط', count: kpi.unpaidInstCount },
             { id: 'log', label: S.tabs.log, count: null },
@@ -582,11 +591,7 @@ function DebtsList({
 
                 return (
                   <div key={party.id} className="qy-debts__row" data-testid="party-row">
-                    <button
-                      type="button"
-                      className="qy-debts__row-hit"
-                      onClick={() => onOpenParty(party.id)}
-                    >
+                    <button type="button" className="qy-debts__row-hit" onClick={() => onOpenParty(party.id)}>
                       <span className={`qy-debts__avatar ${avatarTone}`} aria-hidden="true">
                         {initialsOf(party.name)}
                       </span>
@@ -808,11 +813,7 @@ function OpenDebtsView({
                 : null;
 
             const sideLabel = debt.entry.side === 'RECEIVABLE' ? 'دين لك' : 'دين عليك';
-            const metaParts = [
-              sideLabel,
-              formatDay(debt.entry.entryDate),
-              `${debt.ageDays} ${S.ageDays}`,
-            ];
+            const metaParts = [sideLabel, formatDay(debt.entry.entryDate), `${debt.ageDays} ${S.ageDays}`];
             if (debt.entry.dueDate !== null) {
               metaParts.push(`${S.dueOn} ${formatDay(debt.entry.dueDate)}`);
             }
@@ -846,9 +847,7 @@ function OpenDebtsView({
                     <span className="qy-debts__name">{partyName}</span>
                     <span className="qy-debts__meta">
                       {metaParts.join(' · ')}
-                      {debt.overdue ? (
-                        <span className="qy-debts__meta-alert"> · {S.overdue}</span>
-                      ) : null}
+                      {debt.overdue ? <span className="qy-debts__meta-alert"> · {S.overdue}</span> : null}
                     </span>
                   </span>
                 </button>
@@ -974,11 +973,7 @@ function AllInstallmentsView({
 
             return (
               <div key={inst.id} className="qy-debts__row">
-                <button
-                  type="button"
-                  className="qy-debts__row-hit"
-                  onClick={() => onOpenParty(inst.partyId)}
-                >
+                <button type="button" className="qy-debts__row-hit" onClick={() => onOpenParty(inst.partyId)}>
                   <span
                     className={`qy-debts__avatar ${
                       inst.paidAtIso !== null
@@ -994,8 +989,8 @@ function AllInstallmentsView({
                   <span className="qy-debts__rowmain">
                     <span className="qy-debts__name">{partyName}</span>
                     <span className="qy-debts__meta">
-                      قسط {inst.index} من {inst.totalCount} · {inst.side === 'RECEIVABLE' ? 'تحصيل' : 'سداد'} ·{' '}
-                      {formatDay(inst.dueDateIso)}
+                      قسط {inst.index} من {inst.totalCount} · {inst.side === 'RECEIVABLE' ? 'تحصيل' : 'سداد'}{' '}
+                      · {formatDay(inst.dueDateIso)}
                       {isLate ? <span className="qy-debts__meta-alert"> · متأخر</span> : null}
                       {inst.paidAtIso !== null ? ` · سُدّد في ${formatDay(inst.paidAtIso)}` : ''}
                     </span>
@@ -1052,7 +1047,15 @@ function LogView() {
   return (
     <div className="qy-debts__toolbar">
       <div className="qy-debts__list-card" style={{ padding: '14px' }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+          }}
+        >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <strong style={{ fontSize: '0.9rem', color: '#1e3a5f' }}>سجل القيود وسلامة السلسلة</strong>
             <span className="qy-debts__meta">{S.logHint}</span>
@@ -1152,12 +1155,7 @@ function AddPartyForm({
     >
       <div className="qy-debts__sheethead">
         <h3>{mode === 'personal' ? 'إضافة شخص' : S.addParty}</h3>
-        <button
-          type="button"
-          className="qy-debts__icon-btn"
-          aria-label="إغلاق"
-          onClick={onClose}
-        >
+        <button type="button" className="qy-debts__icon-btn" aria-label="إغلاق" onClick={onClose}>
           <X size={17} aria-hidden="true" />
         </button>
       </div>
@@ -1170,12 +1168,7 @@ function AddPartyForm({
 
       <label className="qy-debts__field">
         <span className="qy-label">{S.name}</span>
-        <input
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          autoComplete="off"
-          autoFocus
-        />
+        <input value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" autoFocus />
       </label>
 
       <label className="qy-debts__field">

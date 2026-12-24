@@ -257,7 +257,16 @@ export default function AuditAndTrashScreen() {
                     }}
                   >
                     <div className="qy-row">
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 800, color: '#1e3a5f', fontSize: '0.86rem' }}>
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          fontWeight: 800,
+                          color: '#1e3a5f',
+                          fontSize: '0.86rem',
+                        }}
+                      >
                         <span
                           style={{
                             width: 7,
@@ -349,8 +358,20 @@ export default function AuditAndTrashScreen() {
                     }}
                   >
                     <div className="qy-row">
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 800, color: '#1e3a5f', fontSize: '0.86rem' }}>
-                        <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#ef4444' }} aria-hidden="true" />
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          fontWeight: 800,
+                          color: '#1e3a5f',
+                          fontSize: '0.86rem',
+                        }}
+                      >
+                        <span
+                          style={{ width: 7, height: 7, borderRadius: '50%', background: '#ef4444' }}
+                          aria-hidden="true"
+                        />
                         <span>حركة صندوق ملغاة · {row.category}</span>
                       </span>
                       <strong style={{ color: '#1e3a5f', fontVariantNumeric: 'tabular-nums' }} dir="ltr">
@@ -359,9 +380,7 @@ export default function AuditAndTrashScreen() {
                     </div>
                     <div className="qy-row" style={{ fontSize: '0.75rem', color: '#64748b' }}>
                       <span>تاريخ الحركة: {formatDay(row.dateIso)}</span>
-                      <span>
-                        أُلغيت: {row.cancelledAt !== null ? formatDateTimeAr(row.cancelledAt) : '—'}
-                      </span>
+                      <span>أُلغيت: {row.cancelledAt !== null ? formatDateTimeAr(row.cancelledAt) : '—'}</span>
                     </div>
                     {row.note ? (
                       <p style={{ margin: 0, fontSize: '0.78rem', color: '#475569' }}>{row.note}</p>
@@ -384,10 +403,23 @@ export default function AuditAndTrashScreen() {
                     }}
                   >
                     <div className="qy-row">
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 800, color: '#1e3a5f', fontSize: '0.86rem' }}>
-                        <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#ef4444' }} aria-hidden="true" />
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          fontWeight: 800,
+                          color: '#1e3a5f',
+                          fontSize: '0.86rem',
+                        }}
+                      >
+                        <span
+                          style={{ width: 7, height: 7, borderRadius: '50%', background: '#ef4444' }}
+                          aria-hidden="true"
+                        />
                         <span>
-                          قيد {original.type === 'PAYMENT' ? 'سداد' : 'دين'} معكوس ({original.reference}) · {partyName}
+                          قيد {original.type === 'PAYMENT' ? 'سداد' : 'دين'} معكوس ({original.reference}) ·{' '}
+                          {partyName}
                         </span>
                       </span>
                       <strong style={{ color: '#1e3a5f', fontVariantNumeric: 'tabular-nums' }} dir="ltr">

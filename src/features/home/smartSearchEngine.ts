@@ -15,13 +15,7 @@
  * Never sums across different currencies.
  */
 
-import {
-  addAmounts,
-  formatIn,
-  minor,
-  parseAmountIn,
-  type Minor,
-} from '../../domain/money';
+import { addAmounts, formatIn, minor, parseAmountIn, type Minor } from '../../domain/money';
 import type { Budget, CashItem, LedgerEntry, Party } from '../../domain/types';
 import { addDays, monthPeriod } from '../../lib/dates';
 import type { CustomReminder } from '../../lib/reminders';
@@ -36,14 +30,7 @@ export type SmartSearchFlow = 'all' | 'INCOME' | 'EXPENSE' | 'RECEIVABLE' | 'PAY
 export type SmartSearchSort = 'newest' | 'amountDesc' | 'amountAsc';
 
 export type SmartHitEntity =
-  | 'cash'
-  | 'debt'
-  | 'party'
-  | 'budget'
-  | 'installment'
-  | 'exchange'
-  | 'recurring'
-  | 'reminder';
+  'cash' | 'debt' | 'party' | 'budget' | 'installment' | 'exchange' | 'recurring' | 'reminder';
 
 export interface SmartSearchQuery {
   readonly query: string;
@@ -242,7 +229,11 @@ function matchesAmountRange(
   return true;
 }
 
-function matchesNeedle(needle: string, numericNeedle: string, fields: readonly (string | null | undefined)[]): boolean {
+function matchesNeedle(
+  needle: string,
+  numericNeedle: string,
+  fields: readonly (string | null | undefined)[],
+): boolean {
   if (needle === '') return true;
   for (const field of fields) {
     if (field === null || field === undefined || field === '') continue;
@@ -304,7 +295,9 @@ export function executeSmartSearch(
     if (query.currency !== '' && item.currency !== query.currency) continue;
     if (query.category !== '' && item.category !== query.category) continue;
     if (query.flow !== 'all' && query.flow !== item.kind) continue;
-    if (!matchesTimeframe(query.timeframe, item.dateIso, false, data.today, weekStart, month.start, month.end)) {
+    if (
+      !matchesTimeframe(query.timeframe, item.dateIso, false, data.today, weekStart, month.start, month.end)
+    ) {
       continue;
     }
     if (!matchesAmountRange(item.amountMinor, item.currency, query.minAmountText, query.maxAmountText)) {
@@ -364,7 +357,17 @@ export function executeSmartSearch(
       const isLate = openRow !== undefined && openRow.overdue;
       const effectiveAmount = openRow !== undefined ? openRow.remaining : entry.amountMinor;
 
-      if (!matchesTimeframe(query.timeframe, entry.entryDate, isLate, data.today, weekStart, month.start, month.end)) {
+      if (
+        !matchesTimeframe(
+          query.timeframe,
+          entry.entryDate,
+          isLate,
+          data.today,
+          weekStart,
+          month.start,
+          month.end,
+        )
+      ) {
         continue;
       }
       if (!matchesAmountRange(effectiveAmount, entry.currency, query.minAmountText, query.maxAmountText)) {
@@ -547,10 +550,7 @@ export function executeSmartSearch(
       ) {
         continue;
       }
-      if (
-        query.timeframe === 'week' &&
-        (budget.period.end < weekStart || budget.period.start > data.today)
-      ) {
+      if (query.timeframe === 'week' && (budget.period.end < weekStart || budget.period.start > data.today)) {
         continue;
       }
       if (
@@ -701,17 +701,17 @@ export function executeSmartSearch(
   if (query.category === '' && query.flow === 'all') {
     for (const ex of data.exchanges) {
       if (ex.cancelled) continue;
+      if (query.currency !== '' && ex.fromCurrency !== query.currency && ex.toCurrency !== query.currency) {
+        continue;
+      }
       if (
-        query.currency !== '' &&
-        ex.fromCurrency !== query.currency &&
-        ex.toCurrency !== query.currency
+        !matchesTimeframe(query.timeframe, ex.dateIso, false, data.today, weekStart, month.start, month.end)
       ) {
         continue;
       }
-      if (!matchesTimeframe(query.timeframe, ex.dateIso, false, data.today, weekStart, month.start, month.end)) {
-        continue;
-      }
-      if (!matchesAmountRange(ex.fromAmountMinor, ex.fromCurrency, query.minAmountText, query.maxAmountText)) {
+      if (
+        !matchesAmountRange(ex.fromAmountMinor, ex.fromCurrency, query.minAmountText, query.maxAmountText)
+      ) {
         continue;
       }
 
@@ -776,15 +776,7 @@ export function executeSmartSearch(
 
     const formatted = formatIn(tpl.currency, tpl.amountMinor);
     const freqWord = tpl.frequency === 'weekly' ? 'أسبوعي' : 'شهري';
-    if (
-      !matchesNeedle(needle, numericNeedle, [
-        tpl.label,
-        tpl.category,
-        'متكرر',
-        freqWord,
-        formatted,
-      ])
-    ) {
+    if (!matchesNeedle(needle, numericNeedle, [tpl.label, tpl.category, 'متكرر', freqWord, formatted])) {
       continue;
     }
 
@@ -836,24 +828,12 @@ export function executeSmartSearch(
       ) {
         continue;
       }
-      const repeatWord =
-        rem.repeat === 'monthly' ? 'شهري' : rem.repeat === 'weekly' ? 'أسبوعي' : 'مرة واحدة';
-      if (
-        !matchesNeedle(needle, numericNeedle, [
-          rem.title,
-          rem.note,
-          'تذكير',
-          repeatWord,
-          rem.dueDateIso,
-        ])
-      ) {
+      const repeatWord = rem.repeat === 'monthly' ? 'شهري' : rem.repeat === 'weekly' ? 'أسبوعي' : 'مرة واحدة';
+      if (!matchesNeedle(needle, numericNeedle, [rem.title, rem.note, 'تذكير', repeatWord, rem.dueDateIso])) {
         continue;
       }
 
-      const meta: string[] = [
-        isDone ? 'مكتمل' : isLate ? 'تذكير متأخر' : 'تذكير نشط',
-        repeatWord,
-      ];
+      const meta: string[] = [isDone ? 'مكتمل' : isLate ? 'تذكير متأخر' : 'تذكير نشط', repeatWord];
       if (rem.note !== null && rem.note.trim() !== '') meta.push(rem.note.trim());
       meta.push(rem.dueDateIso);
 
@@ -890,8 +870,7 @@ export function executeSmartSearch(
   }
 
   // Filter by selected scope
-  const scoped =
-    query.scope === 'all' ? allHits : allHits.filter((h) => h.scope === query.scope);
+  const scoped = query.scope === 'all' ? allHits : allHits.filter((h) => h.scope === query.scope);
 
   // Sort results
   const sorted = scoped.slice().sort((a, b) => {

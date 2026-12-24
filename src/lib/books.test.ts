@@ -36,7 +36,10 @@ describe('multi-book storage & registry', () => {
     notesStore.set(['business-note']);
     expect(notesStore.get()).toEqual(['business-note']);
 
-    const created = createBook({ name: 'مصروفي الشخصي', mode: 'personal', country: 'SA', currency: 'SAR' }, 1000);
+    const created = createBook(
+      { name: 'مصروفي الشخصي', mode: 'personal', country: 'SA', currency: 'SAR' },
+      1000,
+    );
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 

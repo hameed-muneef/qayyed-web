@@ -9,14 +9,8 @@
 import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
 import { formatIn, minor } from '../../domain/money';
-import type {
-  ClosureIntelligenceDocument,
-  ClosureIntelligenceSection,
-} from './closureIntelligenceData';
-import type {
-  DebtsIntelligenceDocument,
-  DebtsIntelligenceSection,
-} from './debtsIntelligenceData';
+import type { ClosureIntelligenceDocument, ClosureIntelligenceSection } from './closureIntelligenceData';
+import type { DebtsIntelligenceDocument, DebtsIntelligenceSection } from './debtsIntelligenceData';
 import { loadPdfAssets, tokenizeRtlPdfLine, type CachedAssets } from './unifiedPdf';
 import type { IndicatorTone } from './unifiedReportData';
 
@@ -287,11 +281,7 @@ class IntelligencePdfBase {
     this.y += 10;
   }
 
-  protected drawHeaderBanner(
-    reportTitle: string,
-    entityName: string,
-    metaLines: readonly string[],
-  ): void {
+  protected drawHeaderBanner(reportTitle: string, entityName: string, metaLines: readonly string[]): void {
     const bannerH = 82;
     const steps = 40;
     const sliceW = this.pageW / steps;
@@ -339,7 +329,10 @@ class IntelligencePdfBase {
     this.y = bannerH + 16;
   }
 
-  protected drawInsightsCard(title: string, insights: readonly { readonly tone: IndicatorTone; readonly text: string }[]): void {
+  protected drawInsightsCard(
+    title: string,
+    insights: readonly { readonly tone: IndicatorTone; readonly text: string }[],
+  ): void {
     if (insights.length === 0) return;
     this.drawSectionHeading(title, PALETTE.purple);
 
@@ -519,7 +512,10 @@ class DebtsIntelligencePdfWriter extends IntelligencePdfBase {
 
       // Delta / Status pill
       const badge = kpi.badge;
-      const badgeW = Math.min(cardW - 12, this.measureRtl(badge.text, 7.2, 'bold') + (badge.arrow === 'flat' ? 16 : 24));
+      const badgeW = Math.min(
+        cardW - 12,
+        this.measureRtl(badge.text, 7.2, 'bold') + (badge.arrow === 'flat' ? 16 : 24),
+      );
       const badgeH = 13.5;
       const badgeX = cx - badgeW / 2;
       const badgeY = topY + 39;
@@ -547,7 +543,14 @@ class DebtsIntelligencePdfWriter extends IntelligencePdfBase {
       this.stroke(PALETTE.border);
       this.doc.setLineWidth(0.75);
       this.doc.roundedRect(this.margin, this.y, this.usableW, boxH, 8, 8, 'FD');
-      this.drawRtlCentered(section.emptyTrendMessage, this.pageW / 2, this.y + 25, 9, PALETTE.slate700, 'bold');
+      this.drawRtlCentered(
+        section.emptyTrendMessage,
+        this.pageW / 2,
+        this.y + 25,
+        9,
+        PALETTE.slate700,
+        'bold',
+      );
       this.y += boxH + 12;
       return;
     }
@@ -567,7 +570,14 @@ class DebtsIntelligencePdfWriter extends IntelligencePdfBase {
     this.doc.roundedRect(this.margin + 72, boxTop + 9, 7, 7, 1.5, 1.5, 'F');
     this.drawRtl('تحصيل فعلي', this.margin + 124, boxTop + 15.5, 7.6, PALETTE.purple, 'bold');
 
-    this.drawRtl('مقارنة شهرية بالعملة المختارة', this.rightEdge - 10, boxTop + 15.5, 8, PALETTE.slate700, 'bold');
+    this.drawRtl(
+      'مقارنة شهرية بالعملة المختارة',
+      this.rightEdge - 10,
+      boxTop + 15.5,
+      8,
+      PALETTE.slate700,
+      'bold',
+    );
 
     const chartLeft = this.margin + 46;
     const chartRight = this.rightEdge - 14;
@@ -649,14 +659,41 @@ class DebtsIntelligencePdfWriter extends IntelligencePdfBase {
     // 4-Row Compact Aging Table
     const tblTop = barY + barH + 8;
     const rowH = 16.5;
-    const colSplits = [this.margin + 12, this.margin + 130, this.margin + 250, this.margin + 360, this.rightEdge - 12];
+    const colSplits = [
+      this.margin + 12,
+      this.margin + 130,
+      this.margin + 250,
+      this.margin + 360,
+      this.rightEdge - 12,
+    ];
 
     // Mini header
     this.fill(PALETTE.headBg);
     this.doc.rect(this.margin + 12, tblTop, barW, 15, 'F');
-    this.drawRtlCentered('النسبة', (colSplits[0]! + colSplits[1]!) / 2, tblTop + 10.5, 7.4, PALETTE.navy, 'bold');
-    this.drawRtlCentered('المبلغ', (colSplits[1]! + colSplits[2]!) / 2, tblTop + 10.5, 7.4, PALETTE.navy, 'bold');
-    this.drawRtlCentered('عدد الذمم', (colSplits[2]! + colSplits[3]!) / 2, tblTop + 10.5, 7.4, PALETTE.navy, 'bold');
+    this.drawRtlCentered(
+      'النسبة',
+      (colSplits[0]! + colSplits[1]!) / 2,
+      tblTop + 10.5,
+      7.4,
+      PALETTE.navy,
+      'bold',
+    );
+    this.drawRtlCentered(
+      'المبلغ',
+      (colSplits[1]! + colSplits[2]!) / 2,
+      tblTop + 10.5,
+      7.4,
+      PALETTE.navy,
+      'bold',
+    );
+    this.drawRtlCentered(
+      'عدد الذمم',
+      (colSplits[2]! + colSplits[3]!) / 2,
+      tblTop + 10.5,
+      7.4,
+      PALETTE.navy,
+      'bold',
+    );
     this.drawRtl('الشريحة والحالة', colSplits[4]! - 6, tblTop + 10.5, 7.4, PALETTE.navy, 'bold');
 
     section.agingBands.forEach((band, idx) => {
@@ -667,9 +704,30 @@ class DebtsIntelligencePdfWriter extends IntelligencePdfBase {
         this.doc.line(this.margin + 12, ry, this.rightEdge - 12, ry);
       }
       const midY = ry + 11.5;
-      this.drawRtlCentered(band.percentText, (colSplits[0]! + colSplits[1]!) / 2, midY, 7.8, PALETTE.slate700, 'bold');
-      this.drawRtlCentered(`${band.amountText} ${section.currencyName}`, (colSplits[1]! + colSplits[2]!) / 2, midY, 7.8, PALETTE.navy, 'bold');
-      this.drawRtlCentered(String(band.count), (colSplits[2]! + colSplits[3]!) / 2, midY, 7.8, PALETTE.slate700, 'normal');
+      this.drawRtlCentered(
+        band.percentText,
+        (colSplits[0]! + colSplits[1]!) / 2,
+        midY,
+        7.8,
+        PALETTE.slate700,
+        'bold',
+      );
+      this.drawRtlCentered(
+        `${band.amountText} ${section.currencyName}`,
+        (colSplits[1]! + colSplits[2]!) / 2,
+        midY,
+        7.8,
+        PALETTE.navy,
+        'bold',
+      );
+      this.drawRtlCentered(
+        String(band.count),
+        (colSplits[2]! + colSplits[3]!) / 2,
+        midY,
+        7.8,
+        PALETTE.slate700,
+        'normal',
+      );
 
       this.drawDot(colSplits[4]! - 8, midY - 2.6, 2.5, toneDotRgb(band.tone));
       this.drawRtl(band.fullLabel, colSplits[4]! - 15, midY, 7.8, PALETTE.ink, 'bold');
@@ -687,7 +745,14 @@ class DebtsIntelligencePdfWriter extends IntelligencePdfBase {
       this.stroke(PALETTE.border);
       this.doc.setLineWidth(0.7);
       this.doc.roundedRect(this.margin, this.y, this.usableW, h, 8, 8, 'FD');
-      this.drawRtlCentered('لا توجد ذمم مفتوحة تتطلب متابعة حالياً.', this.pageW / 2, this.y + 20, 8.6, PALETTE.muted, 'normal');
+      this.drawRtlCentered(
+        'لا توجد ذمم مفتوحة تتطلب متابعة حالياً.',
+        this.pageW / 2,
+        this.y + 20,
+        8.6,
+        PALETTE.muted,
+        'normal',
+      );
       this.y += h + 12;
       return;
     }
@@ -808,7 +873,10 @@ class ClosureIntelligencePdfWriter extends IntelligencePdfBase {
       this.drawRtlCentered(mainLine, cx, topY + 32, mainSize, PALETTE.navy, 'bold');
 
       const badge = kpi.badge;
-      const badgeW = Math.min(cardW - 10, this.measureRtl(badge.text, 7.1, 'bold') + (badge.arrow === 'flat' ? 16 : 24));
+      const badgeW = Math.min(
+        cardW - 10,
+        this.measureRtl(badge.text, 7.1, 'bold') + (badge.arrow === 'flat' ? 16 : 24),
+      );
       const badgeH = 14;
       const badgeX = cx - badgeW / 2;
       const badgeY = topY + 40;
@@ -843,7 +911,14 @@ class ClosureIntelligencePdfWriter extends IntelligencePdfBase {
     this.doc.roundedRect(rightX, topY, halfW, cardH, 8, 8, 'FD');
 
     this.drawDot(rightX + halfW - 12, topY + 15, 2.5, PALETTE.purple);
-    this.drawRtl('مقارنة بمتوسط الإغلاقات السابقة', rightX + halfW - 20, topY + 18, 8.8, PALETTE.navy, 'bold');
+    this.drawRtl(
+      'مقارنة بمتوسط الإغلاقات السابقة',
+      rightX + halfW - 20,
+      topY + 18,
+      8.8,
+      PALETTE.navy,
+      'bold',
+    );
 
     const cmp = section.comparison;
     if (!cmp.hasComparison) {
@@ -898,8 +973,20 @@ class ClosureIntelligencePdfWriter extends IntelligencePdfBase {
       }
 
       const groups = [
-        { label: 'المبيعات', cur: Number(cmp.currentSalesMinor), avg: Number(cmp.avgSalesMinor), delta: cmp.salesDeltaText, tone: cmp.salesDeltaTone },
-        { label: 'المصروفات', cur: Number(cmp.currentExpenseMinor), avg: Number(cmp.avgExpenseMinor), delta: cmp.expenseDeltaText, tone: cmp.expenseDeltaTone },
+        {
+          label: 'المبيعات',
+          cur: Number(cmp.currentSalesMinor),
+          avg: Number(cmp.avgSalesMinor),
+          delta: cmp.salesDeltaText,
+          tone: cmp.salesDeltaTone,
+        },
+        {
+          label: 'المصروفات',
+          cur: Number(cmp.currentExpenseMinor),
+          avg: Number(cmp.avgExpenseMinor),
+          delta: cmp.expenseDeltaText,
+          tone: cmp.expenseDeltaTone,
+        },
       ];
       const slotW = (cRight - cLeft) / 2;
       const barW = 18;
@@ -925,7 +1012,14 @@ class ClosureIntelligencePdfWriter extends IntelligencePdfBase {
     this.doc.roundedRect(leftX, topY, halfW, cardH, 8, 8, 'FD');
 
     this.drawDot(leftX + halfW - 12, topY + 15, 2.5, PALETTE.navy);
-    this.drawRtl('توزيع السيولة بين المحافظ والصناديق', leftX + halfW - 20, topY + 18, 8.8, PALETTE.navy, 'bold');
+    this.drawRtl(
+      'توزيع السيولة بين المحافظ والصناديق',
+      leftX + halfW - 20,
+      topY + 18,
+      8.8,
+      PALETTE.navy,
+      'bold',
+    );
     this.drawRtl(
       `الإجمالي: ${section.totalLiquidityText} ${section.currencyName}`,
       leftX + halfW - 12,
@@ -959,14 +1053,7 @@ class ClosureIntelligencePdfWriter extends IntelligencePdfBase {
       const rgb = hexToRgb(ch.colorHex);
       this.drawDot(leftX + halfW - 14, chY - 3, 3, rgb);
       this.drawRtl(ch.label, leftX + halfW - 22, chY, 8, PALETTE.ink, 'bold');
-      this.drawRtl(
-        `${ch.amountText} (${ch.percentText})`,
-        leftX + 94,
-        chY,
-        7.8,
-        PALETTE.navy,
-        'bold',
-      );
+      this.drawRtl(`${ch.amountText} (${ch.percentText})`, leftX + 94, chY, 7.8, PALETTE.navy, 'bold');
 
       // Individual mini bar
       const trackY = chY + 5;
@@ -1004,25 +1091,37 @@ class ClosureIntelligencePdfWriter extends IntelligencePdfBase {
 
     this.drawDot(this.rightEdge - 14, topY + 16, 3.2, toneDotRgb(vb.tone));
     this.drawRtl(vb.headline, this.rightEdge - 24, topY + 19, 9.4, toneTextRgb(vb.tone), 'bold');
-    this.drawRtl(vb.reasonNote, this.rightEdge - 14, topY + 34, 8, PALETTE.slate700, 'normal', this.margin + 12);
-    this.drawRtl(vb.lastBalancedInfo, this.rightEdge - 14, topY + 47, 7.6, PALETTE.muted, 'normal', this.margin + 12);
+    this.drawRtl(
+      vb.reasonNote,
+      this.rightEdge - 14,
+      topY + 34,
+      8,
+      PALETTE.slate700,
+      'normal',
+      this.margin + 12,
+    );
+    this.drawRtl(
+      vb.lastBalancedInfo,
+      this.rightEdge - 14,
+      topY + 47,
+      7.6,
+      PALETTE.muted,
+      'normal',
+      this.margin + 12,
+    );
 
     this.y = topY + boxH + 14;
   }
 }
 
-export async function generateDebtsIntelligencePdf(
-  report: DebtsIntelligenceDocument,
-): Promise<Blob> {
+export async function generateDebtsIntelligencePdf(report: DebtsIntelligenceDocument): Promise<Blob> {
   const assets = await loadPdfAssets();
   const writer = new DebtsIntelligencePdfWriter(assets);
   await writer.renderDocument(report);
   return writer.toBlob();
 }
 
-export async function generateClosureIntelligencePdf(
-  report: ClosureIntelligenceDocument,
-): Promise<Blob> {
+export async function generateClosureIntelligencePdf(report: ClosureIntelligenceDocument): Promise<Blob> {
   const assets = await loadPdfAssets();
   const writer = new ClosureIntelligencePdfWriter(assets);
   await writer.renderDocument(report);

@@ -27,13 +27,10 @@ export interface BookMeta {
 }
 
 export type BookRefusal =
-  | 'name-empty'
-  | 'name-too-long'
-  | 'currency-unknown'
-  | 'book-not-found'
-  | 'cannot-delete-default';
+  'name-empty' | 'name-too-long' | 'currency-unknown' | 'book-not-found' | 'cannot-delete-default';
 
-export type BookOutcome<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reason: BookRefusal };
+export type BookOutcome<T> =
+  { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reason: BookRefusal };
 
 function isBookMeta(value: unknown): value is BookMeta {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
@@ -280,4 +277,3 @@ export function quickSwitchMode(
   }
   return { ok: true, mode: currentMeta.mode, bookId: currentId, created: false, changed: false };
 }
-

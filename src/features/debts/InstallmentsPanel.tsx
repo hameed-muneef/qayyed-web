@@ -39,7 +39,9 @@ export function InstallmentsPanel({ partyId, defaultCurrency, defaultSide }: Ins
   const [cadence, setCadence] = useState<InstallmentCadence>('monthly');
   const [countText, setCountText] = useState('3');
   const [note, setNote] = useState('');
-  const [feedback, setFeedback] = useState<{ readonly tone: 'ok' | 'error'; readonly text: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ readonly tone: 'ok' | 'error'; readonly text: string } | null>(
+    null,
+  );
 
   useEffect(() => {
     setSide(defaultSide);
@@ -49,10 +51,7 @@ export function InstallmentsPanel({ partyId, defaultCurrency, defaultSide }: Ins
   }, [partyId, defaultCurrency, defaultSide]);
 
   const partyInstallments = useMemo(
-    () =>
-      all
-        .filter((i) => i.partyId === partyId)
-        .sort((a, b) => a.dueDateIso.localeCompare(b.dueDateIso)),
+    () => all.filter((i) => i.partyId === partyId).sort((a, b) => a.dueDateIso.localeCompare(b.dueDateIso)),
     [all, partyId],
   );
 
@@ -229,7 +228,13 @@ export function InstallmentsPanel({ partyId, defaultCurrency, defaultSide }: Ins
                 <div className="qy-debts__rowmain">
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
                     <span
-                      style={{ width: 7, height: 7, borderRadius: '50%', background: dotColor, flexShrink: 0 }}
+                      style={{
+                        width: 7,
+                        height: 7,
+                        borderRadius: '50%',
+                        background: dotColor,
+                        flexShrink: 0,
+                      }}
                       aria-hidden="true"
                     />
                     <span className="qy-amount">{formatIn(inst.currency, inst.amountMinor)}</span>{' '}

@@ -186,7 +186,8 @@ export function BookSwitcher({ variant = 'compact' }: BookSwitcherProps) {
                     : book.mode === 'personal'
                       ? 'الدفتر الشخصي'
                       : 'الدفتر التجاري';
-                const currLabel = book.currency !== '' ? (currencyOf(book.currency)?.nameAr ?? book.currency) : '';
+                const currLabel =
+                  book.currency !== '' ? (currencyOf(book.currency)?.nameAr ?? book.currency) : '';
                 return (
                   <li key={book.id} className="qy-booklist__item" data-active={isActive ? 'true' : 'false'}>
                     <button
@@ -206,7 +207,9 @@ export function BookSwitcher({ variant = 'compact' }: BookSwitcherProps) {
                           {book.id === DEFAULT_BOOK_ID ? ' · الأساسي' : ''}
                         </span>
                       </span>
-                      {isActive ? <Check size={18} className="qy-booklist__check" aria-hidden="true" /> : null}
+                      {isActive ? (
+                        <Check size={18} className="qy-booklist__check" aria-hidden="true" />
+                      ) : null}
                     </button>
                     {book.id !== DEFAULT_BOOK_ID ? (
                       confirmDeleteId === book.id ? (
@@ -276,7 +279,9 @@ export function BookSwitcher({ variant = 'compact' }: BookSwitcherProps) {
                   </button>
                 </div>
                 <label className="qy-field">
-                  <span className="qy-field__label">{mode === 'personal' ? 'اسم الدفتر' : 'اسم المتجر أو النشاط'}</span>
+                  <span className="qy-field__label">
+                    {mode === 'personal' ? 'اسم الدفتر' : 'اسم المتجر أو النشاط'}
+                  </span>
                   <input
                     className="qy-input"
                     value={name}

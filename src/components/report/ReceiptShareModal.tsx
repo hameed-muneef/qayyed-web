@@ -25,7 +25,12 @@ function downloadPngBlob(blob: Blob, fileName: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-async function tryNativeShareFile(blob: Blob, fileName: string, title: string, text: string): Promise<boolean> {
+async function tryNativeShareFile(
+  blob: Blob,
+  fileName: string,
+  title: string,
+  text: string,
+): Promise<boolean> {
   if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') return false;
   try {
     const file = new File([blob], fileName, { type: 'image/png' });
@@ -132,12 +137,7 @@ export function ReceiptShareModal({ open, data, onClose }: ReceiptShareModalProp
           <div className="qy-uexp__handle" aria-hidden="true" />
           <div className="qy-uexp__head">
             <h3 className="qy-uexp__title">{title} — جاهز للطباعة والمشاركة</h3>
-            <button
-              type="button"
-              className="qy-uexp__close"
-              onClick={onClose}
-              aria-label="إغلاق"
-            >
+            <button type="button" className="qy-uexp__close" onClick={onClose} aria-label="إغلاق">
               <X size={18} aria-hidden="true" />
             </button>
           </div>

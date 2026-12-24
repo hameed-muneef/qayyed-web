@@ -142,7 +142,8 @@ export function CsvImportModal({
 
         <div className="qy-stack">
           <p className="qy-cash__sub" style={{ margin: 0 }}>
-            ارفع ملف CSV (من Excel أو Google Sheets) وسيقوم قيّد بالتعرف التلقائي على الأعمدة العربية والإنجليزية.
+            ارفع ملف CSV (من Excel أو Google Sheets) وسيقوم قيّد بالتعرف التلقائي على الأعمدة العربية
+            والإنجليزية.
           </p>
 
           <div className="qy-cash__grid">
@@ -256,7 +257,11 @@ export function CsvImportModal({
                             height: 7,
                             borderRadius: '50%',
                             marginInlineEnd: 6,
-                            background: !row.valid ? '#ef4444' : row.kind === 'INCOME' ? '#10b981' : '#f59e0b',
+                            background: !row.valid
+                              ? '#ef4444'
+                              : row.kind === 'INCOME'
+                                ? '#10b981'
+                                : '#f59e0b',
                           }}
                           aria-hidden="true"
                         />
@@ -268,7 +273,8 @@ export function CsvImportModal({
                       </span>
                     </div>
                     <strong dir="ltr" style={{ color: '#1e3a5f', flexShrink: 0 }}>
-                      {row.amountMinor !== null ? formatIn(row.currency, row.amountMinor) : '—'} {row.currency}
+                      {row.amountMinor !== null ? formatIn(row.currency, row.amountMinor) : '—'}{' '}
+                      {row.currency}
                     </strong>
                   </div>
                 ))}

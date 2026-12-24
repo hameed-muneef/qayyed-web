@@ -122,7 +122,8 @@ export function liquidityFor(
   let nonCash = 0 as Minor;
   for (const item of items) {
     if (item.cancelled || item.currency !== currency) continue;
-    const isDrawer = item.source !== 'MANUAL' || item.transactionType === null || item.transactionType === 'cash';
+    const isDrawer =
+      item.source !== 'MANUAL' || item.transactionType === null || item.transactionType === 'cash';
     if (item.kind === 'INCOME') {
       if (isDrawer) drawer = addAmounts(drawer, item.amountMinor);
       else nonCash = addAmounts(nonCash, item.amountMinor);

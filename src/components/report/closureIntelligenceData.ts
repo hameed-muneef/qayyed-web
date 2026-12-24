@@ -220,7 +220,7 @@ function buildCurrencySection(
 
   const selectedClosing =
     input.targetClosingDateIso !== undefined && input.targetClosingDateIso !== ''
-      ? currencyClosings.find((c) => c.dateIso === input.targetClosingDateIso) ?? currencyClosings[0]
+      ? (currencyClosings.find((c) => c.dateIso === input.targetClosingDateIso) ?? currencyClosings[0])
       : currencyClosings[0];
 
   const closingDateIso = selectedClosing?.dateIso ?? input.today;
@@ -254,9 +254,7 @@ function buildCurrencySection(
     : `#CL-${closingDateIso.replace(/-/g, '')}-R${String(revisionNumber)}`;
 
   // Previous 5-10 closings (strictly dated BEFORE closingDateIso)
-  const priorClosings = currencyClosings
-    .filter((c) => c.dateIso < closingDateIso)
-    .slice(0, 10);
+  const priorClosings = currencyClosings.filter((c) => c.dateIso < closingDateIso).slice(0, 10);
 
   const hasComparison = priorClosings.length >= 1;
   let avgSalesMinor = minor(0);
@@ -330,7 +328,12 @@ function buildCurrencySection(
       currencyName: curName,
       badge: hasComparison
         ? {
-            arrow: Number(salesMinor) > Number(avgSalesMinor) ? 'up' : Number(salesMinor) < Number(avgSalesMinor) ? 'down' : 'flat',
+            arrow:
+              Number(salesMinor) > Number(avgSalesMinor)
+                ? 'up'
+                : Number(salesMinor) < Number(avgSalesMinor)
+                  ? 'down'
+                  : 'flat',
             text: salesDelta.text,
             tone: salesDelta.tone,
             comparisonLabel: 'عن المتوسط',
@@ -344,7 +347,12 @@ function buildCurrencySection(
       currencyName: curName,
       badge: hasComparison
         ? {
-            arrow: Number(expenseMinor) > Number(avgExpenseMinor) ? 'up' : Number(expenseMinor) < Number(avgExpenseMinor) ? 'down' : 'flat',
+            arrow:
+              Number(expenseMinor) > Number(avgExpenseMinor)
+                ? 'up'
+                : Number(expenseMinor) < Number(avgExpenseMinor)
+                  ? 'down'
+                  : 'flat',
             text: expDelta.text,
             tone: expDelta.tone,
             comparisonLabel: 'عن المتوسط',
@@ -610,8 +618,7 @@ export function buildClosureIntelligenceDocument(
     currencies,
     primarySection.revisionNumber,
   );
-  const entityName =
-    input.shopName.trim() !== '' ? input.shopName.trim() : 'منشأة تجارية — قيّد';
+  const entityName = input.shopName.trim() !== '' ? input.shopName.trim() : 'منشأة تجارية — قيّد';
   const cadenceLabel = input.cadence === 'weekly' ? 'جرد وإغلاق أسبوعي' : 'جرد وإغلاق يومي';
 
   const qrPayload = [

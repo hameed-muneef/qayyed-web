@@ -125,7 +125,9 @@
   color: #475569;
   cursor: pointer;
   flex: none;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
 }
 
 .qy-ss__close-btn:hover {
@@ -159,7 +161,10 @@
   font: inherit;
   font-size: 0.9375rem;
   font-weight: 600;
-  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    box-shadow 140ms ease;
 }
 
 .qy-ss__input::placeholder {
@@ -228,7 +233,10 @@
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    box-shadow 140ms ease;
 }
 
 .qy-ss__scope-btn:hover {
@@ -283,7 +291,10 @@
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
 }
 
 .qy-ss__time-btn:hover {
@@ -504,7 +515,10 @@
   text-align: start;
   cursor: pointer;
   min-height: 58px;
-  transition: border-color 140ms ease, box-shadow 140ms ease, transform 120ms ease;
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease,
+    transform 120ms ease;
 }
 
 .qy-ss__preset-card:hover {

@@ -88,16 +88,80 @@ export function removeQuickPreset(id: string): void {
 export function starterPresets(mode: Mode, currency: string): readonly Omit<QuickPreset, 'id'>[] {
   if (mode === 'personal') {
     return [
-      { label: 'قهوة', kind: 'EXPENSE', amountMinor: 0 as Minor, currency, category: 'طعام وشراب', method: 'cash', note: 'قهوة' },
-      { label: 'بنزين', kind: 'EXPENSE', amountMinor: 0 as Minor, currency, category: 'مواصلات', method: 'cash', note: 'بنزين' },
-      { label: 'مقاضي بيت', kind: 'EXPENSE', amountMinor: 0 as Minor, currency, category: 'مقاضي ومنزل', method: 'cash', note: 'مقاضي بيت' },
-      { label: 'راتب / دخل', kind: 'INCOME', amountMinor: 0 as Minor, currency, category: 'راتب', method: 'transfer', note: '' },
+      {
+        label: 'قهوة',
+        kind: 'EXPENSE',
+        amountMinor: 0 as Minor,
+        currency,
+        category: 'طعام وشراب',
+        method: 'cash',
+        note: 'قهوة',
+      },
+      {
+        label: 'بنزين',
+        kind: 'EXPENSE',
+        amountMinor: 0 as Minor,
+        currency,
+        category: 'مواصلات',
+        method: 'cash',
+        note: 'بنزين',
+      },
+      {
+        label: 'مقاضي بيت',
+        kind: 'EXPENSE',
+        amountMinor: 0 as Minor,
+        currency,
+        category: 'مقاضي ومنزل',
+        method: 'cash',
+        note: 'مقاضي بيت',
+      },
+      {
+        label: 'راتب / دخل',
+        kind: 'INCOME',
+        amountMinor: 0 as Minor,
+        currency,
+        category: 'راتب',
+        method: 'transfer',
+        note: '',
+      },
     ];
   }
   return [
-    { label: 'مبيعات نقدية', kind: 'INCOME', amountMinor: 0 as Minor, currency, category: 'مبيعات', method: 'cash', note: 'مبيعات نقدية' },
-    { label: 'يومية عامل', kind: 'EXPENSE', amountMinor: 0 as Minor, currency, category: 'رواتب وأجور', method: 'cash', note: 'يومية عامل' },
-    { label: 'شراء بضاعة', kind: 'EXPENSE', amountMinor: 0 as Minor, currency, category: 'بضاعة ومخزون', method: 'cash', note: 'شراء بضاعة' },
-    { label: 'إيجار / كهرباء', kind: 'EXPENSE', amountMinor: 0 as Minor, currency, category: 'إيجار ومرافق', method: 'cash', note: '' },
+    {
+      label: 'مبيعات نقدية',
+      kind: 'INCOME',
+      amountMinor: 0 as Minor,
+      currency,
+      category: 'مبيعات',
+      method: 'cash',
+      note: 'مبيعات نقدية',
+    },
+    {
+      label: 'يومية عامل',
+      kind: 'EXPENSE',
+      amountMinor: 0 as Minor,
+      currency,
+      category: 'رواتب وأجور',
+      method: 'cash',
+      note: 'يومية عامل',
+    },
+    {
+      label: 'شراء بضاعة',
+      kind: 'EXPENSE',
+      amountMinor: 0 as Minor,
+      currency,
+      category: 'بضاعة ومخزون',
+      method: 'cash',
+      note: 'شراء بضاعة',
+    },
+    {
+      label: 'إيجار / كهرباء',
+      kind: 'EXPENSE',
+      amountMinor: 0 as Minor,
+      currency,
+      category: 'إيجار ومرافق',
+      method: 'cash',
+      note: '',
+    },
   ];
 }

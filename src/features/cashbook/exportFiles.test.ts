@@ -1,11 +1,6 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import type { Minor } from '../../domain/money';
-import {
-  buildCashbookCsvBlob,
-  buildCashbookSummaryText,
-  pdfFileName,
-  shareExportFile,
-} from './exportFiles';
+import { buildCashbookCsvBlob, buildCashbookSummaryText, pdfFileName, shareExportFile } from './exportFiles';
 
 describe('cashbook exportFiles', () => {
   afterEach(() => {

@@ -89,7 +89,10 @@ export function markScheduledBackupCompleted(now: number = Date.now()): BackupSc
 
 export interface DirectoryHandleLike {
   readonly name: string;
-  getFileHandle(name: string, options?: { create?: boolean }): Promise<{
+  getFileHandle(
+    name: string,
+    options?: { create?: boolean },
+  ): Promise<{
     createWritable(): Promise<{
       write(data: Blob | Uint8Array<ArrayBuffer>): Promise<void>;
       close(): Promise<void>;

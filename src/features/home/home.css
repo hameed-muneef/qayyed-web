@@ -122,7 +122,9 @@ body:has(.qy-dash) .qy-nav {
   background: transparent;
   color: #1e3a5f;
   cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
 }
 
 .qy-dash__icon-btn:hover {
@@ -181,7 +183,9 @@ body:has(.qy-dash) .qy-nav {
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
 }
 
 .qy-dash__mode-btn:hover {
@@ -325,7 +329,10 @@ body:has(.qy-dash) .qy-nav {
   text-align: start;
   cursor: pointer;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
-  transition: border-color 140ms ease, box-shadow 140ms ease, transform 120ms ease;
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease,
+    transform 120ms ease;
   min-width: 0;
 }
 
@@ -442,7 +449,9 @@ body:has(.qy-dash) .qy-nav {
   font: inherit;
   cursor: pointer;
   min-width: 0;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease;
 }
 
 .qy-dash__aging-cell:hover {
@@ -494,7 +503,10 @@ body:has(.qy-dash) .qy-nav {
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
-  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    color 140ms ease;
 }
 
 .qy-dash__export-pill:hover {
@@ -544,7 +556,10 @@ body:has(.qy-dash) .qy-nav {
   font-size: 0.9rem;
   font-weight: 800;
   cursor: pointer;
-  transition: transform 120ms ease, background-color 140ms ease, border-color 140ms ease;
+  transition:
+    transform 120ms ease,
+    background-color 140ms ease,
+    border-color 140ms ease;
 }
 
 .qy-dash__qbtn:active {
@@ -755,7 +770,9 @@ body:has(.qy-dash) .qy-nav {
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease;
 }
 
 .qy-dash__freq-chip:hover {

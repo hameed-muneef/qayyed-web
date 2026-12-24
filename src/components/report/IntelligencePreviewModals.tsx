@@ -14,10 +14,7 @@ import type {
   ClosureIntelligenceDocument,
   LiquidityChannelSlice,
 } from './closureIntelligenceData';
-import type {
-  DebtsIntelligenceDocument,
-  DebtsMonthlyFlowRow,
-} from './debtsIntelligenceData';
+import type { DebtsIntelligenceDocument, DebtsMonthlyFlowRow } from './debtsIntelligenceData';
 import type { IndicatorTone } from './unifiedReportData';
 
 function toneColorHex(tone: IndicatorTone): string {
@@ -77,7 +74,12 @@ function DebtsMonthlySvgChart({ rows }: { readonly rows: readonly DebtsMonthlyFl
   const barW = Math.min(20, Math.max(10, slotW * 0.25));
 
   return (
-    <svg viewBox={`0 0 ${String(W)} ${String(H)}`} className="qy-exec__svg" role="img" aria-label="مقارنة الديون الجديدة والتحصيل">
+    <svg
+      viewBox={`0 0 ${String(W)} ${String(H)}`}
+      className="qy-exec__svg"
+      role="img"
+      aria-label="مقارنة الديون الجديدة والتحصيل"
+    >
       {[0, 0.5, 1].map((ratio) => {
         const y = padT + chartH * (1 - ratio);
         return <line key={ratio} x1={padL} y1={y} x2={W - padR} y2={y} stroke="#E2E8F0" strokeWidth="1" />;
@@ -104,14 +106,7 @@ function DebtsMonthlySvgChart({ rows }: { readonly rows: readonly DebtsMonthlyFl
               rx="3"
               fill="#6D28D9"
             />
-            <text
-              x={cx}
-              y={H - 7}
-              textAnchor="middle"
-              fontSize="11"
-              fontWeight="700"
-              fill="#334155"
-            >
+            <text x={cx} y={H - 7} textAnchor="middle" fontSize="11" fontWeight="700" fill="#334155">
               {m.shortLabel}
             </text>
           </g>
@@ -137,14 +132,29 @@ function ClosureComparisonSvgChart({ cmp }: { readonly cmp: ClosureComparisonMet
     Number(cmp.avgExpenseMinor),
   );
   const groups = [
-    { label: 'المبيعات', cur: Number(cmp.currentSalesMinor), avg: Number(cmp.avgSalesMinor), delta: cmp.salesDeltaText },
-    { label: 'المصروفات', cur: Number(cmp.currentExpenseMinor), avg: Number(cmp.avgExpenseMinor), delta: cmp.expenseDeltaText },
+    {
+      label: 'المبيعات',
+      cur: Number(cmp.currentSalesMinor),
+      avg: Number(cmp.avgSalesMinor),
+      delta: cmp.salesDeltaText,
+    },
+    {
+      label: 'المصروفات',
+      cur: Number(cmp.currentExpenseMinor),
+      avg: Number(cmp.avgExpenseMinor),
+      delta: cmp.expenseDeltaText,
+    },
   ];
   const slotW = chartW / 2;
   const barW = 20;
 
   return (
-    <svg viewBox={`0 0 ${String(W)} ${String(H)}`} className="qy-exec__svg" role="img" aria-label="مقارنة بمتوسط الإغلاقات السابقة">
+    <svg
+      viewBox={`0 0 ${String(W)} ${String(H)}`}
+      className="qy-exec__svg"
+      role="img"
+      aria-label="مقارنة بمتوسط الإغلاقات السابقة"
+    >
       {[0, 0.5, 1].map((ratio) => {
         const y = padT + chartH * (1 - ratio);
         return <line key={ratio} x1={padX} y1={y} x2={W - padX} y2={y} stroke="#E2E8F0" strokeWidth="1" />;
@@ -155,8 +165,22 @@ function ClosureComparisonSvgChart({ cmp }: { readonly cmp: ClosureComparisonMet
         const hAvg = (grp.avg / maxVal) * chartH;
         return (
           <g key={grp.label}>
-            <rect x={cx - barW - 2.5} y={padT + chartH - hCur} width={barW} height={Math.max(0, hCur)} rx="3" fill="#1E3A5F" />
-            <rect x={cx + 2.5} y={padT + chartH - hAvg} width={barW} height={Math.max(0, hAvg)} rx="3" fill="#6D28D9" />
+            <rect
+              x={cx - barW - 2.5}
+              y={padT + chartH - hCur}
+              width={barW}
+              height={Math.max(0, hCur)}
+              rx="3"
+              fill="#1E3A5F"
+            />
+            <rect
+              x={cx + 2.5}
+              y={padT + chartH - hAvg}
+              width={barW}
+              height={Math.max(0, hAvg)}
+              rx="3"
+              fill="#6D28D9"
+            />
             <text x={cx} y={H - 18} textAnchor="middle" fontSize="11" fontWeight="700" fill="#334155">
               {grp.label}
             </text>
@@ -280,10 +304,18 @@ export function DebtsIntelligencePreviewModal({
                 </div>
               </div>
               <div className="qy-a4__meta">
-                <div><strong>رقم التقرير:</strong> <bdi dir="ltr">{doc.reportNumber}</bdi></div>
-                <div><strong>تاريخ الإصدار:</strong> {doc.issueDateArabic}</div>
-                <div><strong>فترة المقارنة:</strong> {doc.comparisonLabel}</div>
-                <div><strong>العملة:</strong> {section.currencyHeaderLabel}</div>
+                <div>
+                  <strong>رقم التقرير:</strong> <bdi dir="ltr">{doc.reportNumber}</bdi>
+                </div>
+                <div>
+                  <strong>تاريخ الإصدار:</strong> {doc.issueDateArabic}
+                </div>
+                <div>
+                  <strong>فترة المقارنة:</strong> {doc.comparisonLabel}
+                </div>
+                <div>
+                  <strong>العملة:</strong> {section.currencyHeaderLabel}
+                </div>
               </div>
             </header>
 
@@ -330,8 +362,12 @@ export function DebtsIntelligencePreviewModal({
                     <div className="qy-exec__chart-head">
                       <strong>مقارنة شهرية ({doc.comparisonLabel})</strong>
                       <div className="qy-exec__legend">
-                        <span><i style={{ background: '#1E3A5F' }} /> ديون جديدة</span>
-                        <span><i style={{ background: '#6D28D9' }} /> تحصيل فعلي</span>
+                        <span>
+                          <i style={{ background: '#1E3A5F' }} /> ديون جديدة
+                        </span>
+                        <span>
+                          <i style={{ background: '#6D28D9' }} /> تحصيل فعلي
+                        </span>
                       </div>
                     </div>
                     <DebtsMonthlySvgChart rows={section.monthlyFlow} />
@@ -377,8 +413,12 @@ export function DebtsIntelligencePreviewModal({
                               </span>
                             </td>
                             <td>{band.count}</td>
-                            <td><bdi dir="ltr">{band.amountText}</bdi> {section.currencyName}</td>
-                            <td><bdi dir="ltr">{band.percentText}</bdi></td>
+                            <td>
+                              <bdi dir="ltr">{band.amountText}</bdi> {section.currencyName}
+                            </td>
+                            <td>
+                              <bdi dir="ltr">{band.percentText}</bdi>
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -410,13 +450,24 @@ export function DebtsIntelligencePreviewModal({
                       <tbody>
                         {section.followUpList.map((row) => (
                           <tr key={row.partyId}>
-                            <td><strong>{row.partyName}</strong></td>
-                            <td><bdi dir="ltr">{row.remainingText}</bdi></td>
-                            <td><bdi dir="ltr">{row.limitPercentText}</bdi></td>
-                            <td><bdi dir="ltr">{row.oldestDateIso}</bdi></td>
+                            <td>
+                              <strong>{row.partyName}</strong>
+                            </td>
+                            <td>
+                              <bdi dir="ltr">{row.remainingText}</bdi>
+                            </td>
+                            <td>
+                              <bdi dir="ltr">{row.limitPercentText}</bdi>
+                            </td>
+                            <td>
+                              <bdi dir="ltr">{row.oldestDateIso}</bdi>
+                            </td>
                             <td>
                               <span className="qy-a4__status">
-                                <span className={`qy-a4__dot qy-a4__dot--${row.statusTone}`} aria-hidden="true" />
+                                <span
+                                  className={`qy-a4__dot qy-a4__dot--${row.statusTone}`}
+                                  aria-hidden="true"
+                                />
                                 <span>{row.statusLabel}</span>
                               </span>
                             </td>
@@ -456,7 +507,8 @@ export function DebtsIntelligencePreviewModal({
                   </div>
                 ) : null}
                 <div className="qy-exec__footer-text">
-                  تم التوليد محلياً عبر تطبيق قيّد (Qayyed) - بدون إنترنت - مشفّر وآمن • صفحة {idx + 1} من {doc.sections.length}
+                  تم التوليد محلياً عبر تطبيق قيّد (Qayyed) - بدون إنترنت - مشفّر وآمن • صفحة {idx + 1} من{' '}
+                  {doc.sections.length}
                 </div>
               </footer>
             </div>
@@ -545,10 +597,18 @@ export function ClosureIntelligencePreviewModal({
                 </div>
               </div>
               <div className="qy-a4__meta">
-                <div><strong>رقم الإغلاق:</strong> <bdi dir="ltr">{section.closingRef}</bdi></div>
-                <div><strong>تاريخ الإغلاق:</strong> {section.closingDateArabic}</div>
-                <div><strong>النوع:</strong> {doc.cadenceLabel}</div>
-                <div><strong>العملة:</strong> {section.currencyHeaderLabel}</div>
+                <div>
+                  <strong>رقم الإغلاق:</strong> <bdi dir="ltr">{section.closingRef}</bdi>
+                </div>
+                <div>
+                  <strong>تاريخ الإغلاق:</strong> {section.closingDateArabic}
+                </div>
+                <div>
+                  <strong>النوع:</strong> {doc.cadenceLabel}
+                </div>
+                <div>
+                  <strong>العملة:</strong> {section.currencyHeaderLabel}
+                </div>
               </div>
             </header>
 
@@ -593,8 +653,12 @@ export function ClosureIntelligencePreviewModal({
                   ) : (
                     <>
                       <div className="qy-exec__legend">
-                        <span><i style={{ background: '#1E3A5F' }} /> الحالي</span>
-                        <span><i style={{ background: '#6D28D9' }} /> المتوسط</span>
+                        <span>
+                          <i style={{ background: '#1E3A5F' }} /> الحالي
+                        </span>
+                        <span>
+                          <i style={{ background: '#6D28D9' }} /> المتوسط
+                        </span>
                       </div>
                       <ClosureComparisonSvgChart cmp={section.comparison} />
                     </>
@@ -633,7 +697,10 @@ export function ClosureIntelligencePreviewModal({
               {/* Variance Banner */}
               <div className={`qy-intel__variance qy-intel__variance--${section.varianceBanner.tone}`}>
                 <div className="qy-intel__variance-head">
-                  <span className={`qy-a4__dot qy-a4__dot--${section.varianceBanner.tone}`} aria-hidden="true" />
+                  <span
+                    className={`qy-a4__dot qy-a4__dot--${section.varianceBanner.tone}`}
+                    aria-hidden="true"
+                  />
                   <span>{section.varianceBanner.headline}</span>
                 </div>
                 <p className="qy-intel__variance-meta">{section.varianceBanner.reasonNote}</p>
@@ -680,7 +747,8 @@ export function ClosureIntelligencePreviewModal({
               </footer>
 
               <div className="qy-exec__footer-text" style={{ textAlign: 'center' }}>
-                تم التوليد محلياً عبر تطبيق قيّد (Qayyed) - بدون إنترنت - مشفّر وآمن • صفحة {idx + 1} من {doc.sections.length}
+                تم التوليد محلياً عبر تطبيق قيّد (Qayyed) - بدون إنترنت - مشفّر وآمن • صفحة {idx + 1} من{' '}
+                {doc.sections.length}
               </div>
             </div>
           </article>

@@ -43,14 +43,7 @@ function InlineQrSvg({ payload }: { readonly payload: string }) {
     <svg viewBox={`0 0 ${String(total)} ${String(total)}`} role="img" aria-label="رمز التحقق QR">
       <rect width={total} height={total} fill="#ffffff" />
       {cells.map((cell, idx) => (
-        <rect
-          key={idx}
-          x={cell.x + quiet}
-          y={cell.y + quiet}
-          width={1}
-          height={1}
-          fill="#0f172a"
-        />
+        <rect key={idx} x={cell.x + quiet} y={cell.y + quiet} width={1} height={1} fill="#0f172a" />
       ))}
     </svg>
   );
@@ -268,7 +261,10 @@ export function ReportPreviewModal({ doc, busy, onClose, onDownloadPdf, onShareW
                               </td>
                               <td>
                                 <span className="qy-a4__status-cell">
-                                  <span className={`qy-a4__dot qy-a4__dot--${row.statusTone}`} aria-hidden="true" />
+                                  <span
+                                    className={`qy-a4__dot qy-a4__dot--${row.statusTone}`}
+                                    aria-hidden="true"
+                                  />
                                   <span>{row.statusLabel}</span>
                                 </span>
                               </td>
@@ -405,7 +401,10 @@ export function ReportPreviewModal({ doc, busy, onClose, onDownloadPdf, onShareW
                               </td>
                               <td>
                                 <span className="qy-a4__status-cell">
-                                  <span className={`qy-a4__dot qy-a4__dot--${row.statusTone}`} aria-hidden="true" />
+                                  <span
+                                    className={`qy-a4__dot qy-a4__dot--${row.statusTone}`}
+                                    aria-hidden="true"
+                                  />
                                   <span>{row.statusLabel}</span>
                                 </span>
                               </td>

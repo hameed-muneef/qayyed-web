@@ -260,12 +260,20 @@ function buildCurrencySection(
 
   // Collection rate for selected window + MoM comparison delta
   const windowRate = computeRate(windowCollections, windowNewDebts);
-  const curMonthEntries = liveEntries.filter((e) => e.side === 'RECEIVABLE' && e.entryDate.slice(0, 7) === currentMonth);
-  const prevMonthEntries = liveEntries.filter((e) => e.side === 'RECEIVABLE' && e.entryDate.slice(0, 7) === prevMonth);
+  const curMonthEntries = liveEntries.filter(
+    (e) => e.side === 'RECEIVABLE' && e.entryDate.slice(0, 7) === currentMonth,
+  );
+  const prevMonthEntries = liveEntries.filter(
+    (e) => e.side === 'RECEIVABLE' && e.entryDate.slice(0, 7) === prevMonth,
+  );
   const curMonthNew = sumMinor(curMonthEntries.filter((e) => e.type === 'DEBT').map((e) => e.amountMinor));
-  const curMonthColl = sumMinor(curMonthEntries.filter((e) => e.type === 'PAYMENT').map((e) => e.amountMinor));
+  const curMonthColl = sumMinor(
+    curMonthEntries.filter((e) => e.type === 'PAYMENT').map((e) => e.amountMinor),
+  );
   const prevMonthNew = sumMinor(prevMonthEntries.filter((e) => e.type === 'DEBT').map((e) => e.amountMinor));
-  const prevMonthColl = sumMinor(prevMonthEntries.filter((e) => e.type === 'PAYMENT').map((e) => e.amountMinor));
+  const prevMonthColl = sumMinor(
+    prevMonthEntries.filter((e) => e.type === 'PAYMENT').map((e) => e.amountMinor),
+  );
   const curMonthRate = computeRate(curMonthColl, curMonthNew);
   const prevMonthRate = computeRate(prevMonthColl, prevMonthNew);
   const rateDiff = curMonthRate - prevMonthRate;
@@ -307,7 +315,12 @@ function buildCurrencySection(
       badge: {
         arrow: 'flat',
         text: `${String(openPayables.length)} التزامات`,
-        tone: Number(totalPayable) === 0 ? 'ok' : Number(totalPayable) > Number(totalReceivable) ? 'danger' : 'warn',
+        tone:
+          Number(totalPayable) === 0
+            ? 'ok'
+            : Number(totalPayable) > Number(totalReceivable)
+              ? 'danger'
+              : 'warn',
         comparisonLabel: 'مفتوحة حالياً',
       },
     },
@@ -353,8 +366,7 @@ function buildCurrencySection(
   };
 
   for (const debt of openReceivables) {
-    const band =
-      debt.ageDays <= 30 ? 'd0' : debt.ageDays <= 60 ? 'd30' : debt.ageDays <= 90 ? 'd60' : 'd90';
+    const band = debt.ageDays <= 30 ? 'd0' : debt.ageDays <= 60 ? 'd30' : debt.ageDays <= 90 ? 'd60' : 'd90';
     agingAcc[band].count += 1;
     agingAcc[band].total = addAmounts(agingAcc[band].total, debt.remaining);
   }
@@ -455,8 +467,7 @@ function buildCurrencySection(
   }
 
   followUpAll.sort(
-    (a, b) =>
-      b.priorityScore - a.priorityScore || Number(b.remainingMinor) - Number(a.remainingMinor),
+    (a, b) => b.priorityScore - a.priorityScore || Number(b.remainingMinor) - Number(a.remainingMinor),
   );
   const followUpList = followUpAll.slice(0, 8);
 
@@ -494,14 +505,24 @@ function buildCurrencySection(
 
   // 2. Credit limit exceedances / near-limits
   if (exceededLimitCount > 0) {
-    const unit = input.mode === 'business' ? (exceededLimitCount === 1 ? 'عميل واحد' : `${String(exceededLimitCount)} عملاء`) : `${String(exceededLimitCount)} أطراف`;
+    const unit =
+      input.mode === 'business'
+        ? exceededLimitCount === 1
+          ? 'عميل واحد'
+          : `${String(exceededLimitCount)} عملاء`
+        : `${String(exceededLimitCount)} أطراف`;
     insights.push({
       id: 'limit-exceeded',
       tone: 'danger',
       text: `تجاوز ${unit} سقف الائتمان المحدد — يُنصح بتحصيل دفعة قبل منح آجل جديد.`,
     });
   } else if (nearLimitCount > 0) {
-    const unit = input.mode === 'business' ? (nearLimitCount === 1 ? 'عميل واحد' : `${String(nearLimitCount)} عملاء`) : `${String(nearLimitCount)} أطراف`;
+    const unit =
+      input.mode === 'business'
+        ? nearLimitCount === 1
+          ? 'عميل واحد'
+          : `${String(nearLimitCount)} عملاء`
+        : `${String(nearLimitCount)} أطراف`;
     insights.push({
       id: 'limit-near',
       tone: 'warn',
@@ -534,7 +555,9 @@ function buildCurrencySection(
 
   // 4. Debtor concentration risk
   if (followUpAll.length >= 2 && agingTotalNum > 0) {
-    const topByBalance = followUpAll.slice().sort((a, b) => Number(b.remainingMinor) - Number(a.remainingMinor))[0]!;
+    const topByBalance = followUpAll
+      .slice()
+      .sort((a, b) => Number(b.remainingMinor) - Number(a.remainingMinor))[0]!;
     const share = Math.round((Number(topByBalance.remainingMinor) * 100) / agingTotalNum);
     if (share >= 35) {
       insights.push({

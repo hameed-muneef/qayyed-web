@@ -263,13 +263,7 @@ export function SmartSearchModal(props: SmartSearchModalProps) {
   };
 
   return (
-    <div
-      className="qy-ss__backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label="بحث ذكي"
-      onClick={onClose}
-    >
+    <div className="qy-ss__backdrop" role="dialog" aria-modal="true" aria-label="بحث ذكي" onClick={onClose}>
       <div className="qy-ss__panel" onClick={(e) => e.stopPropagation()}>
         {/* ---- TOP STICKY CONTROL ZONE ---- */}
         <div className="qy-ss__top">
@@ -292,12 +286,7 @@ export function SmartSearchModal(props: SmartSearchModalProps) {
                   <span>إعادة ضبط</span>
                 </button>
               ) : null}
-              <button
-                type="button"
-                className="qy-ss__close-btn"
-                aria-label="إغلاق"
-                onClick={onClose}
-              >
+              <button type="button" className="qy-ss__close-btn" aria-label="إغلاق" onClick={onClose}>
                 <X size={18} aria-hidden="true" />
               </button>
             </div>
@@ -657,7 +646,8 @@ export function SmartSearchModal(props: SmartSearchModalProps) {
               </section>
 
               <p className="qy-ss__tip">
-                تلميح: يدعم البحث الأرقام العربية والإنجليزية (مثل ٥٠٠٠ أو 5000)، وأسماء العملاء وأرقام هواتفهم، والرقم المرجعي للفواتير.
+                تلميح: يدعم البحث الأرقام العربية والإنجليزية (مثل ٥٠٠٠ أو 5000)، وأسماء العملاء وأرقام
+                هواتفهم، والرقم المرجعي للفواتير.
               </p>
             </>
           ) : (
@@ -768,11 +758,7 @@ export function SmartSearchModal(props: SmartSearchModalProps) {
 
                     return (
                       <div key={hit.id} className="qy-ss__row">
-                        <button
-                          type="button"
-                          className="qy-ss__row-main"
-                          onClick={() => handleOpenHit(hit)}
-                        >
+                        <button type="button" className="qy-ss__row-main" onClick={() => handleOpenHit(hit)}>
                           <span className={`qy-ss__row-ico qy-ss__row-ico--${hit.tone}`}>
                             <HitIcon hit={hit} />
                           </span>
@@ -780,9 +766,7 @@ export function SmartSearchModal(props: SmartSearchModalProps) {
                             <span className="qy-ss__row-title">
                               <HighlightedText text={hit.title} query={state.query} />
                             </span>
-                            <span className="qy-ss__row-meta">
-                              {hit.metaParts.join(' · ')}
-                            </span>
+                            <span className="qy-ss__row-meta">{hit.metaParts.join(' · ')}</span>
                           </span>
                         </button>
 
@@ -792,9 +776,7 @@ export function SmartSearchModal(props: SmartSearchModalProps) {
                               <span className={`qy-ss__amount-val ${amountToneClass}`}>
                                 {hidden ? MASK : `${hit.amountPrefix}${hit.amountText}`}
                               </span>
-                              <span className="qy-ss__amount-cur">
-                                {fullCurrencyName(hit.currency)}
-                              </span>
+                              <span className="qy-ss__amount-cur">{fullCurrencyName(hit.currency)}</span>
                             </div>
                           ) : null}
 

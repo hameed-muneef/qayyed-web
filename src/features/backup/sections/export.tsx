@@ -34,7 +34,9 @@ export function ExportCard({ refresh }: { readonly refresh: () => void }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
   const [recoveryKey, setRecoveryKey] = useState<string | null>(null);
-  const [lastFile, setLastFile] = useState<{ readonly bytes: Uint8Array; readonly fileName: string } | null>(null);
+  const [lastFile, setLastFile] = useState<{ readonly bytes: Uint8Array; readonly fileName: string } | null>(
+    null,
+  );
   const [skipped, setSkipped] = useState<readonly string[]>(() => readBook(browserBookStorage()).unreadable);
   const [acknowledged, setAcknowledged] = useState(false);
 

@@ -464,9 +464,7 @@ export function computeSmartNotifications(input: {
           category: 'credit_limit',
           tone: st === 'exceeded' ? 'danger' : 'warn',
           title:
-            st === 'exceeded'
-              ? `تجاوز سقف الائتمان: ${party.name}`
-              : `اقتراب من سقف الائتمان: ${party.name}`,
+            st === 'exceeded' ? `تجاوز سقف الائتمان: ${party.name}` : `اقتراب من سقف الائتمان: ${party.name}`,
           subtitle: 'يُستحسن المتابعة والتحصيل قبل منح آجل جديد.',
           route: '/debts',
           actionLabel: 'الديون',

@@ -8,7 +8,12 @@ import {
   runSmartSearch,
 } from './dashboardHelpers';
 import { resolvePeriodRange } from './dashboardExports';
-import { isRecurringDue, liquidityFor, type InternalTransfer, type RecurringTemplate } from '../cashbook/extras';
+import {
+  isRecurringDue,
+  liquidityFor,
+  type InternalTransfer,
+  type RecurringTemplate,
+} from '../cashbook/extras';
 import { totalsFor } from '../cashbook/selectors';
 
 describe('Dashboard helpers', () => {
@@ -85,8 +90,24 @@ describe('Dashboard helpers', () => {
 
   it('groups open receivables into 4 aging buckets with party phone for WhatsApp reminders', () => {
     const parties: Party[] = [
-      { id: 'p1', name: 'أحمد', phone: '777111222', isCustomer: true, isSupplier: false, archivedAt: null, createdAt: 1 },
-      { id: 'p2', name: 'سالم', phone: null, isCustomer: true, isSupplier: false, archivedAt: null, createdAt: 1 },
+      {
+        id: 'p1',
+        name: 'أحمد',
+        phone: '777111222',
+        isCustomer: true,
+        isSupplier: false,
+        archivedAt: null,
+        createdAt: 1,
+      },
+      {
+        id: 'p2',
+        name: 'سالم',
+        phone: null,
+        isCustomer: true,
+        isSupplier: false,
+        archivedAt: null,
+        createdAt: 1,
+      },
     ];
     const mkEntry = (id: string, partyId: string, entryDate: string, amount: number): LedgerEntry => ({
       id,
@@ -106,9 +127,27 @@ describe('Dashboard helpers', () => {
       createdAt: 1,
     });
     const open = [
-      { entry: mkEntry('1', 'p1', '2026-12-15', 1000), allocated: minor(0), remaining: minor(1000), ageDays: 8, overdue: false },
-      { entry: mkEntry('2', 'p1', '2026-11-01', 2500), allocated: minor(0), remaining: minor(2500), ageDays: 52, overdue: true },
-      { entry: mkEntry('3', 'p2', '2026-08-01', 4000), allocated: minor(0), remaining: minor(4000), ageDays: 144, overdue: true },
+      {
+        entry: mkEntry('1', 'p1', '2026-12-15', 1000),
+        allocated: minor(0),
+        remaining: minor(1000),
+        ageDays: 8,
+        overdue: false,
+      },
+      {
+        entry: mkEntry('2', 'p1', '2026-11-01', 2500),
+        allocated: minor(0),
+        remaining: minor(2500),
+        ageDays: 52,
+        overdue: true,
+      },
+      {
+        entry: mkEntry('3', 'p2', '2026-08-01', 4000),
+        allocated: minor(0),
+        remaining: minor(4000),
+        ageDays: 144,
+        overdue: true,
+      },
     ];
     const buckets = agingBucketsForCurrency(open, parties, 'YER', '2026-12-23');
     expect(buckets[0]?.totalMinor).toBe(1000); // 0-30
@@ -217,7 +256,12 @@ describe('Dashboard helpers', () => {
     expect(isRecurringDue(monthly, '2026-12-23')).toBe(true);
     expect(isRecurringDue({ ...monthly, lastPostedIso: '2026-12-21' }, '2026-12-23')).toBe(false);
 
-    const weekly: RecurringTemplate = { ...monthly, id: 'r2', frequency: 'weekly', lastPostedIso: '2026-12-15' };
+    const weekly: RecurringTemplate = {
+      ...monthly,
+      id: 'r2',
+      frequency: 'weekly',
+      lastPostedIso: '2026-12-15',
+    };
     expect(isRecurringDue(weekly, '2026-12-21')).toBe(false);
     expect(isRecurringDue(weekly, '2026-12-23')).toBe(true);
   });

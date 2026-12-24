@@ -147,7 +147,14 @@ export function ReminderBanner() {
         dismissedDateIso: runtime.dismissedDateIso,
         snoozedUntilMs: runtime.snoozedUntilMs,
       }),
-    [prefs.reminder.enabled, prefs.reminder.time, config.skipFriday, now, runtime.dismissedDateIso, runtime.snoozedUntilMs],
+    [
+      prefs.reminder.enabled,
+      prefs.reminder.time,
+      config.skipFriday,
+      now,
+      runtime.dismissedDateIso,
+      runtime.snoozedUntilMs,
+    ],
   );
 
   // Also trigger immediately if a custom reminder is scheduled for today at/before current HH:MM
@@ -166,9 +173,7 @@ export function ReminderBanner() {
   );
 
   const shouldShow =
-    !hiddenInSession &&
-    (prefs.pin === null || isUnlocked()) &&
-    (dailyDue || dueTimedCustom.length > 0);
+    !hiddenInSession && (prefs.pin === null || isUnlocked()) && (dailyDue || dueTimedCustom.length > 0);
 
   const urgentCount = alerts.length;
   const bookLabel =
@@ -256,7 +261,9 @@ export function ReminderBanner() {
             <BellRing size={18} />
           </span>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-            <strong style={{ fontSize: '0.88rem', lineHeight: 1.35, color: '#1e3a5f' }}>{summaryTitle}</strong>
+            <strong style={{ fontSize: '0.88rem', lineHeight: 1.35, color: '#1e3a5f' }}>
+              {summaryTitle}
+            </strong>
             <span style={{ fontSize: '0.78rem', lineHeight: 1.45, color: '#475569' }}>{summaryBody}</span>
           </div>
         </div>

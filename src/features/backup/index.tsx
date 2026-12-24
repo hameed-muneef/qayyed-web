@@ -107,13 +107,17 @@ export default function BackupScreen() {
 
         <section className="qy-card qy-stack" data-testid="backup-csv-import-card">
           <div className="qy-row">
-            <h2 className="qy-section__title" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <h2
+              className="qy-section__title"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
+            >
               <FileSpreadsheet size={18} aria-hidden="true" />
               <span>استيراد حركات من Excel / CSV</span>
             </h2>
           </div>
           <p className="qy-caption" style={{ margin: 0 }}>
-            انقل سجلاتك السابقة من جداول Excel أو Google Sheets دفعة واحدة إلى الصندوق مع التحقق التلقائي من المبالغ والعملات.
+            انقل سجلاتك السابقة من جداول Excel أو Google Sheets دفعة واحدة إلى الصندوق مع التحقق التلقائي من
+            المبالغ والعملات.
           </p>
           {csvNotice !== null ? (
             <p className="qy-cash__ok" role="status" style={{ margin: 0 }}>

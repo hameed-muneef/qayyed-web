@@ -125,7 +125,9 @@ export function VoiceSettingsSection() {
                 dir="ltr"
                 autoComplete="off"
                 spellCheck={false}
-                placeholder={savedFlag ? '•••••••••••••••••••• (محفوظ — اكتب مفتاحاً جديداً للاستبدال)' : 'gsk_...'}
+                placeholder={
+                  savedFlag ? '•••••••••••••••••••• (محفوظ — اكتب مفتاحاً جديداً للاستبدال)' : 'gsk_...'
+                }
                 value={keyInput}
                 onChange={(e) => setKeyInput(e.target.value)}
                 data-testid="settings-groq-key"
@@ -155,7 +157,12 @@ export function VoiceSettingsSection() {
             <Button onClick={() => void handleSave()} disabled={busy} testId="settings-groq-save">
               حفظ المفتاح
             </Button>
-            <Button tone="tonal" onClick={() => void handleTest()} disabled={busy} testId="settings-groq-test">
+            <Button
+              tone="tonal"
+              onClick={() => void handleTest()}
+              disabled={busy}
+              testId="settings-groq-test"
+            >
               اختبار المفتاح
             </Button>
             {savedFlag ? (

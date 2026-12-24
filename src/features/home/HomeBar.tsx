@@ -163,7 +163,11 @@ export function HomeBar({ tx }: { readonly tx: (key: HomeKey) => string }) {
                             }}
                           >
                             <span>{party.name}</span>
-                            {party.phone ? <span className="qy-caption" dir="ltr">{party.phone}</span> : null}
+                            {party.phone ? (
+                              <span className="qy-caption" dir="ltr">
+                                {party.phone}
+                              </span>
+                            ) : null}
                           </button>
                         </li>
                       ))}

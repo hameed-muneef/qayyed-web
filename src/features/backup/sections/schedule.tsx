@@ -72,7 +72,9 @@ export function ScheduleCard({ refresh }: { readonly refresh: () => void }) {
       area: 'backup',
       action: 'UPDATE',
       entityId: 'schedule',
-      summary: 'تحديث جدولة النسخ الاحتياطي التلقائي إلى: ' + (CADENCE_OPTIONS.find((o) => o.value === cadence)?.label ?? cadence),
+      summary:
+        'تحديث جدولة النسخ الاحتياطي التلقائي إلى: ' +
+        (CADENCE_OPTIONS.find((o) => o.value === cadence)?.label ?? cadence),
       after: cadence,
     });
     setMessage({
@@ -95,7 +97,8 @@ export function ScheduleCard({ refresh }: { readonly refresh: () => void }) {
     if (password.length < MIN_PASSWORD) {
       setMessage({
         tone: 'error',
-        text: 'أدخل كلمة سر للنسخة المشفّرة (' + String(MIN_PASSWORD) + ' أحرف على الأقل) لتنفيذ النسخ المجدول.',
+        text:
+          'أدخل كلمة سر للنسخة المشفّرة (' + String(MIN_PASSWORD) + ' أحرف على الأقل) لتنفيذ النسخ المجدول.',
       });
       return;
     }
@@ -178,11 +181,7 @@ export function ScheduleCard({ refresh }: { readonly refresh: () => void }) {
           }
           data-testid="backup-schedule-status"
         >
-          {schedule.cadence === 'off'
-            ? 'معطّلة'
-            : due
-              ? 'نسخة مجدولة مستحقة الآن'
-              : 'نشطة ومحدّثة'}
+          {schedule.cadence === 'off' ? 'معطّلة' : due ? 'نسخة مجدولة مستحقة الآن' : 'نشطة ومحدّثة'}
         </span>
       </div>
 
@@ -241,7 +240,9 @@ export function ScheduleCard({ refresh }: { readonly refresh: () => void }) {
       ) : null}
 
       <MessageLine message={message} testId="backup-schedule-message" />
-      <Note>لا تُحفظ كلمة سر النسخة الاحتياطية على الجهاز أبداً — تُطلب عند إنشاء الملف المشفّر لحماية بياناتك.</Note>
+      <Note>
+        لا تُحفظ كلمة سر النسخة الاحتياطية على الجهاز أبداً — تُطلب عند إنشاء الملف المشفّر لحماية بياناتك.
+      </Note>
     </Section>
   );
 }

@@ -175,7 +175,7 @@ function advanceDate(iso: string, repeat: 'weekly' | 'monthly'): string {
   if (repeat === 'weekly') {
     return new Date(Date.UTC(y ?? 2026, (m ?? 1) - 1, (d ?? 1) + 7)).toISOString().slice(0, 10);
   }
-  const nextMonthIndex = (m ?? 1); // (m - 1) + 1
+  const nextMonthIndex = m ?? 1; // (m - 1) + 1
   const targetYear = (y ?? 2026) + Math.floor(nextMonthIndex / 12);
   const normMonth = ((nextMonthIndex % 12) + 12) % 12;
   const maxDay = new Date(Date.UTC(targetYear, normMonth + 1, 0)).getUTCDate();

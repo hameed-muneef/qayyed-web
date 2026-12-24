@@ -6,7 +6,13 @@
  * full Arabic currency names, summary cards, and transaction tables cleanly without external dependencies.
  */
 
-import { Sheet, type SheetBand, type SheetCard, type SheetColumn, type Tone } from '../../components/report/sheet';
+import {
+  Sheet,
+  type SheetBand,
+  type SheetCard,
+  type SheetColumn,
+  type Tone,
+} from '../../components/report/sheet';
 import { formatIn, type Minor } from '../../domain/money';
 import type { CashItem } from '../../domain/types';
 import { toCsv } from './export';
@@ -206,7 +212,11 @@ export async function shareExportFile(input: {
   readonly title: string;
   readonly text: string;
 }): Promise<ShareOutcome> {
-  if (typeof navigator === 'undefined' || typeof navigator.share !== 'function' || typeof File === 'undefined') {
+  if (
+    typeof navigator === 'undefined' ||
+    typeof navigator.share !== 'function' ||
+    typeof File === 'undefined'
+  ) {
     return 'unsupported';
   }
   const cleanMime = input.blob.type.split(';')[0]?.trim() || 'application/octet-stream';

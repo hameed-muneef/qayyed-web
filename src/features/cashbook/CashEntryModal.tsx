@@ -161,10 +161,7 @@ export function CashEntryModal({
   const limits = useDebtsStored(creditLimitsStore);
   const limitPolicy = useDebtsStored(creditLimitPolicyStore);
 
-  const activeParties = useMemo(
-    () => parties.filter((p) => p.archivedAt === null),
-    [parties],
-  );
+  const activeParties = useMemo(() => parties.filter((p) => p.archivedAt === null), [parties]);
 
   useEffect(() => {
     if (!open) return;
@@ -250,7 +247,9 @@ export function CashEntryModal({
       method: preset.method,
       note: preset.note || current.note,
       amountText:
-        preset.amountMinor > 0 ? amountTextPlain(preset.amountMinor, exponentOf(preset.currency)) : current.amountText,
+        preset.amountMinor > 0
+          ? amountTextPlain(preset.amountMinor, exponentOf(preset.currency))
+          : current.amountText,
     }));
     setError(null);
   };
@@ -315,8 +314,7 @@ export function CashEntryModal({
       {
         id: newId(),
         channel: 'transfer',
-        amountText:
-          splitSummary.remaining > 0 ? amountTextPlain(splitSummary.remaining, exponent) : '',
+        amountText: splitSummary.remaining > 0 ? amountTextPlain(splitSummary.remaining, exponent) : '',
         partyId: activeParties[0]?.id ?? '',
       },
     ]);
@@ -392,7 +390,8 @@ export function CashEntryModal({
           typeof d.dateIso === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.dateIso) && d.dateIso <= today
             ? d.dateIso
             : cur.dateIso,
-        category: typeof d.category === 'string' && d.category.trim() !== '' ? d.category.trim() : cur.category,
+        category:
+          typeof d.category === 'string' && d.category.trim() !== '' ? d.category.trim() : cur.category,
         party: typeof d.merchant === 'string' && d.merchant.trim() !== '' ? d.merchant.trim() : cur.party,
         note: typeof d.note === 'string' && d.note.trim() !== '' ? d.note.trim() : cur.note,
       }));
@@ -543,7 +542,9 @@ export function CashEntryModal({
             >
               {/* Quick Presets Swipeable Strip */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                <div
+                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}
+                >
                   <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b' }}>
                     القوالب السريعة
                   </span>
@@ -685,7 +686,9 @@ export function CashEntryModal({
               </div>
 
               <div className="qy-cash__field">
-                <span>{hasBudgetCats && form.kind === 'EXPENSE' ? 'بند الميزانية / التصنيف' : S.category}</span>
+                <span>
+                  {hasBudgetCats && form.kind === 'EXPENSE' ? 'بند الميزانية / التصنيف' : S.category}
+                </span>
                 <div className="qy-chips">
                   {presetChips.map((chip) => (
                     <button
@@ -719,7 +722,9 @@ export function CashEntryModal({
 
               {/* Payment method OR Split Payment Toggle (Business-focused) */}
               <div className="qy-cash__field">
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <div
+                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}
+                >
                   <span>{S.method}</span>
                   {mode === 'business' ? (
                     <button
@@ -777,7 +782,10 @@ export function CashEntryModal({
                     {splitLegs.map((leg, idx) => {
                       const legMinor = parseAmount(leg.amountText, exponent) ?? (0 as Minor);
                       const creditProjection =
-                        leg.channel === 'credit' && form.kind === 'INCOME' && leg.partyId !== '' && legMinor > 0
+                        leg.channel === 'credit' &&
+                        form.kind === 'INCOME' &&
+                        leg.partyId !== '' &&
+                        legMinor > 0
                           ? projectCreditLimit(
                               partyBalances(debtEntries, leg.partyId),
                               limits[leg.partyId],
@@ -800,7 +808,14 @@ export function CashEntryModal({
                             border: '1px solid #e2e8f0',
                           }}
                         >
-                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 6, alignItems: 'center' }}>
+                          <div
+                            style={{
+                              display: 'grid',
+                              gridTemplateColumns: '1fr 1fr auto',
+                              gap: 6,
+                              alignItems: 'center',
+                            }}
+                          >
                             <select
                               value={leg.channel}
                               aria-label={'طريقة الجزء ' + String(idx + 1)}
@@ -935,7 +950,9 @@ export function CashEntryModal({
                         ) : (
                           <span>
                             المتبقي للتوزيع:{' '}
-                            <bdi dir="ltr">{formatIn(currency, Math.abs(splitSummary.remaining) as Minor)}</bdi>
+                            <bdi dir="ltr">
+                              {formatIn(currency, Math.abs(splitSummary.remaining) as Minor)}
+                            </bdi>
                           </span>
                         )}
                       </span>
@@ -1052,11 +1069,7 @@ export function CashEntryModal({
               >
                 <Check size={18} aria-hidden="true" />
                 <span>
-                  {splitEnabled
-                    ? 'حفظ الدفعة المقسّمة'
-                    : form.kind === 'INCOME'
-                      ? 'حفظ الدخل'
-                      : 'حفظ المصروف'}
+                  {splitEnabled ? 'حفظ الدفعة المقسّمة' : form.kind === 'INCOME' ? 'حفظ الدخل' : 'حفظ المصروف'}
                 </span>
               </button>
             </form>

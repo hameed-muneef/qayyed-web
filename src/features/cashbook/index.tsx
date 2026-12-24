@@ -251,7 +251,9 @@ export default function CashbookScreen() {
   const [trFrom, setTrFrom] = useState<TransferChannel>('drawer');
   const [trAmount, setTrAmount] = useState('');
   const [trNote, setTrNote] = useState('');
-  const [trNotice, setTrNotice] = useState<{ readonly text: string; readonly tone: 'ok' | 'error' } | null>(null);
+  const [trNotice, setTrNotice] = useState<{ readonly text: string; readonly tone: 'ok' | 'error' } | null>(
+    null,
+  );
   const [tplNote, setTplNote] = useState<string | null>(null);
 
   const filtered = useMemo(() => filterItems(items, filter, today), [items, filter, today]);
@@ -558,11 +560,7 @@ export default function CashbookScreen() {
               <div className="qy-cash__hero-cell-body">
                 <span className="qy-cash__hero-cell-label">الدخل</span>
                 <span className="qy-cash__hero-cell-val">
-                  <bdi
-                    className="qy-cash__amount-text"
-                    dir="ltr"
-                    data-testid={`cashbook-in-${viewCurrency}`}
-                  >
+                  <bdi className="qy-cash__amount-text" dir="ltr" data-testid={`cashbook-in-${viewCurrency}`}>
                     {formatIn(viewCurrency, heroSummary.inMinor)}
                   </bdi>
                 </span>
@@ -651,7 +649,9 @@ export default function CashbookScreen() {
         <div className="qy-cash__tools-grid">
           <button
             type="button"
-            className={mode === 'personal' ? 'qy-cash__tool-card qy-cash__tool-card--wide' : 'qy-cash__tool-card'}
+            className={
+              mode === 'personal' ? 'qy-cash__tool-card qy-cash__tool-card--wide' : 'qy-cash__tool-card'
+            }
             data-testid="cashbook-tool-movements"
             onClick={() => {
               setMovementsTab('list');
@@ -962,7 +962,9 @@ export default function CashbookScreen() {
                                   <div className="qy-cash__row-text">
                                     <span className="qy-cash__row-title">{line.item.category}</span>
                                     <div className="qy-cash__row-meta">
-                                      {line.item.partyName !== null ? <span>{line.item.partyName}</span> : null}
+                                      {line.item.partyName !== null ? (
+                                        <span>{line.item.partyName}</span>
+                                      ) : null}
                                       {methodText !== null ? <span>{methodText}</span> : null}
                                       {line.item.note !== null ? <span>{line.item.note}</span> : null}
                                       {line.item.cancelled ? (
@@ -1004,7 +1006,9 @@ export default function CashbookScreen() {
                                           receiptType: line.item.kind === 'INCOME' ? 'receipt' : 'voucher',
                                           businessName: business.name,
                                           partyName: line.item.partyName ?? line.item.category,
-                                          reference: line.item.reference ?? `CSH-${line.item.id.slice(0, 6).toUpperCase()}`,
+                                          reference:
+                                            line.item.reference ??
+                                            `CSH-${line.item.id.slice(0, 6).toUpperCase()}`,
                                           dateIso: line.item.dateIso,
                                           paidMinor: line.item.amountMinor,
                                           currency: line.item.currency,
@@ -1393,11 +1397,7 @@ export default function CashbookScreen() {
                   <div key={n.id} className="qy-cash__notif-item">
                     <span>{n.text}</span>
                     {n.action !== undefined && n.actionLabel !== undefined ? (
-                      <button
-                        type="button"
-                        className="qy-btn qy-btn--primary qy-btn--sm"
-                        onClick={n.action}
-                      >
+                      <button type="button" className="qy-btn qy-btn--primary qy-btn--sm" onClick={n.action}>
                         {n.actionLabel}
                       </button>
                     ) : null}

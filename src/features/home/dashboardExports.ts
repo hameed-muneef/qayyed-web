@@ -15,7 +15,12 @@ import { budgetProgress, type SpendingRow } from '../budgets/rules';
 import { fullCurrencyName } from '../cashbook/flags';
 import { totalsFor } from '../cashbook/selectors';
 import { liquidityFor, type InternalTransfer } from '../cashbook/extras';
-import { buildCashbookCsvBlob, buildCashbookPdfBlob, buildCashbookSummaryText, type ExportFormat } from '../cashbook/exportFiles';
+import {
+  buildCashbookCsvBlob,
+  buildCashbookPdfBlob,
+  buildCashbookSummaryText,
+  type ExportFormat,
+} from '../cashbook/exportFiles';
 import type { DailyClosing } from '../cashbook/closing';
 import type { OpenDebt } from '../debts/selectors';
 import { agingBucketsForCurrency } from './dashboardHelpers';
@@ -280,7 +285,12 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
       { title: 'الديون', width: 62, numeric: true },
       { title: 'المتبقي', unit: curName, width: 110, numeric: true },
     ];
-    sheet.table(columns, tableRows, tableRows.map(() => null), 100);
+    sheet.table(
+      columns,
+      tableRows,
+      tableRows.map(() => null),
+      100,
+    );
     const bands: SheetBand[] = [
       { label: 'الإجمالي', cells: { 4: `${formatIn(input.currency, totalAll)} ${curName}` } },
     ];
@@ -297,9 +307,7 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
   if (input.kind === 'closing') {
     const scoped = input.closings.filter(
       (c) =>
-        c.currency === input.currency &&
-        c.dateIso >= input.period.start &&
-        c.dateIso <= input.period.end,
+        c.currency === input.currency && c.dateIso >= input.period.start && c.dateIso <= input.period.end,
     );
     const statusAr = (s: 'BALANCED' | 'SHORTAGE' | 'SURPLUS'): string =>
       s === 'BALANCED' ? 'مطابق' : s === 'SHORTAGE' ? 'عجز' : 'زيادة';
@@ -322,10 +330,7 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
 
     if (input.format === 'csv') {
       return {
-        blob: csvBlob(
-          ['التاريخ', 'المتوقع', 'المعدود', 'الفرق', 'الحالة', 'ملاحظة'],
-          rows,
-        ),
+        blob: csvBlob(['التاريخ', 'المتوقع', 'المعدود', 'الفرق', 'الحالة', 'ملاحظة'], rows),
         fileName: `closing-${input.currency}-${input.period.start}.csv`,
         title: 'تقرير الجرد والإغلاق',
         summaryText,
@@ -355,7 +360,12 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
       { title: 'الحالة', width: 64 },
       { title: 'ملاحظة', width: 130, align: 'right' },
     ];
-    sheet.table(columns, rows, rows.map(() => null), 100);
+    sheet.table(
+      columns,
+      rows,
+      rows.map(() => null),
+      100,
+    );
     const bytes = sheet.finish();
     return {
       blob: new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' }),
@@ -379,7 +389,9 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
         (selectedParty === null || e.partyId === selectedParty.id),
     )
     .slice()
-    .sort((a, b) => (a.entryDate < b.entryDate ? -1 : a.entryDate > b.entryDate ? 1 : a.createdAt - b.createdAt));
+    .sort((a, b) =>
+      a.entryDate < b.entryDate ? -1 : a.entryDate > b.entryDate ? 1 : a.createdAt - b.createdAt,
+    );
 
   let totalDebt = minor(0);
   let totalPaid = minor(0);
@@ -446,7 +458,12 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
     { title: 'البيان', width: 150, align: 'right' },
     { title: 'المبلغ', unit: curName, width: 110, numeric: true },
   ];
-  sheet.table(columns, rows, rows.map(() => null), 100);
+  sheet.table(
+    columns,
+    rows,
+    rows.map(() => null),
+    100,
+  );
   const bytes = sheet.finish();
   return {
     blob: new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' }),

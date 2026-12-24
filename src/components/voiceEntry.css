@@ -15,7 +15,9 @@
   cursor: pointer;
   letter-spacing: 0 !important;
   font-variant-ligatures: normal;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .qy-voice-trigger:hover {

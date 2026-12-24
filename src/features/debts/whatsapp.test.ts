@@ -7,19 +7,19 @@ describe('debts WhatsApp reminders, receipts & credit limits', () => {
   it('evaluates credit limit states with integer Minor math', () => {
     const limit = { currency: 'SAR', limitMinor: 100000 as Minor };
     expect(creditLimitState([], limit)).toBe('ok');
-    expect(
-      creditLimitState([{ side: 'RECEIVABLE', currency: 'SAR', balance: 50000 as Minor }], limit),
-    ).toBe('ok');
-    expect(
-      creditLimitState([{ side: 'RECEIVABLE', currency: 'SAR', balance: 80000 as Minor }], limit),
-    ).toBe('near');
-    expect(
-      creditLimitState([{ side: 'RECEIVABLE', currency: 'SAR', balance: 100001 as Minor }], limit),
-    ).toBe('exceeded');
+    expect(creditLimitState([{ side: 'RECEIVABLE', currency: 'SAR', balance: 50000 as Minor }], limit)).toBe(
+      'ok',
+    );
+    expect(creditLimitState([{ side: 'RECEIVABLE', currency: 'SAR', balance: 80000 as Minor }], limit)).toBe(
+      'near',
+    );
+    expect(creditLimitState([{ side: 'RECEIVABLE', currency: 'SAR', balance: 100001 as Minor }], limit)).toBe(
+      'exceeded',
+    );
     // Ignores payable side or mismatched currency
-    expect(
-      creditLimitState([{ side: 'PAYABLE', currency: 'SAR', balance: 500000 as Minor }], limit),
-    ).toBe('ok');
+    expect(creditLimitState([{ side: 'PAYABLE', currency: 'SAR', balance: 500000 as Minor }], limit)).toBe(
+      'ok',
+    );
     expect(creditLimitState([], undefined)).toBe('none');
   });
 

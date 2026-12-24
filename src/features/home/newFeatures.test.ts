@@ -82,7 +82,8 @@ describe('New Qayyed Financial Engines', () => {
   });
 
   it('parses Arabic CSV with BOM, maps headers automatically, and validates rows', () => {
-    const csv = '\uFEFFالتاريخ,النوع,المبلغ,التصنيف,العملة,ملاحظة\n2026-04-10,دخل,15000,مبيعات يومية,YER,"نقدي, صباحي"\n2026-04-11,مصروف,0,إيجار,YER,قيمة صفر';
+    const csv =
+      '\uFEFFالتاريخ,النوع,المبلغ,التصنيف,العملة,ملاحظة\n2026-04-10,دخل,15000,مبيعات يومية,YER,"نقدي, صباحي"\n2026-04-11,مصروف,0,إيجار,YER,قيمة صفر';
     const parsed = parseCsvText(csv);
     expect(parsed.headers).toHaveLength(6);
     expect(parsed.rows).toHaveLength(2);
@@ -216,9 +217,7 @@ describe('New Qayyed Financial Engines', () => {
       },
     ];
 
-    const rates: FxRate[] = [
-      { code: 'USD', scaledRate: 530_000_000, rateDate: '2026-04-11' },
-    ];
+    const rates: FxRate[] = [{ code: 'USD', scaledRate: 530_000_000, rateDate: '2026-04-11' }];
     const netWorth = computeConsolidatedNetWorth({
       currencies: ['YER', 'USD', 'SAR'],
       baseCurrency: 'YER',

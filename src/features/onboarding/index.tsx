@@ -138,7 +138,11 @@ export default function OnboardingScreen() {
             }}
           />
           {restoredNow ? (
-            <Link className="qy-btn qy-btn--primary qy-btn--block" to="/" data-testid="onboarding-restore-home">
+            <Link
+              className="qy-btn qy-btn--primary qy-btn--block"
+              to="/"
+              data-testid="onboarding-restore-home"
+            >
               <Home size={18} aria-hidden="true" />
               {s.doneHome}
             </Link>

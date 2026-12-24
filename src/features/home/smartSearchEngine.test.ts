@@ -243,32 +243,20 @@ describe('Smart Search Engine', () => {
   });
 
   it('matches Arabic queries forgivingly (alef/taa marbuta/Arabic-Indic numerals) and skips cancelled cash items', () => {
-    const byDigits = executeSmartSearch(
-      { ...DEFAULT_SMART_SEARCH_QUERY, query: '٥٠٠٠' },
-      sampleData,
-    );
+    const byDigits = executeSmartSearch({ ...DEFAULT_SMART_SEARCH_QUERY, query: '٥٠٠٠' }, sampleData);
     expect(byDigits.hits.some((h) => h.id === 'cash-c1')).toBe(true);
 
-    const byArabicName = executeSmartSearch(
-      { ...DEFAULT_SMART_SEARCH_QUERY, query: 'احمد' },
-      sampleData,
-    );
+    const byArabicName = executeSmartSearch({ ...DEFAULT_SMART_SEARCH_QUERY, query: 'احمد' }, sampleData);
     expect(byArabicName.hits.some((h) => h.id === 'debt-e1')).toBe(true);
     expect(byArabicName.hits.some((h) => h.id === 'party-p1')).toBe(true);
     expect(byArabicName.hits.some((h) => h.id === 'inst-inst1')).toBe(true);
 
-    const cancelled = executeSmartSearch(
-      { ...DEFAULT_SMART_SEARCH_QUERY, query: 'ملغاة' },
-      sampleData,
-    );
+    const cancelled = executeSmartSearch({ ...DEFAULT_SMART_SEARCH_QUERY, query: 'ملغاة' }, sampleData);
     expect(cancelled.hits).toHaveLength(0);
   });
 
   it('filters overdue items across debts, installments, and reminders and attaches WhatsApp metadata for receivables', () => {
-    const overdue = executeSmartSearch(
-      { ...DEFAULT_SMART_SEARCH_QUERY, timeframe: 'overdue' },
-      sampleData,
-    );
+    const overdue = executeSmartSearch({ ...DEFAULT_SMART_SEARCH_QUERY, timeframe: 'overdue' }, sampleData);
     const ids = overdue.hits.map((h) => h.id);
     expect(ids).toContain('debt-e1');
     expect(ids).toContain('inst-inst1');
@@ -282,10 +270,7 @@ describe('Smart Search Engine', () => {
   });
 
   it('computes exact per-currency totals without mixing currencies and respects min/max amount filters', () => {
-    const allCash = executeSmartSearch(
-      { ...DEFAULT_SMART_SEARCH_QUERY, scope: 'cash' },
-      sampleData,
-    );
+    const allCash = executeSmartSearch({ ...DEFAULT_SMART_SEARCH_QUERY, scope: 'cash' }, sampleData);
     const yerSum = allCash.summaries.find((s) => s.currency === 'YER');
     const sarSum = allCash.summaries.find((s) => s.currency === 'SAR');
     expect(yerSum?.incomeMinor).toBe(25000);

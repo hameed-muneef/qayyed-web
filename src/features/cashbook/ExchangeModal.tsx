@@ -11,11 +11,7 @@ import { AmountInput } from '../../components/AmountInput';
 import { CURRENCIES, exponentOf } from '../../domain/currencies';
 import { formatIn } from '../../domain/money';
 import { useStored } from '../debts/useStored';
-import {
-  cancelCurrencyExchange,
-  currencyExchangesStore,
-  recordCurrencyExchange,
-} from './exchange';
+import { cancelCurrencyExchange, currencyExchangesStore, recordCurrencyExchange } from './exchange';
 import type { TransferChannel } from './extras';
 import { fullCurrencyName } from './flags';
 
@@ -27,18 +23,10 @@ interface ExchangeModalProps {
   readonly onDone?: (toCurrency: string) => void;
 }
 
-export function ExchangeModal({
-  open,
-  today,
-  defaultFromCurrency,
-  onClose,
-  onDone,
-}: ExchangeModalProps) {
+export function ExchangeModal({ open, today, defaultFromCurrency, onClose, onDone }: ExchangeModalProps) {
   const exchanges = useStored(currencyExchangesStore);
   const [fromCurrency, setFromCurrency] = useState(defaultFromCurrency);
-  const [toCurrency, setToCurrency] = useState(() =>
-    defaultFromCurrency === 'USD' ? 'YER' : 'USD',
-  );
+  const [toCurrency, setToCurrency] = useState(() => (defaultFromCurrency === 'USD' ? 'YER' : 'USD'));
   const [fromChannel, setFromChannel] = useState<TransferChannel>('drawer');
   const [toChannel, setToChannel] = useState<TransferChannel>('drawer');
   const [fromAmount, setFromAmount] = useState('');
@@ -50,7 +38,9 @@ export function ExchangeModal({
   useEffect(() => {
     if (!open) return;
     setFromCurrency(defaultFromCurrency);
-    setToCurrency((cur) => (cur === defaultFromCurrency ? (defaultFromCurrency === 'USD' ? 'YER' : 'USD') : cur));
+    setToCurrency((cur) =>
+      cur === defaultFromCurrency ? (defaultFromCurrency === 'USD' ? 'YER' : 'USD') : cur,
+    );
     setNotice(null);
   }, [open, defaultFromCurrency]);
 
@@ -186,20 +176,14 @@ export function ExchangeModal({
           <div className="qy-cash__grid">
             <label className="qy-cash__field">
               <span>وعاء الصرف</span>
-              <select
-                value={fromChannel}
-                onChange={(e) => setFromChannel(e.target.value as TransferChannel)}
-              >
+              <select value={fromChannel} onChange={(e) => setFromChannel(e.target.value as TransferChannel)}>
                 <option value="drawer">نقداً (الدرج)</option>
                 <option value="bank">بنك / محفظة</option>
               </select>
             </label>
             <label className="qy-cash__field">
               <span>وعاء الاستلام</span>
-              <select
-                value={toChannel}
-                onChange={(e) => setToChannel(e.target.value as TransferChannel)}
-              >
+              <select value={toChannel} onChange={(e) => setToChannel(e.target.value as TransferChannel)}>
                 <option value="drawer">نقداً (الدرج)</option>
                 <option value="bank">بنك / محفظة</option>
               </select>

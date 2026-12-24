@@ -456,7 +456,9 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
                     'غير محدد'
                   ) : (
                     <>
-                      <span className="qy-amount">{formatIn(currentLimit.currency, currentLimit.limitMinor)}</span>{' '}
+                      <span className="qy-amount">
+                        {formatIn(currentLimit.currency, currentLimit.limitMinor)}
+                      </span>{' '}
                       {currencyLabel(currentLimit.currency)}
                       {limitStatus === 'exceeded'
                         ? ' · متجاوز!'

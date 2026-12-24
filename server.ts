@@ -43,9 +43,7 @@ async function startServer(): Promise<void> {
     }
 
     const mimeType =
-      typeof body.mimeType === 'string' && ALLOWED_MIMES.has(body.mimeType)
-        ? body.mimeType
-        : 'image/jpeg';
+      typeof body.mimeType === 'string' && ALLOWED_MIMES.has(body.mimeType) ? body.mimeType : 'image/jpeg';
 
     const defaultCurrency =
       typeof body.defaultCurrency === 'string' && /^[A-Z]{3}$/.test(body.defaultCurrency)
@@ -104,7 +102,10 @@ async function startServer(): Promise<void> {
           schema: {
             type: 'object',
             properties: {
-              amount: { type: 'string', description: 'Final total amount as plain numeric string, or empty.' },
+              amount: {
+                type: 'string',
+                description: 'Final total amount as plain numeric string, or empty.',
+              },
               dateIso: { type: 'string', description: 'Date formatted as YYYY-MM-DD, or empty.' },
               currency: { type: 'string', description: '3-letter ISO currency code.' },
               kind: { type: 'string', enum: ['EXPENSE', 'INCOME'] },
@@ -173,10 +174,7 @@ async function startServer(): Promise<void> {
                   'transport.connect(createHMRHandler(handleMessage));',
                   '/* HMR WebSocket disabled in preview runtime */',
                 )
-                .replace(
-                  'throw new Error("send was called before connect");',
-                  'return;',
-                );
+                .replace('throw new Error("send was called before connect");', 'return;');
             }
             return null;
           },

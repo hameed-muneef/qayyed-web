@@ -61,7 +61,9 @@ export function VoiceEntryButton({ onParsed, compact = false }: VoiceEntryButton
 
   const runSystemLayer = async (preferOffline: boolean, fallbackNotice?: string): Promise<void> => {
     setPhase('listening-system');
-    setEngineLabel(preferOffline || (typeof navigator !== 'undefined' && !navigator.onLine) ? 'أوفلاين' : 'النظام أونلاين');
+    setEngineLabel(
+      preferOffline || (typeof navigator !== 'undefined' && !navigator.onLine) ? 'أوفلاين' : 'النظام أونلاين',
+    );
     setMessage(fallbackNotice ?? 'تحدث الآن (مثلاً: صرفت 500 ريال بنزين)…');
 
     const handle = startSystemSpeechRecognition(preferOffline);
@@ -218,11 +220,7 @@ export function VoiceEntryButton({ onParsed, compact = false }: VoiceEntryButton
               {engineLabel}
             </span>
           </div>
-          {transcript !== null ? (
-            <p className="qy-voice-bar__text">
-              «{transcript}»
-            </p>
-          ) : null}
+          {transcript !== null ? <p className="qy-voice-bar__text">«{transcript}»</p> : null}
           {message !== null ? <p className="qy-voice-bar__text">{message}</p> : null}
         </div>
       ) : null}

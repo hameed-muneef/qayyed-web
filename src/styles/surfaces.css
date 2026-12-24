@@ -873,7 +873,9 @@ html[data-font-scale] .qy-tx__amount {
   font-size: var(--qy-fs-caption);
   font-weight: var(--qy-fw-bold);
   white-space: nowrap;
-  transition: background-color var(--qy-dur-fast) var(--qy-ease), border-color var(--qy-dur-fast) var(--qy-ease);
+  transition:
+    background-color var(--qy-dur-fast) var(--qy-ease),
+    border-color var(--qy-dur-fast) var(--qy-ease);
 }
 
 .qy-card__action svg {
@@ -1266,7 +1268,10 @@ html[data-font-scale] .qy-card__head {
   background: var(--qy-surface);
   color: inherit;
   box-shadow: var(--qy-shadow-1);
-  transition: border-color var(--qy-dur-fast) var(--qy-ease), transform var(--qy-dur-fast) var(--qy-ease), box-shadow var(--qy-dur-fast) var(--qy-ease);
+  transition:
+    border-color var(--qy-dur-fast) var(--qy-ease),
+    transform var(--qy-dur-fast) var(--qy-ease),
+    box-shadow var(--qy-dur-fast) var(--qy-ease);
 }
 
 .qy-kpi:hover {
@@ -1280,7 +1285,12 @@ html[data-font-scale] .qy-card__head {
 
 .qy-kpi--wide {
   grid-column: 1 / -1;
-  background: linear-gradient(135deg, var(--qy-primary-tint) 0%, var(--qy-surface) 58%, var(--qy-blue-tint) 100%);
+  background: linear-gradient(
+    135deg,
+    var(--qy-primary-tint) 0%,
+    var(--qy-surface) 58%,
+    var(--qy-blue-tint) 100%
+  );
   border-color: color-mix(in srgb, var(--qy-primary) 24%, var(--qy-border));
 }
 

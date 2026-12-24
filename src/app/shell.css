@@ -179,7 +179,9 @@
   text-decoration: none;
   font-size: var(--qy-fs-micro);
   font-weight: var(--qy-fw-medium);
-  transition: color var(--qy-dur) var(--qy-ease), background-color var(--qy-dur) var(--qy-ease);
+  transition:
+    color var(--qy-dur) var(--qy-ease),
+    background-color var(--qy-dur) var(--qy-ease);
 }
 
 .qy-nav__item[aria-current='page'] {

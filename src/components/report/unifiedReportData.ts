@@ -291,7 +291,8 @@ function reportTitleAndSubtitle(
       };
     case 'statement':
       return {
-        title: selectedParty !== null ? `كشف حساب — ${selectedParty.name}` : 'كشف الحساب التفصيلي للذمم والديون',
+        title:
+          selectedParty !== null ? `كشف حساب — ${selectedParty.name}` : 'كشف الحساب التفصيلي للذمم والديون',
         subtitle: 'ملخص الذمم • أعمار الديون • كشف الحركات والرصيد التراكمي',
       };
     case 'cashbook':
@@ -332,7 +333,11 @@ function reportTitleAndSubtitle(
   }
 }
 
-function formatSignedAmount(currency: string, amountMinor: Minor, sign: 'plus' | 'minus' | 'neutral'): string {
+function formatSignedAmount(
+  currency: string,
+  amountMinor: Minor,
+  sign: 'plus' | 'minus' | 'neutral',
+): string {
   const raw = amountMinor < 0 ? minor(-amountMinor) : amountMinor;
   const formatted = formatIn(currency, raw);
   if (sign === 'plus') return `+${formatted}`;
@@ -492,8 +497,7 @@ function buildCurrencySection(
   const netFlowMinor = periodTotals.netMinor;
   const netFlowSign: 'plus' | 'minus' | 'neutral' =
     netFlowMinor > 0 ? 'plus' : netFlowMinor < 0 ? 'minus' : 'neutral';
-  const netBalanceSign: 'plus' | 'minus' | 'neutral' =
-    allCashTotals.netMinor < 0 ? 'minus' : 'neutral';
+  const netBalanceSign: 'plus' | 'minus' | 'neutral' = allCashTotals.netMinor < 0 ? 'minus' : 'neutral';
 
   const kpis: ExecutiveKpiCard[] = [
     {
@@ -591,7 +595,9 @@ function buildCurrencySection(
           (selectedParty === null || e.partyId === selectedParty.id),
       )
       .slice()
-      .sort((a, b) => (a.entryDate < b.entryDate ? -1 : a.entryDate > b.entryDate ? 1 : a.createdAt - b.createdAt));
+      .sort((a, b) =>
+        a.entryDate < b.entryDate ? -1 : a.entryDate > b.entryDate ? 1 : a.createdAt - b.createdAt,
+      );
 
     let running = minor(0);
     // Compute opening balance prior to period start so cumulative balance is mathematically faithful
@@ -674,9 +680,7 @@ function buildCurrencySection(
             : subtractAmounts(running, item.amountMinor);
       }
       const refCode =
-        item.reference !== null && item.reference.trim() !== ''
-          ? item.reference
-          : `#${String(1001 + idx)}`;
+        item.reference !== null && item.reference.trim() !== '' ? item.reference : `#${String(1001 + idx)}`;
       const descParts = [
         item.note !== null && item.note.trim() !== '' ? item.note.trim() : item.category,
         item.partyName !== null && item.partyName.trim() !== '' ? item.partyName.trim() : '',
@@ -710,8 +714,7 @@ function buildCurrencySection(
   if (input.kind === 'closing') {
     const scopedClosings = input.closings
       .filter(
-        (c) =>
-          c.currency === currency && c.dateIso >= input.period.start && c.dateIso <= input.period.end,
+        (c) => c.currency === currency && c.dateIso >= input.period.start && c.dateIso <= input.period.end,
       )
       .slice()
       .sort((a, b) => (a.dateIso < b.dateIso ? 1 : a.dateIso > b.dateIso ? -1 : 0));
@@ -729,8 +732,7 @@ function buildCurrencySection(
           note: '—',
         };
       }
-      const statusLabel =
-        last.status === 'BALANCED' ? 'مطابق' : last.status === 'SHORTAGE' ? 'عجز' : 'زيادة';
+      const statusLabel = last.status === 'BALANCED' ? 'مطابق' : last.status === 'SHORTAGE' ? 'عجز' : 'زيادة';
       const statusTone: IndicatorTone =
         last.status === 'BALANCED' ? 'ok' : last.status === 'SHORTAGE' ? 'danger' : 'warn';
       const diffSign: 'plus' | 'minus' | 'neutral' =
@@ -774,7 +776,12 @@ export function buildUnifiedReportDocument(input: BuildUnifiedReportInput): Unif
   const issueDateArabic = formatArabicDate(input.today);
   const periodArabic = formatArabicPeriod(input.period.start, input.period.end);
 
-  const entityName = input.shopName.trim() !== '' ? input.shopName.trim() : input.mode === 'business' ? 'منشأة قيّد' : 'حساب شخصي';
+  const entityName =
+    input.shopName.trim() !== ''
+      ? input.shopName.trim()
+      : input.mode === 'business'
+        ? 'منشأة قيّد'
+        : 'حساب شخصي';
   const ownerName = input.ownerName.trim() !== '' ? input.ownerName.trim() : entityName;
   const activity =
     input.activity.trim() !== ''
@@ -879,7 +886,9 @@ export function buildUnifiedCsvBlob(doc: UnifiedReportDocument): Blob {
     lines.push('');
 
     if (section.budgetSection !== null && section.budgetSection.rows.length > 0) {
-      pushRow([`مراجعة الميزانية${section.budgetSection.budgetName ? ` — ${section.budgetSection.budgetName}` : ''}`]);
+      pushRow([
+        `مراجعة الميزانية${section.budgetSection.budgetName ? ` — ${section.budgetSection.budgetName}` : ''}`,
+      ]);
       pushRow(['البند / الفئة', 'المخطط', 'المصروف فعلياً', 'المتبقي', 'النسبة', 'الحالة']);
       for (const row of section.budgetSection.rows) {
         pushRow([
@@ -947,7 +956,14 @@ export function buildUnifiedCsvBlob(doc: UnifiedReportDocument): Blob {
 
     if (section.movements.length > 0) {
       pushRow([section.movementsHeading]);
-      pushRow(['التاريخ', 'رقم القيد', 'البيان / الوصف', 'الحساب / الفئة', `المبلغ (${section.currencyName})`, 'الرصيد التراكمي']);
+      pushRow([
+        'التاريخ',
+        'رقم القيد',
+        'البيان / الوصف',
+        'الحساب / الفئة',
+        `المبلغ (${section.currencyName})`,
+        'الرصيد التراكمي',
+      ]);
       for (const row of section.movements) {
         pushRow([
           row.dateIso,

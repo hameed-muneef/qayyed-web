@@ -68,7 +68,8 @@ import { useStored } from './useStored';
 import { saveBudget } from './write';
 import './budgets.css';
 
-type ActiveSheet = null | 'lines' | 'export' | 'executiveExport' | 'manage' | 'pace' | 'notifications' | 'addLine';
+type ActiveSheet =
+  null | 'lines' | 'export' | 'executiveExport' | 'manage' | 'pace' | 'notifications' | 'addLine';
 type ManageTab = 'budgets' | 'goals';
 
 interface DraftLine {
@@ -890,7 +891,9 @@ export default function BudgetsScreen() {
                             className={`qy-budgets__dot qy-budgets__dot--${lineOver ? 'over' : lineNear ? 'near' : 'ok'}`}
                             aria-hidden="true"
                           />
-                          <span>{lineOver ? 'تجاوز' : lineNear ? 'قريب من الحد' : `${String(row.percent)}%`}</span>
+                          <span>
+                            {lineOver ? 'تجاوز' : lineNear ? 'قريب من الحد' : `${String(row.percent)}%`}
+                          </span>
                         </span>
                       </div>
 
@@ -1159,13 +1162,14 @@ export default function BudgetsScreen() {
                   </div>
                   <div className="qy-budgets__pace-row">
                     <span>
-                      {subtractAmounts(businessIncome, plannedMinor) < 0
-                        ? 'العجز المتوقع'
-                        : 'الفائض المتوقع'}
+                      {subtractAmounts(businessIncome, plannedMinor) < 0 ? 'العجز المتوقع' : 'الفائض المتوقع'}
                     </span>
                     <strong>
                       <bdi className="qy-budgets__num" dir="ltr">
-                        {formatIn(activeBudget.currency, absAmount(subtractAmounts(businessIncome, plannedMinor)))}
+                        {formatIn(
+                          activeBudget.currency,
+                          absAmount(subtractAmounts(businessIncome, plannedMinor)),
+                        )}
                       </bdi>{' '}
                       {viewCurName}
                     </strong>
@@ -1260,10 +1264,7 @@ export default function BudgetsScreen() {
               <div className="qy-cash__notif-list">
                 {alerts.map((alert) => (
                   <div key={alert.id} className="qy-budgets__alert-item">
-                    <span
-                      className={`qy-budgets__dot qy-budgets__dot--${alert.tone}`}
-                      aria-hidden="true"
-                    />
+                    <span className={`qy-budgets__dot qy-budgets__dot--${alert.tone}`} aria-hidden="true" />
                     <span>{alert.text}</span>
                   </div>
                 ))}
@@ -1506,7 +1507,13 @@ function BudgetEditor({
   );
 }
 
-function SavingsGoalsPanel({ mode, defaultCurrency }: { readonly mode: Mode; readonly defaultCurrency: string }) {
+function SavingsGoalsPanel({
+  mode,
+  defaultCurrency,
+}: {
+  readonly mode: Mode;
+  readonly defaultCurrency: string;
+}) {
   const goals = useStored(goalsStore);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
@@ -1620,7 +1627,10 @@ function SavingsGoalsPanel({ mode, defaultCurrency }: { readonly mode: Mode; rea
                   </span>
                 </div>
                 <div className="qy-budgets__line-bar">
-                  <span className="qy-budgets__line-bar-fill qy-budgets__line-bar-fill--ok" style={{ inlineSize: `${String(pct)}%` }} />
+                  <span
+                    className="qy-budgets__line-bar-fill qy-budgets__line-bar-fill--ok"
+                    style={{ inlineSize: `${String(pct)}%` }}
+                  />
                 </div>
                 <div className="qy-budgets__line-foot">
                   <span className="qy-cash__sub">

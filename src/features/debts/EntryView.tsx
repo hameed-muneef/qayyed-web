@@ -278,9 +278,7 @@ export function EntryView({ entry, onBack }: Props) {
               </span>
               <AmountInput
                 value={split[debt.entry.id] ?? ''}
-                onValueChange={(next) =>
-                  setSplit((current) => ({ ...current, [debt.entry.id]: next }))
-                }
+                onValueChange={(next) => setSplit((current) => ({ ...current, [debt.entry.id]: next }))}
               />
             </label>
           ))}

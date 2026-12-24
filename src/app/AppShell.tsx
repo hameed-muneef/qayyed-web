@@ -149,7 +149,11 @@ export function AppShell() {
         {t('common.skipToContent')}
       </a>
 
-      {path === '/' || path === '/cashbook' || path === '/budgets' || path === '/debts' || path === '/settings' ? null : (
+      {path === '/' ||
+      path === '/cashbook' ||
+      path === '/budgets' ||
+      path === '/debts' ||
+      path === '/settings' ? null : (
         <header className="qy-topbar">
           <div className="qy-topbar__lead">
             {parent === undefined ? (

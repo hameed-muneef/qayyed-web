@@ -11,7 +11,10 @@ import {
 
 const TODAY = '2026-12-24';
 
-function makeCashItem(overrides: Partial<CashItem> & Pick<CashItem, 'id' | 'kind' | 'category' | 'currency' | 'amountMinor' | 'dateIso'>): CashItem {
+function makeCashItem(
+  overrides: Partial<CashItem> &
+    Pick<CashItem, 'id' | 'kind' | 'category' | 'currency' | 'amountMinor' | 'dateIso'>,
+): CashItem {
   return {
     source: 'MANUAL',
     note: '',
@@ -26,30 +29,150 @@ function makeCashItem(overrides: Partial<CashItem> & Pick<CashItem, 'id' | 'kind
 
 const THREE_MONTH_ITEMS: readonly CashItem[] = [
   // October 2026 (YER): Income 10,000 | Expense 6,000 | Net +4,000
-  makeCashItem({ id: 'o1', kind: 'INCOME', category: 'مبيعات', currency: 'YER', amountMinor: minor(1000000), dateIso: '2026-10-10' }),
-  makeCashItem({ id: 'o2', kind: 'EXPENSE', category: 'إيجار', currency: 'YER', amountMinor: minor(300000), dateIso: '2026-10-12' }),
-  makeCashItem({ id: 'o3', kind: 'EXPENSE', category: 'مشتريات', currency: 'YER', amountMinor: minor(300000), dateIso: '2026-10-18' }),
+  makeCashItem({
+    id: 'o1',
+    kind: 'INCOME',
+    category: 'مبيعات',
+    currency: 'YER',
+    amountMinor: minor(1000000),
+    dateIso: '2026-10-10',
+  }),
+  makeCashItem({
+    id: 'o2',
+    kind: 'EXPENSE',
+    category: 'إيجار',
+    currency: 'YER',
+    amountMinor: minor(300000),
+    dateIso: '2026-10-12',
+  }),
+  makeCashItem({
+    id: 'o3',
+    kind: 'EXPENSE',
+    category: 'مشتريات',
+    currency: 'YER',
+    amountMinor: minor(300000),
+    dateIso: '2026-10-18',
+  }),
 
   // November 2026 (YER): Income 12,000 | Expense 7,000 | Net +5,000
-  makeCashItem({ id: 'n1', kind: 'INCOME', category: 'مبيعات', currency: 'YER', amountMinor: minor(1200000), dateIso: '2026-11-05' }),
-  makeCashItem({ id: 'n2', kind: 'EXPENSE', category: 'إيجار', currency: 'YER', amountMinor: minor(300000), dateIso: '2026-11-08' }),
-  makeCashItem({ id: 'n3', kind: 'EXPENSE', category: 'مشتريات', currency: 'YER', amountMinor: minor(200000), dateIso: '2026-11-15' }),
-  makeCashItem({ id: 'n4', kind: 'EXPENSE', category: 'وقود ونقل', currency: 'YER', amountMinor: minor(200000), dateIso: '2026-11-22' }),
+  makeCashItem({
+    id: 'n1',
+    kind: 'INCOME',
+    category: 'مبيعات',
+    currency: 'YER',
+    amountMinor: minor(1200000),
+    dateIso: '2026-11-05',
+  }),
+  makeCashItem({
+    id: 'n2',
+    kind: 'EXPENSE',
+    category: 'إيجار',
+    currency: 'YER',
+    amountMinor: minor(300000),
+    dateIso: '2026-11-08',
+  }),
+  makeCashItem({
+    id: 'n3',
+    kind: 'EXPENSE',
+    category: 'مشتريات',
+    currency: 'YER',
+    amountMinor: minor(200000),
+    dateIso: '2026-11-15',
+  }),
+  makeCashItem({
+    id: 'n4',
+    kind: 'EXPENSE',
+    category: 'وقود ونقل',
+    currency: 'YER',
+    amountMinor: minor(200000),
+    dateIso: '2026-11-22',
+  }),
 
   // December 2026 (YER): Income 15,000 | Expense 9,500 | Net +5,500
-  makeCashItem({ id: 'd1', kind: 'INCOME', category: 'مبيعات', currency: 'YER', amountMinor: minor(900000), dateIso: '2026-12-03' }),
-  makeCashItem({ id: 'd2', kind: 'INCOME', category: 'تحصيل عملاء', currency: 'YER', amountMinor: minor(600000), dateIso: '2026-12-16' }),
-  makeCashItem({ id: 'd3', kind: 'EXPENSE', category: 'إيجار', currency: 'YER', amountMinor: minor(300000), dateIso: '2026-12-05' }),
-  makeCashItem({ id: 'd4', kind: 'EXPENSE', category: 'مشتريات', currency: 'YER', amountMinor: minor(350000), dateIso: '2026-12-12' }),
-  makeCashItem({ id: 'd5', kind: 'EXPENSE', category: 'رواتب', currency: 'YER', amountMinor: minor(150000), dateIso: '2026-12-15' }),
-  makeCashItem({ id: 'd6', kind: 'EXPENSE', category: 'وقود ونقل', currency: 'YER', amountMinor: minor(100000), dateIso: '2026-12-19' }),
-  makeCashItem({ id: 'd7', kind: 'EXPENSE', category: 'كهرباء ومياه', currency: 'YER', amountMinor: minor(50000), dateIso: '2026-12-21' }),
+  makeCashItem({
+    id: 'd1',
+    kind: 'INCOME',
+    category: 'مبيعات',
+    currency: 'YER',
+    amountMinor: minor(900000),
+    dateIso: '2026-12-03',
+  }),
+  makeCashItem({
+    id: 'd2',
+    kind: 'INCOME',
+    category: 'تحصيل عملاء',
+    currency: 'YER',
+    amountMinor: minor(600000),
+    dateIso: '2026-12-16',
+  }),
+  makeCashItem({
+    id: 'd3',
+    kind: 'EXPENSE',
+    category: 'إيجار',
+    currency: 'YER',
+    amountMinor: minor(300000),
+    dateIso: '2026-12-05',
+  }),
+  makeCashItem({
+    id: 'd4',
+    kind: 'EXPENSE',
+    category: 'مشتريات',
+    currency: 'YER',
+    amountMinor: minor(350000),
+    dateIso: '2026-12-12',
+  }),
+  makeCashItem({
+    id: 'd5',
+    kind: 'EXPENSE',
+    category: 'رواتب',
+    currency: 'YER',
+    amountMinor: minor(150000),
+    dateIso: '2026-12-15',
+  }),
+  makeCashItem({
+    id: 'd6',
+    kind: 'EXPENSE',
+    category: 'وقود ونقل',
+    currency: 'YER',
+    amountMinor: minor(100000),
+    dateIso: '2026-12-19',
+  }),
+  makeCashItem({
+    id: 'd7',
+    kind: 'EXPENSE',
+    category: 'كهرباء ومياه',
+    currency: 'YER',
+    amountMinor: minor(50000),
+    dateIso: '2026-12-21',
+  }),
   // Cancelled item must be ignored completely
-  makeCashItem({ id: 'd-cancel', kind: 'EXPENSE', category: 'مشتريات', currency: 'YER', amountMinor: minor(999900), dateIso: '2026-12-22', cancelled: true }),
+  makeCashItem({
+    id: 'd-cancel',
+    kind: 'EXPENSE',
+    category: 'مشتريات',
+    currency: 'YER',
+    amountMinor: minor(999900),
+    dateIso: '2026-12-22',
+    cancelled: true,
+  }),
 
   // USD separate currency: Income 500 | Expense 120
-  makeCashItem({ id: 'u1', kind: 'INCOME', category: 'توريد خارجي', currency: 'USD', amountMinor: minor(50000), dateIso: '2026-12-10' }),
-  makeCashItem({ id: 'u2', kind: 'EXPENSE', category: 'شحن دولي', currency: 'USD', amountMinor: minor(12000), dateIso: '2026-12-14' }),
+  makeCashItem({
+    id: 'u1',
+    kind: 'INCOME',
+    category: 'توريد خارجي',
+    currency: 'USD',
+    amountMinor: minor(50000),
+    dateIso: '2026-12-10',
+  }),
+  makeCashItem({
+    id: 'u2',
+    kind: 'EXPENSE',
+    category: 'شحن دولي',
+    currency: 'USD',
+    amountMinor: minor(12000),
+    dateIso: '2026-12-14',
+  }),
 ];
 
 const DECEMBER_BUDGETS: readonly Budget[] = [
@@ -131,8 +254,22 @@ describe('Executive Smart Analytics PDF Engine', () => {
 
   it('adapts cleanly when fewer than 2 months of recorded activity exist', () => {
     const singleMonthItems: readonly CashItem[] = [
-      makeCashItem({ id: 's1', kind: 'INCOME', category: 'راتب', currency: 'YER', amountMinor: minor(500000), dateIso: '2026-12-01' }),
-      makeCashItem({ id: 's2', kind: 'EXPENSE', category: 'طعام', currency: 'YER', amountMinor: minor(150000), dateIso: '2026-12-10' }),
+      makeCashItem({
+        id: 's1',
+        kind: 'INCOME',
+        category: 'راتب',
+        currency: 'YER',
+        amountMinor: minor(500000),
+        dateIso: '2026-12-01',
+      }),
+      makeCashItem({
+        id: 's2',
+        kind: 'EXPENSE',
+        category: 'طعام',
+        currency: 'YER',
+        amountMinor: minor(150000),
+        dateIso: '2026-12-10',
+      }),
     ];
 
     const doc = buildExecutiveReportDocument(

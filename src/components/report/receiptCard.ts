@@ -226,14 +226,8 @@ export async function renderReceiptCardPng(data: ReceiptCardData): Promise<{
   if (hasRemaining && data.remainingMinor !== undefined && data.remainingMinor !== null) {
     const remAbs = Math.abs(data.remainingMinor) as Minor;
     const remText =
-      data.remainingMinor === 0
-        ? '0 (مسدّد بالكامل)'
-        : `${formatIn(data.currency, remAbs)} ${curName}`;
-    drawDetailRow(
-      'الرصيد المتبقي حالياً',
-      remText,
-      data.remainingMinor === 0 ? '#10B981' : '#F59E0B',
-    );
+      data.remainingMinor === 0 ? '0 (مسدّد بالكامل)' : `${formatIn(data.currency, remAbs)} ${curName}`;
+    drawDetailRow('الرصيد المتبقي حالياً', remText, data.remainingMinor === 0 ? '#10B981' : '#F59E0B');
   }
 
   if (hasNote && data.note) {

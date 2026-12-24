@@ -140,13 +140,7 @@ const ARABIC_MONTHS: readonly string[] = [
   'ديسمبر',
 ];
 
-const EXPENSE_PALETTE: readonly string[] = [
-  '#1E3A5F',
-  '#6D28D9',
-  '#4F46E5',
-  '#334155',
-  '#64748B',
-];
+const EXPENSE_PALETTE: readonly string[] = ['#1E3A5F', '#6D28D9', '#4F46E5', '#334155', '#64748B'];
 
 export const LOW_HISTORY_MESSAGE = 'تظهر المقارنة التاريخية بعد إتمام شهرين من التسجيل';
 
@@ -220,13 +214,7 @@ function computeDeltaBadge(
   }
   if (prev === 0) {
     const positive = cur > 0;
-    const tone: IndicatorTone = invertGoodDirection
-      ? positive
-        ? 'warn'
-        : 'ok'
-      : positive
-        ? 'ok'
-        : 'danger';
+    const tone: IndicatorTone = invertGoodDirection ? (positive ? 'warn' : 'ok') : positive ? 'ok' : 'danger';
     return {
       arrow: positive ? 'up' : 'down',
       text: 'جديد',
@@ -452,7 +440,8 @@ function buildCurrencyAnalytics(
     .sort((a, b) => Number(b[1].total) - Number(a[1].total))
     .slice(0, 5)
     .map(([key, entry], idx) => {
-      const pct = totalWindowExpenseNum > 0 ? Math.round((Number(entry.total) / totalWindowExpenseNum) * 100) : 0;
+      const pct =
+        totalWindowExpenseNum > 0 ? Math.round((Number(entry.total) / totalWindowExpenseNum) * 100) : 0;
       const budgeted = budgetByKey.get(key) ?? null;
       const overBudget = budgeted !== null && Number(entry.total) > Number(budgeted);
       return {

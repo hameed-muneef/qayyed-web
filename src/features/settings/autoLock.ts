@@ -148,11 +148,7 @@ export async function registerPlatformBiometric(): Promise<
 }
 
 export async function verifyPlatformBiometric(credentialId: string | null): Promise<boolean> {
-  if (
-    credentialId === null ||
-    typeof navigator === 'undefined' ||
-    !navigator.credentials?.get
-  ) {
+  if (credentialId === null || typeof navigator === 'undefined' || !navigator.credentials?.get) {
     return false;
   }
   try {

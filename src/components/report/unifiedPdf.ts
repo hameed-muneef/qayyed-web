@@ -431,24 +431,8 @@ class UnifiedPdfWriter {
         this.margin + 8,
       );
       ry += 15;
-      this.drawRtl(
-        `المالك / المسؤول: ${ben.ownerName}`,
-        rightColX,
-        ry,
-        8.5,
-        PALETTE.ink,
-        'normal',
-        midX + 8,
-      );
-      this.drawRtl(
-        `الحالة: ${ben.statusLabel}`,
-        leftColX,
-        ry,
-        8.5,
-        PALETTE.muted,
-        'normal',
-        this.margin + 8,
-      );
+      this.drawRtl(`المالك / المسؤول: ${ben.ownerName}`, rightColX, ry, 8.5, PALETTE.ink, 'normal', midX + 8);
+      this.drawRtl(`الحالة: ${ben.statusLabel}`, leftColX, ry, 8.5, PALETTE.muted, 'normal', this.margin + 8);
       ry += 15;
       this.drawRtl(`نوع النشاط: ${ben.activity}`, rightColX, ry, 8.5, PALETTE.muted, 'normal', midX + 8);
       if (ben.phone !== '') {
@@ -479,15 +463,7 @@ class UnifiedPdfWriter {
       if (ben.phone !== '') {
         this.drawRtl(`الهاتف: ${ben.phone}`, rightColX, ry, 8.5, PALETTE.muted, 'normal', midX + 8);
       }
-      this.drawRtl(
-        `الحالة: ${ben.statusLabel}`,
-        leftColX,
-        ry,
-        8.5,
-        PALETTE.muted,
-        'normal',
-        this.margin + 8,
-      );
+      this.drawRtl(`الحالة: ${ben.statusLabel}`, leftColX, ry, 8.5, PALETTE.muted, 'normal', this.margin + 8);
     }
 
     this.y += cardH + 10;
@@ -503,7 +479,15 @@ class UnifiedPdfWriter {
 
     const centerX = this.pageW / 2;
     this.drawRtlCentered(report.title, centerX, this.y + 18, 12.5, PALETTE.navy, 'bold', this.usableW - 24);
-    this.drawRtlCentered(report.subtitle, centerX, this.y + 33, 8.2, PALETTE.muted, 'normal', this.usableW - 24);
+    this.drawRtlCentered(
+      report.subtitle,
+      centerX,
+      this.y + 33,
+      8.2,
+      PALETTE.muted,
+      'normal',
+      this.usableW - 24,
+    );
 
     this.y += h + 12;
   }
@@ -614,7 +598,15 @@ class UnifiedPdfWriter {
       this.doc.rect(this.margin, this.y, this.usableW, h, 'FD');
       boxes.forEach((box, idx) => {
         if (idx > 0) this.doc.line(box.right, this.y, box.right, this.y + h);
-        this.drawRtlCentered(headers[idx]!, box.center, this.y + 14.5, 8.2, PALETTE.navy, 'bold', box.width - 6);
+        this.drawRtlCentered(
+          headers[idx]!,
+          box.center,
+          this.y + 14.5,
+          8.2,
+          PALETTE.navy,
+          'bold',
+          box.width - 6,
+        );
       });
       this.y += h;
     };
@@ -642,10 +634,42 @@ class UnifiedPdfWriter {
       });
 
       this.drawRtl(row.category, boxes[0]!.right - 7, base, 8.2, PALETTE.ink, 'normal', boxes[0]!.left + 4);
-      this.drawRtlCentered(row.budgetedText, boxes[1]!.center, base, 8.2, PALETTE.ink, 'normal', boxes[1]!.width - 6);
-      this.drawRtlCentered(row.spentText, boxes[2]!.center, base, 8.2, PALETTE.ink, 'normal', boxes[2]!.width - 6);
-      this.drawRtlCentered(row.remainingText, boxes[3]!.center, base, 8.2, PALETTE.ink, 'normal', boxes[3]!.width - 6);
-      this.drawRtlCentered(row.percentText, boxes[4]!.center, base, 8.2, PALETTE.ink, 'normal', boxes[4]!.width - 6);
+      this.drawRtlCentered(
+        row.budgetedText,
+        boxes[1]!.center,
+        base,
+        8.2,
+        PALETTE.ink,
+        'normal',
+        boxes[1]!.width - 6,
+      );
+      this.drawRtlCentered(
+        row.spentText,
+        boxes[2]!.center,
+        base,
+        8.2,
+        PALETTE.ink,
+        'normal',
+        boxes[2]!.width - 6,
+      );
+      this.drawRtlCentered(
+        row.remainingText,
+        boxes[3]!.center,
+        base,
+        8.2,
+        PALETTE.ink,
+        'normal',
+        boxes[3]!.width - 6,
+      );
+      this.drawRtlCentered(
+        row.percentText,
+        boxes[4]!.center,
+        base,
+        8.2,
+        PALETTE.ink,
+        'normal',
+        boxes[4]!.width - 6,
+      );
 
       // Status dot + label in column 5
       const statusBox = boxes[5]!;
@@ -731,8 +755,24 @@ class UnifiedPdfWriter {
 
     const recText = `إجمالي ديون لك (مستحقات): ${aging.receivableTotalText} ${currencyName} (${String(aging.receivableCount)} ${aging.receivableUnitLabel})`;
     const payText = `إجمالي ديون عليك (التزامات): ${aging.payableTotalText} ${currencyName} (${String(aging.payableCount)} ${aging.payableUnitLabel})`;
-    this.drawRtlCentered(recText, midX + this.usableW / 4, this.y + 15, 7.8, PALETTE.ink, 'bold', this.usableW / 2 - 12);
-    this.drawRtlCentered(payText, this.margin + this.usableW / 4, this.y + 15, 7.8, PALETTE.ink, 'bold', this.usableW / 2 - 12);
+    this.drawRtlCentered(
+      recText,
+      midX + this.usableW / 4,
+      this.y + 15,
+      7.8,
+      PALETTE.ink,
+      'bold',
+      this.usableW / 2 - 12,
+    );
+    this.drawRtlCentered(
+      payText,
+      this.margin + this.usableW / 4,
+      this.y + 15,
+      7.8,
+      PALETTE.ink,
+      'bold',
+      this.usableW / 2 - 12,
+    );
 
     this.y += sumH + 12;
 
@@ -770,9 +810,25 @@ class UnifiedPdfWriter {
           if (i > 0) this.doc.line(box.right, this.y, box.right, this.y + rowH);
         });
         const base = this.y + 13;
-        this.drawRtlCentered(p.bucketLabel, boxes[0]!.center, base, 7.8, toneTextRgb(p.tone), 'bold', boxes[0]!.width - 6);
+        this.drawRtlCentered(
+          p.bucketLabel,
+          boxes[0]!.center,
+          base,
+          7.8,
+          toneTextRgb(p.tone),
+          'bold',
+          boxes[0]!.width - 6,
+        );
         this.drawRtl(p.partyName, boxes[1]!.right - 7, base, 8.2, PALETTE.ink, 'normal', boxes[1]!.left + 4);
-        this.drawRtlCentered(p.phone, boxes[2]!.center, base, 8, PALETTE.muted, 'normal', boxes[2]!.width - 6);
+        this.drawRtlCentered(
+          p.phone,
+          boxes[2]!.center,
+          base,
+          8,
+          PALETTE.muted,
+          'normal',
+          boxes[2]!.width - 6,
+        );
         this.drawRtlCentered(String(p.debtCount), boxes[3]!.center, base, 8.2, PALETTE.ink);
         this.drawRtlCentered(p.remainingText, boxes[4]!.center, base, 8.2, PALETTE.navy, 'bold');
         this.y += rowH;
@@ -802,7 +858,14 @@ class UnifiedPdfWriter {
     }
 
     const colWidths = [74, 58, 148, 95, 82, 82];
-    const headers = ['التاريخ', 'رقم القيد', 'البيان / الوصف', 'الحساب / الفئة', `المبلغ (${currencyName})`, 'الرصيد التراكمي'];
+    const headers = [
+      'التاريخ',
+      'رقم القيد',
+      'البيان / الوصف',
+      'الحساب / الفئة',
+      `المبلغ (${currencyName})`,
+      'الرصيد التراكمي',
+    ];
     const boxes = this.columnBoxes(colWidths);
 
     const drawHead = (): void => {
@@ -813,7 +876,15 @@ class UnifiedPdfWriter {
       this.doc.rect(this.margin, this.y, this.usableW, h, 'FD');
       boxes.forEach((box, idx) => {
         if (idx > 0) this.doc.line(box.right, this.y, box.right, this.y + h);
-        this.drawRtlCentered(headers[idx]!, box.center, this.y + 14.5, 8, PALETTE.navy, 'bold', box.width - 6);
+        this.drawRtlCentered(
+          headers[idx]!,
+          box.center,
+          this.y + 14.5,
+          8,
+          PALETTE.navy,
+          'bold',
+          box.width - 6,
+        );
       });
       this.y += h;
     };
@@ -851,9 +922,33 @@ class UnifiedPdfWriter {
       this.drawRtlCentered(row.dateIso, boxes[0]!.center, base, 7.8, textColour);
       this.drawRtlCentered(row.refCode, boxes[1]!.center, base, 7.8, PALETTE.muted);
       this.drawRtl(row.description, boxes[2]!.right - 6, base, 8, textColour, 'normal', boxes[2]!.left + 4);
-      this.drawRtlCentered(row.accountOrCategory, boxes[3]!.center, base, 7.8, PALETTE.muted, 'normal', boxes[3]!.width - 6);
-      this.drawRtlCentered(row.amountText, boxes[4]!.center, base, 8.2, amountColour, 'bold', boxes[4]!.width - 6);
-      this.drawRtlCentered(row.runningBalanceText, boxes[5]!.center, base, 8.2, textColour, 'bold', boxes[5]!.width - 6);
+      this.drawRtlCentered(
+        row.accountOrCategory,
+        boxes[3]!.center,
+        base,
+        7.8,
+        PALETTE.muted,
+        'normal',
+        boxes[3]!.width - 6,
+      );
+      this.drawRtlCentered(
+        row.amountText,
+        boxes[4]!.center,
+        base,
+        8.2,
+        amountColour,
+        'bold',
+        boxes[4]!.width - 6,
+      );
+      this.drawRtlCentered(
+        row.runningBalanceText,
+        boxes[5]!.center,
+        base,
+        8.2,
+        textColour,
+        'bold',
+        boxes[5]!.width - 6,
+      );
 
       this.y += rowH;
     });
@@ -870,7 +965,13 @@ class UnifiedPdfWriter {
       this.fill(PALETTE.slateBg);
       this.stroke(PALETTE.border);
       this.doc.roundedRect(this.margin, this.y, this.usableW, 28, 6, 6, 'FD');
-      this.drawRtlCentered('لا توجد عمليات جرد مسجلة خلال الفترة المختارة.', this.pageW / 2, this.y + 17, 8.5, PALETTE.muted);
+      this.drawRtlCentered(
+        'لا توجد عمليات جرد مسجلة خلال الفترة المختارة.',
+        this.pageW / 2,
+        this.y + 17,
+        8.5,
+        PALETTE.muted,
+      );
       this.y += 36;
       return;
     }
@@ -885,7 +986,15 @@ class UnifiedPdfWriter {
       this.doc.rect(this.margin, this.y, this.usableW, h, 'FD');
       boxes.forEach((box, idx) => {
         if (idx > 0) this.doc.line(box.right, this.y, box.right, this.y + h);
-        this.drawRtlCentered(headers[idx]!, box.center, this.y + 14.5, 8, PALETTE.navy, 'bold', box.width - 6);
+        this.drawRtlCentered(
+          headers[idx]!,
+          box.center,
+          this.y + 14.5,
+          8,
+          PALETTE.navy,
+          'bold',
+          box.width - 6,
+        );
       });
       this.y += h;
     };
@@ -911,7 +1020,14 @@ class UnifiedPdfWriter {
       this.drawRtlCentered(row.dateIso, boxes[0]!.center, base, 8, PALETTE.ink);
       this.drawRtlCentered(row.expectedText, boxes[1]!.center, base, 8, PALETTE.ink);
       this.drawRtlCentered(row.countedText, boxes[2]!.center, base, 8, PALETTE.ink);
-      this.drawRtlCentered(row.differenceText, boxes[3]!.center, base, 8, toneTextRgb(row.statusTone), 'bold');
+      this.drawRtlCentered(
+        row.differenceText,
+        boxes[3]!.center,
+        base,
+        8,
+        toneTextRgb(row.statusTone),
+        'bold',
+      );
       this.drawRtlCentered(row.statusLabel, boxes[4]!.center, base, 8, toneTextRgb(row.statusTone), 'bold');
       this.drawRtl(row.note, boxes[5]!.right - 6, base, 8, PALETTE.muted, 'normal', boxes[5]!.left + 4);
       this.y += rowH;
@@ -953,7 +1069,14 @@ class UnifiedPdfWriter {
     let leftCursor = this.margin + 14;
     if (showSignature) {
       const sigW = 135;
-      this.drawRtlCentered('توقيع المالك / المسؤول:', leftCursor + sigW / 2, targetY + 20, 8.2, PALETTE.navy, 'bold');
+      this.drawRtlCentered(
+        'توقيع المالك / المسؤول:',
+        leftCursor + sigW / 2,
+        targetY + 20,
+        8.2,
+        PALETTE.navy,
+        'bold',
+      );
       this.drawRtlCentered(
         report.beneficiary.ownerName,
         leftCursor + sigW / 2,
@@ -1014,7 +1137,9 @@ class UnifiedPdfWriter {
     }
   }
 
-  private columnBoxes(weights: readonly number[]): { left: number; right: number; width: number; center: number }[] {
+  private columnBoxes(
+    weights: readonly number[],
+  ): { left: number; right: number; width: number; center: number }[] {
     const sum = weights.reduce((a, b) => a + b, 0);
     const out: { left: number; right: number; width: number; center: number }[] = [];
     let right = this.rightEdge;
@@ -1077,7 +1202,15 @@ class UnifiedPdfWriter {
       this.doc.setLineWidth(0.6);
       this.doc.line(this.margin, lineY, this.rightEdge, lineY);
       const footerText = `تم التصدير تلقائياً عبر تطبيق قيّد (Qayyed) - بدون إنترنت - مشفّر وآمن • صفحة ${String(page)} من ${String(totalPages)}`;
-      this.drawRtlCentered(footerText, this.pageW / 2, this.pageH - 12, 7.6, PALETTE.muted, 'normal', this.usableW);
+      this.drawRtlCentered(
+        footerText,
+        this.pageW / 2,
+        this.pageH - 12,
+        7.6,
+        PALETTE.muted,
+        'normal',
+        this.usableW,
+      );
     }
 
     return new Uint8Array(this.doc.output('arraybuffer') as ArrayBuffer);

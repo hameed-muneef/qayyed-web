@@ -3,7 +3,12 @@ import { evaluateAmountExpression, hasMathExpression } from '../components/amoun
 import type { Minor } from '../domain/money';
 import { isDeviceKey } from '../features/backup/book';
 import { computeNextBackupDue, isScheduledBackupDue, type BackupSchedule } from '../features/backup/schedule';
-import { addQuickPreset, quickPresetsStore, removeQuickPreset, starterPresets } from '../features/cashbook/presets';
+import {
+  addQuickPreset,
+  quickPresetsStore,
+  removeQuickPreset,
+  starterPresets,
+} from '../features/cashbook/presets';
 import { commitSplitPayment, validateSplitLegs } from '../features/cashbook/splitPayment';
 import { cashbookStore } from '../features/cashbook/store';
 import { entriesStore, partiesStore } from '../features/debts/store';
@@ -203,19 +208,21 @@ describe('Split Payment Atomicity & Credit Limit Enforcement', () => {
 
 describe('Smart Auto-Lock, Backup Schedule & Unified Audit Log', () => {
   it('evaluates auto-lock timeouts accurately', () => {
-    expect(shouldAutoLock({ hasPin: false, timeoutSec: 30, lastActiveAt: 0, hiddenSince: null, now: 60_000 })).toBe(
-      false,
-    );
-    expect(shouldAutoLock({ hasPin: true, timeoutSec: -1, lastActiveAt: 0, hiddenSince: 0, now: 999_999 })).toBe(false);
-    expect(shouldAutoLock({ hasPin: true, timeoutSec: 0, lastActiveAt: 1000, hiddenSince: 2000, now: 2000 })).toBe(
-      true,
-    );
-    expect(shouldAutoLock({ hasPin: true, timeoutSec: 60, lastActiveAt: 1000, hiddenSince: null, now: 50_000 })).toBe(
-      false,
-    );
-    expect(shouldAutoLock({ hasPin: true, timeoutSec: 60, lastActiveAt: 1000, hiddenSince: null, now: 62_000 })).toBe(
-      true,
-    );
+    expect(
+      shouldAutoLock({ hasPin: false, timeoutSec: 30, lastActiveAt: 0, hiddenSince: null, now: 60_000 }),
+    ).toBe(false);
+    expect(
+      shouldAutoLock({ hasPin: true, timeoutSec: -1, lastActiveAt: 0, hiddenSince: 0, now: 999_999 }),
+    ).toBe(false);
+    expect(
+      shouldAutoLock({ hasPin: true, timeoutSec: 0, lastActiveAt: 1000, hiddenSince: 2000, now: 2000 }),
+    ).toBe(true);
+    expect(
+      shouldAutoLock({ hasPin: true, timeoutSec: 60, lastActiveAt: 1000, hiddenSince: null, now: 50_000 }),
+    ).toBe(false);
+    expect(
+      shouldAutoLock({ hasPin: true, timeoutSec: 60, lastActiveAt: 1000, hiddenSince: null, now: 62_000 }),
+    ).toBe(true);
   });
 
   it('computes scheduled backup next due timestamps', () => {

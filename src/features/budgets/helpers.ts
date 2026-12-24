@@ -4,7 +4,14 @@
  */
 
 import { exponentOf } from '../../domain/currencies';
-import { absAmount, addAmounts, amountTextPlain, formatIn, subtractAmounts, type Minor } from '../../domain/money';
+import {
+  absAmount,
+  addAmounts,
+  amountTextPlain,
+  formatIn,
+  subtractAmounts,
+  type Minor,
+} from '../../domain/money';
 import type { Budget, BudgetPeriod } from '../../domain/types';
 import { csvCell } from '../../components/report/files';
 import { monthPeriod } from '../../lib/dates';
@@ -146,9 +153,7 @@ export function addQuickBudgetLine(input: {
   readonly responsible: string;
 }): Outcome<Budget> {
   const target =
-    input.activeBudget !== null && input.activeBudget.currency === input.currency
-      ? input.activeBudget
-      : null;
+    input.activeBudget !== null && input.activeBudget.currency === input.currency ? input.activeBudget : null;
 
   if (target !== null) {
     const exp = exponentOf(target.currency);

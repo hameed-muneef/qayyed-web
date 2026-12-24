@@ -103,7 +103,13 @@ export async function commitSplitPayment(input: SplitPaymentInput): Promise<Spli
     }
     if (input.kind === 'INCOME') {
       const balances = partyBalances(entries, party.id);
-      const projection = projectCreditLimit(balances, limits[party.id], input.currency, leg.amountMinor, policy);
+      const projection = projectCreditLimit(
+        balances,
+        limits[party.id],
+        input.currency,
+        leg.amountMinor,
+        policy,
+      );
       if (projection.blocked) {
         return {
           ok: false,
@@ -179,7 +185,10 @@ export async function commitSplitPayment(input: SplitPaymentInput): Promise<Spli
       });
       if (!res.ok) {
         cashbookStore.set(prevCashRows);
-        return { ok: false, reason: 'تعذّر حفظ الجزء الآجل، وتم التراجع عن العملية بالكامل لضمان دقة الحساب.' };
+        return {
+          ok: false,
+          reason: 'تعذّر حفظ الجزء الآجل، وتم التراجع عن العملية بالكامل لضمان دقة الحساب.',
+        };
       }
       debtEntryId = res.value.id;
       reference = res.value.reference;

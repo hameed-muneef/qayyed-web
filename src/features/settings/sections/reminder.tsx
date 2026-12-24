@@ -154,7 +154,11 @@ export function ReminderSection() {
   return (
     <Section title="التذكيرات والتنبيهات" icon={<Bell size={18} />} testId="settings-reminder">
       <CheckboxField
-        label={isBusiness ? 'تفعيل التذكير اليومي للتحصيل وجرد الصندوق' : 'تفعيل التذكير اليومي للمصروفات والالتزامات'}
+        label={
+          isBusiness
+            ? 'تفعيل التذكير اليومي للتحصيل وجرد الصندوق'
+            : 'تفعيل التذكير اليومي للمصروفات والالتزامات'
+        }
         checked={enabled}
         onChange={setEnabled}
         testId="settings-reminder-enabled"
@@ -227,7 +231,10 @@ export function ReminderSection() {
             testId="settings-reminder-skip-friday"
           />
 
-          <div className="qy-stack" style={{ gap: 6, paddingTop: 6, borderTop: '1px solid var(--qy-border)' }}>
+          <div
+            className="qy-stack"
+            style={{ gap: 6, paddingTop: 6, borderTop: '1px solid var(--qy-border)' }}
+          >
             <span className="qy-label">السيناريوهات المشمولة</span>
             {isBusiness ? (
               <CheckboxField
@@ -242,7 +249,11 @@ export function ReminderSection() {
               onChange={(v) => toggleChannel('debtsAndInstallments', v)}
             />
             <CheckboxField
-              label={isBusiness ? 'الالتزامات المتكررة (إيجار، رواتب، فواتير)' : 'الالتزامات المتكررة (إيجار، راتب، فواتير)'}
+              label={
+                isBusiness
+                  ? 'الالتزامات المتكررة (إيجار، رواتب، فواتير)'
+                  : 'الالتزامات المتكررة (إيجار، راتب، فواتير)'
+              }
               checked={config.channels.recurring}
               onChange={(v) => toggleChannel('recurring', v)}
             />
@@ -292,7 +303,11 @@ export function ReminderSection() {
               setCustomTitle(v);
               setCustomMsg(null);
             }}
-            placeholder={isBusiness ? 'مثال: سداد فاتورة المورد أو تجديد الإيجار' : 'مثال: دفع فاتورة الإنترنت أو قسط السيارة'}
+            placeholder={
+              isBusiness
+                ? 'مثال: سداد فاتورة المورد أو تجديد الإيجار'
+                : 'مثال: دفع فاتورة الإنترنت أو قسط السيارة'
+            }
             maxLength={80}
             testId="custom-reminder-title"
           />

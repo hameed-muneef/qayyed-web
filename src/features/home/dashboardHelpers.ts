@@ -6,13 +6,7 @@
  * All money math stays strictly in integer Minor units via `src/domain/money.ts`.
  */
 
-import {
-  addAmounts,
-  formatIn,
-  minor,
-  subtractAmounts,
-  type Minor,
-} from '../../domain/money';
+import { addAmounts, formatIn, minor, subtractAmounts, type Minor } from '../../domain/money';
 import type { Budget, CashEntry, CashItem, LedgerEntry, Party } from '../../domain/types';
 import { ageInDays, bucketOfDays, isOverdue, type AgedDebt, type AgingBucket } from './AgingCard';
 import type { OpenDebt } from '../debts/selectors';
@@ -124,13 +118,7 @@ export function budgetSummaryForCurrency(
   const remaining = subtractAmounts(planned, spent);
   const percent = planned <= 0 ? 0 : Math.round((spent / planned) * 100);
   const status: CurrencyBudgetSummary['status'] =
-    planned <= 0
-      ? 'ok'
-      : spent > planned
-        ? 'over'
-        : percent >= nearThresholdPct
-          ? 'near'
-          : 'ok';
+    planned <= 0 ? 'ok' : spent > planned ? 'over' : percent >= nearThresholdPct ? 'near' : 'ok';
 
   return {
     hasBudget: true,
@@ -158,7 +146,17 @@ export function agingBucketsForCurrency(
     {
       total: Minor;
       count: number;
-      byParty: Map<string, { partyId: string; partyName: string; phone: string | null; remaining: Minor; debtCount: number; overdueCount: number }>;
+      byParty: Map<
+        string,
+        {
+          partyId: string;
+          partyName: string;
+          phone: string | null;
+          remaining: Minor;
+          debtCount: number;
+          overdueCount: number;
+        }
+      >;
     }
   >();
   for (const band of AGING_BANDS) {
@@ -261,7 +259,11 @@ export function runSmartSearch(
 ): readonly SmartSearchHit[] {
   const needle = norm(filters.query);
   const hasFilter =
-    needle !== '' || filters.todayOnly || filters.currency !== '' || filters.category !== '' || filters.type !== 'all';
+    needle !== '' ||
+    filters.todayOnly ||
+    filters.currency !== '' ||
+    filters.category !== '' ||
+    filters.type !== 'all';
   if (!hasFilter) return [];
 
   const hits: SmartSearchHit[] = [];
@@ -348,7 +350,7 @@ export function runSmartSearch(
   if (filters.type === 'all' || filters.type === 'budgets') {
     for (const budget of data.budgets) {
       if (filters.currency !== '' && budget.currency !== filters.currency) continue;
-      if (filters.todayOnly && (todayOutside(data.today, budget.period.start, budget.period.end))) continue;
+      if (filters.todayOnly && todayOutside(data.today, budget.period.start, budget.period.end)) continue;
       const lineMatch =
         filters.category !== ''
           ? budget.lines.find((l) => l.category === filters.category)

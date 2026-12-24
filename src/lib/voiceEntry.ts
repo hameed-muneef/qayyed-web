@@ -249,7 +249,9 @@ export function isSystemSpeechSupported(): boolean {
 }
 
 export interface SystemSpeechHandle {
-  readonly promise: Promise<{ ok: true; text: string; engine: VoiceEngineLayer } | { ok: false; reason: string }>;
+  readonly promise: Promise<
+    { ok: true; text: string; engine: VoiceEngineLayer } | { ok: false; reason: string }
+  >;
   readonly stop: () => void;
 }
 
@@ -260,7 +262,8 @@ export function startSystemSpeechRecognition(preferOffline: boolean): SystemSpee
     return {
       promise: Promise.resolve({
         ok: false,
-        reason: 'التعرّف الصوتي غير متاح في هذا المتصفح. يمكنك تحميل حزمة اللغة العربية في إعدادات الجهاز أو الإدخال يدوياً.',
+        reason:
+          'التعرّف الصوتي غير متاح في هذا المتصفح. يمكنك تحميل حزمة اللغة العربية في إعدادات الجهاز أو الإدخال يدوياً.',
       }),
       stop: () => undefined,
     };
@@ -426,7 +429,9 @@ export function parseArabicVoiceEntry(rawText: string): ParsedVoiceEntry {
     debtSide = /(?:عليّ|علي\s|للمورد|له\s)/.test(normalized) ? 'PAYABLE' : 'RECEIVABLE';
   } else if (/(?:قبضت|استلمت|دخل|مبيعات|بعت|إيراد|ايراد|راتب|تحصيل|حصلت|أرباح|ارباح)/.test(normalized)) {
     kind = 'INCOME';
-  } else if (/(?:دفعت|صرفت|مصروف|اشتريت|شراء|فاتورة|إيجار|ايجار|قهوة|بنزين|يومية|بضاعة|مقاضي)/.test(normalized)) {
+  } else if (
+    /(?:دفعت|صرفت|مصروف|اشتريت|شراء|فاتورة|إيجار|ايجار|قهوة|بنزين|يومية|بضاعة|مقاضي)/.test(normalized)
+  ) {
     kind = 'EXPENSE';
   }
 

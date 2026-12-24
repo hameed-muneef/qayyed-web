@@ -14,15 +14,8 @@
 import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
 import { formatIn, minor } from '../../domain/money';
-import type {
-  ExecutiveCurrencySection,
-  ExecutiveReportDocument,
-} from './executiveReportData';
-import {
-  loadPdfAssets,
-  tokenizeRtlPdfLine,
-  type CachedAssets,
-} from './unifiedPdf';
+import type { ExecutiveCurrencySection, ExecutiveReportDocument } from './executiveReportData';
+import { loadPdfAssets, tokenizeRtlPdfLine, type CachedAssets } from './unifiedPdf';
 import type { IndicatorTone } from './unifiedReportData';
 
 type Rgb = readonly [number, number, number];
@@ -240,8 +233,16 @@ class ExecutivePdfWriter {
   }
 
   /** Word-wrap an Arabic sentence cleanly into lines fitting `maxWidth`. */
-  private wrapRtlLines(text: string, maxWidth: number, size: number, weight: 'normal' | 'bold' = 'normal'): string[] {
-    const words = text.trim().split(/\s+/).filter((w) => w !== '');
+  private wrapRtlLines(
+    text: string,
+    maxWidth: number,
+    size: number,
+    weight: 'normal' | 'bold' = 'normal',
+  ): string[] {
+    const words = text
+      .trim()
+      .split(/\s+/)
+      .filter((w) => w !== '');
     if (words.length === 0) return [];
     const lines: string[] = [];
     let current = words[0]!;
@@ -387,7 +388,12 @@ class ExecutivePdfWriter {
 
       let textRight = dotX - 5;
       if (hasArrow) {
-        this.drawDeltaTriangle(textRight - 2.5, dotY, kpi.badge.arrow === 'up' ? 'up' : 'down', toneTextRgb(kpi.badge.tone));
+        this.drawDeltaTriangle(
+          textRight - 2.5,
+          dotY,
+          kpi.badge.arrow === 'up' ? 'up' : 'down',
+          toneTextRgb(kpi.badge.tone),
+        );
         textRight -= 8;
       }
 
@@ -410,7 +416,15 @@ class ExecutivePdfWriter {
 
       this.fill(PALETTE.purple);
       this.doc.circle(this.pageW / 2, this.y + 16, 3.2, 'F');
-      this.drawRtlCentered(section.emptyTrendMessage, this.pageW / 2, this.y + 34, 9.2, PALETTE.navy, 'bold', this.usableW - 24);
+      this.drawRtlCentered(
+        section.emptyTrendMessage,
+        this.pageW / 2,
+        this.y + 34,
+        9.2,
+        PALETTE.navy,
+        'bold',
+        this.usableW - 24,
+      );
       this.y += boxH + 12;
       return;
     }
@@ -432,7 +446,14 @@ class ExecutivePdfWriter {
     this.doc.roundedRect(this.margin + 58, legY - 5.5, 7, 7, 1.5, 1.5, 'F');
     this.drawRtl('المصروف', this.margin + 104, legY + 0.5, 7.5, PALETTE.purple, 'bold');
 
-    this.drawRtl('مقارنة الدخل مقابل المصروف', this.rightEdge - 12, legY + 0.5, 8.2, PALETTE.slate700, 'bold');
+    this.drawRtl(
+      'مقارنة الدخل مقابل المصروف',
+      this.rightEdge - 12,
+      legY + 0.5,
+      8.2,
+      PALETTE.slate700,
+      'bold',
+    );
 
     const plotLeft = this.margin + 44;
     const plotRight = this.rightEdge - 14;
@@ -523,9 +544,33 @@ class ExecutivePdfWriter {
       });
       const base = this.y + 12;
       this.drawRtl(row.label, boxes[0]!.right - 7, base, 7.6, PALETTE.ink, 'bold', boxes[0]!.left + 4);
-      this.drawRtlCentered(row.incomeText, boxes[1]!.center, base, 7.6, PALETTE.navy, 'normal', boxes[1]!.width - 6);
-      this.drawRtlCentered(row.expenseText, boxes[2]!.center, base, 7.6, PALETTE.navy, 'normal', boxes[2]!.width - 6);
-      this.drawRtlCentered(row.netText, boxes[3]!.center, base, 7.6, PALETTE.navy, 'bold', boxes[3]!.width - 6);
+      this.drawRtlCentered(
+        row.incomeText,
+        boxes[1]!.center,
+        base,
+        7.6,
+        PALETTE.navy,
+        'normal',
+        boxes[1]!.width - 6,
+      );
+      this.drawRtlCentered(
+        row.expenseText,
+        boxes[2]!.center,
+        base,
+        7.6,
+        PALETTE.navy,
+        'normal',
+        boxes[2]!.width - 6,
+      );
+      this.drawRtlCentered(
+        row.netText,
+        boxes[3]!.center,
+        base,
+        7.6,
+        PALETTE.navy,
+        'bold',
+        boxes[3]!.width - 6,
+      );
 
       // Change column with tiny colored dot
       const changeClean = row.changeText.replace(/[▲▼]\s*/g, '');
@@ -537,7 +582,15 @@ class ExecutivePdfWriter {
         const rightStart = chBox.center + (tw + 8) / 2;
         this.fill(toneDotRgb(row.changeTone));
         this.doc.circle(rightStart - 2.2, base - 2.4, 2, 'F');
-        this.drawRtl(changeClean, rightStart - 7, base, 7.4, toneTextRgb(row.changeTone), 'bold', chBox.left + 3);
+        this.drawRtl(
+          changeClean,
+          rightStart - 7,
+          base,
+          7.4,
+          toneTextRgb(row.changeTone),
+          'bold',
+          chBox.left + 3,
+        );
       }
       this.y += rowH;
     });
@@ -561,7 +614,15 @@ class ExecutivePdfWriter {
 
     this.fill(PALETTE.purple);
     this.doc.circle(rightCardX + cardW - 12, this.y + 15, 2.3, 'F');
-    this.drawRtl('توزيع المصروفات (أعلى 5 بنود)', rightCardX + cardW - 18, this.y + 18, 8.6, PALETTE.navy, 'bold', rightCardX + 10);
+    this.drawRtl(
+      'توزيع المصروفات (أعلى 5 بنود)',
+      rightCardX + cardW - 18,
+      this.y + 18,
+      8.6,
+      PALETTE.navy,
+      'bold',
+      rightCardX + 10,
+    );
 
     if (section.topExpenses.length === 0) {
       this.drawRtlCentered(
@@ -584,7 +645,15 @@ class ExecutivePdfWriter {
         const swatch = BAR_SWATCHES[idx % BAR_SWATCHES.length]!;
         // Label on right, Amount + Percent on left
         this.drawRtl(slice.category, innerRight, rowY, 7.6, PALETTE.ink, 'bold', innerLeft + 74);
-        this.drawRtl(`${slice.amountText} (${slice.percentText})`, innerLeft + 72, rowY, 7.2, PALETTE.muted, 'bold', innerLeft);
+        this.drawRtl(
+          `${slice.amountText} (${slice.percentText})`,
+          innerLeft + 72,
+          rowY,
+          7.2,
+          PALETTE.muted,
+          'bold',
+          innerLeft,
+        );
 
         // Track + Fill (grows from right to left for natural RTL reading)
         const barY = rowY + 4;
@@ -608,8 +677,24 @@ class ExecutivePdfWriter {
 
     this.fill(PALETTE.navy);
     this.doc.circle(leftCardX + cardW - 12, this.y + 15, 2.3, 'F');
-    this.drawRtl(section.dailySeriesTitle, leftCardX + cardW - 18, this.y + 18, 8.6, PALETTE.navy, 'bold', leftCardX + 10);
-    this.drawRtl(section.dailySeriesSubtitle, leftCardX + cardW - 12, this.y + 29, 7, PALETTE.muted, 'normal', leftCardX + 10);
+    this.drawRtl(
+      section.dailySeriesTitle,
+      leftCardX + cardW - 18,
+      this.y + 18,
+      8.6,
+      PALETTE.navy,
+      'bold',
+      leftCardX + 10,
+    );
+    this.drawRtl(
+      section.dailySeriesSubtitle,
+      leftCardX + cardW - 12,
+      this.y + 29,
+      7,
+      PALETTE.muted,
+      'normal',
+      leftCardX + 10,
+    );
 
     const pLeft = leftCardX + 42;
     const pRight = leftCardX + cardW - 12;

@@ -64,7 +64,11 @@ export function setCreditLimitPolicy(policy: CreditLimitPolicy): void {
 
 /** Evaluates a customer's receivable balance in the limit's currency using integer Minor math. */
 export function creditLimitState(
-  balances: readonly { readonly side: 'RECEIVABLE' | 'PAYABLE'; readonly currency: string; readonly balance: Minor }[],
+  balances: readonly {
+    readonly side: 'RECEIVABLE' | 'PAYABLE';
+    readonly currency: string;
+    readonly balance: Minor;
+  }[],
   limit: CreditLimit | undefined,
 ): CreditLimitState {
   if (limit === undefined || limit.limitMinor <= 0) return 'none';
@@ -91,7 +95,11 @@ export interface CreditLimitProjection {
  * - >= 100%: 'exceeded' (red dot; blocks save when policy === 'block')
  */
 export function projectCreditLimit(
-  balances: readonly { readonly side: 'RECEIVABLE' | 'PAYABLE'; readonly currency: string; readonly balance: Minor }[],
+  balances: readonly {
+    readonly side: 'RECEIVABLE' | 'PAYABLE';
+    readonly currency: string;
+    readonly balance: Minor;
+  }[],
   limit: CreditLimit | undefined,
   currency: string,
   additionalMinor: Minor,

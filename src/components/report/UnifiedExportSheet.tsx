@@ -67,10 +67,7 @@ import {
   type ExecutiveReportDocument,
   type ExecutiveScope,
 } from './executiveReportData';
-import {
-  ClosureIntelligencePreviewModal,
-  DebtsIntelligencePreviewModal,
-} from './IntelligencePreviewModals';
+import { ClosureIntelligencePreviewModal, DebtsIntelligencePreviewModal } from './IntelligencePreviewModals';
 import { ReportPreviewModal } from './ReportPreviewModal';
 import { generateUnifiedReportPdf } from './unifiedPdf';
 import {
@@ -202,7 +199,7 @@ export function UnifiedExportSheet({
     const chosenCur =
       initialCurrency !== '' && activeCurrencies.includes(initialCurrency)
         ? initialCurrency
-        : activeCurrencies[0] ?? fallbackCurrency;
+        : (activeCurrencies[0] ?? fallbackCurrency);
     setCurrencyChoice(chosenCur);
     setPartyId(initialPartyId);
     setPeriodPreset('month');
@@ -309,7 +306,11 @@ export function UnifiedExportSheet({
     const currencies =
       currencyChoice === 'ALL'
         ? activeCurrencies
-        : [activeCurrencies.includes(currencyChoice) ? currencyChoice : (activeCurrencies[0] ?? fallbackCurrency)];
+        : [
+            activeCurrencies.includes(currencyChoice)
+              ? currencyChoice
+              : (activeCurrencies[0] ?? fallbackCurrency),
+          ];
 
     const period = resolveExportPeriod(periodPreset, today, customStart, customEnd);
     return buildUnifiedReportDocument({
@@ -343,7 +344,11 @@ export function UnifiedExportSheet({
   const selectedCurrencies = (): readonly string[] =>
     currencyChoice === 'ALL'
       ? activeCurrencies
-      : [activeCurrencies.includes(currencyChoice) ? currencyChoice : (activeCurrencies[0] ?? fallbackCurrency)];
+      : [
+          activeCurrencies.includes(currencyChoice)
+            ? currencyChoice
+            : (activeCurrencies[0] ?? fallbackCurrency),
+        ];
 
   const buildCurrentExecutiveDoc = (): ExecutiveReportDocument =>
     buildExecutiveReportDocument({
@@ -526,8 +531,7 @@ export function UnifiedExportSheet({
       const doc = existingDoc ?? buildCurrentDoc();
       const targetFormat = overrideFormat ?? format;
       const summaryText = buildUnifiedWhatsappSummary(doc);
-      const blob =
-        targetFormat === 'pdf' ? await generateUnifiedReportPdf(doc) : buildUnifiedCsvBlob(doc);
+      const blob = targetFormat === 'pdf' ? await generateUnifiedReportPdf(doc) : buildUnifiedCsvBlob(doc);
       const fileName = `${doc.fileStem}.${targetFormat === 'pdf' ? 'pdf' : 'csv'}`;
       const label = targetFormat === 'pdf' ? 'PDF' : 'Excel / CSV';
 
@@ -841,19 +845,11 @@ export function UnifiedExportSheet({
                 <div className="qy-uexp__grid-2">
                   <label className="qy-uexp__field">
                     <span>من تاريخ</span>
-                    <input
-                      type="date"
-                      value={customStart}
-                      onChange={(e) => setCustomStart(e.target.value)}
-                    />
+                    <input type="date" value={customStart} onChange={(e) => setCustomStart(e.target.value)} />
                   </label>
                   <label className="qy-uexp__field">
                     <span>إلى تاريخ</span>
-                    <input
-                      type="date"
-                      value={customEnd}
-                      onChange={(e) => setCustomEnd(e.target.value)}
-                    />
+                    <input type="date" value={customEnd} onChange={(e) => setCustomEnd(e.target.value)} />
                   </label>
                 </div>
               ) : null}
@@ -1061,12 +1057,7 @@ export function UnifiedExportSheet({
               <div className={`qy-uexp__note qy-uexp__note--${note.tone}`} role="status">
                 <span>{note.text}</span>
                 {note.whatsappUrl ? (
-                  <a
-                    href={note.whatsappUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="qy-uexp__wa-link"
-                  >
+                  <a href={note.whatsappUrl} target="_blank" rel="noreferrer" className="qy-uexp__wa-link">
                     <MessageCircle size={15} aria-hidden="true" />
                     <span>فتح واتساب</span>
                   </a>

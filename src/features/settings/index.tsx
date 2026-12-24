@@ -9,16 +9,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import {
-  Bell,
-  Database,
-  FileOutput,
-  History,
-  Lock,
-  ShieldCheck,
-  Store,
-  User,
-} from 'lucide-react';
+import { Bell, Database, FileOutput, History, Lock, ShieldCheck, Store, User } from 'lucide-react';
 import { Link, useRouter } from '../../app/router';
 import { BookSwitcher } from '../../components/BookSwitcher';
 import { UnifiedExportSheet } from '../../components/report/UnifiedExportSheet';
@@ -116,7 +107,11 @@ export default function SettingsScreen() {
         <header className="qy-more__topbar">
           <h1 className="qy-more__title">المزيد</h1>
 
-          <div className="qy-more__mode-switch" role="group" aria-label="تبديل سريع بين الوضع التجاري والشخصي">
+          <div
+            className="qy-more__mode-switch"
+            role="group"
+            aria-label="تبديل سريع بين الوضع التجاري والشخصي"
+          >
             <button
               type="button"
               className="qy-more__mode-btn"
@@ -180,7 +175,11 @@ export default function SettingsScreen() {
               onClick={() => jumpToSection('security', 'settings-security-anchor')}
             >
               <span className="qy-more__health-label">
-                {hasPin ? <ShieldCheck size={13} aria-hidden="true" /> : <Lock size={13} aria-hidden="true" />}
+                {hasPin ? (
+                  <ShieldCheck size={13} aria-hidden="true" />
+                ) : (
+                  <Lock size={13} aria-hidden="true" />
+                )}
                 <span>القفل</span>
               </span>
               <span className="qy-more__health-val">{hasPin ? 'مؤمّن' : 'بدون قفل'}</span>
@@ -207,9 +206,7 @@ export default function SettingsScreen() {
                 <Bell size={13} aria-hidden="true" />
                 <span>التذكير</span>
               </span>
-              <span className="qy-more__health-val">
-                {reminderActive ? prefs.reminder.time : 'متوقف'}
-              </span>
+              <span className="qy-more__health-val">{reminderActive ? prefs.reminder.time : 'متوقف'}</span>
             </button>
           </div>
         </section>
@@ -224,11 +221,7 @@ export default function SettingsScreen() {
             <span className="qy-more__tool-sub">حفظ واستعادة</span>
           </Link>
 
-          <button
-            type="button"
-            className="qy-more__tool-card"
-            onClick={() => setExportOpen(true)}
-          >
+          <button type="button" className="qy-more__tool-card" onClick={() => setExportOpen(true)}>
             <span className="qy-more__tool-ico qy-more__tool-ico--ok" aria-hidden="true">
               <FileOutput size={18} />
             </span>

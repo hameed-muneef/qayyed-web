@@ -109,23 +109,9 @@ function TrendBarChartSvg({ section }: { readonly section: ExecutiveCurrencySect
               />
             ) : null}
             {expH > 0 ? (
-              <rect
-                x={cx + 2}
-                y={padTop + plotH - expH}
-                width={barW}
-                height={expH}
-                rx={3}
-                fill="#6D28D9"
-              />
+              <rect x={cx + 2} y={padTop + plotH - expH} width={barW} height={expH} rx={3} fill="#6D28D9" />
             ) : null}
-            <text
-              x={cx}
-              y={height - 8}
-              textAnchor="middle"
-              fontSize="11"
-              fontWeight="700"
-              fill="#334155"
-            >
+            <text x={cx} y={height - 8} textAnchor="middle" fontSize="11" fontWeight="700" fill="#334155">
               {m.shortLabel}
             </text>
           </g>
@@ -157,7 +143,9 @@ function DailyLiquidityLineSvg({ section }: { readonly section: ExecutiveCurrenc
     return { x, y, day: p.day };
   });
 
-  const linePath = coords.map((c, idx) => `${idx === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`).join(' ');
+  const linePath = coords
+    .map((c, idx) => `${idx === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`)
+    .join(' ');
   const areaPath =
     coords.length >= 2
       ? `${linePath} L ${coords[coords.length - 1]!.x.toFixed(1)} ${String(padTop + plotH)} L ${coords[0]!.x.toFixed(1)} ${String(padTop + plotH)} Z`
@@ -177,7 +165,14 @@ function DailyLiquidityLineSvg({ section }: { readonly section: ExecutiveCurrenc
       })}
       {areaPath !== '' ? <path d={areaPath} fill="#eef2ff" /> : null}
       {linePath !== '' ? (
-        <path d={linePath} fill="none" stroke="#1E3A5F" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
+        <path
+          d={linePath}
+          fill="none"
+          stroke="#1E3A5F"
+          strokeWidth="2.2"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
       ) : null}
       {lastPt !== undefined ? (
         <circle cx={lastPt.x} cy={lastPt.y} r="4" fill="#6D28D9" stroke="#ffffff" strokeWidth="1.5" />
@@ -187,7 +182,14 @@ function DailyLiquidityLineSvg({ section }: { readonly section: ExecutiveCurrenc
           <text x={padX} y={height - 6} textAnchor="start" fontSize="10" fontWeight="700" fill="#64748b">
             يوم {String(coords[0]!.day)}
           </text>
-          <text x={width - padX} y={height - 6} textAnchor="end" fontSize="10" fontWeight="700" fill="#64748b">
+          <text
+            x={width - padX}
+            y={height - 6}
+            textAnchor="end"
+            fontSize="10"
+            fontWeight="700"
+            fill="#64748b"
+          >
             يوم {String(lastPt!.day)}
           </text>
         </>
@@ -248,7 +250,11 @@ export function ExecutivePreviewModal({ doc, busy, onClose, onDownloadPdf, onSha
 
       <div className="qy-prev__scroll">
         {doc.sections.map((section, sectionIdx) => (
-          <article key={section.currency} className="qy-a4" data-testid={`exec-preview-page-${section.currency}`}>
+          <article
+            key={section.currency}
+            className="qy-a4"
+            data-testid={`exec-preview-page-${section.currency}`}
+          >
             {/* A. Navy -> Purple Gradient Header Banner */}
             <div className="qy-a4__banner">
               <div className="qy-a4__brand">
@@ -356,7 +362,10 @@ export function ExecutivePreviewModal({ doc, busy, onClose, onDownloadPdf, onSha
                                   '—'
                                 ) : (
                                   <span className="qy-a4__status-cell">
-                                    <span className={`qy-a4__dot qy-a4__dot--${row.changeTone}`} aria-hidden="true" />
+                                    <span
+                                      className={`qy-a4__dot qy-a4__dot--${row.changeTone}`}
+                                      aria-hidden="true"
+                                    />
                                     <bdi className="qy-uexp__num">{row.changeText}</bdi>
                                   </span>
                                 )}
@@ -392,7 +401,10 @@ export function ExecutivePreviewModal({ doc, busy, onClose, onDownloadPdf, onSha
                           <div className="qy-exec__bar-track">
                             <div
                               className="qy-exec__bar-fill"
-                              style={{ width: `${String(Math.max(4, slice.percent))}%`, background: slice.colorHex }}
+                              style={{
+                                width: `${String(Math.max(4, slice.percent))}%`,
+                                background: slice.colorHex,
+                              }}
                             />
                           </div>
                         </div>

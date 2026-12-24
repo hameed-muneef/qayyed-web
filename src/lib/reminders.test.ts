@@ -15,7 +15,13 @@ import {
   shouldFireDailyReminder,
   snoozeReminder,
 } from './reminders';
-import { DEFAULT_BOOK_ID, activeBookId, setActiveBookId, setStorageBackend, type StorageBackend } from './storage';
+import {
+  DEFAULT_BOOK_ID,
+  activeBookId,
+  setActiveBookId,
+  setStorageBackend,
+  type StorageBackend,
+} from './storage';
 
 function makeMemoryBackend(): StorageBackend {
   const map = new Map<string, string>();

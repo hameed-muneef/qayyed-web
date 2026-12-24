@@ -42,7 +42,8 @@ export const GOAL_REFUSALS: Record<GoalRefusal, string> = {
   goalMissing: 'هدف الادخار غير موجود.',
 };
 
-export type GoalResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly code: GoalRefusal };
+export type GoalResult<T> =
+  { readonly ok: true; readonly value: T } | { readonly ok: false; readonly code: GoalRefusal };
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -52,9 +53,12 @@ function isGoal(raw: unknown): raw is SavingsGoal {
   if (typeof g['id'] !== 'string' || g['id'].trim() === '') return false;
   if (typeof g['name'] !== 'string' || g['name'].trim() === '') return false;
   if (typeof g['currency'] !== 'string' || currencyOf(g['currency']) === undefined) return false;
-  if (typeof g['targetMinor'] !== 'number' || !Number.isInteger(g['targetMinor']) || g['targetMinor'] <= 0) return false;
-  if (typeof g['savedMinor'] !== 'number' || !Number.isInteger(g['savedMinor']) || g['savedMinor'] < 0) return false;
-  if (g['targetDate'] !== null && (typeof g['targetDate'] !== 'string' || !ISO_DAY.test(g['targetDate']))) return false;
+  if (typeof g['targetMinor'] !== 'number' || !Number.isInteger(g['targetMinor']) || g['targetMinor'] <= 0)
+    return false;
+  if (typeof g['savedMinor'] !== 'number' || !Number.isInteger(g['savedMinor']) || g['savedMinor'] < 0)
+    return false;
+  if (g['targetDate'] !== null && (typeof g['targetDate'] !== 'string' || !ISO_DAY.test(g['targetDate'])))
+    return false;
   if (typeof g['createdAt'] !== 'number' || !Number.isFinite(g['createdAt'])) return false;
   return true;
 }

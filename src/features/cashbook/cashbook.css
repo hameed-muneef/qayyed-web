@@ -94,7 +94,9 @@ body:has(.qy-cash) .qy-nav {
   background: transparent;
   color: #1e3a5f;
   cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
 }
 
 .qy-cash__icon-btn:hover {
@@ -154,7 +156,9 @@ body:has(.qy-cash) .qy-nav {
   color: #1e3a5f;
   font-size: 0.85rem;
   font-weight: 700;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease;
 }
 
 .qy-cash__curpill:hover,
@@ -416,7 +420,10 @@ body:has(.qy-cash) .qy-nav {
   font-weight: 800;
   color: #ffffff;
   cursor: pointer;
-  transition: transform 120ms ease, filter 140ms ease, box-shadow 140ms ease;
+  transition:
+    transform 120ms ease,
+    filter 140ms ease,
+    box-shadow 140ms ease;
 }
 
 .qy-cash__action-btn:active {
@@ -478,7 +485,10 @@ body:has(.qy-cash) .qy-nav {
   text-align: center;
   cursor: pointer;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
-  transition: border-color 140ms ease, box-shadow 140ms ease, transform 120ms ease;
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease,
+    transform 120ms ease;
 }
 
 .qy-cash__tool-card:hover {
@@ -1125,7 +1135,10 @@ body:has(.qy-cash) .qy-nav {
   color: #1e3a5f;
   font: inherit;
   cursor: pointer;
-  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    box-shadow 140ms ease;
 }
 
 .qy-cash__format-card:hover {
@@ -1208,7 +1221,10 @@ body:has(.qy-cash) .qy-nav {
   font-size: 0.9375rem;
   font-weight: 700;
   cursor: pointer;
-  transition: transform 120ms ease, background-color 140ms ease, border-color 140ms ease;
+  transition:
+    transform 120ms ease,
+    background-color 140ms ease,
+    border-color 140ms ease;
 }
 
 .qy-cash__export-btn:active:not(:disabled) {

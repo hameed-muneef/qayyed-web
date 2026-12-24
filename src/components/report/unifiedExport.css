@@ -108,7 +108,10 @@
   color: #475569;
   cursor: pointer;
   flex: none;
-  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+  transition:
+    border-color 140ms ease,
+    color 140ms ease,
+    background-color 140ms ease;
 }
 
 .qy-uexp__close:hover {
@@ -144,7 +147,10 @@
   font-weight: 800;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease;
 }
 
 .qy-uexp__seg-btn svg {
@@ -245,7 +251,10 @@
   text-align: start;
   cursor: pointer;
   min-width: 0;
-  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    box-shadow 140ms ease;
 }
 
 .qy-uexp__card--wide {
@@ -274,7 +283,9 @@
   background: #f1f5f9;
   color: #475569;
   flex: none;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
 }
 
 .qy-uexp__card[aria-pressed='true'] .qy-uexp__card-ico {
@@ -339,7 +350,10 @@
   text-align: start;
   cursor: pointer;
   min-width: 0;
-  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    color 140ms ease;
 }
 
 .qy-uexp__tile--wide {
@@ -466,7 +480,9 @@
   text-align: start;
   cursor: pointer;
   min-width: 0;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease;
 }
 
 .qy-uexp__format-card[aria-checked='true'] {
@@ -537,7 +553,10 @@
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
-  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    color 140ms ease;
 }
 
 .qy-uexp__toggle-chip[aria-checked='true'] {
@@ -620,7 +639,10 @@
   cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
-  transition: transform 120ms ease, background-color 140ms ease, border-color 140ms ease;
+  transition:
+    transform 120ms ease,
+    background-color 140ms ease,
+    border-color 140ms ease;
 }
 
 .qy-uexp__btn svg {
@@ -1595,7 +1617,9 @@
   font-size: 0.88rem;
   font-weight: 800;
   cursor: pointer;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease;
 }
 
 .qy-exec__quick-cta:hover {
@@ -1772,5 +1796,3 @@
   font-weight: 700;
   color: #64748b;
 }
-
-

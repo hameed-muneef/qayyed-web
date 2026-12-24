@@ -42,11 +42,7 @@ import { addAmounts, amountTextPlain, formatIn, minor, parseAmount, type Minor }
 import type { CashKind, Mode, Side } from '../../domain/types';
 import { quickSwitchMode } from '../../lib/books';
 import { todayIso } from '../../lib/dates';
-import {
-  completeCustomReminder,
-  customRemindersStore,
-  reminderConfigStore,
-} from '../../lib/reminders';
+import { completeCustomReminder, customRemindersStore, reminderConfigStore } from '../../lib/reminders';
 import type { ParsedVoiceEntry } from '../../lib/voiceEntry';
 import { privacyStore } from '../../lib/privacy';
 import { whatsappLink, whatsappPhoneLink } from '../../lib/share';
@@ -55,20 +51,12 @@ import { budgetsStore } from '../budgets/store';
 import { budgetAlertsStore } from '../budgets/helpers';
 import { CashEntryModal } from '../cashbook/CashEntryModal';
 import { currencyExchangesStore, exchangeAdjustmentFor } from '../cashbook/exchange';
-import {
-  markRecurringPosted,
-  recurringStore,
-  type RecurringTemplate,
-} from '../cashbook/extras';
+import { markRecurringPosted, recurringStore, type RecurringTemplate } from '../cashbook/extras';
 import { currencyFlag, fullCurrencyName } from '../cashbook/flags';
 import { categoriesOf, totalsFor } from '../cashbook/selectors';
 import type { CashMethod } from '../cashbook/store';
 import { useCashbook } from '../cashbook/useCashbook';
-import {
-  installmentsStore,
-  markInstallmentPaid,
-  upcomingInstallments,
-} from '../debts/installments';
+import { installmentsStore, markInstallmentPaid, upcomingInstallments } from '../debts/installments';
 import { openDebts, partyBalances } from '../debts/selectors';
 import { allocationsStore, entriesStore, partiesStore } from '../debts/store';
 import { REFUSALS as DEBT_REFUSALS } from '../debts/strings';
@@ -186,14 +174,7 @@ export default function HomeScreen() {
   }, [open, viewCurrency]);
 
   const budgetSummary = useMemo(
-    () =>
-      budgetSummaryForCurrency(
-        budgets,
-        cashbook.items,
-        viewCurrency,
-        today,
-        alertSettings.nearPercent,
-      ),
+    () => budgetSummaryForCurrency(budgets, cashbook.items, viewCurrency, today, alertSettings.nearPercent),
     [budgets, cashbook.items, viewCurrency, today, alertSettings.nearPercent],
   );
 
@@ -504,7 +485,8 @@ export default function HomeScreen() {
           <div className="qy-dash__brand-text">
             <h1 className="qy-dash__title">قيّد</h1>
             <span className="qy-dash__subtitle">
-              {business.name.trim() !== '' ? business.name.trim() : 'لوحة التحكم'} · {mode === 'personal' ? 'شخصي' : 'تجاري'}
+              {business.name.trim() !== '' ? business.name.trim() : 'لوحة التحكم'} ·{' '}
+              {mode === 'personal' ? 'شخصي' : 'تجاري'}
             </span>
           </div>
         </div>
@@ -788,9 +770,16 @@ export default function HomeScreen() {
                       ? 'مستحق اليوم'
                       : `خلال ${String(item.daysDiff)} أيام`;
                 return (
-                  <div key={item.installment.id} className="qy-dash__sheet-row" style={{ padding: '9px 11px' }}>
+                  <div
+                    key={item.installment.id}
+                    className="qy-dash__sheet-row"
+                    style={{ padding: '9px 11px' }}
+                  >
                     <div className="qy-dash__row-info">
-                      <strong className="qy-dash__row-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      <strong
+                        className="qy-dash__row-title"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                      >
                         <span className={`qy-dash__dot ${dotClass}`} aria-hidden="true" />
                         <span>{pName}</span>
                       </strong>
@@ -932,7 +921,10 @@ export default function HomeScreen() {
       {/* 6B. Frequent Operations 1-Tap Shortcuts */}
       {frequentOps.length > 0 ? (
         <section className="qy-dash__section" data-testid="dashboard-frequent-ops">
-          <h2 className="qy-dash__section-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <h2
+            className="qy-dash__section-title"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+          >
             <Zap size={14} aria-hidden="true" />
             <span>اختصارات سريعة</span>
           </h2>
@@ -946,7 +938,11 @@ export default function HomeScreen() {
                 onClick={() => openFrequentOp(op)}
               >
                 <span
-                  className={op.kind === 'INCOME' ? 'qy-dash__dot qy-dash__dot--ok' : 'qy-dash__dot qy-dash__dot--danger'}
+                  className={
+                    op.kind === 'INCOME'
+                      ? 'qy-dash__dot qy-dash__dot--ok'
+                      : 'qy-dash__dot qy-dash__dot--danger'
+                  }
                   aria-hidden="true"
                 />
                 <span>{op.category}</span>
@@ -1019,9 +1015,7 @@ export default function HomeScreen() {
         >
           <div className="qy-cash__sheet-panel" onClick={(e) => e.stopPropagation()}>
             <div className="qy-cash__sheet-head">
-              <h2 className="qy-cash__sheet-title">
-                أعمار الديون · {selectedBucket.label}
-              </h2>
+              <h2 className="qy-cash__sheet-title">أعمار الديون · {selectedBucket.label}</h2>
               <button
                 type="button"
                 className="qy-cash__close-btn"
@@ -1117,7 +1111,10 @@ export default function HomeScreen() {
           aria-label="مركز التنبيهات الذكي"
           onClick={() => setActiveModal(null)}
         >
-          <div className="qy-cash__sheet-panel qy-cash__sheet-panel--tall" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="qy-cash__sheet-panel qy-cash__sheet-panel--tall"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="qy-cash__sheet-head">
               <h2 className="qy-cash__sheet-title">مركز التنبيهات ({String(notificationCount)})</h2>
               <button
@@ -1164,7 +1161,10 @@ export default function HomeScreen() {
                   return (
                     <div key={alert.id} className="qy-dash__sheet-row" style={{ flexWrap: 'wrap', gap: 8 }}>
                       <div className="qy-dash__row-info">
-                        <strong className="qy-dash__row-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <strong
+                          className="qy-dash__row-title"
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                        >
                           <span className={`qy-dash__dot ${dotClass}`} aria-hidden="true" />
                           <span>{alert.title}</span>
                         </strong>

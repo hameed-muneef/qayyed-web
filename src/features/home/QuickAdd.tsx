@@ -22,7 +22,14 @@ type QuickAction = null | 'INCOME' | 'EXPENSE' | 'RECEIVABLE' | 'PAYABLE';
 const PERSONAL_INCOME_CHIPS = ['راتب', 'مكافأة', 'عمل حر', 'عائد', 'أخرى'] as const;
 const PERSONAL_EXPENSE_CHIPS = ['مقاضي', 'فواتير', 'إيجار', 'مواصلات', 'مطاعم', 'صحة', 'ادخار'] as const;
 const BUSINESS_INCOME_CHIPS = ['مبيعات يومية', 'مبيعات جملة', 'خدمات', 'إيرادات أخرى'] as const;
-const BUSINESS_EXPENSE_CHIPS = ['بضاعة', 'إيجار المحل', 'رواتب', 'كهرباء ومياه', 'شحن وتوصيل', 'صيانة'] as const;
+const BUSINESS_EXPENSE_CHIPS = [
+  'بضاعة',
+  'إيجار المحل',
+  'رواتب',
+  'كهرباء ومياه',
+  'شحن وتوصيل',
+  'صيانة',
+] as const;
 
 const METHOD_LABELS: Record<CashMethod, string> = {
   cash: 'نقدًا',
@@ -463,7 +470,9 @@ export function QuickAdd({ tx }: { readonly tx: (key: HomeKey) => string }) {
               <div className="qy-stack" data-testid="quick-debt-form">
                 <div className="qy-field">
                   <div className="qy-row">
-                    <span className="qy-field__label">{mode === 'personal' ? 'الشخص' : 'العميل / المورد'}</span>
+                    <span className="qy-field__label">
+                      {mode === 'personal' ? 'الشخص' : 'العميل / المورد'}
+                    </span>
                     {activeParties.length > 0 ? (
                       <button
                         type="button"

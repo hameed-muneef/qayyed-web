@@ -69,7 +69,10 @@ export function searchBook(
   for (const party of data.parties) partyById.set(party.id, party);
 
   const parties: SearchHitParty[] = data.parties
-    .filter((party) => norm(party.name).includes(needle) || (party.phone !== null && norm(party.phone).includes(needle)))
+    .filter(
+      (party) =>
+        norm(party.name).includes(needle) || (party.phone !== null && norm(party.phone).includes(needle)),
+    )
     .slice(0, limitPerGroup)
     .map((party) => ({ id: party.id, name: party.name, phone: party.phone }));
 

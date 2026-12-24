@@ -50,7 +50,10 @@ function detectDelimiter(firstLine: string): ',' | ';' | '\t' {
 }
 
 export function parseCsvText(raw: string): CsvParsedTable {
-  const cleaned = raw.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const cleaned = raw
+    .replace(/^\uFEFF/, '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n');
   const firstNewline = cleaned.indexOf('\n');
   const firstLine = firstNewline === -1 ? cleaned : cleaned.slice(0, firstNewline);
   const delim = detectDelimiter(firstLine);
@@ -164,7 +167,8 @@ function normalizeKind(raw: string, amountRaw: string): CashKind {
 
 function normalizeMethod(raw: string): CashMethod {
   const s = raw.trim().toLowerCase();
-  if (s.includes('بنك') || s.includes('تحويل') || s.includes('transfer') || s.includes('bank')) return 'transfer';
+  if (s.includes('بنك') || s.includes('تحويل') || s.includes('transfer') || s.includes('bank'))
+    return 'transfer';
   if (s.includes('بطاق') || s.includes('card')) return 'card';
   if (s.includes('شيك') || s.includes('cheque') || s.includes('check')) return 'cheque';
   if (s.includes('محفظ') || s.includes('wallet')) return 'wallet';
@@ -200,7 +204,8 @@ export function buildCsvImportCandidates(input: {
     const kind = normalizeKind(rawKind, rawAmount);
     const cleanAmount = rawAmount.replace(/[,\s٬،+-]/g, '');
     const amountMinor = cleanAmount !== '' ? parseAmountIn(currency, cleanAmount) : null;
-    const category = rawCat !== '' ? rawCat.slice(0, 48) : kind === 'INCOME' ? 'إيرادات مستوردة' : 'مصروفات مستوردة';
+    const category =
+      rawCat !== '' ? rawCat.slice(0, 48) : kind === 'INCOME' ? 'إيرادات مستوردة' : 'مصروفات مستوردة';
     const method = normalizeMethod(rawMethod);
     const note = rawNote.slice(0, 140);
 

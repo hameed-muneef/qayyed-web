@@ -26,7 +26,13 @@ describe('cashbook liquidity breakdown & presets', () => {
       item({ kind: 'EXPENSE', amountMinor: 2500 as Minor, currency: 'SAR', transactionType: 'cash' }),
       item({ kind: 'INCOME', amountMinor: 50000 as Minor, currency: 'SAR', transactionType: 'transfer' }),
       item({ kind: 'EXPENSE', amountMinor: 15000 as Minor, currency: 'SAR', transactionType: 'card' }),
-      item({ kind: 'INCOME', amountMinor: 99999 as Minor, currency: 'SAR', transactionType: 'cash', cancelled: true }),
+      item({
+        kind: 'INCOME',
+        amountMinor: 99999 as Minor,
+        currency: 'SAR',
+        transactionType: 'cash',
+        cancelled: true,
+      }),
       item({ kind: 'INCOME', amountMinor: 88888 as Minor, currency: 'USD', transactionType: 'cash' }),
     ];
 

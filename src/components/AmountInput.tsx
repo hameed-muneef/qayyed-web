@@ -19,8 +19,10 @@ import {
 } from './amountFormat';
 import './amountInput.css';
 
-export interface AmountInputProps
-  extends Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'> {
+export interface AmountInputProps extends Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  'value' | 'onChange' | 'type'
+> {
   /** Clean unformatted numeric value (or math expression while typing) stored in form state. */
   readonly value: string;
   /** Called with the clean value (no commas) on every user edit or calculator evaluation. */
@@ -251,32 +253,56 @@ export const AmountInput = forwardRef<HTMLInputElement, AmountInputProps>(functi
       ) : null}
 
       {padOpen ? (
-        <div className="qy-amt-calc-pad" role="group" aria-label="لوحة الآلة الحاسبة" data-testid="amount-calc-pad">
-          {['7', '8', '9', '+', 'C', '4', '5', '6', '-', 'BACK', '1', '2', '3', '*', '(', '0', '.', '/', ')', '='].map(
-            (key) => {
-              const label =
-                key === '*' ? '×' : key === '/' ? '÷' : key === '-' ? '−' : key === 'BACK' ? '⌫' : key;
-              const cls =
-                key === '='
-                  ? 'qy-amt-calc-key qy-amt-calc-key--eq'
-                  : key === 'C'
-                    ? 'qy-amt-calc-key qy-amt-calc-key--clear'
-                    : key === '+' || key === '-' || key === '*' || key === '/'
-                      ? 'qy-amt-calc-key qy-amt-calc-key--op'
-                      : 'qy-amt-calc-key';
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  className={cls}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => appendToken(key)}
-                >
-                  {label}
-                </button>
-              );
-            },
-          )}
+        <div
+          className="qy-amt-calc-pad"
+          role="group"
+          aria-label="لوحة الآلة الحاسبة"
+          data-testid="amount-calc-pad"
+        >
+          {[
+            '7',
+            '8',
+            '9',
+            '+',
+            'C',
+            '4',
+            '5',
+            '6',
+            '-',
+            'BACK',
+            '1',
+            '2',
+            '3',
+            '*',
+            '(',
+            '0',
+            '.',
+            '/',
+            ')',
+            '=',
+          ].map((key) => {
+            const label =
+              key === '*' ? '×' : key === '/' ? '÷' : key === '-' ? '−' : key === 'BACK' ? '⌫' : key;
+            const cls =
+              key === '='
+                ? 'qy-amt-calc-key qy-amt-calc-key--eq'
+                : key === 'C'
+                  ? 'qy-amt-calc-key qy-amt-calc-key--clear'
+                  : key === '+' || key === '-' || key === '*' || key === '/'
+                    ? 'qy-amt-calc-key qy-amt-calc-key--op'
+                    : 'qy-amt-calc-key';
+            return (
+              <button
+                key={key}
+                type="button"
+                className={cls}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => appendToken(key)}
+              >
+                {label}
+              </button>
+            );
+          })}
         </div>
       ) : null}
     </div>
