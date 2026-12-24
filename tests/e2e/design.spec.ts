@@ -167,3 +167,51 @@ test.describe('the shell', () => {
     expect(dark.bg).not.toBe(light.bg);
   });
 });
+
+test.describe('an anchor drawn as a control', () => {
+  test.use({ viewport: { width: 360, height: 800 } });
+
+  for (const route of ROUTES) {
+    test('carries no underline: ' + route, async ({ page }) => {
+      await openRoute(page, route);
+      // The screen has to be on the page before it can be measured: the module is lazy, and an empty document
+      // would pass this test by having no controls at all.
+      await expect(page.locator('.qy-topbar h1')).toBeVisible();
+      if (route === '/') await expect(page.getByTestId('home-screen')).toBeVisible();
+
+      const measured = await page.evaluate(() => {
+        // The classes the app draws as controls. The same control is an <a> on one screen and a <button> on the
+        // next, so the underline has to be decided by the class and not by the element.
+        const control = /qy-btn|qy-card__action|qy-kpi|qy-nav__item|qy-quick__tile|qy-row/;
+        const underlined: string[] = [];
+        let examined = 0;
+        for (const anchor of Array.from(document.querySelectorAll('a'))) {
+          if (!control.test(String(anchor.className))) continue;
+          const box = anchor.getBoundingClientRect();
+          if (box.width === 0 || box.height === 0) continue;
+          examined += 1;
+          if (getComputedStyle(anchor).textDecorationLine.includes('underline')) {
+            underlined.push(
+              String(anchor.className).slice(0, 50) + ': ' + (anchor.textContent ?? '').trim().slice(0, 30),
+            );
+          }
+        }
+        return { underlined, examined };
+      });
+
+      expect(measured.examined, 'the route has controls that are anchors to measure').toBeGreaterThan(0);
+      expect(measured.underlined, 'a control that is an anchor is not underlined').toEqual([]);
+    });
+  }
+
+  test('a link that is meant to read as a link keeps its underline', async ({ page }) => {
+    await openRoute(page, '/');
+    // The skip link is the one anchor on the home that is a link rather than a control.
+    const underlined = await page.evaluate(() => {
+      const skip = document.querySelector('a.qy-skip');
+      if (skip === null) return 'missing';
+      return getComputedStyle(skip).textDecorationLine.includes('underline') ? 'yes' : 'no';
+    });
+    expect(underlined).toBe('yes');
+  });
+});
