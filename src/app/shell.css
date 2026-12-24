@@ -35,11 +35,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--qy-s-2);
-  min-height: 56px;
-  padding-block: var(--qy-s-2);
+  gap: var(--qy-s-3);
+  min-height: 76px;
+  padding-block: 14px;
   padding-inline: clamp(var(--qy-s-3), 4vw, var(--qy-s-5));
-  background: linear-gradient(180deg, var(--qy-bar) 0%, var(--qy-bar-end) 100%);
+  background: var(--qy-bar);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   color: var(--qy-on-bar);
   border-bottom: 1px solid var(--qy-bar-border);
 }
@@ -47,25 +49,26 @@
 .qy-topbar__lead {
   display: flex;
   align-items: center;
-  gap: var(--qy-s-2);
+  gap: var(--qy-s-3);
   min-width: 0;
 }
 
 .qy-topbar__mark {
   display: grid;
   place-items: center;
-  width: 2rem;
-  height: 2rem;
+  width: 2.75rem;
+  height: 2.75rem;
   flex: none;
-  border-radius: 0.625rem;
-  background: var(--qy-bar-surface);
-  border: 1px solid var(--qy-bar-border);
-  color: var(--qy-bar-accent);
+  border-radius: 13px;
+  background: linear-gradient(135deg, var(--qy-hero-start) 0%, var(--qy-hero-end) 100%);
+  border: 1px solid color-mix(in srgb, var(--qy-primary) 24%, transparent);
+  color: var(--qy-hero-text);
   font-size: var(--qy-fs-body-sm);
   font-weight: var(--qy-fw-heavy);
   line-height: 1;
   padding-block-end: 2px;
   overflow: hidden;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--qy-primary) 28%, transparent);
 }
 
 /* The brand mark is the app's own Kotlin icon, drawn inside the tile and never stretched by its aspect ratio. */
@@ -121,11 +124,11 @@
 .qy-main {
   flex: 1;
   width: 100%;
-  max-width: 720px;
+  max-width: 760px;
   margin: 0 auto;
   padding-block: var(--qy-s-4);
-  padding-block-end: calc(64px + env(safe-area-inset-bottom) + var(--qy-s-6));
-  padding-inline: clamp(var(--qy-s-4), 4vw, var(--qy-s-6));
+  padding-block-end: calc(var(--qy-nav-h, 72px) + env(safe-area-inset-bottom) + var(--qy-s-6));
+  padding-inline: clamp(var(--qy-s-3), 4vw, var(--qy-s-6));
 }
 
 .qy-main:focus {
@@ -136,7 +139,12 @@
   scroll-margin-top: 4.5rem;
 }
 
-/* ---- Bottom navigation ---------------------------------------------------------------------- */
+.qy-rail-head,
+.qy-rail-foot {
+  display: none;
+}
+
+/* ---- Bottom navigation (mobile & narrow screens) -------------------------------------------- */
 
 .qy-nav {
   position: fixed;
@@ -148,27 +156,30 @@
   /* minmax(0, 1fr), not 1fr: a grid column's automatic minimum is its content, so a long Arabic label at
      a large font scale pushed the bar wider than the screen and shoved the last tab out of view. */
   grid-auto-columns: minmax(0, 1fr);
-  background: var(--qy-nav-bg);
-  border-top: 1px solid var(--qy-nav-border);
-  box-shadow: var(--qy-shadow-nav);
+  background: #ffffff;
+  border-top: 1px solid #e2e8f0;
+  box-shadow: 0 -2px 12px rgba(15, 23, 42, 0.04);
   padding-bottom: env(safe-area-inset-bottom);
+  --qy-nav-active: #6d28d9;
+  --qy-nav-inactive: #64748b;
+  --qy-nav-indicator: #f3e8ff;
 }
 
 .qy-nav__item {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  min-height: 64px;
-  /* Without this a flex/grid item refuses to shrink below its label's width. */
+  gap: 3px;
+  min-height: 62px;
   min-width: 0;
-  padding: var(--qy-s-1) 2px;
+  padding: var(--qy-s-2) 2px 10px;
   color: var(--qy-nav-inactive);
   text-decoration: none;
   font-size: var(--qy-fs-micro);
   font-weight: var(--qy-fw-medium);
-  transition: color var(--qy-dur) var(--qy-ease);
+  transition: color var(--qy-dur) var(--qy-ease), background-color var(--qy-dur) var(--qy-ease);
 }
 
 .qy-nav__item[aria-current='page'] {
@@ -176,20 +187,29 @@
   font-weight: var(--qy-fw-bold);
 }
 
+.qy-nav__item[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  bottom: 4px;
+  inset-inline: 30%;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--qy-nav-active);
+}
+
 .qy-nav__pill {
   display: grid;
   place-items: center;
-  width: 3rem;
-  /* At a doubled root font size the pill must not grow wider than its own column. */
+  width: 2.5rem;
   max-width: 100%;
-  height: 1.75rem;
+  height: 1.6rem;
   flex: none;
-  border-radius: var(--qy-r-pill);
+  border-radius: 10px;
   transition: background-color var(--qy-dur) var(--qy-ease);
 }
 
 .qy-nav__item[aria-current='page'] .qy-nav__pill {
-  background: var(--qy-nav-indicator);
+  background: transparent;
 }
 
 /* The icon follows the root font size, so a doubled text size does not leave a 20px icon beside 24px words. */
@@ -219,4 +239,115 @@
   overflow-wrap: anywhere;
   text-align: center;
   line-height: 1.15;
+}
+
+/* ---- Responsive Tablet & Desktop Workspace (>= 960px) --------------------------------------- */
+
+@media (min-width: 960px) {
+  .qy-shell {
+    padding-inline-start: 260px;
+  }
+
+  .qy-topbar {
+    padding-inline: var(--qy-s-6);
+  }
+
+  .qy-main {
+    max-width: 1120px;
+    padding-block: var(--qy-s-5);
+    padding-block-end: var(--qy-s-7);
+    padding-inline: var(--qy-s-6);
+  }
+
+  .qy-nav {
+    position: fixed;
+    inset-inline-start: 0;
+    inset-inline-end: auto;
+    top: 0;
+    bottom: 0;
+    width: 260px;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding: var(--qy-s-4);
+    border-top: 0;
+    border-inline-end: 1px solid var(--qy-nav-border);
+    box-shadow: var(--qy-shadow-1);
+  }
+
+  .qy-rail-head {
+    display: flex;
+    align-items: center;
+    gap: var(--qy-s-3);
+    padding: var(--qy-s-2) var(--qy-s-2) var(--qy-s-4);
+    margin-block-end: var(--qy-s-2);
+    border-bottom: 1px solid var(--qy-bar-border);
+    color: var(--qy-on-bar);
+  }
+
+  .qy-rail-head__title {
+    font-size: var(--qy-fs-section);
+    font-weight: var(--qy-fw-heavy);
+    color: var(--qy-on-bar);
+    white-space: nowrap;
+  }
+
+  .qy-rail-foot {
+    display: flex;
+    flex-direction: column;
+    gap: var(--qy-s-3);
+    margin-block-start: auto;
+    padding-block-start: var(--qy-s-4);
+    border-top: 1px solid var(--qy-bar-border);
+  }
+
+  .qy-nav__item {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: var(--qy-s-3);
+    min-height: 46px;
+    padding: var(--qy-s-2) var(--qy-s-3);
+    border-radius: var(--qy-r-field);
+    font-size: var(--qy-fs-body-sm);
+    white-space: nowrap;
+  }
+
+  .qy-nav__item:hover {
+    background: var(--qy-bar-surface);
+    color: var(--qy-nav-active);
+  }
+
+  .qy-nav__item[aria-current='page'] {
+    background: var(--qy-nav-indicator);
+    color: var(--qy-nav-active);
+    font-weight: var(--qy-fw-bold);
+  }
+
+  .qy-nav__item[aria-current='page']::before {
+    display: none;
+  }
+
+  .qy-nav__pill {
+    width: auto;
+    height: auto;
+    background: transparent !important;
+  }
+
+  .qy-nav[data-compact='true'] .qy-nav__label {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+  }
+
+  .qy-nav__label {
+    display: block;
+    text-align: start;
+    -webkit-line-clamp: unset;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }

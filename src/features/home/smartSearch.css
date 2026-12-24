@@ -1,0 +1,885 @@
+/* Smart Search Modal ("بحث ذكي") — Executive Light-Mode RTL Command Sheet */
+
+.qy-ss__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 10px 10px 0;
+  background: rgba(15, 23, 42, 0.52);
+  backdrop-filter: blur(4px);
+  direction: rtl;
+}
+
+@media (min-width: 640px) {
+  .qy-ss__backdrop {
+    align-items: center;
+    padding: 20px;
+  }
+}
+
+.qy-ss__panel {
+  display: flex;
+  flex-direction: column;
+  inline-size: 100%;
+  max-inline-size: 620px;
+  max-block-size: min(90dvh, 760px);
+  border-radius: 22px 22px 0 0;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #1e3a5f;
+  box-shadow: 0 24px 54px rgba(15, 23, 42, 0.22);
+  overflow: hidden;
+  letter-spacing: 0 !important;
+}
+
+@media (min-width: 640px) {
+  .qy-ss__panel {
+    border-radius: 22px;
+    max-block-size: min(86dvh, 740px);
+  }
+}
+
+/* ---- 1. Top Control Zone (Sticky, Compact, Zero Vertical Void) ------------------------------- */
+.qy-ss__top {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 16px 12px;
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.qy-ss__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.qy-ss__head-info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.qy-ss__title {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: #1e3a5f;
+  line-height: 1.25;
+}
+
+.qy-ss__subtitle {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.qy-ss__head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.qy-ss__reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 11px;
+  border-radius: 10px;
+  border: 1px solid #ddd6fe;
+  background: #f5f3ff;
+  color: #6d28d9;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease;
+}
+
+.qy-ss__reset-btn:hover {
+  background: #ede9fe;
+}
+
+.qy-ss__close-btn {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 38px;
+  block-size: 38px;
+  border-radius: 11px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+  cursor: pointer;
+  flex: none;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.qy-ss__close-btn:hover {
+  background: #f1f5f9;
+  color: #1e3a5f;
+}
+
+/* Search Input Bar */
+.qy-ss__input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  inline-size: 100%;
+}
+
+.qy-ss__input-ico {
+  position: absolute;
+  inset-inline-start: 13px;
+  color: #64748b;
+  pointer-events: none;
+}
+
+.qy-ss__input {
+  inline-size: 100%;
+  min-height: 46px;
+  padding: 10px 40px;
+  border-radius: 13px;
+  border: 1.5px solid #cbd5e1;
+  background: #f8fafc;
+  color: #1e3a5f;
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.qy-ss__input::placeholder {
+  color: #94a3b8;
+  font-weight: 500;
+}
+
+.qy-ss__input:focus {
+  outline: none;
+  background: #ffffff;
+  border-color: #6d28d9;
+  box-shadow: 0 0 0 3px rgba(109, 40, 217, 0.12);
+}
+
+.qy-ss__clear-input {
+  position: absolute;
+  inset-inline-end: 8px;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 30px;
+  block-size: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: #e2e8f0;
+  color: #475569;
+  cursor: pointer;
+}
+
+.qy-ss__clear-input:hover {
+  background: #cbd5e1;
+  color: #1e3a5f;
+}
+
+/* Single-Row Scrollable Segmented Scope Bar (Zero Orphan Wrap) */
+.qy-ss__scopes {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.qy-ss__scopes::-webkit-scrollbar {
+  display: none;
+}
+
+.qy-ss__scope-btn {
+  flex: 1 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #475569;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.qy-ss__scope-btn:hover {
+  color: #1e3a5f;
+}
+
+.qy-ss__scope-btn[aria-selected='true'] {
+  background: #ffffff;
+  color: #6d28d9;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.qy-ss__scope-count {
+  font-size: 0.72rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.78;
+}
+
+/* Compact Toolbar: Timeframe Strip + Advanced Filters Toggle */
+.qy-ss__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.qy-ss__time-strip {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-width: 0;
+}
+
+.qy-ss__time-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.qy-ss__time-btn {
+  flex: none;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #475569;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.qy-ss__time-btn:hover {
+  border-color: #cbd5e1;
+  color: #1e3a5f;
+}
+
+.qy-ss__time-btn[aria-pressed='true'] {
+  background: #1e3a5f;
+  border-color: #1e3a5f;
+  color: #ffffff;
+}
+
+.qy-ss__time-btn[data-danger='true'][aria-pressed='true'] {
+  background: #b91c1c;
+  border-color: #b91c1c;
+  color: #ffffff;
+}
+
+.qy-ss__adv-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #1e3a5f;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.qy-ss__adv-toggle[aria-expanded='true'],
+.qy-ss__adv-toggle[data-active='true'] {
+  border-color: #6d28d9;
+  background: #f5f3ff;
+  color: #6d28d9;
+}
+
+.qy-ss__adv-badge {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 17px;
+  block-size: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #6d28d9;
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Collapsible Advanced Filters Grid */
+.qy-ss__adv-drawer {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+  padding: 12px;
+  border-radius: 13px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+@media (min-width: 560px) {
+  .qy-ss__adv-drawer {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.qy-ss__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.qy-ss__field > span {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #64748b;
+}
+
+.qy-ss__select,
+.qy-ss__num-input {
+  inline-size: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e3a5f;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.qy-ss__select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-inline-end: 30px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: left 10px center;
+  background-size: 14px;
+}
+
+.qy-ss__select:focus,
+.qy-ss__num-input:focus {
+  outline: none;
+  border-color: #6d28d9;
+  box-shadow: 0 0 0 2px rgba(109, 40, 217, 0.12);
+}
+
+.qy-ss__num-input {
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+  text-align: right;
+}
+
+/* ---- 2. Scrollable Results & Discovery Body -------------------------------------------------- */
+.qy-ss__body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 14px 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: #f8fafc;
+}
+
+/* Discovery State: Recent Searches + 1-Tap Smart Presets */
+.qy-ss__section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.qy-ss__section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.qy-ss__section-label {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #475569;
+}
+
+.qy-ss__text-btn {
+  border: 0;
+  background: transparent;
+  padding: 2px 4px;
+  color: #64748b;
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.qy-ss__text-btn:hover {
+  color: #b91c1c;
+}
+
+.qy-ss__recent-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.qy-ss__recent-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #1e3a5f;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.qy-ss__recent-item:hover {
+  border-color: #6d28d9;
+  color: #6d28d9;
+}
+
+.qy-ss__presets-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.qy-ss__preset-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #1e3a5f;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  min-height: 58px;
+  transition: border-color 140ms ease, box-shadow 140ms ease, transform 120ms ease;
+}
+
+.qy-ss__preset-card:hover {
+  border-color: #6d28d9;
+  box-shadow: 0 4px 12px rgba(109, 40, 217, 0.08);
+}
+
+.qy-ss__preset-card:active {
+  transform: translateY(1px);
+}
+
+.qy-ss__preset-ico {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 36px;
+  block-size: 36px;
+  border-radius: 10px;
+}
+
+.qy-ss__preset-ico--purple {
+  background: #f5f3ff;
+  color: #6d28d9;
+}
+
+.qy-ss__preset-ico--danger {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.qy-ss__preset-ico--ok {
+  background: #ecfdf5;
+  color: #15803d;
+}
+
+.qy-ss__preset-ico--warn {
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.qy-ss__preset-ico--navy {
+  background: #f1f5f9;
+  color: #1e3a5f;
+}
+
+.qy-ss__preset-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.qy-ss__preset-title {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #1e3a5f;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.qy-ss__preset-meta {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}
+
+.qy-ss__tip {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #64748b;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+/* ---- 3. Active Results Header & Per-Currency Live Summary Bar -------------------------------- */
+.qy-ss__results-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.qy-ss__results-count {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #1e3a5f;
+  font-variant-numeric: tabular-nums;
+}
+
+.qy-ss__export-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e3a5f;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.qy-ss__export-btn:hover {
+  border-color: #6d28d9;
+  color: #6d28d9;
+}
+
+.qy-ss__summary-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.qy-ss__summary-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #1e3a5f;
+  color: #ffffff;
+  font-size: 0.78rem;
+}
+
+.qy-ss__summary-cur {
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.qy-ss__summary-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.qy-ss__metric {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+}
+
+.qy-ss__metric--in {
+  color: #86efac;
+}
+
+.qy-ss__metric--out {
+  color: #fca5a5;
+}
+
+.qy-ss__metric--rec {
+  color: #ddd6fe;
+}
+
+.qy-ss__metric--pay {
+  color: #fde68a;
+}
+
+/* ---- 4. Result Rows (Crisp Hierarchy, Zero Pill Clutter) ------------------------------------- */
+.qy-ss__list {
+  display: flex;
+  flex-direction: column;
+  border-radius: 15px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  overflow: hidden;
+}
+
+.qy-ss__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 13px;
+  border-bottom: 1px solid #f1f5f9;
+  transition: background-color 120ms ease;
+}
+
+.qy-ss__row:last-child {
+  border-bottom: 0;
+}
+
+.qy-ss__row:hover {
+  background: #f8fafc;
+}
+
+.qy-ss__row-main {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.qy-ss__row-ico {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 36px;
+  block-size: 36px;
+  border-radius: 10px;
+}
+
+.qy-ss__row-ico--ok {
+  background: #ecfdf5;
+  color: #15803d;
+}
+
+.qy-ss__row-ico--danger {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.qy-ss__row-ico--warn {
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.qy-ss__row-ico--purple {
+  background: #f5f3ff;
+  color: #6d28d9;
+}
+
+.qy-ss__row-ico--navy {
+  background: #f1f5f9;
+  color: #1e3a5f;
+}
+
+.qy-ss__row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.qy-ss__row-title {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: #1e3a5f;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qy-ss__row-meta {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #64748b;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qy-ss__mark {
+  background: #ede9fe;
+  color: #5b21b6;
+  border-radius: 4px;
+  padding: 0 2px;
+}
+
+.qy-ss__row-end {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.qy-ss__row-amount {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.qy-ss__amount-val {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: #1e3a5f;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.qy-ss__amount-val--ok {
+  color: #15803d;
+}
+
+.qy-ss__amount-val--danger {
+  color: #dc2626;
+}
+
+.qy-ss__amount-cur {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.qy-ss__wa-btn {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 34px;
+  block-size: 34px;
+  border-radius: 10px;
+  border: 1px solid #bbf7d0;
+  background: #ecfdf5;
+  color: #15803d;
+  text-decoration: none;
+  flex: none;
+}
+
+.qy-ss__wa-btn:hover {
+  background: #dcfce7;
+}
+
+/* Empty No-Matches State */
+.qy-ss__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 28px 18px;
+  border-radius: 15px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+}
+
+.qy-ss__empty-title {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: #1e3a5f;
+}
+
+.qy-ss__empty-sub {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.qy-ss__empty-btn {
+  margin-top: 4px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid #ddd6fe;
+  background: #f5f3ff;
+  color: #6d28d9;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}

@@ -45,8 +45,7 @@ const BOOK = {
 
 /** A book with a named shop, one customer and one open debt of 500.00 EGP. */
 async function seedBook(page: Page): Promise<void> {
-  // The first-run screen is the one route the app never redirects, so storage is written from there.
-  await page.goto('/#/onboarding');
+  await page.goto('/#/');
   await page.evaluate(
     (payload) => {
       localStorage.setItem('qy.settings.business', JSON.stringify({ v: 1, data: payload.book }));
@@ -56,20 +55,11 @@ async function seedBook(page: Page): Promise<void> {
     },
     { book: BOOK, party: PARTY, debt: DEBT },
   );
-  await page.goto('/#/');
-}
-
-/** A book that has been through the first run: its name is what the app reads as "this install is set up". */
-async function seedNamedBook(page: Page): Promise<void> {
-  await page.goto('/#/onboarding');
-  await page.evaluate((book) => {
-    localStorage.setItem('qy.settings.business', JSON.stringify({ v: 1, data: book }));
-  }, BOOK);
-  await page.goto('/#/');
+  await page.reload();
 }
 
 test('the home route is the book itself, never the placeholder', async ({ page }) => {
-  await seedNamedBook(page);
+  await page.goto('/#/');
   await expect(page.getByTestId('home-screen')).toBeVisible();
   await expect(page.getByTestId('module-placeholder')).toHaveCount(0);
   // The shell's own header stays on the home route, brand mark included: the header is the app's, not the screen's.
@@ -77,7 +67,7 @@ test('the home route is the book itself, never the placeholder', async ({ page }
 });
 
 test('an empty book invites the first person instead of printing zeros', async ({ page }) => {
-  await seedNamedBook(page);
+  await page.goto('/#/');
   await expect(page.getByTestId('home-empty')).toBeVisible();
   await expect(page.getByTestId('home-kpi')).toBeVisible();
   await expect(page.getByTestId('home-recent')).toBeVisible();
@@ -139,11 +129,11 @@ test('the book switch changes the home words and is remembered', async ({ page }
 });
 
 test('an unreadable book says so instead of showing a zero', async ({ page }) => {
-  await seedNamedBook(page);
+  await page.goto('/#/');
   await page.evaluate(() => {
     localStorage.setItem('qy.debts.entries', 'not json at all');
   });
-  await page.goto('/#/');
+  await page.reload();
 
   await expect(page.getByTestId('home-damaged')).toBeVisible();
   // The screen says the book is unreadable and shows no rows it could not read.
@@ -163,7 +153,7 @@ test('the home fits 360 and 390 wide, at the normal and the doubled root font si
     // in the tokens is in rem, so the whole screen follows it.
     for (const fontScale of [1, 2]) {
       await page.setViewportSize(viewport);
-      await page.goto('/#/onboarding');
+      await page.goto('/#/');
       await page.evaluate(
         (payload) => {
           localStorage.setItem('qy.settings.business', JSON.stringify({ v: 1, data: payload.book }));
@@ -204,8 +194,6 @@ test('the home fits 360 and 390 wide, at the normal and the doubled root font si
         },
         { book: BOOK, party: PARTY, debt: DEBT, name: longName, huge, fontScale },
       );
-      await page.goto('/#/');
-      // A reload, because the root font size is applied when the app boots and a hash change does not boot it.
       await page.reload();
 
       await expect(page.getByTestId('home-screen')).toBeVisible();

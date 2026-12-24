@@ -1,0 +1,1776 @@
+/* Unified Export System ("نظام تصدير التقارير وكشوفات الحساب الموحد")
+ * Light-Mode RTL only — Tajawal typography, zero letter-spacing, print-ready A4 Preview.
+ */
+
+.qy-uexp,
+.qy-uexp *,
+.qy-prev-overlay,
+.qy-prev-overlay * {
+  direction: rtl;
+  letter-spacing: 0 !important;
+  font-variant-ligatures: normal;
+}
+
+.qy-uexp__num {
+  display: inline-block;
+  unicode-bidi: isolate;
+  direction: ltr;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Bottom Sheet Container ----------------------------------------------------------------- */
+.qy-uexp__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.46);
+  backdrop-filter: blur(4px);
+}
+
+@media (min-width: 640px) {
+  .qy-uexp__backdrop {
+    align-items: center;
+    padding: 16px;
+  }
+}
+
+.qy-uexp__panel {
+  width: 100%;
+  max-width: 500px;
+  max-height: 92dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  border-radius: 24px 24px 0 0;
+  background: #ffffff;
+  color: #1e3a5f;
+  box-shadow: 0 -10px 36px rgba(15, 23, 42, 0.22);
+}
+
+@media (min-width: 640px) {
+  .qy-uexp__panel {
+    border-radius: 22px;
+    max-height: 88dvh;
+  }
+}
+
+.qy-uexp__top {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 16px 12px;
+  background: #ffffff;
+  border-bottom: 1px solid #eef2f6;
+}
+
+.qy-uexp__handle {
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: #cbd5e1;
+  margin: 0 auto;
+}
+
+.qy-uexp__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.qy-uexp__title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.qy-uexp__title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+  color: #1e3a5f;
+  line-height: 1.3;
+}
+
+.qy-uexp__close {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 36px;
+  block-size: 36px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+  cursor: pointer;
+  flex: none;
+  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+}
+
+.qy-uexp__close:hover {
+  border-color: #6d28d9;
+  color: #6d28d9;
+  background: #f5f3ff;
+}
+
+/* Segmented Tab Switcher: Analytical PDFs vs Standard Statements */
+.qy-uexp__seg {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+}
+
+.qy-uexp__seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #475569;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+}
+
+.qy-uexp__seg-btn svg {
+  flex: none;
+}
+
+.qy-uexp__seg-btn[aria-selected='true'] {
+  background: #ffffff;
+  color: #1e3a5f;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+}
+
+.qy-uexp__seg-btn[aria-selected='true'] svg {
+  color: #6d28d9;
+}
+
+.qy-uexp__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 16px 14px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.qy-uexp__body::-webkit-scrollbar {
+  width: 4px;
+}
+
+.qy-uexp__body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.qy-uexp__body::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+
+.qy-uexp__footer {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+  background: #ffffff;
+  border-top: 1px solid #e2e8f0;
+}
+
+.qy-uexp__group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.qy-uexp__sec-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.qy-uexp__label {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #475569;
+}
+
+.qy-uexp__hint {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+/* Analytical Report Cards — Uniform 2-col grid (3rd spans full width in business mode) */
+.qy-uexp__cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.qy-uexp__card {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 66px;
+  padding: 10px 11px;
+  border-radius: 13px;
+  border: 1.5px solid #e2e8f0;
+  background: #ffffff;
+  color: #1e3a5f;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  min-width: 0;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.qy-uexp__card--wide {
+  grid-column: 1 / -1;
+  min-height: 58px;
+  align-items: center;
+}
+
+.qy-uexp__card:hover {
+  border-color: #c4b5fd;
+  background: #faf9ff;
+}
+
+.qy-uexp__card[aria-pressed='true'] {
+  border-color: #6d28d9;
+  background: #f5f3ff;
+  box-shadow: 0 2px 8px rgba(109, 40, 217, 0.08);
+}
+
+.qy-uexp__card-ico {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 34px;
+  block-size: 34px;
+  border-radius: 10px;
+  background: #f1f5f9;
+  color: #475569;
+  flex: none;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.qy-uexp__card[aria-pressed='true'] .qy-uexp__card-ico {
+  background: #6d28d9;
+  color: #ffffff;
+}
+
+.qy-uexp__card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.qy-uexp__card-text strong {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #1e3a5f;
+  line-height: 1.25;
+}
+
+.qy-uexp__card-text span {
+  font-size: 0.71rem;
+  font-weight: 600;
+  color: #64748b;
+  line-height: 1.3;
+}
+
+.qy-uexp__card-check {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 18px;
+  block-size: 18px;
+  border-radius: 50%;
+  background: #6d28d9;
+  color: #ffffff;
+  flex: none;
+  margin-top: 2px;
+}
+
+/* Standard Statement Tiles — Clean symmetrical 2-column grid */
+.qy-uexp__tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.qy-uexp__tile {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  border: 1.5px solid #e2e8f0;
+  background: #ffffff;
+  color: #334155;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-align: start;
+  cursor: pointer;
+  min-width: 0;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.qy-uexp__tile--wide {
+  grid-column: 1 / -1;
+}
+
+.qy-uexp__tile:hover {
+  border-color: #c4b5fd;
+  color: #1e3a5f;
+  background: #faf9ff;
+}
+
+.qy-uexp__tile[aria-pressed='true'] {
+  border-color: #6d28d9;
+  background: #f5f3ff;
+  color: #1e3a5f;
+  font-weight: 800;
+}
+
+.qy-uexp__tile-ico {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 8px;
+  background: #f1f5f9;
+  color: #475569;
+  flex: none;
+}
+
+.qy-uexp__tile[aria-pressed='true'] .qy-uexp__tile-ico {
+  background: #6d28d9;
+  color: #ffffff;
+}
+
+.qy-uexp__tile-label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Grouped Settings Card */
+.qy-uexp__settings-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.qy-uexp__grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.qy-uexp__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.qy-uexp__field > span {
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: #475569;
+}
+
+.qy-uexp__field select,
+.qy-uexp__field input {
+  inline-size: 100%;
+  min-height: 40px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background-color: #ffffff;
+  color: #1e3a5f;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  box-sizing: border-box;
+}
+
+.qy-uexp__field select {
+  appearance: none;
+  padding-inline-end: 30px;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: left 9px center;
+  background-size: 15px;
+}
+
+.qy-uexp__field select:focus,
+.qy-uexp__field input:focus {
+  outline: none;
+  border-color: #6d28d9;
+  box-shadow: 0 0 0 3px rgba(109, 40, 217, 0.12);
+}
+
+/* Compact Horizontal Format Picker (Standard tab) */
+.qy-uexp__formats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.qy-uexp__format-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  border: 1.5px solid #e2e8f0;
+  background: #ffffff;
+  color: #1e3a5f;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  min-width: 0;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.qy-uexp__format-card[aria-checked='true'] {
+  border-color: #6d28d9;
+  background: #f5f3ff;
+}
+
+.qy-uexp__format-ico {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 30px;
+  block-size: 30px;
+  border-radius: 8px;
+  background: #f1f5f9;
+  color: #475569;
+  flex: none;
+}
+
+.qy-uexp__format-card[aria-checked='true'] .qy-uexp__format-ico {
+  background: #6d28d9;
+  color: #ffffff;
+}
+
+.qy-uexp__format-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.qy-uexp__format-text strong {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #1e3a5f;
+  white-space: nowrap;
+}
+
+.qy-uexp__format-text span {
+  font-size: 0.69rem;
+  font-weight: 600;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Compact Inline Toggle Chips (Signature / Stamp / QR) */
+.qy-uexp__toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.qy-uexp__toggle-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-height: 40px;
+  padding: 6px 11px;
+  border-radius: 11px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #334155;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.qy-uexp__toggle-chip[aria-checked='true'] {
+  border-color: #c4b5fd;
+  background: #f5f3ff;
+  color: #1e3a5f;
+}
+
+.qy-uexp__switch-track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  inline-size: 36px;
+  min-width: 36px;
+  block-size: 20px;
+  padding: 2px;
+  border-radius: 999px;
+  background: #cbd5e1;
+  flex: none;
+  transition: background-color 150ms ease;
+}
+
+.qy-uexp__toggle-chip[aria-checked='true'] .qy-uexp__switch-track {
+  background: #6d28d9;
+}
+
+.qy-uexp__switch-thumb {
+  display: block;
+  inline-size: 16px;
+  block-size: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.22);
+  transition: transform 150ms ease;
+  transform: translateX(0);
+}
+
+.qy-uexp__toggle-chip[aria-checked='true'] .qy-uexp__switch-thumb {
+  transform: translateX(-16px);
+}
+
+.qy-uexp__details-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: #6d28d9;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.qy-uexp__details-toggle:hover {
+  text-decoration: underline;
+}
+
+/* Action Buttons: Clean 2+1 layout — ZERO horizontal clipping on narrow mobile screens */
+.qy-uexp__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.qy-uexp__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 0;
+  padding: 0 12px;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: transform 120ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+
+.qy-uexp__btn svg {
+  flex: none;
+}
+
+.qy-uexp__btn:active {
+  transform: translateY(1px);
+}
+
+.qy-uexp__btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.qy-uexp__btn--preview {
+  grid-column: 1 / -1;
+  min-height: 40px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #1e3a5f;
+}
+
+.qy-uexp__btn--preview:hover {
+  border-color: #6d28d9;
+  color: #6d28d9;
+  background: #f5f3ff;
+}
+
+.qy-uexp__btn--save {
+  border: 0;
+  background: #1e3a5f;
+  color: #ffffff;
+}
+
+.qy-uexp__btn--save:hover {
+  background: #162c49;
+}
+
+.qy-uexp__btn--wa {
+  border: 0;
+  background: #6d28d9;
+  color: #ffffff;
+}
+
+.qy-uexp__btn--wa:hover {
+  background: #5b21b6;
+}
+
+.qy-uexp__note {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.qy-uexp__note--ok {
+  background: #ecfdf5;
+  border: 1px solid #bbf7d0;
+  color: #15803d;
+}
+
+.qy-uexp__note--info {
+  background: #f5f3ff;
+  border: 1px solid #ddd6fe;
+  color: #5b21b6;
+}
+
+.qy-uexp__note--error {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+}
+
+.qy-uexp__wa-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: #15803d;
+  color: #ffffff;
+  text-decoration: none;
+  font-weight: 800;
+  align-self: flex-start;
+}
+
+/* ============================================================================================
+ * LIVE A4 PORTRAIT RTL REPORT PREVIEW MODAL
+ * Matches the Qayyed A4 PDF visual identity exactly.
+ * ============================================================================================ */
+
+.qy-prev-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.qy-prev__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: #ffffff;
+  border-bottom: 1px solid #cbd5e1;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+  flex: none;
+}
+
+.qy-prev__bar-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.qy-prev__bar-title strong {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #1e3a5f;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.qy-prev__bar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.qy-prev__bar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.qy-prev__bar-btn--ghost {
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+}
+
+.qy-prev__bar-btn--navy {
+  border: 0;
+  background: #1e3a5f;
+  color: #ffffff;
+}
+
+.qy-prev__bar-btn--purple {
+  border: 0;
+  background: #6d28d9;
+  color: #ffffff;
+}
+
+.qy-prev__scroll {
+  flex: 1;
+  overflow: auto;
+  padding: 16px 10px 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+/* A4 Sheet Card */
+.qy-a4 {
+  width: 100%;
+  max-width: 760px;
+  background: #ffffff;
+  border-radius: 10px;
+  box-shadow: 0 12px 34px rgba(15, 23, 42, 0.16);
+  overflow: hidden;
+  border: 1px solid #cbd5e1;
+  display: flex;
+  flex-direction: column;
+}
+
+/* A. Gradient Banner */
+.qy-a4__banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 20px 22px;
+  background: linear-gradient(125deg, #1e3a5f 0%, #3b3088 55%, #6d28d9 100%);
+  color: #ffffff;
+  border-bottom: 3px solid #8b5cf6;
+}
+
+.qy-a4__brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.qy-a4__logo {
+  inline-size: 48px;
+  block-size: 48px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.14);
+  padding: 4px;
+  flex: none;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.25);
+}
+
+.qy-a4__logo img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+  display: block;
+  border-radius: 8px;
+}
+
+.qy-a4__brand-name {
+  margin: 0;
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: #ffffff;
+  line-height: 1.15;
+}
+
+.qy-a4__brand-sub {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.qy-a4__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.76rem;
+  color: rgba(255, 255, 255, 0.9);
+  text-align: start;
+}
+
+.qy-a4__meta-id {
+  font-weight: 800;
+  color: #ffffff;
+  font-size: 0.82rem;
+}
+
+.qy-a4__body {
+  padding: 16px 20px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* B. Beneficiary Card */
+.qy-a4__ben {
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  overflow: hidden;
+}
+
+.qy-a4__ben-head {
+  padding: 7px 12px;
+  background: #f1f5f9;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #1e3a5f;
+}
+
+.qy-a4__ben-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+@media (min-width: 560px) {
+  .qy-a4__ben-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+}
+
+.qy-a4__ben-col {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.78rem;
+  color: #334155;
+  line-height: 1.65;
+}
+
+.qy-a4__ben-ico {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 30px;
+  block-size: 30px;
+  border-radius: 8px;
+  background: #ede9fe;
+  color: #6d28d9;
+  flex: none;
+  margin-top: 2px;
+}
+
+.qy-a4__ben-col strong {
+  color: #0f172a;
+}
+
+/* C. Centered Title Box */
+.qy-a4__title-box {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  text-align: center;
+}
+
+.qy-a4__title-box h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #1e3a5f;
+}
+
+.qy-a4__title-box p {
+  margin: 4px 0 0;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+/* Section Heading */
+.qy-a4__sec-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 8px;
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #1e3a5f;
+}
+
+.qy-a4__sec-dot {
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 50%;
+  background: #6d28d9;
+  flex: none;
+}
+
+/* D. 4 Executive KPI Cards */
+.qy-a4__kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (min-width: 560px) {
+  .qy-a4__kpis {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.qy-a4__kpi {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 11px 8px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  text-align: center;
+}
+
+.qy-a4__kpi-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #64748b;
+}
+
+.qy-a4__kpi-val {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: #1e3a5f;
+  line-height: 1.25;
+}
+
+.qy-a4__kpi-val--plus {
+  color: #15803d;
+}
+
+.qy-a4__kpi-val--minus {
+  color: #b91c1c;
+}
+
+.qy-a4__status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+
+.qy-a4__status-chip--ok {
+  background: #ecfdf5;
+  color: #15803d;
+}
+
+.qy-a4__status-chip--warn,
+.qy-a4__status-chip--orange {
+  background: #fef9c3;
+  color: #b45309;
+}
+
+.qy-a4__status-chip--danger {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.qy-a4__dot {
+  display: inline-block;
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.qy-a4__dot--ok {
+  background: #10b981;
+}
+
+.qy-a4__dot--warn {
+  background: #f59e0b;
+}
+
+.qy-a4__dot--orange {
+  background: #f97316;
+}
+
+.qy-a4__dot--danger {
+  background: #ef4444;
+}
+
+/* E & G. Tables */
+.qy-a4__table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+}
+
+.qy-a4__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.76rem;
+}
+
+.qy-a4__table th {
+  padding: 7px 8px;
+  background: #f1f5f9;
+  color: #1e3a5f;
+  font-weight: 800;
+  border-bottom: 1px solid #e2e8f0;
+  border-inline-start: 1px solid #e2e8f0;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.qy-a4__table th:first-child {
+  border-inline-start: 0;
+  text-align: start;
+}
+
+.qy-a4__table td {
+  padding: 7px 8px;
+  color: #0f172a;
+  border-bottom: 1px solid #e2e8f0;
+  border-inline-start: 1px solid #e2e8f0;
+  text-align: center;
+}
+
+.qy-a4__table td:first-child {
+  border-inline-start: 0;
+  text-align: start;
+}
+
+.qy-a4__table tbody tr:nth-child(even) {
+  background: #f8fafc;
+}
+
+.qy-a4__table tfoot td {
+  background: #f1f5f9;
+  font-weight: 800;
+  color: #1e3a5f;
+  border-bottom: 0;
+}
+
+.qy-a4__td-desc {
+  text-align: start !important;
+}
+
+.qy-a4__td-plus {
+  color: #15803d !important;
+  font-weight: 800;
+}
+
+.qy-a4__td-minus {
+  color: #b91c1c !important;
+  font-weight: 800;
+}
+
+.qy-a4__td-cancelled {
+  color: #94a3b8 !important;
+  text-decoration: line-through;
+}
+
+.qy-a4__status-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* F. Debt Aging Bar */
+.qy-a4__aging-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+}
+
+@media (min-width: 560px) {
+  .qy-a4__aging-bar {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.qy-a4__aging-seg {
+  padding: 7px 8px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-align: center;
+  color: #0f172a;
+  border-inline-start: 1px solid #e2e8f0;
+}
+
+.qy-a4__aging-seg:first-child {
+  border-inline-start: 0;
+}
+
+.qy-a4__aging-seg--ok {
+  background: #ecfdf5;
+}
+
+.qy-a4__aging-seg--warn {
+  background: #fef9c3;
+}
+
+.qy-a4__aging-seg--orange {
+  background: #ffedd5;
+}
+
+.qy-a4__aging-seg--danger {
+  background: #fee2e2;
+}
+
+.qy-a4__aging-sum {
+  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-around;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #1e3a5f;
+}
+
+/* H. Footer (QR + Signature + Stamp + Strip) */
+.qy-a4__auth {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.qy-a4__qr-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.qy-a4__qr-box {
+  inline-size: 56px;
+  block-size: 56px;
+  padding: 3px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  flex: none;
+}
+
+.qy-a4__qr-box svg {
+  inline-size: 100%;
+  block-size: 100%;
+  display: block;
+}
+
+.qy-a4__qr-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.75rem;
+}
+
+.qy-a4__qr-text strong {
+  color: #1e3a5f;
+  font-weight: 800;
+}
+
+.qy-a4__qr-text span {
+  color: #64748b;
+}
+
+.qy-a4__sign-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.qy-a4__stamp {
+  display: grid;
+  place-items: center;
+  min-width: 96px;
+  min-height: 48px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1.5px dashed #94a3b8;
+  background: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #64748b;
+}
+
+.qy-a4__sig {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 126px;
+  font-size: 0.76rem;
+}
+
+.qy-a4__sig strong {
+  color: #1e3a5f;
+  font-weight: 800;
+}
+
+.qy-a4__sig span {
+  color: #64748b;
+}
+
+.qy-a4__sig-line {
+  margin-top: 12px;
+  inline-size: 110px;
+  border-bottom: 1px solid #cbd5e1;
+}
+
+.qy-a4__footer-strip {
+  padding: 8px 14px;
+  border-top: 1px solid #e2e8f0;
+  background: #f8fafc;
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.qy-a4__empty {
+  padding: 12px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  text-align: center;
+  font-size: 0.78rem;
+  color: #64748b;
+}
+
+@media print {
+  .qy-prev__bar {
+    display: none !important;
+  }
+  .qy-prev-overlay {
+    position: static;
+    background: #ffffff;
+  }
+  .qy-prev__scroll {
+    padding: 0;
+  }
+  .qy-a4 {
+    box-shadow: none;
+    border: 0;
+    max-width: none;
+    page-break-after: always;
+  }
+}
+
+/* ============================================================================================
+ * EXECUTIVE SMART ANALYTICS REPORT (Preview SVG Charts + Auto-Insights + Quick Entry CTA)
+ * ============================================================================================ */
+
+.qy-exec__empty-trend {
+  padding: 20px 16px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #1e3a5f;
+  text-align: center;
+  font-size: 0.86rem;
+  font-weight: 800;
+}
+
+.qy-exec__chart-card {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.qy-exec__chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.qy-exec__chart-head strong {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #1e3a5f;
+}
+
+.qy-exec__sub {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.qy-exec__legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #334155;
+}
+
+.qy-exec__legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.qy-exec__swatch {
+  display: inline-block;
+  inline-size: 9px;
+  block-size: 9px;
+  border-radius: 2px;
+}
+
+.qy-exec__swatch--navy {
+  background: #1e3a5f;
+}
+
+.qy-exec__swatch--purple {
+  background: #6d28d9;
+}
+
+.qy-exec__svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.qy-exec__charts-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+@media (min-width: 560px) {
+  .qy-exec__charts-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.qy-exec__bars {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.qy-exec__bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.qy-exec__bar-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.74rem;
+}
+
+.qy-exec__bar-meta strong {
+  color: #0f172a;
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qy-exec__bar-meta span {
+  color: #64748b;
+  font-weight: 700;
+  flex: none;
+}
+
+.qy-exec__bar-track {
+  inline-size: 100%;
+  block-size: 7px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  overflow: hidden;
+}
+
+.qy-exec__bar-fill {
+  block-size: 100%;
+  border-radius: 999px;
+}
+
+.qy-exec__minmax {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #64748b;
+  padding-top: 2px;
+}
+
+.qy-exec__insights {
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.qy-exec__insights-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #1e3a5f;
+}
+
+.qy-exec__insights-list {
+  list-style: none;
+  margin: 0;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.qy-exec__insight-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #0f172a;
+  line-height: 1.5;
+}
+
+.qy-exec__insight-item .qy-a4__dot {
+  margin-top: 6px;
+}
+
+.qy-exec__footer-text {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.qy-exec__pdf-badge {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid #ddd6fe;
+  background: #f5f3ff;
+  color: #1e3a5f;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.qy-exec__pdf-badge svg {
+  color: #6d28d9;
+  flex: none;
+}
+
+.qy-exec__quick-cta {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 48px;
+  padding: 10px 14px;
+  margin-top: 10px;
+  border-radius: 14px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #1e3a5f;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.qy-exec__quick-cta:hover {
+  border-color: #6d28d9;
+  background: #f5f3ff;
+}
+
+.qy-exec__quick-cta-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.qy-exec__quick-cta-ico {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: 10px;
+  background: #f5f3ff;
+  color: #6d28d9;
+  flex: none;
+}
+
+.qy-exec__quick-cta-tag {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #6d28d9;
+  flex: none;
+}
+
+.qy-exec__quick-cta-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+  text-align: start;
+}
+
+.qy-exec__quick-cta-text strong {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #1e3a5f;
+}
+
+.qy-exec__quick-cta-text span {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+/* Segmented horizontal distribution bar (Aging & Liquidity Channels) */
+.qy-intel__segbar {
+  display: flex;
+  inline-size: 100%;
+  block-size: 11px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #f1f5f9;
+}
+
+.qy-intel__segbar-part {
+  block-size: 100%;
+  min-inline-size: 3px;
+}
+
+/* Variance highlight banner in Closure Intelligence preview */
+.qy-intel__variance {
+  border-radius: 10px;
+  padding: 11px 14px;
+  border: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.qy-intel__variance--ok {
+  background: #ecfdf5;
+  border-color: #10b981;
+  color: #15803d;
+}
+
+.qy-intel__variance--warn,
+.qy-intel__variance--orange {
+  background: #fef9c3;
+  border-color: #f59e0b;
+  color: #b45309;
+}
+
+.qy-intel__variance--danger {
+  background: #fee2e2;
+  border-color: #ef4444;
+  color: #b91c1c;
+}
+
+.qy-intel__variance-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.86rem;
+  font-weight: 800;
+}
+
+.qy-intel__variance-meta {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #334155;
+}
+
+.qy-intel__variance-sub {
+  margin: 0;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.qy-intel__donut-wrap {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.qy-intel__donut-svg {
+  inline-size: 86px;
+  block-size: 86px;
+  flex: none;
+}
+
+.qy-intel__donut-legend {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.qy-intel__approval {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-top: 10px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.qy-intel__sig-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-inline-size: 130px;
+  font-size: 0.76rem;
+  color: #334155;
+}
+
+.qy-intel__sig-line {
+  border-bottom: 1.5px dashed #94a3b8;
+  block-size: 20px;
+}
+
+.qy-intel__stamp-box {
+  inline-size: 92px;
+  block-size: 46px;
+  border-radius: 8px;
+  border: 1.5px dashed #94a3b8;
+  background: #f8fafc;
+  display: grid;
+  place-items: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #64748b;
+}
+
+

@@ -1,232 +1,856 @@
-/* The budgets screen's own styles. Feature-local: shared tokens and base classes stay in src/styles. */
+/* Budget ("الميزانية"): Light-Mode RTL fintech design, visually distinct from Cashbook via Soft Slate-Navy Hero Card.
+ * Hero Card: #33507D -> #243D63 -> #172844 (calm muted blue-navy, high-contrast white numbers + smart indicator dots)
+ * Unified App Accent: #6D28D9 (Purple icons, "+ بند ميزانية" CTA, active bottom nav) | Expense CTA: #1E3A5F
+ */
+
+body:has(.qy-budgets) {
+  background: var(--qy-light-bg, #eef2f7) !important;
+  color: #1e3a5f;
+}
+
+body:has(.qy-budgets) .qy-nav {
+  background: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  --qy-nav-active: #6d28d9;
+  --qy-nav-inactive: #64748b;
+  --qy-nav-indicator: #f3e8ff;
+  --qy-on-bar: #1e3a5f;
+  --qy-on-bar-muted: #64748b;
+  --qy-bar-border: #e2e8f0;
+  --qy-bar-surface: #f1f5f9;
+}
 
 .qy-budgets {
+  direction: rtl;
+  letter-spacing: 0 !important;
+  font-variant-ligatures: normal;
   display: flex;
   flex-direction: column;
-  gap: var(--qy-s-4);
-  padding-block-end: var(--qy-s-6);
+  gap: 16px;
+  max-width: 540px;
+  margin: 0 auto;
+  padding-block-end: 24px;
+  color: #1e3a5f;
+  min-width: 0;
 }
 
-.qy-budgets__head {
-  display: flex;
-  flex-direction: column;
-  gap: var(--qy-s-1);
+.qy-budgets * {
+  letter-spacing: 0 !important;
+  font-variant-ligatures: normal;
 }
 
-.qy-budgets__card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--qy-s-3);
-  min-inline-size: 0;
-}
-
-.qy-budgets__title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--qy-s-1) var(--qy-s-3);
-}
-
-.qy-budgets__name {
-  font-weight: 700;
-  font-size: var(--qy-fs-section);
-  overflow-wrap: anywhere;
-}
-
-.qy-budgets__meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--qy-s-1) var(--qy-s-3);
-  color: var(--qy-text-2);
-  font-size: var(--qy-fs-caption);
-}
-
-.qy-budgets__date {
-  direction: ltr;
+.qy-budgets__num {
+  display: inline-block;
   unicode-bidi: isolate;
-  white-space: nowrap;
+  direction: ltr;
+  font-variant-numeric: tabular-nums;
 }
 
-.qy-budgets__totals {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
-  gap: var(--qy-s-2);
-}
-
-.qy-budgets__total {
+/* ---- 1. Minimal Top Bar --------------------------------------------------------------------- */
+.qy-budgets__topbar {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--qy-s-2) var(--qy-s-3);
-  border-radius: var(--qy-r-field);
-  background: var(--qy-surface-2);
-  border: 1px solid var(--qy-border);
-  min-inline-size: 0;
-}
-
-.qy-budgets__total-value {
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-
-.qy-budgets__lines {
-  display: flex;
-  flex-direction: column;
-}
-
-.qy-budgets__line {
-  display: flex;
-  flex-direction: column;
-  gap: var(--qy-s-1);
-  padding: var(--qy-s-3) 0;
-  border-block-end: 1px solid var(--qy-border);
-  min-inline-size: 0;
-}
-
-.qy-budgets__line:last-child {
-  border-block-end: 0;
-}
-
-.qy-budgets__linehead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--qy-s-1) var(--qy-s-2);
+  gap: 12px;
+  min-height: 72px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 2px 10px rgba(30, 58, 95, 0.04);
 }
 
-.qy-budgets__category {
-  font-weight: 700;
-  overflow-wrap: anywhere;
+.qy-budgets__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 
-.qy-budgets__bar {
+.qy-budgets__brand-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #6d28d9;
+  flex: none;
+}
+
+.qy-budgets__heading {
+  margin: 0;
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: #1e3a5f;
+  line-height: 1.2;
+}
+
+.qy-budgets__topbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.qy-budgets__icon-btn {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: 12px;
+  border: 0;
+  background: transparent;
+  color: #1e3a5f;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.qy-budgets__icon-btn:hover {
+  background: #f1f5f9;
+  color: #6d28d9;
+}
+
+.qy-budgets__bell-dot {
+  position: absolute;
+  top: 8px;
+  inset-inline-end: 9px;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: #6d28d9;
+  border: 2px solid #f8fafc;
+}
+
+/* ---- 2. Top Filter Pill Dropdowns ("عرض" • "الفترة") ---------------------------------------- */
+.qy-budgets__filterbar {
   display: flex;
-  block-size: 10px;
-  border-radius: var(--qy-r-pill);
-  background: var(--qy-surface-2);
-  border: 1px solid var(--qy-border);
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.qy-budgets__filterfield {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.qy-budgets__filterlabel {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #64748b;
+  padding-inline: 10px;
+  line-height: 1.2;
+}
+
+.qy-budgets__pill {
+  position: relative;
+  inline-size: 100%;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  color: #1e3a5f;
+  font-size: 0.85rem;
+  font-weight: 700;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.qy-budgets__pill:hover,
+.qy-budgets__pill:focus-within {
+  border-color: #6d28d9;
+  background: #ffffff;
+}
+
+.qy-budgets__pill-lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
   overflow: hidden;
 }
 
-.qy-budgets__fill {
-  background: var(--qy-teal);
+.qy-budgets__pill-flag {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 20px;
+  block-size: 20px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  font-size: 0.78rem;
+  line-height: 1;
+  flex: none;
+  overflow: hidden;
 }
 
-.qy-budgets__fill--warn {
-  background: var(--qy-amber);
+.qy-budgets__pill-cal {
+  color: #64748b;
+  flex: none;
 }
 
-.qy-budgets__fill--over {
-  background: var(--qy-rust);
+.qy-budgets__pill-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.qy-budgets__tag {
-  display: inline-block;
-  padding: 0 10px;
-  border-radius: var(--qy-r-pill);
-  font-size: var(--qy-fs-caption);
+.qy-budgets__pill-chev {
+  color: #64748b;
+  flex: none;
+}
+
+.qy-budgets__pill-select {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+  font-size: 1rem;
+}
+
+.qy-budgets__filter-dot {
+  inline-size: 5px;
+  block-size: 5px;
+  border-radius: 50%;
+  background: #cbd5e1;
+  flex: none;
+  margin-bottom: 18px;
+}
+
+/* ---- 3. Hero Budget Card (Calm Muted Slate-Navy Gradient) ----------------------------------- */
+.qy-budgets__hero {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 18px 18px;
+  border-radius: 20px;
+  background: linear-gradient(155deg, #33507d 0%, #243d63 50%, #172844 100%);
+  color: #ffffff;
+  box-shadow: 0 10px 26px rgba(30, 58, 95, 0.18);
+}
+
+.qy-budgets__hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.qy-budgets__hero-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.9375rem;
   font-weight: 700;
-  background: var(--qy-surface-2);
-  border: 1px solid var(--qy-border);
-  color: var(--qy-text-2);
+  color: rgba(255, 255, 255, 0.94);
 }
 
-.qy-budgets__tag--ok {
-  background: var(--qy-teal-tint);
-  border-color: var(--qy-teal);
-  color: var(--qy-teal);
+.qy-budgets__hero-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms ease;
 }
 
-.qy-budgets__tag--warn {
-  background: var(--qy-amber-tint);
-  border-color: var(--qy-amber);
-  color: var(--qy-amber);
+.qy-budgets__hero-status:hover {
+  background: rgba(255, 255, 255, 0.22);
 }
 
-.qy-budgets__tag--over {
-  background: var(--qy-rust-tint);
-  border-color: var(--qy-rust);
-  color: var(--qy-rust);
+/* Smart Indicator Dots */
+.qy-budgets__dot {
+  display: inline-block;
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 50%;
+  flex: none;
 }
 
-.qy-budgets__notice {
-  padding: var(--qy-s-3);
-  border-radius: var(--qy-r-field);
-  background: var(--qy-amber-tint);
-  border: 1px solid var(--qy-amber);
-  color: var(--qy-text);
+.qy-budgets__dot--ok {
+  background: #6ee7b7;
 }
 
-.qy-budgets__refusal {
-  padding: var(--qy-s-3);
-  border-radius: var(--qy-r-field);
-  background: var(--qy-rust-tint);
-  border: 1px solid var(--qy-rust);
-  color: var(--qy-rust);
+.qy-budgets__dot--near {
+  background: #fcd34d;
+}
+
+.qy-budgets__dot--over {
+  background: #fca5a5;
+}
+
+.qy-budgets__dot--idle {
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.qy-budgets__hero-center {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.qy-budgets__hero-remaining {
+  margin: 0;
+  font-size: clamp(2rem, 8vw, 2.55rem);
+  font-weight: 800;
+  line-height: 1.1;
+  color: #ffffff;
+}
+
+.qy-budgets__hero-cur {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+/* Horizontal Progress Bar */
+.qy-budgets__progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.qy-budgets__progress-track {
+  inline-size: 100%;
+  block-size: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  overflow: hidden;
+}
+
+.qy-budgets__progress-fill {
+  display: block;
+  block-size: 100%;
+  border-radius: 999px;
+  transition: inline-size 200ms ease;
+}
+
+.qy-budgets__progress-fill--ok {
+  background: linear-gradient(90deg, #5ccfa3 0%, #8de2c2 100%);
+}
+
+.qy-budgets__progress-fill--near {
+  background: linear-gradient(90deg, #fcd34d 0%, #fde68a 100%);
+}
+
+.qy-budgets__progress-fill--over {
+  background: linear-gradient(90deg, #fca5a5 0%, #fecaca 100%);
+}
+
+.qy-budgets__progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+/* 2x2 Frosted Grid inside Hero Card — Pure White Numbers */
+.qy-budgets__hero-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.qy-budgets__hero-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.11);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  min-width: 0;
+}
+
+.qy-budgets__hero-cell-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.84);
+}
+
+.qy-budgets__hero-cell-val {
+  font-size: 1.18rem;
+  font-weight: 800;
+  line-height: 1.25;
+  color: #ffffff;
+}
+
+.qy-budgets__hero-cell-sub {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.76);
+}
+
+/* ---- 4. Quick Action Buttons ("+ بند ميزانية" / "− تسجيل مصروف") --------------------------- */
+.qy-budgets__quick-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.qy-budgets__action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 50px;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 0;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #ffffff;
+  cursor: pointer;
+  transition: transform 120ms ease, background-color 140ms ease;
+}
+
+.qy-budgets__action-btn:active {
+  transform: translateY(1px);
+}
+
+.qy-budgets__action-btn--primary {
+  background: #6d28d9;
+  box-shadow: 0 6px 16px rgba(109, 40, 217, 0.24);
+}
+
+.qy-budgets__action-btn--primary:hover {
+  background: #5b21b6;
+}
+
+.qy-budgets__action-btn--expense {
+  background: #1e3a5f;
+  box-shadow: 0 6px 16px rgba(30, 58, 95, 0.2);
+}
+
+.qy-budgets__action-btn--expense:hover {
+  background: #162c49;
+}
+
+/* ---- 5. "أدوات الميزانية" (2x2 White Card Grid, Purple Icons, 2-word titles ONLY) ----------- */
+.qy-budgets__tools-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.qy-budgets__tools-heading {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+  color: #1e3a5f;
+}
+
+.qy-budgets__tools-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.qy-budgets__tool-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 112px;
+  padding: 18px 12px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #1e3a5f;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  transition: border-color 140ms ease, box-shadow 140ms ease, transform 120ms ease;
+}
+
+.qy-budgets__tool-card:hover {
+  border-color: #6d28d9;
+  box-shadow: 0 6px 18px rgba(109, 40, 217, 0.08);
+}
+
+.qy-budgets__tool-card:active {
+  transform: translateY(1px);
+}
+
+.qy-budgets__tool-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 38px;
+  block-size: 38px;
+  border-radius: 12px;
+  color: #6d28d9;
+  background: #f5f3ff;
+}
+
+.qy-budgets__tool-title {
+  font-size: 0.9375rem;
+  font-weight: 800;
+  color: #1e3a5f;
+  line-height: 1.3;
+}
+
+/* ---- Status Notices ------------------------------------------------------------------------- */
+.qy-budgets__error {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 0.875rem;
   font-weight: 700;
 }
 
 .qy-budgets__ok {
-  padding: var(--qy-s-2) var(--qy-s-3);
-  border-radius: var(--qy-r-field);
-  background: var(--qy-teal-tint);
-  border: 1px solid var(--qy-teal);
-  color: var(--qy-teal);
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #ecfdf5;
+  border: 1px solid #bbf7d0;
+  color: #15803d;
+  font-size: 0.875rem;
   font-weight: 700;
 }
 
-.qy-budgets__field {
+/* ---- Sheet Contents (Lines Details, Manage, Pace & Alerts) ---------------------------------- */
+.qy-budgets__sheet-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.qy-budgets__mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.qy-budgets__mini-btn--purple {
+  background: #6d28d9;
+  color: #ffffff;
+}
+
+.qy-budgets__mini-btn--navy {
+  background: #1e3a5f;
+  color: #ffffff;
+}
+
+.qy-budgets__mini-btn--ghost {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+  color: #1e3a5f;
+}
+
+.qy-budgets__mini-btn--ghost:hover {
+  border-color: #6d28d9;
+  color: #6d28d9;
+}
+
+.qy-budgets__lines-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.qy-budgets__line-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 16px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.qy-budgets__line-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.qy-budgets__line-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.qy-budgets__line-name {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #1e3a5f;
+}
+
+.qy-budgets__line-resp {
+  font-size: 0.78rem;
+  color: #64748b;
+}
+
+.qy-budgets__line-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.qy-budgets__line-state--ok {
+  background: #ecfdf5;
+  color: #15803d;
+}
+
+.qy-budgets__line-state--near {
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.qy-budgets__line-state--over {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.qy-budgets__line-bar {
+  inline-size: 100%;
+  block-size: 6px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+.qy-budgets__line-bar-fill {
+  display: block;
+  block-size: 100%;
+  border-radius: 999px;
+}
+
+.qy-budgets__line-bar-fill--ok {
+  background: #10b981;
+}
+
+.qy-budgets__line-bar-fill--near {
+  background: #f59e0b;
+}
+
+.qy-budgets__line-bar-fill--over {
+  background: #ef4444;
+}
+
+.qy-budgets__line-nums {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  font-size: 0.85rem;
+}
+
+.qy-budgets__line-nums > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.qy-budgets__line-num-label {
+  font-size: 0.72rem;
+  color: #64748b;
+}
+
+.qy-budgets__line-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.qy-budgets__linked-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  min-inline-size: 0;
+  padding-top: 8px;
+  border-top: 1px dashed #cbd5e1;
 }
 
-.qy-budgets__field input,
-.qy-budgets__field select {
-  inline-size: 100%;
-  min-height: var(--qy-tap-lg);
-  padding: 0 var(--qy-s-3);
-  border-radius: var(--qy-r-field);
-  border: 1px solid var(--qy-border);
-  background: var(--qy-surface);
-  color: var(--qy-text);
-}
-
-.qy-budgets__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-  gap: var(--qy-s-3);
-}
-
-.qy-budgets__actions {
+.qy-budgets__linked-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--qy-s-2);
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  font-size: 0.85rem;
 }
 
-.qy-budgets__draft {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
-  gap: var(--qy-s-2);
-  padding: var(--qy-s-3);
-  border: 1px solid var(--qy-border);
-  border-radius: var(--qy-r-field);
-  background: var(--qy-surface-2);
+.qy-budgets__linked-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
-.qy-budgets__empty {
-  color: var(--qy-text-2);
-  padding: var(--qy-s-3) 0;
+/* Manage Budgets & Drafts */
+.qy-budgets__manage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
-/* The report sits above the cards, as a page: its own scroll column, so the page's width never reaches the
-   document. */
-.qy-budgets__report {
-  min-inline-size: 0;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  padding-block-end: var(--qy-s-4);
+.qy-budgets__manage-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.qy-budgets__manage-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.qy-budgets__manage-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.qy-budgets__drafts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.qy-budgets__draft-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 14px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+/* Pace & Alerts Sheet */
+.qy-budgets__pace-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.qy-budgets__pace-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.9rem;
+}
+
+.qy-budgets__pace-divider {
+  border-top: 1px dashed #cbd5e1;
+  margin-block: 2px;
+}
+
+.qy-budgets__alert-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.qy-budgets__toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.qy-budgets__toggle-row input[type='checkbox'] {
+  inline-size: 18px;
+  block-size: 18px;
+  accent-color: #6d28d9;
+}
+
+.qy-budgets__threshold-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 6px;
+}
+
+.qy-budgets__alert-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: 0.875rem;
+  font-weight: 600;
 }

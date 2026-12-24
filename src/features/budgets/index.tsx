@@ -1,43 +1,75 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Plus } from 'lucide-react';
-import { amountTextPlain, formatIn } from '../../domain/money';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BarChart3,
+  Bell,
+  Calendar,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  ClipboardCheck,
+  FileBarChart2,
+  FileOutput,
+  Pencil,
+  Plus,
+  Search,
+  Settings,
+  Sparkles,
+  Target,
+  Trash2,
+  Wallet,
+  X,
+} from 'lucide-react';
+import { AmountInput } from '../../components/AmountInput';
+import { UnifiedExportSheet } from '../../components/report/UnifiedExportSheet';
 import { CURRENCIES, exponentOf } from '../../domain/currencies';
+import { absAmount, amountTextPlain, formatIn, subtractAmounts, type Minor } from '../../domain/money';
+import type { Budget, Mode } from '../../domain/types';
 import { monthPeriod, todayIso } from '../../lib/dates';
-import type { Budget, BudgetState } from '../../domain/types';
-import { budgetsStore } from './store';
-import { useStored } from './useStored';
-import { readSpending, subscribeSpending, type SpendingSource } from './spending';
-import { budgetProgress, type BudgetInput, type BudgetProgress } from './rules';
-import { saveBudget } from './write';
-import { budgetReport } from './report';
-import { budgetReportPdf } from './reportFiles';
-import { ReportSheet } from '../../components/report/ReportSheet';
 import { bookIdentity } from '../settings/public';
-import { saveBytes } from '../../lib/download';
-import { whatsappLink } from '../../lib/share';
+import { prefsStore } from '../settings/store';
+import { CashEntryModal } from '../cashbook/CashEntryModal';
+import { currencyFlag, fullCurrencyName } from '../cashbook/flags';
+import { isReservedCategory } from '../cashbook/reserved';
+import { categoriesOf } from '../cashbook/selectors';
+import { useCashbook } from '../cashbook/useCashbook';
+import { currencyName, formatDay } from './format';
+import {
+  BUDGET_TEMPLATES,
+  GOAL_REFUSALS,
+  addSavingsGoal,
+  contributeSavingsGoal,
+  deleteSavingsGoal,
+  goalPercent,
+  goalRemaining,
+  goalsStore,
+  type SavingsGoal,
+} from './goals';
+import {
+  addQuickBudgetLine,
+  budgetAlertsStore,
+  daysRemainingInfo,
+  deleteBudgetById,
+  formatBudgetPeriodLabel,
+  formatMonthYearAr,
+  totalOverspendMinor,
+} from './helpers';
+import {
+  budgetProgress,
+  elapsedDays,
+  periodDays,
+  textKey,
+  type BudgetInput,
+  type BudgetProgress,
+} from './rules';
+import { incomeIn, readSpending, subscribeSpending, type SpendingSource } from './spending';
+import { budgetsStore } from './store';
 import { REFUSALS, S, type BudgetRefusal } from './strings';
-import { currencyLabel, formatDay } from './format';
+import { useStored } from './useStored';
+import { saveBudget } from './write';
 import './budgets.css';
 
-const STATE_LABEL: Record<BudgetState, string> = {
-  NOT_STARTED: S.stateNotStarted,
-  ON_PACE: S.stateOnPace,
-  AHEAD: S.stateAhead,
-  OVER: S.stateOver,
-  ENDED: S.stateEnded,
-};
-
-/** A calendar day in the page's own direction: an LTR isolate, so a range never reads backwards. */
-function Day({ iso }: { readonly iso: string }) {
-  return <span className="qy-budgets__date">{formatDay(iso)}</span>;
-}
-
-function stateClass(state: BudgetState | null): string {
-  if (state === 'ON_PACE') return 'qy-budgets__tag qy-budgets__tag--ok';
-  if (state === 'OVER') return 'qy-budgets__tag qy-budgets__tag--over';
-  if (state === 'AHEAD') return 'qy-budgets__tag qy-budgets__tag--warn';
-  return 'qy-budgets__tag';
-}
+type ActiveSheet = null | 'lines' | 'export' | 'executiveExport' | 'manage' | 'pace' | 'notifications' | 'addLine';
+type ManageTab = 'budgets' | 'goals';
 
 interface DraftLine {
   readonly key: string;
@@ -46,447 +78,1247 @@ interface DraftLine {
   readonly responsible: string;
 }
 
-/** The spending source, re-rendered when the cashbook (or a test) registers one. */
+let draftSeq = 0;
+function newDraft(category = '', amountText = '', responsible = ''): DraftLine {
+  draftSeq += 1;
+  return { key: 'bd' + String(draftSeq), category, amountText, responsible };
+}
+
 function useSpending(): SpendingSource {
   const [source, setSource] = useState<SpendingSource>(readSpending);
   useEffect(() => subscribeSpending(setSource), []);
   return source;
 }
 
-let draftSeq = 0;
-function newDraft(category = '', amountText = '', responsible = ''): DraftLine {
-  draftSeq += 1;
-  return { key: 'd' + String(draftSeq), category, amountText, responsible };
-}
-
 export default function BudgetsScreen() {
   const books = useStored(budgetsStore);
-  const [editing, setEditing] = useState<{ readonly id: string | null } | null>(null);
-  const [reporting, setReporting] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const prefs = useStored(prefsStore);
+  const alertPrefs = useStored(budgetAlertsStore);
+  const mode = prefs.mode;
 
-  const damaged = budgetsStore.readState() === 'unreadable';
-  const today = todayIso();
+  // Single Source of Truth: subscribe to the unified cashbook store so any expense recorded here
+  // or in the Cashbook immediately recalculates both Cashbook balances and Budget progress.
+  const cashbook = useCashbook();
   const spending = useSpending();
-  // The suggestions come from this month's movement in the cashbook, not from the period of the budget being
-  // edited: a budget whose period has not started yet would otherwise suggest nothing at all.
-  const monthRows = spending.rowsFor(monthPeriod(today));
-  const categories = useMemo(
-    () => [...new Set((monthRows ?? []).map((row) => row.category))].sort(),
-    [monthRows],
+  const today = todayIso();
+  const damaged = budgetsStore.readState() === 'unreadable';
+
+  const defaultCurrency = useMemo(
+    () => bookIdentity().profile.defaultCurrency || (CURRENCIES[0]?.code ?? 'YER'),
+    [],
   );
 
-  const editingBudget = editing === null ? null : (books.find((budget) => budget.id === editing.id) ?? null);
+  // Dynamically collect ONLY currencies that actually have budgets or recorded expenses.
+  const availableCurrencies = useMemo(() => {
+    const set = new Set<string>();
+    for (const budget of books) set.add(budget.currency);
+    for (const item of cashbook.items) {
+      if (!item.cancelled && item.kind === 'EXPENSE' && item.source === 'MANUAL') {
+        set.add(item.currency);
+      }
+    }
+    if (set.size === 0) set.add(defaultCurrency);
+    return Array.from(set);
+  }, [books, cashbook.items, defaultCurrency]);
+
+  const [selectedCurrency, setSelectedCurrency] = useState<string>(defaultCurrency);
+  const viewCurrency = useMemo(() => {
+    if (availableCurrencies.includes(selectedCurrency)) return selectedCurrency;
+    if (availableCurrencies.includes(defaultCurrency)) return defaultCurrency;
+    return availableCurrencies[0] ?? defaultCurrency;
+  }, [availableCurrencies, selectedCurrency, defaultCurrency]);
+
+  // Budgets belonging to the viewed currency, newest period first.
+  const currencyBudgets = useMemo(
+    () =>
+      books
+        .filter((b) => b.currency === viewCurrency)
+        .slice()
+        .sort((a, b) => b.period.start.localeCompare(a.period.start)),
+    [books, viewCurrency],
+  );
+
+  const [selectedBudgetId, setSelectedBudgetId] = useState<string>('');
+  const activeBudget = useMemo(() => {
+    if (currencyBudgets.length === 0) return null;
+    const exact = currencyBudgets.find((b) => b.id === selectedBudgetId);
+    if (exact !== undefined) return exact;
+    const current = currencyBudgets.find((b) => today >= b.period.start && today <= b.period.end);
+    return current ?? currencyBudgets[0] ?? null;
+  }, [currencyBudgets, selectedBudgetId, today]);
+
+  // Count how many budgets share the same period key so duplicate periods display budget name + month.
+  const periodCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const b of currencyBudgets) {
+      const k = `${b.period.start}|${b.period.end}`;
+      counts.set(k, (counts.get(k) ?? 0) + 1);
+    }
+    return counts;
+  }, [currencyBudgets]);
+
+  // Recompute spending rows whenever cashbook.rows or activeBudget changes.
+  const activeRows = useMemo(() => {
+    if (activeBudget === null) return null;
+    void cashbook.rows;
+    return spending.rowsFor(activeBudget.period);
+  }, [activeBudget, spending, cashbook.rows]);
+
+  const progress = useMemo<BudgetProgress | null>(() => {
+    if (activeBudget === null) return null;
+    return budgetProgress(activeBudget, activeRows, today);
+  }, [activeBudget, activeRows, today]);
+
+  // Hero metrics (all strictly computed from activeBudget & real cashbook rows)
+  const plannedMinor = progress?.planned ?? (0 as Minor);
+  const spentMinor = progress?.spent ?? (0 as Minor);
+  const remainingMinor = progress?.remaining ?? (0 as Minor);
+  const overspendMinor = useMemo(() => totalOverspendMinor(progress), [progress]);
+  const spentPercent = useMemo(() => {
+    if (progress === null || progress.planned <= 0 || progress.spent === null) return 0;
+    return Math.round((Number(progress.spent) * 100) / Number(progress.planned));
+  }, [progress]);
+
+  const activePeriod = activeBudget?.period ?? monthPeriod(today);
+  const daysInfo = useMemo(() => daysRemainingInfo(activePeriod, today), [activePeriod, today]);
+  const elapsedPct = useMemo(() => {
+    const total = periodDays(activePeriod);
+    if (total <= 0) return 0;
+    return Math.min(100, Math.round((elapsedDays(activePeriod, today) * 100) / total));
+  }, [activePeriod, today]);
+
+  const isOver = overspendMinor > 0 || spentPercent > 100;
+  const isNear = !isOver && spentPercent >= alertPrefs.nearPercent && plannedMinor > 0;
+
+  const statusBadge = useMemo(() => {
+    if (activeBudget === null) return { label: 'بدون ميزانية', dot: 'idle' as const };
+    if (progress?.state === 'ENDED') return { label: 'منتهية', dot: 'idle' as const };
+    if (progress?.state === 'NOT_STARTED') return { label: 'لم تبدأ', dot: 'idle' as const };
+    if (isOver) return { label: 'تجاوز', dot: 'over' as const };
+    if (isNear) return { label: 'قريب من الحد', dot: 'near' as const };
+    return { label: 'على المسار', dot: 'ok' as const };
+  }, [activeBudget, progress?.state, isOver, isNear]);
+
+  // Categories suggestions (cashbook + active budget lines)
+  const cashbookSuggestions = useMemo(
+    () => categoriesOf(cashbook.items).filter((cat) => !isReservedCategory(cat)),
+    [cashbook.items],
+  );
+  const activeBudgetCategories = useMemo(
+    () => (activeBudget === null ? [] : activeBudget.lines.map((l) => l.category)),
+    [activeBudget],
+  );
+
+  // Live alerts computed from real budget lines & alertPrefs
+  const alerts = useMemo(() => {
+    if (activeBudget === null || progress === null) return [];
+    const list: { id: string; text: string; tone: 'over' | 'near' }[] = [];
+    for (const row of progress.lines) {
+      if (row.spent === null) continue;
+      if (alertPrefs.warnOver && row.overLimit) {
+        const diff = subtractAmounts(row.spent, row.line.budgetedMinor);
+        list.push({
+          id: `over-${row.line.category}`,
+          text: `تجاوز بند «${row.line.category}» السقف بمقدار ${formatIn(activeBudget.currency, diff)} ${currencyName(activeBudget.currency)}.`,
+          tone: 'over',
+        });
+      } else if (alertPrefs.warnNear && row.percent >= alertPrefs.nearPercent) {
+        list.push({
+          id: `near-${row.line.category}`,
+          text: `وصل بند «${row.line.category}» إلى ${String(row.percent)}% من السقف المخطط.`,
+          tone: 'near',
+        });
+      }
+    }
+    if (alertPrefs.warnPace && progress.pacePoints !== null && progress.pacePoints > 10) {
+      list.push({
+        id: 'pace-fast',
+        text: `وتيرة الصرف أسرع من مرور الشهر بـ ${String(progress.pacePoints)} نقطة مئوية.`,
+        tone: 'near',
+      });
+    }
+    return list;
+  }, [activeBudget, progress, alertPrefs]);
+
+  // Sheets & shared CashEntryModal state
+  const [activeSheet, setActiveSheet] = useState<ActiveSheet>(null);
+  const [manageTab, setManageTab] = useState<ManageTab>('budgets');
+  const [editingBudget, setEditingBudget] = useState<Budget | null | 'new'>(null);
+  const [expenseModalOpen, setExpenseModalOpen] = useState(false);
+  const [expensePresetCategory, setExpensePresetCategory] = useState<string>('');
+  const [viewingReceipt, setViewingReceipt] = useState<string | null>(null);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+
+  // Quick "+ بند ميزانية" form state
+  const [lineCategory, setLineCategory] = useState('');
+  const [lineAmount, setLineAmount] = useState('');
+  const [lineCurrency, setLineCurrency] = useState(viewCurrency);
+  const [lineResponsible, setLineResponsible] = useState('');
+  const [lineError, setLineError] = useState<string | null>(null);
+
+  // "بنود الميزانية" search & expanded category state
+  const [linesQuery, setLinesQuery] = useState('');
+  const [expandedCategory, setExpandedCategory] = useState<string | null>(null);
+  const linesSearchRef = useRef<HTMLInputElement | null>(null);
+
+  const openSearch = () => {
+    setLinesQuery('');
+    setActiveSheet('lines');
+    window.setTimeout(() => linesSearchRef.current?.focus(), 40);
+  };
+
+  const openAddLine = () => {
+    setLineCategory('');
+    setLineAmount('');
+    setLineCurrency(viewCurrency);
+    setLineResponsible('');
+    setLineError(null);
+    setActiveSheet('addLine');
+  };
+
+  const openExpenseComposer = (presetCategory = '') => {
+    setExpensePresetCategory(presetCategory);
+    setSavedNotice(null);
+    setExpenseModalOpen(true);
+  };
+
+  const submitQuickLine = () => {
+    if (damaged) {
+      setLineError(S.damagedData);
+      return;
+    }
+    const result = addQuickBudgetLine({
+      activeBudget,
+      currency: lineCurrency,
+      today,
+      category: lineCategory,
+      amountText: lineAmount,
+      responsible: mode === 'business' ? lineResponsible : '',
+    });
+    if (!result.ok) {
+      setLineError(REFUSALS[result.code]);
+      return;
+    }
+    setSelectedCurrency(result.value.currency);
+    setSelectedBudgetId(result.value.id);
+    setActiveSheet(null);
+    setSavedNotice(`تمت إضافة البند «${lineCategory.trim()}» إلى الميزانية.`);
+  };
+
+  const viewCurName = fullCurrencyName(viewCurrency);
+  const currentPeriodLabel =
+    activeBudget !== null
+      ? formatBudgetPeriodLabel(
+          activeBudget,
+          periodCounts.get(`${activeBudget.period.start}|${activeBudget.period.end}`) ?? 1,
+        )
+      : formatMonthYearAr(today);
+
+  const availableTodayDisplay =
+    progress?.availableToday !== null && progress?.availableToday !== undefined && progress.availableToday > 0
+      ? formatIn(viewCurrency, progress.availableToday)
+      : formatIn(viewCurrency, 0 as Minor);
+
+  const filteredLines = useMemo(() => {
+    if (progress === null) return [];
+    const q = textKey(linesQuery);
+    if (q === '') return progress.lines;
+    return progress.lines.filter(
+      (row) => textKey(row.line.category).includes(q) || textKey(row.line.responsible).includes(q),
+    );
+  }, [progress, linesQuery]);
+
+  // Business-only expected income & surplus/deficit
+  const businessIncome = useMemo(() => {
+    if (mode !== 'business' || activeBudget === null) return null;
+    void cashbook.rows;
+    return incomeIn(activeBudget.period, activeBudget.currency);
+  }, [mode, activeBudget, cashbook.rows]);
 
   return (
-    <section className="qy-budgets" data-testid="budgets-screen">
-      <header className="qy-budgets__head">
-        <h2>{S.title}</h2>
-        <p className="qy-muted">{S.subtitle}</p>
+    <section className="qy-budgets" dir="rtl" data-testid="budgets-screen">
+      {/* 1. Minimal Top Bar: Right = Icon + "الميزانية" ONLY | Left = Search + Notifications ONLY */}
+      <header className="qy-budgets__topbar">
+        <div className="qy-budgets__brand">
+          <span className="qy-budgets__brand-icon" aria-hidden="true">
+            <FileBarChart2 size={24} strokeWidth={2} />
+          </span>
+          <h1 className="qy-budgets__heading">الميزانية</h1>
+        </div>
+        <div className="qy-budgets__topbar-actions">
+          <button
+            type="button"
+            className="qy-budgets__icon-btn"
+            aria-label="بحث في بنود الميزانية"
+            data-testid="budgets-top-search"
+            onClick={openSearch}
+          >
+            <Search size={21} strokeWidth={2} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="qy-budgets__icon-btn"
+            aria-label="التنبيهات"
+            data-testid="budgets-top-notifications"
+            onClick={() => setActiveSheet('notifications')}
+          >
+            <Bell size={21} strokeWidth={2} aria-hidden="true" />
+            {alerts.length > 0 ? <span className="qy-budgets__bell-dot" aria-hidden="true" /> : null}
+          </button>
+        </div>
       </header>
 
+      {/* 2. Filter Pill Dropdowns: Right = "عرض" (used currencies) • Left = "الفترة" (periods/budgets) */}
+      <div className="qy-budgets__filterbar" role="group" aria-label="فلاتر الميزانية">
+        <div className="qy-budgets__filterfield">
+          <span className="qy-budgets__filterlabel">عرض</span>
+          <div className="qy-budgets__pill">
+            <span className="qy-budgets__pill-lead">
+              <span className="qy-budgets__pill-flag" aria-hidden="true">
+                {currencyFlag(viewCurrency)}
+              </span>
+              <span className="qy-budgets__pill-text">{viewCurName}</span>
+            </span>
+            <ChevronDown size={15} className="qy-budgets__pill-chev" aria-hidden="true" />
+            <select
+              className="qy-budgets__pill-select"
+              aria-label="عرض العملة"
+              data-testid="budgets-view-currency"
+              value={viewCurrency}
+              onChange={(event) => {
+                setSelectedCurrency(event.target.value);
+                setSelectedBudgetId('');
+              }}
+            >
+              {availableCurrencies.map((code) => (
+                <option key={code} value={code}>
+                  {fullCurrencyName(code)}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <span className="qy-budgets__filter-dot" aria-hidden="true" />
+
+        <div className="qy-budgets__filterfield">
+          <span className="qy-budgets__filterlabel">الفترة</span>
+          <div className="qy-budgets__pill">
+            <span className="qy-budgets__pill-lead">
+              <Calendar size={15} className="qy-budgets__pill-cal" aria-hidden="true" />
+              <span className="qy-budgets__pill-text">{currentPeriodLabel}</span>
+            </span>
+            <ChevronDown size={15} className="qy-budgets__pill-chev" aria-hidden="true" />
+            <select
+              className="qy-budgets__pill-select"
+              aria-label="فترة الميزانية"
+              data-testid="budgets-period-select"
+              value={activeBudget?.id ?? ''}
+              onChange={(event) => setSelectedBudgetId(event.target.value)}
+            >
+              {currencyBudgets.length === 0 ? (
+                <option value="">{formatMonthYearAr(today)}</option>
+              ) : (
+                currencyBudgets.map((b) => {
+                  const key = `${b.period.start}|${b.period.end}`;
+                  return (
+                    <option key={b.id} value={b.id}>
+                      {formatBudgetPeriodLabel(b, periodCounts.get(key) ?? 1)}
+                    </option>
+                  );
+                })
+              )}
+            </select>
+          </div>
+        </div>
+      </div>
+
       {damaged ? (
-        <p className="qy-budgets__refusal" role="alert" data-testid="damaged-data">
+        <p className="qy-budgets__error" role="alert" data-testid="damaged-data">
           {S.damagedData}
         </p>
       ) : null}
 
-      {monthRows !== null ? (
-        <p className="qy-caption">{S.spendingHint}</p>
-      ) : (
-        <p className="qy-budgets__notice" data-testid="spending-unavailable">
-          {S.spendingUnavailable}
+      {savedNotice !== null ? (
+        <p className="qy-budgets__ok" role="status">
+          {savedNotice}
         </p>
-      )}
+      ) : null}
 
-      {message === null ? null : <p className="qy-budgets__ok">{message}</p>}
-
-      {damaged ? null : editing === null ? (
-        <button type="button" className="qy-btn qy-btn--primary" onClick={() => setEditing({ id: null })}>
-          <Plus size={20} aria-hidden="true" />
-          {S.add}
-        </button>
-      ) : (
-        <BudgetEditor
-          budget={editingBudget}
-          categories={categories}
-          onCancel={() => setEditing(null)}
-          onSaved={() => {
-            setEditing(null);
-            setMessage(S.saved);
-          }}
-        />
-      )}
-
-      {reporting === null ? null : (
-        <BudgetReportView
-          budget={books.find((candidate) => candidate.id === reporting) ?? null}
-          progress={(() => {
-            const found = books.find((candidate) => candidate.id === reporting);
-            return found === undefined ? null : budgetProgress(found, spending.rowsFor(found.period), today);
-          })()}
-          today={today}
-          spending={spending}
-          onClose={() => setReporting(null)}
-        />
-      )}
-
-      {books.length === 0 ? (
-        damaged ? null : (
-          <p className="qy-budgets__empty">{S.empty}</p>
-        )
-      ) : (
-        books.map((budget) => (
-          <BudgetCard
-            key={budget.id}
-            budget={budget}
-            progress={budgetProgress(budget, spending.rowsFor(budget.period), today)}
-            onEdit={() => setEditing({ id: budget.id })}
-            onReport={() => setReporting(budget.id)}
-          />
-        ))
-      )}
-    </section>
-  );
-}
-
-/**
- * One budget as the sheet the merchant prints: the same components the statement uses, so the two documents look
- * like they came from the same product.
- */
-function BudgetReportView({
-  budget,
-  progress,
-  today,
-  spending,
-  onClose,
-}: {
-  readonly budget: Budget | null;
-  readonly progress: BudgetProgress | null;
-  readonly today: string;
-  readonly spending: SpendingSource;
-  readonly onClose: () => void;
-}) {
-  if (budget === null || progress === null) return null;
-  // The window before this one, the same length: the reader's own yardstick for whether the month is hot.
-  const length = Math.max(
-    1,
-    Math.round(
-      (Date.parse(budget.period.end + 'T00:00:00Z') - Date.parse(budget.period.start + 'T00:00:00Z')) /
-        86400000,
-    ) + 1,
-  );
-  const beforeEnd = new Date(Date.parse(budget.period.start + 'T00:00:00Z') - 86400000);
-  const beforeStart = new Date(beforeEnd.getTime() - (length - 1) * 86400000);
-  const previous = spending.rowsFor({
-    start: beforeStart.toISOString().slice(0, 10),
-    end: beforeEnd.toISOString().slice(0, 10),
-  });
-  const previousSpent =
-    previous === null
-      ? null
-      : previous.reduce<number>(
-          (sum, row) => (row.currency === budget.currency ? sum + row.amountMinor : sum),
-          0,
-        );
-  const report = budgetReport(budget, progress, today, previousSpent);
-  const identity = bookIdentity();
-  const brand = identity.profile.name === '' ? S.title : identity.profile.name;
-  const brandLine =
-    identity.profile.registry === undefined || identity.profile.registry === ''
-      ? null
-      : S.registryPrefix + ' ' + identity.profile.registry;
-  const bare = (text: string): string => text.replace(' ' + report.currencyLabel, '');
-
-  return (
-    <section className="qy-budgets__report" data-testid="budget-report">
-      <ReportSheet
-        brand={brand}
-        brandLine={brandLine}
-        title={report.title}
-        subtitle={report.name}
-        facts={report.facts}
-        cards={[
-          { label: report.labels.planned, value: bare(report.cards.planned), unit: report.currencyLabel },
-          { label: report.labels.spent, value: bare(report.cards.spent), unit: report.currencyLabel },
-          {
-            label: report.labels.remaining,
-            value: bare(report.cards.remaining),
-            unit: report.currencyLabel,
-            chip: { text: report.cards.chipText, tone: report.cards.chipTone },
-          },
-        ]}
-        bar={{ caption: S.spentCaption, percent: report.pace.spentPercent, subline: report.underBar }}
-        columns={[...report.columns]}
-        titleIndex={0}
-        rows={report.rows.map((row) => ({
-          cells: [
-            row.category,
-            row.responsible,
-            row.planned,
-            row.spent,
-            row.remaining,
-            row.over,
-            row.percent,
-            row.state,
-          ],
-          tone: row.tone,
-        }))}
-        totals={{
-          label: report.totals.label,
-          cells: [
-            report.totals.planned,
-            report.totals.spent,
-            report.totals.remaining,
-            report.totals.over,
-            report.totals.percent,
-          ],
-          span: 2,
-          chip: { text: report.totals.state, tone: report.totals.tone },
-        }}
-        // The money columns carry the currency's whole name under their heading, the way the PDF sets the band.
-        columnUnits={[
-          undefined,
-          undefined,
-          report.currencyLabel,
-          report.currencyLabel,
-          report.currencyLabel,
-          report.currencyLabel,
-          undefined,
-          undefined,
-        ]}
-        // The blocks sit on the table's own columns: the name on «البند», the figure on «المصروف الفعلي».
-        blockGuides={{ label: 0, value: 3 }}
-        info={{ title: S.infoPrefix, items: report.info }}
-        // The three lines that took the most money, as rows: the item on the right, its figure on the left.
-        infoExtra={
-          report.top.length === 0
-            ? undefined
-            : {
-                title: S.topLines + ':',
-                items: report.top.map((line) => ({ label: line.category, value: line.amount })),
-              }
-        }
-        footer={{ line: report.footerLine, page: report.pageLabel + ' 1 ' + report.pageOf + ' 1' }}
-        actions={
-          <>
-            <button
-              type="button"
-              className="qy-btn qy-btn--primary qy-btn--sm"
-              data-testid="budget-report-pdf"
-              onClick={() => {
-                void budgetReportPdf(report, brand, brandLine).then((bytes) =>
-                  saveBytes(
-                    bytes,
-                    'qayyed-budget-' + budget.name.replace(/\s+/g, '-') + '.pdf',
-                    'application/pdf',
-                  ),
-                );
-              }}
-            >
-              PDF
-            </button>
-            <a
-              className="qy-btn qy-btn--ghost qy-btn--sm"
-              href={whatsappLink(
-                S.reportTitle +
-                  ' — ' +
-                  report.name +
-                  '\n' +
-                  report.labels.planned +
-                  ': ' +
-                  report.cards.planned +
-                  '\n' +
-                  report.labels.spent +
-                  ': ' +
-                  report.cards.spent +
-                  '\n' +
-                  report.labels.remaining +
-                  ': ' +
-                  report.cards.remaining +
-                  ' (' +
-                  String(report.pace.spentPercent) +
-                  '%)',
-              )}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {S.share}
-            </a>
-            <button type="button" className="qy-btn qy-btn--ghost qy-btn--sm" onClick={onClose}>
-              {S.close}
-            </button>
-          </>
-        }
-      />
-    </section>
-  );
-}
-
-function BudgetCard({
-  budget,
-  progress,
-  onEdit,
-  onReport,
-}: {
-  readonly budget: Budget;
-  readonly progress: BudgetProgress;
-  readonly onEdit: () => void;
-  readonly onReport: () => void;
-}) {
-  return (
-    <article className="qy-card qy-budgets__card" data-testid="budget-card">
-      <div className="qy-budgets__title">
-        <h3 className="qy-budgets__name">{budget.name}</h3>
-        {progress.state === null ? (
-          <span className="qy-budgets__tag">{S.stateUnknown}</span>
-        ) : (
-          <span className={stateClass(progress.state)}>{STATE_LABEL[progress.state]}</span>
-        )}
-      </div>
-
-      <p className="qy-budgets__meta">
-        <span>
-          {S.period}: {S.from} <Day iso={budget.period.start} /> {S.to} <Day iso={budget.period.end} />
-        </span>
-        <span>{currencyLabel(budget.currency)}</span>
-        {progress.overLimit ? (
-          <span className="qy-budgets__tag qy-budgets__tag--over">{S.warnOver}</span>
-        ) : progress.nearLimit ? (
-          <span className="qy-budgets__tag qy-budgets__tag--warn">{S.warnNear}</span>
-        ) : null}
-      </p>
-
-      <div className="qy-budgets__totals">
-        <div className="qy-budgets__total">
-          <span className="qy-caption">{S.planned}</span>
-          <span className="qy-budgets__total-value" data-testid="budget-planned">
-            <span className="qy-amount">{formatIn(budget.currency, progress.planned)}</span>{' '}
-            {currencyLabel(budget.currency)}
+      {/* 3. Hero Budget Card — High-Contrast Deep Blue Gradient, Pure White Numbers, Smart Indicator Dots */}
+      <article className="qy-budgets__hero" data-testid="budget-hero-card">
+        <div className="qy-budgets__hero-top">
+          <span className="qy-budgets__hero-label">
+            <Wallet size={17} aria-hidden="true" />
+            <span>المتبقي</span>
           </span>
+          <button
+            type="button"
+            className="qy-budgets__hero-status"
+            data-testid="budget-status-pill"
+            onClick={() => setActiveSheet('pace')}
+          >
+            <span className={`qy-budgets__dot qy-budgets__dot--${statusBadge.dot}`} aria-hidden="true" />
+            <span>{statusBadge.label}</span>
+          </button>
         </div>
-        <div className="qy-budgets__total">
-          <span className="qy-caption">{S.spent}</span>
-          <span className="qy-budgets__total-value" data-testid="budget-spent">
-            {progress.spent === null ? (
-              S.stateUnknown
-            ) : (
-              <>
-                <span className="qy-amount">{formatIn(budget.currency, progress.spent)}</span>{' '}
-                {currencyLabel(budget.currency)}
-              </>
-            )}
-          </span>
+
+        <div className="qy-budgets__hero-center">
+          <p className="qy-budgets__hero-remaining">
+            <bdi className="qy-budgets__num" dir="ltr" data-testid="budget-remaining">
+              {formatIn(viewCurrency, remainingMinor)}
+            </bdi>
+          </p>
+          <span className="qy-budgets__hero-cur">{viewCurName}</span>
         </div>
-        <div className="qy-budgets__total">
-          <span className="qy-caption">{S.remaining}</span>
-          <span className="qy-budgets__total-value" data-testid="budget-remaining">
-            {progress.remaining === null ? (
-              S.stateUnknown
-            ) : (
-              <>
-                <span className="qy-amount">{formatIn(budget.currency, progress.remaining)}</span>{' '}
-                {currencyLabel(budget.currency)}
-              </>
-            )}
-          </span>
-        </div>
-      </div>
 
-      <div className="qy-budgets__lines">
-        {progress.lines.map((row) => (
-          <div key={row.line.category} className="qy-budgets__line" data-testid="budget-line">
-            <div className="qy-budgets__linehead">
-              <span className="qy-budgets__category">{row.line.category}</span>
-              <span className="qy-budgets__meta">
-                {row.line.responsible === '' ? S.noResponsible : row.line.responsible}
-              </span>
-              {row.state === null ? (
-                <span className="qy-budgets__tag">{S.stateUnknown}</span>
-              ) : (
-                <span className={stateClass(row.state)}>{STATE_LABEL[row.state]}</span>
-              )}
-            </div>
-
-            {row.spent === null ? null : (
-              <div
-                className="qy-budgets__bar"
-                role="progressbar"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={Math.min(row.percent, 100)}
-                aria-label={row.line.category}
-              >
-                <span
-                  className={
-                    row.overLimit
-                      ? 'qy-budgets__fill qy-budgets__fill--over'
-                      : row.nearLimit
-                        ? 'qy-budgets__fill qy-budgets__fill--warn'
-                        : 'qy-budgets__fill'
-                  }
-                  style={{ inlineSize: Math.min(row.percent, 100) + '%' }}
-                />
-              </div>
-            )}
-
-            <div className="qy-budgets__meta">
-              <span>
-                {S.planned}:{' '}
-                <span className="qy-amount">{formatIn(budget.currency, row.line.budgetedMinor)}</span>
-              </span>
-              {row.spent === null ? (
-                <span>
-                  {S.spent}: {S.stateUnknown}
-                </span>
-              ) : (
-                <>
-                  <span>
-                    {S.spent}: <span className="qy-amount">{formatIn(budget.currency, row.spent)}</span>
-                  </span>
-                  <span>
-                    {S.remainingShort}:{' '}
-                    <span className="qy-amount">
-                      {formatIn(budget.currency, row.remaining ?? row.line.budgetedMinor)}
-                    </span>
-                  </span>
-                </>
-              )}
-            </div>
+        <div className="qy-budgets__progress-wrap">
+          <div
+            className="qy-budgets__progress-track"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.min(spentPercent, 100)}
+            aria-label="نسبة الإنفاق"
+          >
+            <span
+              className={`qy-budgets__progress-fill qy-budgets__progress-fill--${isOver ? 'over' : isNear ? 'near' : 'ok'}`}
+              style={{ inlineSize: `${String(Math.min(Math.max(spentPercent, 0), 100))}%` }}
+            />
           </div>
-        ))}
-      </div>
+          <div className="qy-budgets__progress-meta">
+            <span>
+              الإنفاق: <bdi dir="ltr">{String(spentPercent)}%</bdi>
+            </span>
+            <span>
+              المتاح اليوم:{' '}
+              <bdi className="qy-budgets__num" dir="ltr">
+                {availableTodayDisplay}
+              </bdi>{' '}
+              {viewCurName}
+            </span>
+          </div>
+        </div>
 
-      <div className="qy-budgets__actions">
-        <button type="button" className="qy-btn qy-btn--tonal" onClick={onEdit}>
-          {S.edit}
+        <div className="qy-budgets__hero-grid">
+          {/* 1. المخطط */}
+          <div className="qy-budgets__hero-cell">
+            <span className="qy-budgets__hero-cell-label">المخطط</span>
+            <span className="qy-budgets__hero-cell-val">
+              <bdi className="qy-budgets__num" dir="ltr" data-testid="budget-planned">
+                {formatIn(viewCurrency, plannedMinor)}
+              </bdi>
+            </span>
+            <span className="qy-budgets__hero-cell-sub">{viewCurName}</span>
+          </div>
+
+          {/* 2. المصروف (Smart yellow dot at 80%-99%, red dot at >100%) */}
+          <div className="qy-budgets__hero-cell">
+            <span className="qy-budgets__hero-cell-label">
+              <span>المصروف</span>
+              {spentPercent > 100 ? (
+                <span className="qy-budgets__dot qy-budgets__dot--over" aria-label="تجاوز السقف" />
+              ) : spentPercent >= alertPrefs.nearPercent && plannedMinor > 0 ? (
+                <span className="qy-budgets__dot qy-budgets__dot--near" aria-label="قريب من السقف" />
+              ) : null}
+            </span>
+            <span className="qy-budgets__hero-cell-val">
+              <bdi className="qy-budgets__num" dir="ltr" data-testid="budget-spent">
+                {formatIn(viewCurrency, spentMinor)}
+              </bdi>
+            </span>
+            <span className="qy-budgets__hero-cell-sub">{viewCurName}</span>
+          </div>
+
+          {/* 3. الأيام المتبقية (Days ONLY, NO percentage and NO currency) */}
+          <div className="qy-budgets__hero-cell">
+            <span className="qy-budgets__hero-cell-label">الأيام المتبقية</span>
+            <span className="qy-budgets__hero-cell-val" data-testid="budget-days-left">
+              {daysInfo.label}
+            </span>
+            <span className="qy-budgets__hero-cell-sub">{daysInfo.subLabel}</span>
+          </div>
+
+          {/* 4. التجاوز (Smart red dot ONLY when overspend > 0) */}
+          <div className="qy-budgets__hero-cell">
+            <span className="qy-budgets__hero-cell-label">
+              <span>التجاوز</span>
+              {overspendMinor > 0 ? (
+                <span className="qy-budgets__dot qy-budgets__dot--over" aria-label="يوجد تجاوز" />
+              ) : null}
+            </span>
+            <span className="qy-budgets__hero-cell-val">
+              <bdi className="qy-budgets__num" dir="ltr" data-testid="budget-overspend">
+                {formatIn(viewCurrency, overspendMinor)}
+              </bdi>
+            </span>
+            <span className="qy-budgets__hero-cell-sub">{viewCurName}</span>
+          </div>
+        </div>
+      </article>
+
+      {/* 4. Quick Actions: Right = "+ بند ميزانية" (#6D28D9) | Left = "− تسجيل مصروف" (#1E3A5F -> Shared Cashbook Modal) */}
+      <div className="qy-budgets__quick-actions">
+        <button
+          type="button"
+          className="qy-budgets__action-btn qy-budgets__action-btn--primary"
+          data-testid="budget-add-line"
+          onClick={openAddLine}
+        >
+          <span>+ بند ميزانية</span>
         </button>
         <button
           type="button"
-          className="qy-btn qy-btn--tonal"
-          data-testid="budget-report-open"
-          onClick={onReport}
+          className="qy-budgets__action-btn qy-budgets__action-btn--expense"
+          data-testid="budget-record-expense"
+          onClick={() => openExpenseComposer('')}
         >
-          {S.reportOpen}
+          <span>− تسجيل مصروف</span>
         </button>
       </div>
-    </article>
+
+      {/* 5. "أدوات الميزانية" (2x2 White Cards Grid, Purple Icons, 2-word titles ONLY, zero subtitles) */}
+      <section className="qy-budgets__tools-section" aria-label="أدوات الميزانية">
+        <h2 className="qy-budgets__tools-heading">أدوات الميزانية</h2>
+        <div className="qy-budgets__tools-grid">
+          <button
+            type="button"
+            className="qy-budgets__tool-card"
+            data-testid="budget-tool-lines"
+            onClick={() => {
+              setLinesQuery('');
+              setActiveSheet('lines');
+            }}
+          >
+            <span className="qy-budgets__tool-ico" aria-hidden="true">
+              <ClipboardCheck size={22} strokeWidth={2} />
+            </span>
+            <span className="qy-budgets__tool-title">بنود الميزانية</span>
+          </button>
+
+          <button
+            type="button"
+            className="qy-budgets__tool-card"
+            data-testid="budget-tool-export"
+            onClick={() => setActiveSheet('export')}
+          >
+            <span className="qy-budgets__tool-ico" aria-hidden="true">
+              <FileOutput size={22} strokeWidth={2} />
+            </span>
+            <span className="qy-budgets__tool-title">تصدير ومشاركة</span>
+          </button>
+
+          <button
+            type="button"
+            className="qy-budgets__tool-card"
+            data-testid="budget-tool-manage"
+            onClick={() => {
+              setEditingBudget(null);
+              setManageTab('budgets');
+              setActiveSheet('manage');
+            }}
+          >
+            <span className="qy-budgets__tool-ico" aria-hidden="true">
+              <Settings size={22} strokeWidth={2} />
+            </span>
+            <span className="qy-budgets__tool-title">إدارة الميزانيات</span>
+          </button>
+
+          <button
+            type="button"
+            className="qy-budgets__tool-card"
+            data-testid="budget-tool-pace"
+            onClick={() => setActiveSheet('pace')}
+          >
+            <span className="qy-budgets__tool-ico" aria-hidden="true">
+              <Bell size={22} strokeWidth={2} />
+            </span>
+            <span className="qy-budgets__tool-title">الوتيرة والتنبيهات</span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          className="qy-exec__quick-cta"
+          data-testid="budget-executive-pdf"
+          onClick={() => setActiveSheet('executiveExport')}
+        >
+          <span className="qy-exec__quick-cta-main">
+            <span className="qy-exec__quick-cta-ico" aria-hidden="true">
+              <BarChart3 size={18} strokeWidth={2} />
+            </span>
+            <span>تصدير تحليل الميزانية (PDF)</span>
+          </span>
+          <span className="qy-exec__quick-cta-tag">تحليلي ذكي</span>
+        </button>
+      </section>
+
+      {/* SHARED CASHBOOK EXPENSE MODAL (Single Source of Truth!) */}
+      <CashEntryModal
+        open={expenseModalOpen}
+        initialKind="EXPENSE"
+        currency={viewCurrency}
+        initialCategory={expensePresetCategory}
+        budgetCategories={activeBudgetCategories}
+        mode={mode}
+        today={today}
+        readState={cashbook.readState}
+        suggestions={cashbookSuggestions}
+        add={cashbook.add}
+        onClose={() => setExpenseModalOpen(false)}
+        onSaved={(savedKind, savedCur) => {
+          setSelectedCurrency(savedCur);
+          setSavedNotice(
+            savedKind === 'EXPENSE'
+              ? 'تم تسجيل المصروف وخصمه من الصندوق وبند الميزانية معاً.'
+              : 'تم تسجيل الدخل في الصندوق بنجاح.',
+          );
+        }}
+        onPreviewReceipt={(url) => setViewingReceipt(url)}
+      />
+
+      {/* MODAL 1: "+ بند ميزانية" Quick Add Budget Line */}
+      {activeSheet === 'addLine' ? (
+        <div
+          className="qy-cash__sheet"
+          role="dialog"
+          aria-modal="true"
+          aria-label="إضافة بند ميزانية"
+          onClick={() => setActiveSheet(null)}
+        >
+          <div className="qy-cash__sheet-panel" onClick={(event) => event.stopPropagation()}>
+            <div className="qy-cash__sheet-head">
+              <h2 className="qy-cash__sheet-title">+ بند ميزانية</h2>
+              <button
+                type="button"
+                className="qy-cash__close-btn"
+                aria-label="إغلاق"
+                onClick={() => setActiveSheet(null)}
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+
+            <form
+              className="qy-cash__form"
+              data-testid="quick-line-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                submitQuickLine();
+              }}
+            >
+              <label className="qy-cash__field">
+                <span>اسم البند / الفئة</span>
+                <div className="qy-chips">
+                  {BUDGET_TEMPLATES[mode].categories.map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      className="qy-chip"
+                      aria-pressed={lineCategory === cat}
+                      onClick={() => {
+                        setLineCategory(cat);
+                        setLineError(null);
+                      }}
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  value={lineCategory}
+                  placeholder="مثال: إيجار، كهرباء، مصروف البيت..."
+                  data-testid="quick-line-category"
+                  autoFocus
+                  onChange={(event) => {
+                    setLineCategory(event.target.value);
+                    setLineError(null);
+                  }}
+                />
+              </label>
+
+              <div className="qy-cash__grid">
+                <label className="qy-cash__field">
+                  <span>السقف المخطط</span>
+                  <AmountInput
+                    placeholder="0.00"
+                    value={lineAmount}
+                    data-testid="quick-line-amount"
+                    onValueChange={(next) => {
+                      setLineAmount(next);
+                      setLineError(null);
+                    }}
+                  />
+                </label>
+
+                <label className="qy-cash__field">
+                  <span>العملة</span>
+                  <select
+                    value={lineCurrency}
+                    data-testid="quick-line-currency"
+                    onChange={(event) => setLineCurrency(event.target.value)}
+                  >
+                    {CURRENCIES.map((cur) => (
+                      <option key={cur.code} value={cur.code}>
+                        {cur.nameAr}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              {mode === 'business' ? (
+                <label className="qy-cash__field">
+                  <span>المسؤول (اختياري)</span>
+                  <input
+                    value={lineResponsible}
+                    placeholder="اسم المسؤول عن البند"
+                    data-testid="quick-line-responsible"
+                    onChange={(event) => setLineResponsible(event.target.value)}
+                  />
+                </label>
+              ) : null}
+
+              {lineError === null ? null : (
+                <p className="qy-cash__error" role="alert" data-testid="quick-line-error">
+                  {lineError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                className="qy-budgets__action-btn qy-budgets__action-btn--primary"
+                data-testid="quick-line-submit"
+              >
+                <Check size={18} aria-hidden="true" />
+                <span>حفظ البند</span>
+              </button>
+            </form>
+          </div>
+        </div>
+      ) : null}
+
+      {/* MODAL 2: "بنود الميزانية" Full Line Details & Linked Cashbook Movements */}
+      {activeSheet === 'lines' ? (
+        <div
+          className="qy-cash__sheet"
+          role="dialog"
+          aria-modal="true"
+          aria-label="بنود الميزانية"
+          onClick={() => setActiveSheet(null)}
+        >
+          <div
+            className="qy-cash__sheet-panel qy-cash__sheet-panel--tall"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="qy-cash__sheet-head">
+              <h2 className="qy-cash__sheet-title">بنود الميزانية</h2>
+              <button
+                type="button"
+                className="qy-cash__close-btn"
+                aria-label="إغلاق"
+                onClick={() => setActiveSheet(null)}
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="qy-budgets__sheet-bar">
+              <div className="qy-cash__search-box">
+                <Search size={16} className="qy-cash__search-icon" aria-hidden="true" />
+                <input
+                  ref={linesSearchRef}
+                  className="qy-cash__search-input"
+                  type="search"
+                  placeholder="بحث في البنود..."
+                  value={linesQuery}
+                  onChange={(event) => setLinesQuery(event.target.value)}
+                />
+              </div>
+              <button
+                type="button"
+                className="qy-budgets__mini-btn qy-budgets__mini-btn--purple"
+                onClick={openAddLine}
+              >
+                <Plus size={15} aria-hidden="true" />
+                <span>بند جديد</span>
+              </button>
+            </div>
+
+            {activeBudget === null || filteredLines.length === 0 ? (
+              <div className="qy-cash__empty">
+                <p className="qy-muted">
+                  {activeBudget === null ? 'لا توجد بنود ميزانية بعد.' : 'لا توجد بنود تطابق البحث.'}
+                </p>
+              </div>
+            ) : (
+              <div className="qy-budgets__lines-list">
+                {filteredLines.map((row) => {
+                  const spent = row.spent ?? (0 as Minor);
+                  const rem = row.remaining ?? row.line.budgetedMinor;
+                  const lineOver = row.overLimit;
+                  const lineNear = !lineOver && row.percent >= alertPrefs.nearPercent;
+                  const isOpen = expandedCategory === row.line.category;
+                  const linkedEntries = cashbook.items.filter(
+                    (item) =>
+                      !item.cancelled &&
+                      item.kind === 'EXPENSE' &&
+                      item.source === 'MANUAL' &&
+                      item.currency === activeBudget.currency &&
+                      item.dateIso >= activeBudget.period.start &&
+                      item.dateIso <= activeBudget.period.end &&
+                      textKey(item.category) === textKey(row.line.category),
+                  );
+
+                  return (
+                    <article
+                      key={row.line.category}
+                      className="qy-budgets__line-card"
+                      data-testid="budget-line-detail"
+                    >
+                      <div className="qy-budgets__line-top">
+                        <div className="qy-budgets__line-title-group">
+                          <strong className="qy-budgets__line-name">{row.line.category}</strong>
+                          {mode === 'business' && row.line.responsible !== '' ? (
+                            <span className="qy-budgets__line-resp">{row.line.responsible}</span>
+                          ) : null}
+                        </div>
+                        <span
+                          className={`qy-budgets__line-state qy-budgets__line-state--${lineOver ? 'over' : lineNear ? 'near' : 'ok'}`}
+                        >
+                          <span
+                            className={`qy-budgets__dot qy-budgets__dot--${lineOver ? 'over' : lineNear ? 'near' : 'ok'}`}
+                            aria-hidden="true"
+                          />
+                          <span>{lineOver ? 'تجاوز' : lineNear ? 'قريب من الحد' : `${String(row.percent)}%`}</span>
+                        </span>
+                      </div>
+
+                      <div className="qy-budgets__line-bar">
+                        <span
+                          className={`qy-budgets__line-bar-fill qy-budgets__line-bar-fill--${lineOver ? 'over' : lineNear ? 'near' : 'ok'}`}
+                          style={{ inlineSize: `${String(Math.min(row.percent, 100))}%` }}
+                        />
+                      </div>
+
+                      <div className="qy-budgets__line-nums">
+                        <div>
+                          <span className="qy-budgets__line-num-label">المخطط</span>
+                          <strong className="qy-budgets__num" dir="ltr">
+                            {formatIn(activeBudget.currency, row.line.budgetedMinor)}
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="qy-budgets__line-num-label">المصروف</span>
+                          <strong className="qy-budgets__num" dir="ltr">
+                            {formatIn(activeBudget.currency, spent)}
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="qy-budgets__line-num-label">المتبقي</span>
+                          <strong className="qy-budgets__num" dir="ltr">
+                            {formatIn(activeBudget.currency, rem)}
+                          </strong>
+                        </div>
+                      </div>
+
+                      <div className="qy-budgets__line-foot">
+                        <button
+                          type="button"
+                          className="qy-budgets__mini-btn qy-budgets__mini-btn--navy"
+                          data-testid={`line-expense-${row.line.category}`}
+                          onClick={() => openExpenseComposer(row.line.category)}
+                        >
+                          <span>− تسجيل مصروف</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="qy-budgets__mini-btn qy-budgets__mini-btn--ghost"
+                          onClick={() => setExpandedCategory(isOpen ? null : row.line.category)}
+                        >
+                          <span>الحركات ({String(linkedEntries.length)})</span>
+                          {isOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                        </button>
+                      </div>
+
+                      {isOpen ? (
+                        <div className="qy-budgets__linked-list">
+                          {linkedEntries.length === 0 ? (
+                            <p className="qy-cash__sub">لا توجد مصروفات مسجلة لهذا البند بعد.</p>
+                          ) : (
+                            linkedEntries.map((entry) => (
+                              <div key={entry.id} className="qy-budgets__linked-row">
+                                <div className="qy-budgets__linked-info">
+                                  <span>{entry.note ?? entry.partyName ?? entry.category}</span>
+                                  <span className="qy-cash__sub">{formatDay(entry.dateIso)}</span>
+                                </div>
+                                <strong className="qy-budgets__num" dir="ltr">
+                                  {formatIn(entry.currency, entry.amountMinor)}{' '}
+                                  <span className="qy-cash__sub">{fullCurrencyName(entry.currency)}</span>
+                                </strong>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      ) : null}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : null}
+
+      {/* MODAL 3: Unified Export System Bottom Sheet (A4 Preview + PDF / Excel CSV + Executive Analytics + WhatsApp) */}
+      <UnifiedExportSheet
+        open={activeSheet === 'export' || activeSheet === 'executiveExport'}
+        onClose={() => setActiveSheet(null)}
+        initialKind={activeSheet === 'executiveExport' ? 'executive' : 'budget'}
+        initialExecutiveScope="budget"
+        initialCurrency={viewCurrency}
+      />
+
+      {/* MODAL 4: "إدارة الميزانيات" (Create/Edit/Delete Budgets + Savings/Reserve Goals Tab) */}
+      {activeSheet === 'manage' ? (
+        <div
+          className="qy-cash__sheet"
+          role="dialog"
+          aria-modal="true"
+          aria-label="إدارة الميزانيات"
+          onClick={() => setActiveSheet(null)}
+        >
+          <div
+            className="qy-cash__sheet-panel qy-cash__sheet-panel--tall"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="qy-cash__sheet-head">
+              <h2 className="qy-cash__sheet-title">إدارة الميزانيات</h2>
+              <button
+                type="button"
+                className="qy-cash__close-btn"
+                aria-label="إغلاق"
+                onClick={() => setActiveSheet(null)}
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="qy-cash__sheet-tabs" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                className="qy-cash__sheet-tab"
+                aria-selected={manageTab === 'budgets'}
+                onClick={() => {
+                  setManageTab('budgets');
+                  setEditingBudget(null);
+                }}
+              >
+                الميزانيات ({String(books.length)})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                className="qy-cash__sheet-tab"
+                aria-selected={manageTab === 'goals'}
+                onClick={() => setManageTab('goals')}
+              >
+                {mode === 'personal' ? 'أهداف الادخار' : 'أهداف الاحتياطي'}
+              </button>
+            </div>
+
+            {manageTab === 'budgets' ? (
+              editingBudget !== null ? (
+                <BudgetEditor
+                  budget={editingBudget === 'new' ? null : editingBudget}
+                  categories={cashbookSuggestions}
+                  mode={mode}
+                  defaultCurrency={viewCurrency}
+                  onCancel={() => setEditingBudget(null)}
+                  onSaved={(saved) => {
+                    setEditingBudget(null);
+                    setSelectedCurrency(saved.currency);
+                    setSelectedBudgetId(saved.id);
+                    setSavedNotice('تم حفظ الميزانية بنجاح.');
+                  }}
+                />
+              ) : (
+                <div className="qy-stack">
+                  <button
+                    type="button"
+                    className="qy-budgets__action-btn qy-budgets__action-btn--primary"
+                    data-testid="budget-create-new"
+                    onClick={() => setEditingBudget('new')}
+                  >
+                    <Plus size={18} aria-hidden="true" />
+                    <span>إنشاء ميزانية جديدة</span>
+                  </button>
+
+                  {books.length === 0 ? (
+                    <div className="qy-cash__empty">
+                      <p className="qy-muted">لا توجد ميزانيات محفوظة بعد.</p>
+                    </div>
+                  ) : (
+                    <div className="qy-budgets__manage-list">
+                      {books.map((b) => (
+                        <div key={b.id} className="qy-budgets__manage-item">
+                          <div className="qy-budgets__manage-info">
+                            <strong>{b.name}</strong>
+                            <span className="qy-cash__sub">
+                              {fullCurrencyName(b.currency)} · {formatDay(b.period.start)} —{' '}
+                              {formatDay(b.period.end)} · {String(b.lines.length)} بنود
+                            </span>
+                          </div>
+                          <div className="qy-budgets__manage-btns">
+                            <button
+                              type="button"
+                              className="qy-budgets__mini-btn qy-budgets__mini-btn--ghost"
+                              aria-label={`تعديل ${b.name}`}
+                              onClick={() => setEditingBudget(b)}
+                            >
+                              <Pencil size={15} aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              className="qy-budgets__mini-btn qy-budgets__mini-btn--ghost"
+                              aria-label={`حذف ${b.name}`}
+                              onClick={() => deleteBudgetById(b.id)}
+                            >
+                              <Trash2 size={15} aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )
+            ) : (
+              <SavingsGoalsPanel mode={mode} defaultCurrency={viewCurrency} />
+            )}
+          </div>
+        </div>
+      ) : null}
+
+      {/* MODAL 5: "الوتيرة والتنبيهات" (Pace Analytics + Alert Threshold Preferences + Business Surplus/Deficit) */}
+      {activeSheet === 'pace' ? (
+        <div
+          className="qy-cash__sheet"
+          role="dialog"
+          aria-modal="true"
+          aria-label="الوتيرة والتنبيهات"
+          onClick={() => setActiveSheet(null)}
+        >
+          <div className="qy-cash__sheet-panel" onClick={(event) => event.stopPropagation()}>
+            <div className="qy-cash__sheet-head">
+              <h2 className="qy-cash__sheet-title">الوتيرة والتنبيهات</h2>
+              <button
+                type="button"
+                className="qy-cash__close-btn"
+                aria-label="إغلاق"
+                onClick={() => setActiveSheet(null)}
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="qy-budgets__pace-card">
+              <div className="qy-budgets__pace-row">
+                <span>نسبة الإنفاق الفعلي</span>
+                <strong className="qy-budgets__num" dir="ltr">
+                  {String(spentPercent)}%
+                </strong>
+              </div>
+              <div className="qy-budgets__pace-row">
+                <span>المنقضي من الفترة</span>
+                <strong className="qy-budgets__num" dir="ltr">
+                  {String(elapsedPct)}%
+                </strong>
+              </div>
+              <div className="qy-budgets__pace-row">
+                <span>المتاح اليوم</span>
+                <strong>
+                  <bdi className="qy-budgets__num" dir="ltr">
+                    {availableTodayDisplay}
+                  </bdi>{' '}
+                  {viewCurName}
+                </strong>
+              </div>
+              {mode === 'business' && businessIncome !== null && activeBudget !== null ? (
+                <>
+                  <div className="qy-budgets__pace-divider" />
+                  <div className="qy-budgets__pace-row">
+                    <span>الدخل المسجّل في الفترة</span>
+                    <strong>
+                      <bdi className="qy-budgets__num" dir="ltr">
+                        {formatIn(activeBudget.currency, businessIncome)}
+                      </bdi>{' '}
+                      {viewCurName}
+                    </strong>
+                  </div>
+                  <div className="qy-budgets__pace-row">
+                    <span>
+                      {subtractAmounts(businessIncome, plannedMinor) < 0
+                        ? 'العجز المتوقع'
+                        : 'الفائض المتوقع'}
+                    </span>
+                    <strong>
+                      <bdi className="qy-budgets__num" dir="ltr">
+                        {formatIn(activeBudget.currency, absAmount(subtractAmounts(businessIncome, plannedMinor)))}
+                      </bdi>{' '}
+                      {viewCurName}
+                    </strong>
+                  </div>
+                </>
+              ) : null}
+            </div>
+
+            <div className="qy-budgets__alert-settings">
+              <label className="qy-budgets__toggle-row">
+                <span>تنبيه عند الاقتراب من السقف</span>
+                <input
+                  type="checkbox"
+                  checked={alertPrefs.warnNear}
+                  onChange={(event) =>
+                    budgetAlertsStore.update((c) => ({ ...c, warnNear: event.target.checked }))
+                  }
+                />
+              </label>
+
+              {alertPrefs.warnNear ? (
+                <div className="qy-budgets__threshold-row">
+                  <span className="qy-cash__sub">نسبة التنبيه</span>
+                  <div className="qy-cash__seg" role="group" aria-label="نسبة التنبيه">
+                    {[70, 80, 90].map((pct) => (
+                      <button
+                        key={pct}
+                        type="button"
+                        aria-pressed={alertPrefs.nearPercent === pct}
+                        onClick={() => budgetAlertsStore.update((c) => ({ ...c, nearPercent: pct }))}
+                      >
+                        {String(pct)}%
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              <label className="qy-budgets__toggle-row">
+                <span>تنبيه عند تجاوز السقف (100%+)</span>
+                <input
+                  type="checkbox"
+                  checked={alertPrefs.warnOver}
+                  onChange={(event) =>
+                    budgetAlertsStore.update((c) => ({ ...c, warnOver: event.target.checked }))
+                  }
+                />
+              </label>
+
+              <label className="qy-budgets__toggle-row">
+                <span>تنبيه تسارع وتيرة الصرف</span>
+                <input
+                  type="checkbox"
+                  checked={alertPrefs.warnPace}
+                  onChange={(event) =>
+                    budgetAlertsStore.update((c) => ({ ...c, warnPace: event.target.checked }))
+                  }
+                />
+              </label>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* MODAL 6: Top Bar Notifications Sheet */}
+      {activeSheet === 'notifications' ? (
+        <div
+          className="qy-cash__sheet"
+          role="dialog"
+          aria-modal="true"
+          aria-label="تنبيهات الميزانية"
+          onClick={() => setActiveSheet(null)}
+        >
+          <div className="qy-cash__sheet-panel" onClick={(event) => event.stopPropagation()}>
+            <div className="qy-cash__sheet-head">
+              <h2 className="qy-cash__sheet-title">تنبيهات الميزانية</h2>
+              <button
+                type="button"
+                className="qy-cash__close-btn"
+                aria-label="إغلاق"
+                onClick={() => setActiveSheet(null)}
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+
+            {alerts.length === 0 ? (
+              <div className="qy-cash__empty">
+                <p className="qy-muted">الصرف على المسار — لا توجد تنبيهات حالياً.</p>
+              </div>
+            ) : (
+              <div className="qy-cash__notif-list">
+                {alerts.map((alert) => (
+                  <div key={alert.id} className="qy-budgets__alert-item">
+                    <span
+                      className={`qy-budgets__dot qy-budgets__dot--${alert.tone}`}
+                      aria-hidden="true"
+                    />
+                    <span>{alert.text}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Receipt Preview Lightbox */}
+      {viewingReceipt !== null ? (
+        <div
+          className="qy-cash__sheet"
+          role="dialog"
+          aria-modal="true"
+          aria-label="معاينة الإيصال"
+          onClick={() => setViewingReceipt(null)}
+        >
+          <div className="qy-cash__sheet-panel" onClick={(event) => event.stopPropagation()}>
+            <div className="qy-cash__sheet-head">
+              <h2 className="qy-cash__sheet-title">صورة الفاتورة</h2>
+              <button
+                type="button"
+                className="qy-cash__close-btn"
+                aria-label="إغلاق"
+                onClick={() => setViewingReceipt(null)}
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+            <img src={viewingReceipt} alt="صورة الإيصال" className="qy-receipt-preview" />
+          </div>
+        </div>
+      ) : null}
+    </section>
   );
 }
 
 function BudgetEditor({
   budget,
   categories,
+  mode,
+  defaultCurrency,
   onCancel,
   onSaved,
 }: {
   readonly budget: Budget | null;
   readonly categories: readonly string[];
+  readonly mode: Mode;
+  readonly defaultCurrency: string;
   readonly onCancel: () => void;
   readonly onSaved: (budget: Budget) => void;
 }) {
   const [name, setName] = useState(budget?.name ?? '');
-  const [currency, setCurrency] = useState(budget?.currency ?? CURRENCIES[0]?.code ?? 'YER');
+  const [currency, setCurrency] = useState(budget?.currency ?? defaultCurrency);
   const [month, setMonth] = useState((budget?.period.start ?? todayIso()).slice(0, 7));
   const [drafts, setDrafts] = useState<readonly DraftLine[]>(() =>
     budget === null
@@ -502,6 +1334,13 @@ function BudgetEditor({
   const [refusal, setRefusal] = useState<BudgetRefusal | null>(null);
 
   const period = month.length === 7 ? monthPeriod(month + '-01') : null;
+  const template = BUDGET_TEMPLATES[mode];
+
+  const applyTemplate = (): void => {
+    if (name.trim() === '') setName(template.name);
+    setDrafts(template.categories.map((cat) => newDraft(cat, '', '')));
+    setRefusal(null);
+  };
 
   const update = (key: string, patch: Partial<DraftLine>): void => {
     setDrafts((current) => current.map((draft) => (draft.key === key ? { ...draft, ...patch } : draft)));
@@ -520,7 +1359,7 @@ function BudgetEditor({
       lines: drafts.map((draft) => ({
         category: draft.category,
         amountText: draft.amountText,
-        responsible: draft.responsible,
+        responsible: mode === 'business' ? draft.responsible : '',
       })),
     };
     const result = saveBudget(input, budget?.id ?? null);
@@ -534,89 +1373,101 @@ function BudgetEditor({
 
   return (
     <form
-      className="qy-card qy-budgets__card"
+      className="qy-cash__form"
       data-testid="budget-form"
       onSubmit={(event) => {
         event.preventDefault();
         submit();
       }}
     >
-      <h3>{budget === null ? S.add : S.edit}</h3>
+      <div className="qy-budgets__sheet-bar">
+        <strong className="qy-cash__section-title">{budget === null ? S.add : S.edit}</strong>
+        {budget === null ? (
+          <button
+            type="button"
+            className="qy-budgets__mini-btn qy-budgets__mini-btn--purple"
+            data-testid="budget-apply-template"
+            onClick={applyTemplate}
+          >
+            <Sparkles size={14} aria-hidden="true" />
+            <span>{mode === 'personal' ? 'قالب البيت' : 'قالب المتجر'}</span>
+          </button>
+        ) : null}
+      </div>
 
-      <div className="qy-budgets__grid">
-        <label className="qy-budgets__field">
-          <span className="qy-label">{S.name}</span>
-          <input value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" />
-        </label>
+      <label className="qy-cash__field">
+        <span>{S.name}</span>
+        <input
+          value={name}
+          placeholder={mode === 'business' ? 'مثال: ميزانية تشغيلية، رواتب، مشتريات' : 'مثال: ميزانية الشهر'}
+          onChange={(event) => setName(event.target.value)}
+          autoComplete="off"
+        />
+      </label>
 
-        <label className="qy-budgets__field">
-          <span className="qy-label">{S.currency}</span>
+      <div className="qy-cash__grid">
+        <label className="qy-cash__field">
+          <span>{S.currency}</span>
           <select value={currency} onChange={(event) => setCurrency(event.target.value)}>
             {CURRENCIES.map((row) => (
               <option key={row.code} value={row.code}>
-                {row.nameAr} ({row.short})
+                {row.nameAr}
               </option>
             ))}
           </select>
         </label>
 
-        <label className="qy-budgets__field">
-          <span className="qy-label">{S.month}</span>
+        <label className="qy-cash__field">
+          <span>{S.month}</span>
           <input type="month" value={month} onChange={(event) => setMonth(event.target.value)} />
         </label>
       </div>
 
-      {period === null ? null : (
-        <p className="qy-caption">
-          {S.from} <Day iso={period.start} /> {S.to} <Day iso={period.end} />
-        </p>
-      )}
-
-      <h4>{S.lines}</h4>
-      <p className="qy-caption">{S.lineHint}</p>
-
-      {drafts.map((draft) => (
-        <div key={draft.key} className="qy-budgets__draft">
-          <label className="qy-budgets__field">
-            <span className="qy-label">{S.lineCategory}</span>
-            <input
-              value={draft.category}
-              list="qy-budget-categories"
-              onChange={(event) => update(draft.key, { category: event.target.value })}
-              autoComplete="off"
-            />
-            <span className="qy-caption">{S.categoryHint}</span>
-          </label>
-          <label className="qy-budgets__field">
-            <span className="qy-label">{S.lineAmount}</span>
-            <input
-              value={draft.amountText}
-              inputMode="decimal"
-              onChange={(event) => update(draft.key, { amountText: event.target.value })}
-              autoComplete="off"
-              placeholder="0"
-            />
-          </label>
-          <label className="qy-budgets__field">
-            <span className="qy-label">{S.lineResponsible}</span>
-            <input
-              value={draft.responsible}
-              onChange={(event) => update(draft.key, { responsible: event.target.value })}
-              autoComplete="off"
-            />
-          </label>
-          <div className="qy-budgets__actions">
-            <button
-              type="button"
-              className="qy-btn qy-btn--tonal"
-              disabled={drafts.length === 1}
-              onClick={() => setDrafts((current) => current.filter((row) => row.key !== draft.key))}
-            >
-              {S.removeLine}
-            </button>
+      <div className="qy-budgets__drafts">
+        {drafts.map((draft) => (
+          <div key={draft.key} className="qy-budgets__draft-card">
+            <div className="qy-cash__grid">
+              <label className="qy-cash__field">
+                <span>{S.lineCategory}</span>
+                <input
+                  value={draft.category}
+                  list="qy-budget-categories"
+                  onChange={(event) => update(draft.key, { category: event.target.value })}
+                  autoComplete="off"
+                />
+              </label>
+              <label className="qy-cash__field">
+                <span>{S.lineAmount}</span>
+                <AmountInput
+                  value={draft.amountText}
+                  placeholder="0"
+                  onValueChange={(next) => update(draft.key, { amountText: next })}
+                />
+              </label>
+            </div>
+            {mode === 'business' ? (
+              <label className="qy-cash__field">
+                <span>{S.lineResponsible}</span>
+                <input
+                  value={draft.responsible}
+                  onChange={(event) => update(draft.key, { responsible: event.target.value })}
+                  autoComplete="off"
+                />
+              </label>
+            ) : null}
+            {drafts.length > 1 ? (
+              <button
+                type="button"
+                className="qy-budgets__mini-btn qy-budgets__mini-btn--ghost"
+                onClick={() => setDrafts((current) => current.filter((row) => row.key !== draft.key))}
+              >
+                <Trash2 size={14} aria-hidden="true" />
+                <span>{S.removeLine}</span>
+              </button>
+            ) : null}
           </div>
-        </div>
-      ))}
+        ))}
+      </div>
 
       <datalist id="qy-budget-categories">
         {categories.map((category) => (
@@ -624,30 +1475,204 @@ function BudgetEditor({
         ))}
       </datalist>
 
-      <div className="qy-budgets__actions">
-        <button
-          type="button"
-          className="qy-btn qy-btn--tonal"
-          onClick={() => setDrafts((current) => [...current, newDraft()])}
-        >
-          {S.addLine}
-        </button>
-      </div>
+      <button
+        type="button"
+        className="qy-budgets__mini-btn qy-budgets__mini-btn--ghost"
+        onClick={() => setDrafts((current) => [...current, newDraft()])}
+      >
+        <Plus size={15} aria-hidden="true" />
+        <span>{S.addLine}</span>
+      </button>
 
       {refusal === null ? null : (
-        <p className="qy-budgets__refusal" role="alert" data-testid="refusal">
+        <p className="qy-cash__error" role="alert" data-testid="refusal">
           {REFUSALS[refusal]}
         </p>
       )}
 
-      <div className="qy-budgets__actions">
-        <button type="submit" className="qy-btn qy-btn--primary">
+      <div className="qy-budgets__quick-actions">
+        <button type="submit" className="qy-budgets__action-btn qy-budgets__action-btn--primary">
           {S.save}
         </button>
-        <button type="button" className="qy-btn qy-btn--tonal" onClick={onCancel}>
+        <button
+          type="button"
+          className="qy-budgets__action-btn qy-budgets__action-btn--expense"
+          onClick={onCancel}
+        >
           {S.cancel}
         </button>
       </div>
     </form>
+  );
+}
+
+function SavingsGoalsPanel({ mode, defaultCurrency }: { readonly mode: Mode; readonly defaultCurrency: string }) {
+  const goals = useStored(goalsStore);
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState('');
+  const [currency, setCurrency] = useState(defaultCurrency);
+  const [targetText, setTargetText] = useState('');
+  const [initialText, setInitialText] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [contributingId, setContributingId] = useState<string | null>(null);
+  const [contribText, setContribText] = useState('');
+  const [contribError, setContribError] = useState<string | null>(null);
+
+  const submitGoal = (): void => {
+    const res = addSavingsGoal({ name, currency, targetText, initialText, targetDate: '' });
+    if (!res.ok) {
+      setError(GOAL_REFUSALS[res.code]);
+      return;
+    }
+    setName('');
+    setTargetText('');
+    setInitialText('');
+    setError(null);
+    setAdding(false);
+  };
+
+  const submitContribution = (goal: SavingsGoal): void => {
+    const res = contributeSavingsGoal(goal.id, contribText);
+    if (!res.ok) {
+      setContribError(GOAL_REFUSALS[res.code]);
+      return;
+    }
+    setContribText('');
+    setContribError(null);
+    setContributingId(null);
+  };
+
+  return (
+    <div className="qy-stack" data-testid="savings-goals">
+      <div className="qy-budgets__sheet-bar">
+        <span className="qy-inline">
+          <Target size={17} color="#6D28D9" aria-hidden="true" />
+          <strong>{mode === 'personal' ? 'أهداف الادخار' : 'أهداف الاحتياطي'}</strong>
+        </span>
+        <button
+          type="button"
+          className="qy-budgets__mini-btn qy-budgets__mini-btn--purple"
+          onClick={() => {
+            setAdding((v) => !v);
+            setError(null);
+          }}
+        >
+          <Plus size={15} aria-hidden="true" />
+          <span>{adding ? S.cancel : 'هدف جديد'}</span>
+        </button>
+      </div>
+
+      {adding ? (
+        <form
+          className="qy-cash__form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submitGoal();
+          }}
+        >
+          <label className="qy-cash__field">
+            <span>اسم الهدف</span>
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={mode === 'personal' ? 'صندوق طوارئ، سفر...' : 'احتياطي بضاعة، توسّع...'}
+              maxLength={60}
+            />
+          </label>
+          <div className="qy-cash__grid">
+            <label className="qy-cash__field">
+              <span>المستهدف</span>
+              <AmountInput value={targetText} onValueChange={setTargetText} placeholder="0" />
+            </label>
+            <label className="qy-cash__field">
+              <span>العملة</span>
+              <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
+                {CURRENCIES.map((row) => (
+                  <option key={row.code} value={row.code}>
+                    {row.nameAr}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {error !== null ? <p className="qy-cash__error">{error}</p> : null}
+          <button type="submit" className="qy-budgets__action-btn qy-budgets__action-btn--primary">
+            حفظ الهدف
+          </button>
+        </form>
+      ) : null}
+
+      {goals.length === 0 ? (
+        <div className="qy-cash__empty">
+          <p className="qy-muted">لا توجد أهداف محفوظة بعد.</p>
+        </div>
+      ) : (
+        <div className="qy-budgets__lines-list">
+          {goals.map((goal) => {
+            const pct = goalPercent(goal);
+            const rem = goalRemaining(goal);
+            return (
+              <div key={goal.id} className="qy-budgets__line-card">
+                <div className="qy-budgets__line-top">
+                  <strong>{goal.name}</strong>
+                  <span className="qy-budgets__line-state qy-budgets__line-state--ok">
+                    {rem === 0 ? 'مكتمل' : `${String(pct)}%`}
+                  </span>
+                </div>
+                <div className="qy-budgets__line-bar">
+                  <span className="qy-budgets__line-bar-fill qy-budgets__line-bar-fill--ok" style={{ inlineSize: `${String(pct)}%` }} />
+                </div>
+                <div className="qy-budgets__line-foot">
+                  <span className="qy-cash__sub">
+                    {formatIn(goal.currency, goal.savedMinor)} / {formatIn(goal.currency, goal.targetMinor)}{' '}
+                    {fullCurrencyName(goal.currency)}
+                  </span>
+                  <div className="qy-budgets__manage-btns">
+                    {rem > 0 ? (
+                      <button
+                        type="button"
+                        className="qy-budgets__mini-btn qy-budgets__mini-btn--purple"
+                        onClick={() => setContributingId(goal.id)}
+                      >
+                        + مبلغ
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="qy-budgets__mini-btn qy-budgets__mini-btn--ghost"
+                      aria-label="حذف الهدف"
+                      onClick={() => deleteSavingsGoal(goal.id)}
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+                {contributingId === goal.id ? (
+                  <form
+                    className="qy-budgets__sheet-bar"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      submitContribution(goal);
+                    }}
+                  >
+                    <AmountInput
+                      className="qy-cash__search-input"
+                      style={{ paddingInlineStart: 12 }}
+                      value={contribText}
+                      placeholder="المبلغ المضاف"
+                      onValueChange={setContribText}
+                    />
+                    <button type="submit" className="qy-budgets__mini-btn qy-budgets__mini-btn--purple">
+                      إضافة
+                    </button>
+                    {contribError !== null ? <p className="qy-cash__error">{contribError}</p> : null}
+                  </form>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }

@@ -132,16 +132,81 @@ const defaultBackend: StorageBackend = {
   keys: () => Array.from(new Set([...localKeys(), ...(fallbackBackend.keys?.() ?? [])])),
 };
 
+export const DEFAULT_BOOK_ID = 'default';
+const BOOK_ID_PATTERN = /^[a-z0-9]{1,24}$/;
+const DEVICE_KEY_PREFIXES = ['qy.prefs.', 'qy.backup.', 'qy.books.'] as const;
+const ACTIVE_BOOK_KEY = 'qy.books.active';
+
+/** True for keys that belong to a single book rather than to the whole device. */
+export function isBookScopedKey(key: string): boolean {
+  if (!key.startsWith('qy.')) return false;
+  if (key.startsWith('qy.b.')) return false;
+  return !DEVICE_KEY_PREFIXES.some((prefix) => key.startsWith(prefix));
+}
+
+/** Maps a canonical store key to the physical key for a given book. The default book keeps exact legacy keys. */
+export function storageKeyForBook(bookId: string, canonicalKey: string): string {
+  if (bookId === DEFAULT_BOOK_ID || !isBookScopedKey(canonicalKey)) return canonicalKey;
+  return 'qy.b.' + bookId + '.' + canonicalKey.slice(3);
+}
+
+/** Maps a physical key back to its canonical store key if it belongs to `bookId`, else null. */
+export function canonicalKeyForBook(bookId: string, physicalKey: string): string | null {
+  if (bookId === DEFAULT_BOOK_ID) {
+    if (physicalKey.startsWith('qy.b.')) return null;
+    return physicalKey;
+  }
+  if (!physicalKey.startsWith('qy.b.')) {
+    return isBookScopedKey(physicalKey) ? null : physicalKey;
+  }
+  const prefix = 'qy.b.' + bookId + '.';
+  if (!physicalKey.startsWith(prefix)) return null;
+  return 'qy.' + physicalKey.slice(prefix.length);
+}
+
+function readStoredBookId(backend: StorageBackend): string {
+  const raw = backend.getItem(ACTIVE_BOOK_KEY);
+  if (raw !== null && BOOK_ID_PATTERN.test(raw)) return raw;
+  return DEFAULT_BOOK_ID;
+}
+
 /**
  * Where the stores actually keep their bytes. Every store is created when its feature module is first imported,
  * which is before the phone's database has been opened (opening it is asynchronous), so a store must not
  * capture a backend: it asks this one at each read and write, and the launch swaps what it points at once.
  */
 let activeBackend: StorageBackend = defaultBackend;
+let currentBookId: string = readStoredBookId(defaultBackend);
+const storeRefreshers = new Set<() => void>();
+
+/** Returns the ID of the currently open book ('default' for the primary book). */
+export function activeBookId(): string {
+  return currentBookId;
+}
+
+/** Switches the active book and refreshes every book-scoped store in place without reloading the page. */
+export function setActiveBookId(nextBookId: string): void {
+  if (!BOOK_ID_PATTERN.test(nextBookId)) {
+    throw new TypeError('invalid book id: ' + nextBookId);
+  }
+  const changed = nextBookId !== currentBookId;
+  currentBookId = nextBookId;
+  activeBackend.setItem(ACTIVE_BOOK_KEY, nextBookId);
+  if (changed) {
+    for (const refresh of storeRefreshers) refresh();
+  }
+}
+
+/** Refreshes all stores from the active backend (useful after a full book restore). */
+export function refreshAllStores(): void {
+  for (const refresh of storeRefreshers) refresh();
+}
 
 /** Called once by src/lib/sqlite when the launch has decided where the book lives. */
 export function setStorageBackend(backend: StorageBackend): void {
   activeBackend = backend;
+  currentBookId = readStoredBookId(backend);
+  for (const refresh of storeRefreshers) refresh();
 }
 
 export function activeStorageBackend(): StorageBackend {
@@ -149,20 +214,27 @@ export function activeStorageBackend(): StorageBackend {
 }
 
 const lateBackend: StorageBackend = {
-  getItem: (key) => activeBackend.getItem(key),
+  getItem: (key) => activeBackend.getItem(storageKeyForBook(currentBookId, key)),
   setItem: (key, value) => {
-    activeBackend.setItem(key, value);
+    activeBackend.setItem(storageKeyForBook(currentBookId, key), value);
   },
   removeItem: (key) => {
-    activeBackend.removeItem(key);
+    activeBackend.removeItem(storageKeyForBook(currentBookId, key));
   },
-  keys: () => activeBackend.keys?.() ?? [],
+  keys: () => {
+    const rawKeys = activeBackend.keys?.() ?? [];
+    const out: string[] = [];
+    for (const physical of rawKeys) {
+      const canonical = canonicalKeyForBook(currentBookId, physical);
+      if (canonical !== null) out.push(canonical);
+    }
+    return out;
+  },
 };
 
 /**
- * The whole book as one thing: every key the active backend holds, read and written as the raw envelope strings
- * the stores keep. Backup and restore need to walk every store without importing one, so they need this and not
- * the browser's localStorage.
+ * The whole active book as one thing: every key the active book holds, read and written as canonical keys
+ * so backup and restore work cleanly on whichever book is open without touching sibling books.
  */
 export interface BookStorageView {
   keys(): readonly string[];
@@ -175,13 +247,13 @@ export interface BookStorageView {
 
 export function bookStorage(): BookStorageView {
   return {
-    keys: () => activeBackend.keys?.() ?? [],
-    getItem: (key) => activeBackend.getItem(key),
+    keys: () => lateBackend.keys?.() ?? [],
+    getItem: (key) => lateBackend.getItem(key),
     setItem: (key, value) => {
-      activeBackend.setItem(key, value);
+      lateBackend.setItem(key, value);
     },
     removeItem: (key) => {
-      activeBackend.removeItem(key);
+      lateBackend.removeItem(key);
     },
     flush: async () => {
       const flush = (activeBackend as { flush?: () => Promise<void> }).flush;
@@ -287,9 +359,18 @@ export function defineStore<T>(
     },
   };
 
+  if (backend === lateBackend) {
+    storeRefreshers.add(() => {
+      cached = undefined;
+      cachedRaw = null;
+      notify(store.get());
+    });
+  }
+
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     globalThis.window.addEventListener('storage', (event) => {
-      if (event.key !== key) return;
+      const expected = storageKeyForBook(currentBookId, key);
+      if (event.key !== key && event.key !== expected) return;
       cached = undefined;
       cachedRaw = null;
       notify(store.get());

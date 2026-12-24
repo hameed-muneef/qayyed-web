@@ -8,7 +8,8 @@
  * The ledger is append-only: a mistake is cancelled by a reversal row, never edited or deleted.
  */
 
-import { compareAmounts, subtractAmounts, type Minor } from '../../domain/money';
+import { compareAmounts, formatIn, subtractAmounts, type Minor } from '../../domain/money';
+import { recordAuditEvent } from '../../lib/auditLog';
 import { todayIso } from '../../lib/dates';
 import { newId } from '../../lib/ids';
 import type { Allocation, LedgerEntry, Party, Side } from '../../domain/types';
@@ -144,6 +145,26 @@ export async function addEntry(input: EntryInput, today: string = todayIso()): P
   entriesStore.set([...entries, entry]);
   countersStore.set({ ...counters, entry: nextCounter });
   commitLog(log);
+  const partyName = parties.find((p) => p.id === entry.partyId)?.name ?? '';
+  recordAuditEvent({
+    area: 'debts',
+    action: 'CREATE',
+    entityId: entry.id,
+    summary:
+      (entry.type === 'PAYMENT' ? 'تسجيل سداد' : 'إضافة دين') +
+      (partyName ? ' (' + partyName + ')' : '') +
+      ': ' +
+      formatIn(entry.currency, entry.amountMinor) +
+      ' ' +
+      entry.currency,
+    after: JSON.stringify({
+      reference: entry.reference,
+      type: entry.type,
+      side: entry.side,
+      amountMinor: entry.amountMinor,
+      currency: entry.currency,
+    }),
+  });
   return accept(entry);
 }
 
@@ -260,6 +281,29 @@ export async function reverseEntry(entryId: string, reason: string): Promise<Out
     );
   }
   commitLog(log);
+  recordAuditEvent({
+    area: 'debts',
+    action: 'CANCEL',
+    entityId: valid.value.id,
+    summary:
+      'إلغاء قيد ' +
+      valid.value.reference +
+      ' (' +
+      formatIn(valid.value.currency, valid.value.amountMinor) +
+      ' ' +
+      valid.value.currency +
+      ')',
+    before: JSON.stringify({
+      reference: valid.value.reference,
+      type: valid.value.type,
+      amountMinor: valid.value.amountMinor,
+      currency: valid.value.currency,
+    }),
+    after: JSON.stringify({
+      reversalReference: reversal.reference,
+      reason: reason.trim() || null,
+    }),
+  });
   return accept(reversal);
 }
 

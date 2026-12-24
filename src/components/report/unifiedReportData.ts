@@ -1,0 +1,991 @@
+/**
+ * Unified Report Data Engine ("نظام تصدير التقارير وكشوفات الحساب الموحد").
+ *
+ * Single Source of Truth:
+ *  - Every amount is computed from real stored books (`cashItems`, `entries`, `openDebts`, `budgets`, `closings`)
+ *    strictly using integer `Minor` arithmetic (`src/domain/money.ts`).
+ *  - Multi-currency reports keep each currency in its own independent `UnifiedCurrencySection` — currencies
+ *    are NEVER added together.
+ *  - Adapts automatically to `business` vs `personal` mode (beneficiary metadata & stamp visibility).
+ */
+
+import { addAmounts, formatIn, minor, subtractAmounts, type Minor } from '../../domain/money';
+import type { Budget, CashItem, LedgerEntry, Mode, Party } from '../../domain/types';
+import { budgetProgress, type SpendingRow } from '../../features/budgets/rules';
+import type { DailyClosing } from '../../features/cashbook/closing';
+import { liquidityFor, type InternalTransfer } from '../../features/cashbook/extras';
+import { fullCurrencyName } from '../../features/cashbook/flags';
+import { totalsFor } from '../../features/cashbook/selectors';
+import type { OpenDebt } from '../../features/debts/selectors';
+import { agingBucketsForCurrency } from '../../features/home/dashboardHelpers';
+import { csvCell } from './files';
+
+export type UnifiedReportKind =
+  | 'statement'
+  | 'cashbook'
+  | 'budget'
+  | 'aging'
+  | 'closing'
+  | 'comprehensive'
+  | 'executive'
+  | 'debts_intelligence'
+  | 'closure_intelligence';
+
+export type ExportPeriodPreset = 'today' | 'week' | 'month' | 'custom';
+export type ExportFileFormat = 'pdf' | 'csv';
+export type IndicatorTone = 'ok' | 'warn' | 'orange' | 'danger';
+
+export interface UnifiedExportOptions {
+  readonly showSignature: boolean;
+  readonly showStamp: boolean;
+  readonly showQr: boolean;
+}
+
+export interface PeriodRange {
+  readonly start: string;
+  readonly end: string;
+  readonly label: string;
+}
+
+export interface BeneficiaryInfo {
+  readonly mode: Mode;
+  readonly heading: string;
+  readonly entityName: string;
+  readonly ownerName: string;
+  readonly activity: string;
+  readonly phone: string;
+  readonly registry: string;
+  readonly accountTypeLabel: string;
+  readonly statusLabel: string;
+}
+
+export interface ExecutiveKpiCard {
+  readonly id: 'balance' | 'income' | 'expense' | 'netflow';
+  readonly label: string;
+  readonly amountText: string;
+  readonly currencyName: string;
+  readonly sign: 'plus' | 'minus' | 'neutral';
+  readonly badge?: { readonly label: string; readonly tone: IndicatorTone };
+}
+
+export interface BudgetTableRow {
+  readonly category: string;
+  readonly budgetedMinor: Minor;
+  readonly spentMinor: Minor;
+  readonly remainingMinor: Minor;
+  readonly budgetedText: string;
+  readonly spentText: string;
+  readonly remainingText: string;
+  readonly percentText: string;
+  readonly statusLabel: string;
+  readonly statusTone: IndicatorTone;
+}
+
+export interface BudgetSectionData {
+  readonly budgetName: string | null;
+  readonly periodLabel: string | null;
+  readonly rows: readonly BudgetTableRow[];
+  readonly totalBudgetedText: string;
+  readonly totalSpentText: string;
+  readonly totalRemainingText: string;
+  readonly totalPercentText: string;
+  readonly totalStatusLabel: string;
+  readonly totalStatusTone: IndicatorTone;
+}
+
+export interface AgingSegmentData {
+  readonly id: 'd0' | 'd30' | 'd60' | 'd90';
+  readonly label: string;
+  readonly tag: string;
+  readonly totalMinor: Minor;
+  readonly totalText: string;
+  readonly tone: IndicatorTone;
+  readonly partyCount: number;
+}
+
+export interface AgingPartyRow {
+  readonly bucketLabel: string;
+  readonly partyName: string;
+  readonly phone: string;
+  readonly debtCount: number;
+  readonly remainingText: string;
+  readonly tone: IndicatorTone;
+}
+
+export interface AgingSectionData {
+  readonly segments: readonly AgingSegmentData[];
+  readonly receivableTotalText: string;
+  readonly receivableCount: number;
+  readonly payableTotalText: string;
+  readonly payableCount: number;
+  readonly receivableUnitLabel: string;
+  readonly payableUnitLabel: string;
+  readonly partyRows: readonly AgingPartyRow[];
+}
+
+export interface MovementTableRow {
+  readonly dateIso: string;
+  readonly refCode: string;
+  readonly description: string;
+  readonly accountOrCategory: string;
+  readonly amountText: string;
+  readonly sign: 'plus' | 'minus' | 'neutral';
+  readonly runningBalanceText: string;
+  readonly cancelled: boolean;
+}
+
+export interface ClosingTableRow {
+  readonly dateIso: string;
+  readonly expectedText: string;
+  readonly countedText: string;
+  readonly differenceText: string;
+  readonly statusLabel: string;
+  readonly statusTone: IndicatorTone;
+  readonly note: string;
+}
+
+export interface UnifiedCurrencySection {
+  readonly currency: string;
+  readonly currencyName: string;
+  readonly currencyHeaderLabel: string;
+  readonly kpis: readonly ExecutiveKpiCard[];
+  readonly cashDrawerText: string;
+  readonly cashBankText: string;
+  readonly budgetSection: BudgetSectionData | null;
+  readonly agingSection: AgingSectionData | null;
+  readonly movementsHeading: string;
+  readonly movements: readonly MovementTableRow[];
+  readonly closingRows: readonly ClosingTableRow[] | null;
+}
+
+export interface UnifiedReportDocument {
+  readonly reportNumber: string;
+  readonly kind: UnifiedReportKind;
+  readonly title: string;
+  readonly subtitle: string;
+  readonly issueDateIso: string;
+  readonly issueDateArabic: string;
+  readonly periodStart: string;
+  readonly periodEnd: string;
+  readonly periodArabic: string;
+  readonly mode: Mode;
+  readonly beneficiary: BeneficiaryInfo;
+  readonly options: UnifiedExportOptions;
+  readonly qrPayload: string;
+  readonly primaryCurrencyLabel: string;
+  readonly sections: readonly UnifiedCurrencySection[];
+  readonly fileStem: string;
+}
+
+export interface BuildUnifiedReportInput {
+  readonly kind: UnifiedReportKind;
+  readonly currencies: readonly string[];
+  readonly period: PeriodRange;
+  readonly today: string;
+  readonly mode: Mode;
+  readonly shopName: string;
+  readonly ownerName: string;
+  readonly activity: string;
+  readonly phone: string;
+  readonly registry: string;
+  readonly partyId: string;
+  readonly nearPercent: number;
+  readonly options: UnifiedExportOptions;
+  readonly parties: readonly Party[];
+  readonly entries: readonly LedgerEntry[];
+  readonly openDebts: readonly OpenDebt[];
+  readonly cashItems: readonly CashItem[];
+  readonly transfers: readonly InternalTransfer[];
+  readonly budgets: readonly Budget[];
+  readonly closings: readonly DailyClosing[];
+}
+
+const MONTHS_AR = [
+  'يناير',
+  'فبراير',
+  'مارس',
+  'أبريل',
+  'مايو',
+  'يونيو',
+  'يوليو',
+  'أغسطس',
+  'سبتمبر',
+  'أكتوبر',
+  'نوفمبر',
+  'ديسمبر',
+] as const;
+
+export function formatArabicDate(iso: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (match === null) return iso;
+  const year = match[1] ?? '';
+  const monthIdx = Number(match[2]) - 1;
+  const day = match[3] ?? '';
+  const monthName = MONTHS_AR[monthIdx] ?? match[2] ?? '';
+  return `${day} ${monthName} ${year}`;
+}
+
+export function formatArabicPeriod(start: string, end: string): string {
+  if (start === end) return formatArabicDate(start);
+  const m1 = /^(\d{4})-(\d{2})-(\d{2})$/.exec(start);
+  const m2 = /^(\d{4})-(\d{2})-(\d{2})$/.exec(end);
+  if (m1 !== null && m2 !== null && m1[1] === m2[1] && m1[2] === m2[2]) {
+    const monthName = MONTHS_AR[Number(m2[2]) - 1] ?? m2[2] ?? '';
+    return `${m1[3]} - ${m2[3]} ${monthName} ${m2[1]}`;
+  }
+  return `${formatArabicDate(start)} — ${formatArabicDate(end)}`;
+}
+
+function shiftDays(iso: string, delta: number): string {
+  const dt = new Date(iso + 'T00:00:00Z');
+  if (Number.isNaN(dt.getTime())) return iso;
+  dt.setUTCDate(dt.getUTCDate() + delta);
+  return dt.toISOString().slice(0, 10);
+}
+
+export function resolveExportPeriod(
+  preset: ExportPeriodPreset,
+  today: string,
+  customStart: string,
+  customEnd: string,
+): PeriodRange {
+  if (preset === 'today') {
+    return { start: today, end: today, label: formatArabicDate(today) };
+  }
+  if (preset === 'week') {
+    const start = shiftDays(today, -6);
+    return { start, end: today, label: formatArabicPeriod(start, today) };
+  }
+  if (preset === 'month') {
+    const start = today.slice(0, 8) + '01';
+    return { start, end: today, label: formatArabicPeriod(start, today) };
+  }
+  const s = customStart !== '' ? customStart : today.slice(0, 8) + '01';
+  const e = customEnd !== '' ? customEnd : today;
+  const start = s <= e ? s : e;
+  const end = s <= e ? e : s;
+  return { start, end, label: formatArabicPeriod(start, end) };
+}
+
+/** Deterministic report serial number: `#QYD-YYYY-XXXX`. */
+export function generateReportNumber(seed: string, today: string): string {
+  const year = /^\d{4}/.test(today) ? today.slice(0, 4) : '2026';
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const num = 1000 + (Math.abs(hash) % 9000);
+  return `#QYD-${year}-${String(num)}`;
+}
+
+function reportTitleAndSubtitle(
+  kind: UnifiedReportKind,
+  selectedParty: Party | null,
+): { readonly title: string; readonly subtitle: string } {
+  switch (kind) {
+    case 'comprehensive':
+      return {
+        title: 'التقرير المالي الموحد وكشف الحساب الشامل',
+        subtitle: 'ملخص الصندوق • الميزانية الشهرية • أعمار الديون • كشف الحركات',
+      };
+    case 'statement':
+      return {
+        title: selectedParty !== null ? `كشف حساب — ${selectedParty.name}` : 'كشف الحساب التفصيلي للذمم والديون',
+        subtitle: 'ملخص الذمم • أعمار الديون • كشف الحركات والرصيد التراكمي',
+      };
+    case 'cashbook':
+      return {
+        title: 'تقرير الصندوق والتدفقات النقدية',
+        subtitle: 'ملخص السيولة (نقداً وبنك) • الدخل والمصروف • سجل الحركات',
+      };
+    case 'budget':
+      return {
+        title: 'تقرير الميزانية ومراجعة بنود الإنفاق',
+        subtitle: 'المخطط مقابل المصروف فعلياً • المتبقي • نسب الإنجاز والحالة',
+      };
+    case 'aging':
+      return {
+        title: 'تقرير تحليل أعمار الديون والذمم المستحقة',
+        subtitle: 'التوزيع الزمني (0–30 / 31–60 / 61–90 / +90 يوم) • المستحقات والالتزامات',
+      };
+    case 'closing':
+      return {
+        title: 'تقرير الجرد والإغلاق اليومي للصندوق',
+        subtitle: 'المتوقع مقابل المعدود • الفروقات • حالة المطابقة اليومية',
+      };
+    case 'executive':
+      return {
+        title: 'التقرير التحليلي الذكي',
+        subtitle: 'ملخص تنفيذي شامل • اتجاه الدخل والمصروف • قراءة ذكية محلية',
+      };
+    case 'debts_intelligence':
+      return {
+        title: 'تقرير الديون وأعمار الديون التحليلي',
+        subtitle: 'تحليل التحصيل • أعمار الذمم • قائمة المتابعة وسقوف الائتمان',
+      };
+    case 'closure_intelligence':
+      return {
+        title: 'تقرير الجرد والإغلاق التحليلي',
+        subtitle: 'مطابقة الدرج • توزيع السيولة • مقارنة الإغلاقات وسجل الفروقات',
+      };
+  }
+}
+
+function formatSignedAmount(currency: string, amountMinor: Minor, sign: 'plus' | 'minus' | 'neutral'): string {
+  const raw = amountMinor < 0 ? minor(-amountMinor) : amountMinor;
+  const formatted = formatIn(currency, raw);
+  if (sign === 'plus') return `+${formatted}`;
+  if (sign === 'minus') return `-${formatted}`;
+  return formatted;
+}
+
+function buildCurrencySection(
+  currency: string,
+  input: BuildUnifiedReportInput,
+  selectedParty: Party | null,
+  partyById: ReadonlyMap<string, Party>,
+): UnifiedCurrencySection {
+  const curName = fullCurrencyName(currency);
+  const currencyHeaderLabel = `${curName} (${currency})`;
+
+  // 1. Cashbook calculations (all-time actual balance + period cash flow)
+  const allCurrencyCash = input.cashItems.filter((item) => item.currency === currency);
+  const periodCash = allCurrencyCash.filter(
+    (item) => item.dateIso >= input.period.start && item.dateIso <= input.period.end,
+  );
+  const allCashTotals = totalsFor(allCurrencyCash, currency);
+  const periodTotals = totalsFor(periodCash, currency);
+  const liq = liquidityFor(allCurrencyCash, currency, input.transfers);
+
+  // 2. Open debts & aging for this currency
+  const agingBuckets = agingBucketsForCurrency(input.openDebts, input.parties, currency, input.today);
+  const overdueInCurrency = input.openDebts.filter((row) => row.entry.currency === currency && row.overdue);
+
+  let receivableMinor = minor(0);
+  let payableMinor = minor(0);
+  const receivableParties = new Set<string>();
+  const payableParties = new Set<string>();
+  for (const row of input.openDebts) {
+    if (row.entry.currency !== currency) continue;
+    if (row.entry.side === 'RECEIVABLE') {
+      receivableMinor = addAmounts(receivableMinor, row.remaining);
+      receivableParties.add(row.entry.partyId);
+    } else {
+      payableMinor = addAmounts(payableMinor, row.remaining);
+      payableParties.add(row.entry.partyId);
+    }
+  }
+
+  // 3. Budget summary & table for this currency
+  const matchingBudget =
+    input.budgets.find(
+      (b) =>
+        b.currency === currency && b.period.start <= input.period.end && b.period.end >= input.period.start,
+    ) ??
+    input.budgets.find((b) => b.currency === currency) ??
+    null;
+
+  let budgetSection: BudgetSectionData | null = null;
+  let budgetStatusTone: IndicatorTone = 'ok';
+  let budgetStatusLabel = 'مستقر ومطابق';
+
+  if (matchingBudget !== null) {
+    const spendingRows: readonly SpendingRow[] = input.cashItems
+      .filter(
+        (item) =>
+          !item.cancelled &&
+          item.kind === 'EXPENSE' &&
+          item.currency === matchingBudget.currency &&
+          item.dateIso >= matchingBudget.period.start &&
+          item.dateIso <= matchingBudget.period.end,
+      )
+      .map((item) => ({
+        category: item.category,
+        currency: item.currency,
+        amountMinor: item.amountMinor,
+        dateIso: item.dateIso,
+      }));
+    const progress = budgetProgress(matchingBudget, spendingRows, input.today);
+
+    const rows: BudgetTableRow[] = progress.lines.map((entry) => {
+      const budgeted = entry.line.budgetedMinor;
+      const spent = entry.spent ?? minor(0);
+      const remaining = entry.remaining ?? subtractAmounts(budgeted, spent);
+      const pct = budgeted > 0 ? Math.round((spent / budgeted) * 100) : 0;
+      const isOver = spent > budgeted;
+      const isNear = !isOver && pct >= input.nearPercent;
+      const tone: IndicatorTone = isOver ? 'danger' : isNear ? 'warn' : 'ok';
+      const statusLabel = isOver ? 'متجاوز' : isNear ? 'قريب من الحد' : 'على المسار';
+      const remAbs = remaining < 0 ? minor(-remaining) : remaining;
+      return {
+        category: entry.line.category,
+        budgetedMinor: budgeted,
+        spentMinor: spent,
+        remainingMinor: remaining,
+        budgetedText: formatIn(currency, budgeted),
+        spentText: formatIn(currency, spent),
+        remainingText: remaining < 0 ? `-${formatIn(currency, remAbs)}` : formatIn(currency, remAbs),
+        percentText: `${String(pct)}%`,
+        statusLabel,
+        statusTone: tone,
+      };
+    });
+
+    const totalPlanned = progress.planned;
+    const totalSpent = progress.spent ?? minor(0);
+    const totalRemaining = progress.remaining ?? subtractAmounts(totalPlanned, totalSpent);
+    const totalPctRaw = totalPlanned > 0 ? (totalSpent / totalPlanned) * 100 : 0;
+    const totalPctFormatted =
+      totalPctRaw === Math.round(totalPctRaw)
+        ? `${String(Math.round(totalPctRaw))}%`
+        : `${totalPctRaw.toFixed(1)}%`;
+    const totalOver = totalSpent > totalPlanned;
+    const totalNear = !totalOver && totalPctRaw >= input.nearPercent;
+    const totalTone: IndicatorTone = totalOver ? 'danger' : totalNear ? 'warn' : 'ok';
+    const totalStatus = totalOver ? 'متجاوز' : totalNear ? 'قريب من الحد' : 'مستقر';
+    const totalRemAbs = totalRemaining < 0 ? minor(-totalRemaining) : totalRemaining;
+
+    budgetStatusTone = totalTone;
+    budgetStatusLabel = totalOver ? 'تجاوز الميزانية' : totalNear ? 'قريب من الحد' : 'مستقر ومطابق';
+
+    if (input.kind === 'budget' || input.kind === 'comprehensive') {
+      budgetSection = {
+        budgetName: matchingBudget.name,
+        periodLabel: formatArabicPeriod(matchingBudget.period.start, matchingBudget.period.end),
+        rows,
+        totalBudgetedText: formatIn(currency, totalPlanned),
+        totalSpentText: formatIn(currency, totalSpent),
+        totalRemainingText:
+          totalRemaining < 0 ? `-${formatIn(currency, totalRemAbs)}` : formatIn(currency, totalRemAbs),
+        totalPercentText: totalPctFormatted,
+        totalStatusLabel: totalStatus,
+        totalStatusTone: totalTone,
+      };
+    }
+  } else if (input.kind === 'budget') {
+    budgetSection = {
+      budgetName: null,
+      periodLabel: null,
+      rows: [],
+      totalBudgetedText: formatIn(currency, minor(0)),
+      totalSpentText: formatIn(currency, minor(0)),
+      totalRemainingText: formatIn(currency, minor(0)),
+      totalPercentText: '0%',
+      totalStatusLabel: 'لا توجد ميزانية',
+      totalStatusTone: 'ok',
+    };
+  }
+
+  // Determine overall executive badge on card 1
+  let balanceBadge: { readonly label: string; readonly tone: IndicatorTone } = {
+    label: budgetStatusLabel,
+    tone: budgetStatusTone,
+  };
+  if (allCashTotals.netMinor < 0) {
+    balanceBadge = { label: 'رصيد سالب', tone: 'danger' };
+  } else if (overdueInCurrency.length > 0 && budgetStatusTone === 'ok') {
+    balanceBadge = { label: 'ديون متأخرة', tone: 'warn' };
+  }
+
+  // 4. Executive Financial Summary (4 KPI Cards)
+  const netFlowMinor = periodTotals.netMinor;
+  const netFlowSign: 'plus' | 'minus' | 'neutral' =
+    netFlowMinor > 0 ? 'plus' : netFlowMinor < 0 ? 'minus' : 'neutral';
+  const netBalanceSign: 'plus' | 'minus' | 'neutral' =
+    allCashTotals.netMinor < 0 ? 'minus' : 'neutral';
+
+  const kpis: ExecutiveKpiCard[] = [
+    {
+      id: 'balance',
+      label: 'صافي الرصيد الفعلي',
+      amountText: formatSignedAmount(currency, allCashTotals.netMinor, netBalanceSign),
+      currencyName: curName,
+      sign: netBalanceSign,
+      badge: balanceBadge,
+    },
+    {
+      id: 'income',
+      label: 'إجمالي الدخل',
+      amountText: formatIn(currency, periodTotals.inMinor),
+      currencyName: curName,
+      sign: 'neutral',
+    },
+    {
+      id: 'expense',
+      label: 'إجمالي المصروف',
+      amountText: formatIn(currency, periodTotals.outMinor),
+      currencyName: curName,
+      sign: 'minus',
+    },
+    {
+      id: 'netflow',
+      label: 'صافي التدفق النقدي',
+      amountText: formatSignedAmount(currency, netFlowMinor, netFlowSign),
+      currencyName: curName,
+      sign: netFlowSign,
+    },
+  ];
+
+  // 5. Aging section (included in aging, statement, comprehensive)
+  let agingSection: AgingSectionData | null = null;
+  if (input.kind === 'aging' || input.kind === 'statement' || input.kind === 'comprehensive') {
+    const tagByBand: Record<'d0' | 'd30' | 'd60' | 'd90', string> = {
+      d0: 'طبيعي',
+      d30: 'تنبيه',
+      d60: 'متابعة',
+      d90: 'متأخر',
+    };
+    const segments: AgingSegmentData[] = agingBuckets.map((b) => ({
+      id: b.id,
+      label: b.label,
+      tag: tagByBand[b.id],
+      totalMinor: b.totalMinor,
+      totalText: formatIn(currency, b.totalMinor),
+      tone: b.dotTone,
+      partyCount: b.parties.length,
+    }));
+
+    const partyRows: AgingPartyRow[] = [];
+    for (const b of agingBuckets) {
+      for (const p of b.parties) {
+        partyRows.push({
+          bucketLabel: `${b.label} (${tagByBand[b.id]})`,
+          partyName: p.partyName,
+          phone: p.phone !== null && p.phone.trim() !== '' ? p.phone : '—',
+          debtCount: p.debtCount,
+          remainingText: formatIn(currency, p.remainingMinor),
+          tone: b.dotTone,
+        });
+      }
+    }
+
+    agingSection = {
+      segments,
+      receivableTotalText: formatIn(currency, receivableMinor),
+      receivableCount: receivableParties.size,
+      payableTotalText: formatIn(currency, payableMinor),
+      payableCount: payableParties.size,
+      receivableUnitLabel: input.mode === 'business' ? 'عملاء' : 'أشخاص',
+      payableUnitLabel: input.mode === 'business' ? 'موردين' : 'أشخاص',
+      partyRows,
+    };
+  }
+
+  // 6. Detailed Movements / Statement Table (running balance computed chronologically in Minor)
+  let movementsHeading = 'كشف الحساب التفصيلي (أبرز الحركات)';
+  const movements: MovementTableRow[] = [];
+
+  if (input.kind === 'statement') {
+    movementsHeading =
+      selectedParty !== null
+        ? `كشف الحساب التفصيلي — ${selectedParty.name}`
+        : 'كشف الحساب التفصيلي للذمم والديون';
+
+    const scopedLedger = input.entries
+      .filter(
+        (e) =>
+          e.currency === currency &&
+          e.entryDate >= input.period.start &&
+          e.entryDate <= input.period.end &&
+          (selectedParty === null || e.partyId === selectedParty.id),
+      )
+      .slice()
+      .sort((a, b) => (a.entryDate < b.entryDate ? -1 : a.entryDate > b.entryDate ? 1 : a.createdAt - b.createdAt));
+
+    let running = minor(0);
+    // Compute opening balance prior to period start so cumulative balance is mathematically faithful
+    for (const e of input.entries) {
+      if (e.currency !== currency || e.entryDate >= input.period.start) continue;
+      if (selectedParty !== null && e.partyId !== selectedParty.id) continue;
+      if (e.type === 'REVERSAL') continue;
+      const isReceivable = e.side === 'RECEIVABLE';
+      const delta =
+        e.type === 'DEBT'
+          ? isReceivable
+            ? e.amountMinor
+            : minor(-e.amountMinor)
+          : isReceivable
+            ? minor(-e.amountMinor)
+            : e.amountMinor;
+      running = addAmounts(running, delta);
+    }
+
+    for (const e of scopedLedger) {
+      const partyName = partyById.get(e.partyId)?.name ?? 'طرف';
+      const isReceivable = e.side === 'RECEIVABLE';
+      let sign: 'plus' | 'minus' | 'neutral' = 'neutral';
+      let accountLabel = isReceivable ? 'ديون لك' : 'ديون عليك';
+      if (e.type === 'REVERSAL') {
+        accountLabel = 'عكس / إلغاء قيد';
+      } else if (e.type === 'DEBT') {
+        sign = isReceivable ? 'plus' : 'minus';
+        running = isReceivable ? addAmounts(running, e.amountMinor) : subtractAmounts(running, e.amountMinor);
+      } else {
+        accountLabel = isReceivable ? 'تحصيل دفعة' : 'سداد ذمة';
+        sign = isReceivable ? 'minus' : 'plus';
+        running = isReceivable ? subtractAmounts(running, e.amountMinor) : addAmounts(running, e.amountMinor);
+      }
+      const desc =
+        e.description !== null && e.description.trim() !== ''
+          ? `${e.description} — ${partyName}`
+          : `${accountLabel} — ${partyName}`;
+      const runSign: 'plus' | 'minus' | 'neutral' = running < 0 ? 'minus' : 'neutral';
+      movements.push({
+        dateIso: e.entryDate,
+        refCode: e.reference,
+        description: desc,
+        accountOrCategory: accountLabel,
+        amountText: formatSignedAmount(currency, e.amountMinor, sign),
+        sign,
+        runningBalanceText: formatSignedAmount(currency, running, runSign),
+        cancelled: e.type === 'REVERSAL',
+      });
+    }
+  } else if (input.kind === 'cashbook' || input.kind === 'comprehensive') {
+    movementsHeading =
+      input.kind === 'cashbook' ? 'سجل حركات الصندوق التفصيلي' : 'كشف الحساب التفصيلي (أبرز الحركات)';
+
+    // Opening balance before period.start from all active cash items
+    let running = minor(0);
+    for (const item of allCurrencyCash) {
+      if (item.cancelled || item.dateIso >= input.period.start) continue;
+      running =
+        item.kind === 'INCOME'
+          ? addAmounts(running, item.amountMinor)
+          : subtractAmounts(running, item.amountMinor);
+    }
+
+    const sortedPeriodCash = periodCash
+      .slice()
+      .sort((a, b) => (a.dateIso < b.dateIso ? -1 : a.dateIso > b.dateIso ? 1 : a.id.localeCompare(b.id)));
+
+    const chronological: MovementTableRow[] = [];
+    sortedPeriodCash.forEach((item, idx) => {
+      const sign: 'plus' | 'minus' | 'neutral' = item.cancelled
+        ? 'neutral'
+        : item.kind === 'INCOME'
+          ? 'plus'
+          : 'minus';
+      if (!item.cancelled) {
+        running =
+          item.kind === 'INCOME'
+            ? addAmounts(running, item.amountMinor)
+            : subtractAmounts(running, item.amountMinor);
+      }
+      const refCode =
+        item.reference !== null && item.reference.trim() !== ''
+          ? item.reference
+          : `#${String(1001 + idx)}`;
+      const descParts = [
+        item.note !== null && item.note.trim() !== '' ? item.note.trim() : item.category,
+        item.partyName !== null && item.partyName.trim() !== '' ? item.partyName.trim() : '',
+      ].filter((s) => s !== '');
+      const accountLabel =
+        item.source === 'AUTO_CUSTOMER'
+          ? 'ديون لك (تحصيل)'
+          : item.source === 'AUTO_SUPPLIER'
+            ? 'ديون عليك (سداد)'
+            : item.category;
+      const runSign: 'plus' | 'minus' | 'neutral' = running < 0 ? 'minus' : 'neutral';
+      chronological.push({
+        dateIso: item.dateIso,
+        refCode,
+        description: descParts.join(' — '),
+        accountOrCategory: accountLabel,
+        amountText: formatSignedAmount(currency, item.amountMinor, sign),
+        sign,
+        runningBalanceText: formatSignedAmount(currency, running, runSign),
+        cancelled: item.cancelled,
+      });
+    });
+
+    // Display newest first (matching the reference report!) while keeping accurate cumulative running balance
+    chronological.reverse();
+    movements.push(...chronological);
+  }
+
+  // 7. Closing rows (Business mode daily closings)
+  let closingRows: ClosingTableRow[] | null = null;
+  if (input.kind === 'closing') {
+    const scopedClosings = input.closings
+      .filter(
+        (c) =>
+          c.currency === currency && c.dateIso >= input.period.start && c.dateIso <= input.period.end,
+      )
+      .slice()
+      .sort((a, b) => (a.dateIso < b.dateIso ? 1 : a.dateIso > b.dateIso ? -1 : 0));
+
+    closingRows = scopedClosings.map((c) => {
+      const last = c.revisions[c.revisions.length - 1];
+      if (!last) {
+        return {
+          dateIso: c.dateIso,
+          expectedText: formatIn(currency, minor(0)),
+          countedText: formatIn(currency, minor(0)),
+          differenceText: formatIn(currency, minor(0)),
+          statusLabel: '—',
+          statusTone: 'ok',
+          note: '—',
+        };
+      }
+      const statusLabel =
+        last.status === 'BALANCED' ? 'مطابق' : last.status === 'SHORTAGE' ? 'عجز' : 'زيادة';
+      const statusTone: IndicatorTone =
+        last.status === 'BALANCED' ? 'ok' : last.status === 'SHORTAGE' ? 'danger' : 'warn';
+      const diffSign: 'plus' | 'minus' | 'neutral' =
+        last.differenceMinor > 0 ? 'plus' : last.differenceMinor < 0 ? 'minus' : 'neutral';
+      return {
+        dateIso: c.dateIso,
+        expectedText: formatIn(currency, last.expectedMinor),
+        countedText: formatIn(currency, last.countedMinor),
+        differenceText: formatSignedAmount(currency, last.differenceMinor, diffSign),
+        statusLabel,
+        statusTone,
+        note: last.note !== null && last.note.trim() !== '' ? last.note.trim() : '—',
+      };
+    });
+  }
+
+  return {
+    currency,
+    currencyName: curName,
+    currencyHeaderLabel,
+    kpis,
+    cashDrawerText: formatIn(currency, liq.drawerMinor),
+    cashBankText: formatIn(currency, liq.nonCashMinor),
+    budgetSection,
+    agingSection,
+    movementsHeading,
+    movements,
+    closingRows,
+  };
+}
+
+export function buildUnifiedReportDocument(input: BuildUnifiedReportInput): UnifiedReportDocument {
+  const partyById = new Map<string, Party>();
+  for (const p of input.parties) partyById.set(p.id, p);
+  const selectedParty = input.partyId !== '' ? (partyById.get(input.partyId) ?? null) : null;
+
+  const uniqueCurrencies = Array.from(new Set(input.currencies.filter((c) => c.trim() !== '')));
+  const targetCurrencies = uniqueCurrencies.length > 0 ? uniqueCurrencies : ['YER'];
+
+  const { title, subtitle } = reportTitleAndSubtitle(input.kind, selectedParty);
+  const issueDateArabic = formatArabicDate(input.today);
+  const periodArabic = formatArabicPeriod(input.period.start, input.period.end);
+
+  const entityName = input.shopName.trim() !== '' ? input.shopName.trim() : input.mode === 'business' ? 'منشأة قيّد' : 'حساب شخصي';
+  const ownerName = input.ownerName.trim() !== '' ? input.ownerName.trim() : entityName;
+  const activity =
+    input.activity.trim() !== ''
+      ? input.activity.trim()
+      : input.registry.trim() !== ''
+        ? `سجل رقم ${input.registry.trim()}`
+        : 'تجارة عامة وتجزئة';
+
+  const beneficiary: BeneficiaryInfo =
+    input.mode === 'business'
+      ? {
+          mode: 'business',
+          heading: 'المستفيد / المنشأة',
+          entityName,
+          ownerName,
+          activity,
+          phone: input.phone.trim(),
+          registry: input.registry.trim(),
+          accountTypeLabel: 'تجاري (لوحة التحكم الشاملة)',
+          statusLabel: 'نشط ومطابق • بدون إنترنت',
+        }
+      : {
+          mode: 'personal',
+          heading: 'بيانات المستخدم',
+          entityName,
+          ownerName,
+          activity: '',
+          phone: input.phone.trim(),
+          registry: '',
+          accountTypeLabel: 'شخصي',
+          statusLabel: 'نشط • بدون إنترنت',
+        };
+
+  // Enforce Personal-mode rule: company stamp is NEVER shown in personal mode
+  const normalizedOptions: UnifiedExportOptions = {
+    showSignature: input.options.showSignature,
+    showStamp: input.mode === 'business' && input.options.showStamp,
+    showQr: input.options.showQr,
+  };
+
+  const seed = `${input.kind}|${targetCurrencies.join(',')}|${input.period.start}|${input.period.end}|${input.today}|${input.cashItems.length}|${input.entries.length}|${input.partyId}`;
+  const reportNumber = generateReportNumber(seed, input.today);
+  const qrPayload = `QAYYED|${reportNumber}|${input.today}|${input.kind}|${targetCurrencies.join('+')}`;
+
+  const sections = targetCurrencies.map((code) =>
+    buildCurrencySection(code, input, selectedParty, partyById),
+  );
+
+  const primaryCurrencyLabel =
+    sections.length === 1
+      ? sections[0]!.currencyHeaderLabel
+      : `متعدد العملات (${targetCurrencies.join(' · ')})`;
+
+  const fileStem = `qayyed-${input.kind}-${targetCurrencies.length === 1 ? targetCurrencies[0] : 'MULTI'}-${input.today}`;
+
+  return {
+    reportNumber,
+    kind: input.kind,
+    title,
+    subtitle,
+    issueDateIso: input.today,
+    issueDateArabic,
+    periodStart: input.period.start,
+    periodEnd: input.period.end,
+    periodArabic,
+    mode: input.mode,
+    beneficiary,
+    options: normalizedOptions,
+    qrPayload,
+    primaryCurrencyLabel,
+    sections,
+    fileStem,
+  };
+}
+
+/** Build a clean UTF-8 BOM Excel-friendly CSV keeping each currency strictly separated. */
+export function buildUnifiedCsvBlob(doc: UnifiedReportDocument): Blob {
+  const lines: string[] = [];
+  const pushRow = (cells: readonly string[]): void => {
+    lines.push(cells.map(csvCell).join(','));
+  };
+
+  pushRow(['تطبيق قيّد (Qayyed)', doc.title]);
+  pushRow(['رقم التقرير', doc.reportNumber, 'تاريخ الإصدار', doc.issueDateArabic]);
+  pushRow(['الفترة', doc.periodArabic, 'نوع الحساب', doc.beneficiary.accountTypeLabel]);
+  pushRow([
+    doc.mode === 'business' ? 'الجهة / المحل' : 'اسم المستخدم',
+    doc.beneficiary.entityName,
+    ...(doc.beneficiary.phone !== '' ? ['الهاتف', doc.beneficiary.phone] : []),
+  ]);
+  lines.push('');
+
+  for (const section of doc.sections) {
+    pushRow([`=== العملة: ${section.currencyHeaderLabel} ===`]);
+    pushRow(['الملخص المالي التنفيذي']);
+    pushRow(['البند', 'المبلغ', 'العملة']);
+    for (const kpi of section.kpis) {
+      pushRow([kpi.label, kpi.amountText, kpi.currencyName]);
+    }
+    pushRow(['السيولة نقداً', section.cashDrawerText, section.currencyName]);
+    pushRow(['السيولة بنك / محفظة', section.cashBankText, section.currencyName]);
+    lines.push('');
+
+    if (section.budgetSection !== null && section.budgetSection.rows.length > 0) {
+      pushRow([`مراجعة الميزانية${section.budgetSection.budgetName ? ` — ${section.budgetSection.budgetName}` : ''}`]);
+      pushRow(['البند / الفئة', 'المخطط', 'المصروف فعلياً', 'المتبقي', 'النسبة', 'الحالة']);
+      for (const row of section.budgetSection.rows) {
+        pushRow([
+          row.category,
+          row.budgetedText,
+          row.spentText,
+          row.remainingText,
+          row.percentText,
+          row.statusLabel,
+        ]);
+      }
+      pushRow([
+        'المجموع الكلي',
+        section.budgetSection.totalBudgetedText,
+        section.budgetSection.totalSpentText,
+        section.budgetSection.totalRemainingText,
+        section.budgetSection.totalPercentText,
+        section.budgetSection.totalStatusLabel,
+      ]);
+      lines.push('');
+    }
+
+    if (section.agingSection !== null) {
+      pushRow(['تحليل أعمار الديون والذمم المستحقة']);
+      pushRow(['الفئة الزمنية', 'التصنيف', 'المبلغ', 'عدد الأطراف']);
+      for (const seg of section.agingSection.segments) {
+        pushRow([seg.label, seg.tag, seg.totalText, String(seg.partyCount)]);
+      }
+      pushRow([
+        'إجمالي ديون لك (مستحقات)',
+        section.agingSection.receivableTotalText,
+        `${String(section.agingSection.receivableCount)} ${section.agingSection.receivableUnitLabel}`,
+      ]);
+      pushRow([
+        'إجمالي ديون عليك (التزامات)',
+        section.agingSection.payableTotalText,
+        `${String(section.agingSection.payableCount)} ${section.agingSection.payableUnitLabel}`,
+      ]);
+      if (section.agingSection.partyRows.length > 0 && doc.kind === 'aging') {
+        lines.push('');
+        pushRow(['تفاصيل الذمم المفتوحة حسب الفئة']);
+        pushRow(['الفئة الزمنية', 'الاسم', 'الهاتف', 'عدد الديون', `المتبقي (${section.currencyName})`]);
+        for (const p of section.agingSection.partyRows) {
+          pushRow([p.bucketLabel, p.partyName, p.phone, String(p.debtCount), p.remainingText]);
+        }
+      }
+      lines.push('');
+    }
+
+    if (section.closingRows !== null) {
+      pushRow(['تقرير الجرد والإغلاق اليومي']);
+      pushRow(['التاريخ', 'المتوقع', 'المعدود', 'الفرق', 'الحالة', 'ملاحظة']);
+      for (const row of section.closingRows) {
+        pushRow([
+          row.dateIso,
+          row.expectedText,
+          row.countedText,
+          row.differenceText,
+          row.statusLabel,
+          row.note,
+        ]);
+      }
+      lines.push('');
+    }
+
+    if (section.movements.length > 0) {
+      pushRow([section.movementsHeading]);
+      pushRow(['التاريخ', 'رقم القيد', 'البيان / الوصف', 'الحساب / الفئة', `المبلغ (${section.currencyName})`, 'الرصيد التراكمي']);
+      for (const row of section.movements) {
+        pushRow([
+          row.dateIso,
+          row.refCode,
+          row.description,
+          row.accountOrCategory,
+          row.amountText,
+          row.runningBalanceText,
+        ]);
+      }
+      lines.push('');
+    }
+  }
+
+  return new Blob(['\uFEFF' + lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
+}
+
+/** Crisp Arabic text summary for WhatsApp sharing alongside the PDF/CSV file. */
+export function buildUnifiedWhatsappSummary(doc: UnifiedReportDocument): string {
+  const lines: string[] = [
+    `*قيّد • ${doc.title}*`,
+    `رقم التقرير: ${doc.reportNumber}`,
+    `الفترة: ${doc.periodArabic}`,
+    `${doc.mode === 'business' ? 'المنشأة' : 'المستخدم'}: ${doc.beneficiary.entityName}`,
+    '',
+  ];
+  for (const section of doc.sections) {
+    lines.push(`— ${section.currencyHeaderLabel} —`);
+    for (const kpi of section.kpis) {
+      lines.push(`• ${kpi.label}: ${kpi.amountText} ${kpi.currencyName}`);
+    }
+    if (section.agingSection !== null) {
+      lines.push(
+        `• ديون لك: ${section.agingSection.receivableTotalText} ${section.currencyName} | ديون عليك: ${section.agingSection.payableTotalText} ${section.currencyName}`,
+      );
+    }
+    lines.push('');
+  }
+  lines.push('تم التصدير تلقائياً عبر تطبيق قيّد (Qayyed) — بدون إنترنت');
+  return lines.join('\n');
+}

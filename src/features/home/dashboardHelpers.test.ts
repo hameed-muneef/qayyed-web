@@ -1,0 +1,224 @@
+import { describe, expect, it } from 'vitest';
+import { minor } from '../../domain/money';
+import type { Budget, CashEntry, CashItem, LedgerEntry, Party } from '../../domain/types';
+import {
+  activeDashboardCurrencies,
+  agingBucketsForCurrency,
+  budgetSummaryForCurrency,
+  runSmartSearch,
+} from './dashboardHelpers';
+import { resolvePeriodRange } from './dashboardExports';
+import { isRecurringDue, liquidityFor, type InternalTransfer, type RecurringTemplate } from '../cashbook/extras';
+import { totalsFor } from '../cashbook/selectors';
+
+describe('Dashboard helpers', () => {
+  it('lists only currencies with active transactions and falls back cleanly when empty', () => {
+    const empty = activeDashboardCurrencies({
+      cashItems: [],
+      ledgerEntries: [],
+      budgets: [],
+      fallbackCurrency: 'YER',
+    });
+    expect(empty).toEqual(['YER']);
+
+    const cashItem: CashItem = {
+      id: 'c1',
+      kind: 'INCOME',
+      source: 'MANUAL',
+      category: 'مبيعات',
+      currency: 'SAR',
+      amountMinor: minor(5000),
+      dateIso: '2026-12-20',
+      note: null,
+      partyName: null,
+      linkedEntryId: null,
+      cancelled: false,
+      reference: null,
+      transactionType: 'cash',
+    };
+    const cancelledUsd: CashItem = { ...cashItem, id: 'c2', currency: 'USD', cancelled: true };
+    const found = activeDashboardCurrencies({
+      cashItems: [cashItem, cancelledUsd],
+      ledgerEntries: [],
+      budgets: [],
+      fallbackCurrency: 'YER',
+    });
+    expect(found).toEqual(['SAR']);
+  });
+
+  it('computes single-currency budget status (ok / near / over) from real cashbook expenses', () => {
+    const budget: Budget = {
+      id: 'b1',
+      name: 'ميزانية ديسمبر',
+      currency: 'YER',
+      period: { start: '2026-12-01', end: '2026-12-31' },
+      lines: [{ category: 'مقاضي', budgetedMinor: minor(10000), responsible: '', partyId: null }],
+    };
+    const expense = (amount: number): CashItem => ({
+      id: 'e1',
+      kind: 'EXPENSE',
+      source: 'MANUAL',
+      category: 'مقاضي',
+      currency: 'YER',
+      amountMinor: minor(amount),
+      dateIso: '2026-12-10',
+      note: null,
+      partyName: null,
+      linkedEntryId: null,
+      cancelled: false,
+      reference: null,
+      transactionType: 'cash',
+    });
+
+    const ok = budgetSummaryForCurrency([budget], [expense(5000)], 'YER', '2026-12-15', 80);
+    expect(ok.status).toBe('ok');
+    expect(ok.remainingMinor).toBe(5000);
+
+    const near = budgetSummaryForCurrency([budget], [expense(8500)], 'YER', '2026-12-15', 80);
+    expect(near.status).toBe('near');
+    expect(near.remainingMinor).toBe(1500);
+
+    const over = budgetSummaryForCurrency([budget], [expense(12000)], 'YER', '2026-12-15', 80);
+    expect(over.status).toBe('over');
+    expect(over.remainingMinor).toBe(-2000);
+  });
+
+  it('groups open receivables into 4 aging buckets with party phone for WhatsApp reminders', () => {
+    const parties: Party[] = [
+      { id: 'p1', name: 'أحمد', phone: '777111222', isCustomer: true, isSupplier: false, archivedAt: null, createdAt: 1 },
+      { id: 'p2', name: 'سالم', phone: null, isCustomer: true, isSupplier: false, archivedAt: null, createdAt: 1 },
+    ];
+    const mkEntry = (id: string, partyId: string, entryDate: string, amount: number): LedgerEntry => ({
+      id,
+      reference: 'R-' + id,
+      partyId,
+      type: 'DEBT',
+      side: 'RECEIVABLE',
+      currency: 'YER',
+      amountMinor: minor(amount),
+      entryDate,
+      dueDate: null,
+      description: null,
+      reversesEntryId: null,
+      correctionOfId: null,
+      actor: 'local',
+      purpose: '',
+      createdAt: 1,
+    });
+    const open = [
+      { entry: mkEntry('1', 'p1', '2026-12-15', 1000), allocated: minor(0), remaining: minor(1000), ageDays: 8, overdue: false },
+      { entry: mkEntry('2', 'p1', '2026-11-01', 2500), allocated: minor(0), remaining: minor(2500), ageDays: 52, overdue: true },
+      { entry: mkEntry('3', 'p2', '2026-08-01', 4000), allocated: minor(0), remaining: minor(4000), ageDays: 144, overdue: true },
+    ];
+    const buckets = agingBucketsForCurrency(open, parties, 'YER', '2026-12-23');
+    expect(buckets[0]?.totalMinor).toBe(1000); // 0-30
+    expect(buckets[1]?.totalMinor).toBe(2500); // 31-60
+    expect(buckets[2]?.totalMinor).toBe(0); // 61-90
+    expect(buckets[3]?.totalMinor).toBe(4000); // +90
+    expect(buckets[1]?.parties[0]?.phone).toBe('777111222');
+  });
+
+  it('filters smart search by today, type, currency, and category', () => {
+    const cash: CashEntry[] = [
+      {
+        id: 'c1',
+        kind: 'EXPENSE',
+        category: 'كهرباء',
+        currency: 'YER',
+        amountMinor: minor(5000),
+        dateIso: '2026-12-23',
+        note: 'فاتورة الشهر',
+        cancelled: false,
+        cancelledAt: null,
+      },
+      {
+        id: 'c2',
+        kind: 'INCOME',
+        category: 'مبيعات',
+        currency: 'SAR',
+        amountMinor: minor(30000),
+        dateIso: '2026-12-20',
+        note: null,
+        cancelled: false,
+        cancelledAt: null,
+      },
+    ];
+    const hits = runSmartSearch(
+      { query: 'فاتورة', todayOnly: true, type: 'cash', currency: 'YER', category: 'كهرباء' },
+      { parties: [], cash, entries: [], budgets: [], today: '2026-12-23' },
+    );
+    expect(hits).toHaveLength(1);
+    expect(hits[0]?.title).toBe('كهرباء');
+  });
+
+  it('resolves export period ranges cleanly', () => {
+    expect(resolvePeriodRange('today', '2026-12-23', '', '').start).toBe('2026-12-23');
+    expect(resolvePeriodRange('week', '2026-12-23', '', '').start).toBe('2026-12-17');
+    expect(resolvePeriodRange('month', '2026-12-23', '', '').start).toBe('2026-12-01');
+    const custom = resolvePeriodRange('custom', '2026-12-23', '2026-12-20', '2026-12-10');
+    expect(custom.start).toBe('2026-12-10');
+    expect(custom.end).toBe('2026-12-20');
+  });
+
+  it('shifts Cash <-> Bank liquidity on internal transfers without changing total income/expense/net', () => {
+    const items: CashItem[] = [
+      {
+        id: 'i1',
+        kind: 'INCOME',
+        source: 'MANUAL',
+        category: 'مبيعات',
+        currency: 'YER',
+        amountMinor: minor(10000),
+        dateIso: '2026-12-23',
+        note: null,
+        partyName: null,
+        linkedEntryId: null,
+        cancelled: false,
+        reference: null,
+        transactionType: 'cash',
+      },
+    ];
+    const transfers: InternalTransfer[] = [
+      {
+        id: 't1',
+        dateIso: '2026-12-23',
+        currency: 'YER',
+        amountMinor: minor(4000),
+        from: 'drawer',
+        to: 'bank',
+        note: 'إيداع بنكي',
+        cancelled: false,
+      },
+    ];
+    const totals = totalsFor(items, 'YER');
+    const liq = liquidityFor(items, 'YER', transfers);
+    expect(totals.inMinor).toBe(10000);
+    expect(totals.outMinor).toBe(0);
+    expect(totals.netMinor).toBe(10000);
+    expect(liq.drawerMinor).toBe(6000);
+    expect(liq.nonCashMinor).toBe(4000);
+    expect(liq.drawerMinor + liq.nonCashMinor).toBe(totals.netMinor);
+  });
+
+  it('detects monthly and weekly recurring expenses when due', () => {
+    const monthly: RecurringTemplate = {
+      id: 'r1',
+      label: 'إيجار',
+      kind: 'EXPENSE',
+      category: 'إيجار',
+      currency: 'YER',
+      amountMinor: minor(50000),
+      method: 'cash',
+      dayOfMonth: 20,
+      frequency: 'monthly',
+      lastPostedIso: null,
+    };
+    expect(isRecurringDue(monthly, '2026-12-19')).toBe(false);
+    expect(isRecurringDue(monthly, '2026-12-23')).toBe(true);
+    expect(isRecurringDue({ ...monthly, lastPostedIso: '2026-12-21' }, '2026-12-23')).toBe(false);
+
+    const weekly: RecurringTemplate = { ...monthly, id: 'r2', frequency: 'weekly', lastPostedIso: '2026-12-15' };
+    expect(isRecurringDue(weekly, '2026-12-21')).toBe(false);
+    expect(isRecurringDue(weekly, '2026-12-23')).toBe(true);
+  });
+});

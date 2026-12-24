@@ -8,6 +8,9 @@ import { rememberCurrency } from './currency';
 import { mergeFeed, readDraft, type DraftInput, type DraftResult } from './selectors';
 import { readLedgerItems, type LedgerRead } from './ledgerRows';
 import { closingsStore, recordClosing, reviseClosing, type CloseOutcome, type DailyClosing } from './closing';
+import { formatIn } from '../../domain/money';
+import { recordAuditEvent } from '../../lib/auditLog';
+import { attachReceipt } from './extras';
 
 /** How long the undo offer stands after a cancel. The original app gives the same ten seconds. */
 export const UNDO_WINDOW_MS = 10_000;
@@ -32,7 +35,7 @@ export interface CashbookApi {
   /** True when the ledger could not be read at all: its payments are missing from the rows and from every figure. */
   readonly ledgerFailed: boolean;
   readonly closings: readonly DailyClosing[];
-  add(input: DraftInput): DraftResult;
+  add(input: DraftInput, receiptDataUrl?: string | null): DraftResult;
   cancel(id: string): void;
   undoCancel(): void;
   dismissUndo(): void;
@@ -51,6 +54,7 @@ export function useCashbook(): CashbookApi {
   const sync = useCallback(() => {
     setRows(cashbookStore.get());
     setReadState(cashbookStore.readState());
+    setLedger(readLedgerItems());
   }, []);
 
   useEffect(() => {
@@ -98,13 +102,14 @@ export function useCashbook(): CashbookApi {
 
   const items = useMemo(() => mergeFeed(rows.map(toCashItem), ledger.items), [rows, ledger]);
 
-  const add = useCallback((input: DraftInput): DraftResult => {
+  const add = useCallback((input: DraftInput, receiptDataUrl?: string | null): DraftResult => {
     const result = readDraft(input, todayIso());
     if (!result.ok) return result;
+    const id = newId();
     cashbookStore.update((current) => [
       ...current,
       {
-        id: newId(),
+        id,
         kind: result.value.kind,
         category: result.value.category,
         currency: result.value.currency,
@@ -117,6 +122,29 @@ export function useCashbook(): CashbookApi {
         cancelledAt: null,
       },
     ]);
+    if (receiptDataUrl !== undefined && receiptDataUrl !== null && receiptDataUrl !== '') {
+      attachReceipt(id, receiptDataUrl);
+    }
+    recordAuditEvent({
+      area: 'cashbook',
+      action: 'CREATE',
+      entityId: id,
+      summary:
+        (result.value.kind === 'INCOME' ? 'إضافة دخل' : 'تسجيل مصروف') +
+        ': ' +
+        formatIn(result.value.currency, result.value.amountMinor) +
+        ' ' +
+        result.value.currency +
+        ' (' +
+        result.value.category +
+        ')',
+      after: JSON.stringify({
+        kind: result.value.kind,
+        amountMinor: result.value.amountMinor,
+        currency: result.value.currency,
+        category: result.value.category,
+      }),
+    });
     // The next form opens in this currency: a merchant who works in one currency never picks it again.
     rememberCurrency(result.value.currency);
     return result;
@@ -129,11 +157,34 @@ export function useCashbook(): CashbookApi {
    */
   const cancel = useCallback(
     (id: string) => {
+      const target = cashbookStore.get().find((row) => row.id === id && !row.cancelled);
       cashbookStore.update((current) =>
         current.map((row) =>
           row.id === id && !row.cancelled ? { ...row, cancelled: true, cancelledAt: Date.now() } : row,
         ),
       );
+      if (target !== undefined) {
+        recordAuditEvent({
+          area: 'cashbook',
+          action: 'CANCEL',
+          entityId: id,
+          summary:
+            'إلغاء حركة صندوق: ' +
+            formatIn(target.currency, target.amountMinor) +
+            ' ' +
+            target.currency +
+            ' (' +
+            target.category +
+            ')',
+          before: JSON.stringify({
+            kind: target.kind,
+            amountMinor: target.amountMinor,
+            currency: target.currency,
+            category: target.category,
+          }),
+          after: 'ملغي',
+        });
+      }
       clearTimer();
       setUndoableId(id);
       timer.current = setTimeout(() => {
@@ -147,9 +198,20 @@ export function useCashbook(): CashbookApi {
   const undoCancel = useCallback(() => {
     setUndoableId((current) => {
       if (current === null) return null;
+      const target = cashbookStore.get().find((row) => row.id === current);
       cashbookStore.update((rows2) =>
         rows2.map((row) => (row.id === current ? { ...row, cancelled: false, cancelledAt: null } : row)),
       );
+      if (target !== undefined) {
+        recordAuditEvent({
+          area: 'cashbook',
+          action: 'UPDATE',
+          entityId: current,
+          summary: 'التراجع عن إلغاء حركة صندوق (' + target.category + ')',
+          before: 'ملغي',
+          after: 'نشط',
+        });
+      }
       return null;
     });
     clearTimer();

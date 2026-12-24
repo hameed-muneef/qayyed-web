@@ -1,0 +1,764 @@
+/* Dashboard ("لوحة التحكم"): Minimalist Light-Mode RTL fintech design.
+ * Palette: Canvas #F8FAFC | Hero #1E3A5F -> #6D28D9 (pure white figures) | White Cards #FFFFFF (#E2E8F0 border)
+ * Interactive: Primary Purple #6D28D9 | Deep Navy #1E3A5F | No colored numbers (tiny indicator dots only).
+ */
+
+body:has(.qy-dash) {
+  background: var(--qy-light-bg, #eef2f7) !important;
+  color: #1e3a5f;
+}
+
+body:has(.qy-dash) .qy-nav {
+  background: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  --qy-nav-active: #6d28d9;
+  --qy-nav-inactive: #64748b;
+  --qy-nav-indicator: #f3e8ff;
+}
+
+.qy-dash {
+  direction: rtl;
+  letter-spacing: 0 !important;
+  font-variant-ligatures: normal;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 540px;
+  margin: 0 auto;
+  padding-block-end: 20px;
+  color: #1e3a5f;
+  min-width: 0;
+}
+
+.qy-dash * {
+  letter-spacing: 0 !important;
+  font-variant-ligatures: normal;
+}
+
+.qy-dash__num {
+  display: inline-block;
+  unicode-bidi: isolate;
+  direction: ltr;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- 1. Minimal Top Bar --------------------------------------------------------------------- */
+.qy-dash__topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 76px;
+  padding: 14px 14px 12px;
+  border-radius: 18px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 2px 10px rgba(30, 58, 95, 0.04);
+}
+
+.qy-dash__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.qy-dash__logo {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 46px;
+  block-size: 46px;
+  border-radius: 13px;
+  background: linear-gradient(140deg, #1e3a5f 0%, #6d28d9 100%);
+  overflow: hidden;
+  flex: none;
+  box-shadow: 0 4px 14px rgba(109, 40, 217, 0.22);
+}
+
+.qy-dash__logo img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.qy-dash__brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.qy-dash__title {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: #1e3a5f;
+  line-height: 1.15;
+}
+
+.qy-dash__subtitle {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #64748b;
+  line-height: 1.25;
+}
+
+.qy-dash__topbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.qy-dash__icon-btn {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 42px;
+  block-size: 42px;
+  border-radius: 12px;
+  border: 0;
+  background: transparent;
+  color: #1e3a5f;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.qy-dash__icon-btn:hover {
+  background: #f1f5f9;
+  color: #6d28d9;
+}
+
+.qy-dash__icon-btn[aria-pressed='true'] {
+  background: #f5f3ff;
+  color: #6d28d9;
+}
+
+.qy-dash__bell-dot {
+  position: absolute;
+  top: 8px;
+  inset-inline-end: 9px;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: #6d28d9;
+  border: 2px solid #f8fafc;
+}
+
+/* ---- 2. Workspace Control Bar (Currency Dropdown + Mode Switch) ----------------------------- */
+.qy-dash__currency-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.qy-dash__mode-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  gap: 2px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+.qy-dash__mode-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #64748b;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.qy-dash__mode-btn:hover {
+  color: #1e3a5f;
+}
+
+.qy-dash__mode-btn[aria-pressed='true'] {
+  background: #6d28d9;
+  color: #ffffff;
+}
+
+.qy-dash__pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #1e3a5f;
+  font-size: 0.85rem;
+  font-weight: 700;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  transition: border-color 140ms ease;
+}
+
+.qy-dash__pill:hover,
+.qy-dash__pill:focus-within {
+  border-color: #6d28d9;
+}
+
+.qy-dash__pill-prefix {
+  color: #64748b;
+  font-weight: 600;
+}
+
+.qy-dash__pill-flag {
+  font-size: 0.9rem;
+  line-height: 1;
+}
+
+.qy-dash__pill-chev {
+  color: #64748b;
+  flex: none;
+}
+
+.qy-dash__pill-select {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+  font-size: 1rem;
+}
+
+/* ---- 3. Hero Summary Card (#1E3A5F -> #6D28D9) ---------------------------------------------- */
+.qy-dash__hero {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 18px 16px;
+  border-radius: 20px;
+  background: linear-gradient(145deg, #1e3a5f 0%, #3d338a 52%, #6d28d9 100%);
+  color: #ffffff;
+  box-shadow: 0 12px 28px rgba(30, 58, 95, 0.22);
+}
+
+.qy-dash__hero-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.qy-dash__hero-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.qy-dash__hero-value-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.qy-dash__hero-value {
+  margin: 0;
+  font-size: clamp(2rem, 8.2vw, 2.65rem);
+  font-weight: 800;
+  line-height: 1.1;
+  color: #ffffff;
+}
+
+.qy-dash__hero-currency {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.84);
+}
+
+.qy-dash__hero-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.26);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+/* ---- 4. 2x2 Stats & Access Grid ------------------------------------------------------------- */
+.qy-dash__stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.qy-dash__stat-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #1e3a5f;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+  transition: border-color 140ms ease, box-shadow 140ms ease, transform 120ms ease;
+  min-width: 0;
+}
+
+.qy-dash__stat-card:hover {
+  border-color: #6d28d9;
+  box-shadow: 0 6px 16px rgba(109, 40, 217, 0.08);
+}
+
+.qy-dash__stat-card:active {
+  transform: translateY(1px);
+}
+
+.qy-dash__stat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  inline-size: 100%;
+  gap: 6px;
+}
+
+.qy-dash__stat-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #64748b;
+}
+
+.qy-dash__stat-ico {
+  color: #6d28d9;
+  flex: none;
+}
+
+.qy-dash__stat-val {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #1e3a5f;
+  line-height: 1.2;
+}
+
+.qy-dash__stat-cur {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+/* Smart Indicator Dots (never colored numbers) */
+.qy-dash__dot {
+  display: inline-block;
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.qy-dash__dot--ok {
+  background: #10b981;
+}
+
+.qy-dash__dot--warn {
+  background: #f59e0b;
+}
+
+.qy-dash__dot--orange {
+  background: #f97316;
+}
+
+.qy-dash__dot--danger {
+  background: #ef4444;
+}
+
+/* ---- 5. Compact Section Headings & Cards ---------------------------------------------------- */
+.qy-dash__section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.qy-dash__section-title {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: #1e3a5f;
+  padding-inline: 2px;
+}
+
+.qy-dash__card {
+  padding: 12px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+}
+
+/* ---- 6. Debt Aging 4-Bucket Bar ------------------------------------------------------------- */
+.qy-dash__aging-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.qy-dash__aging-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px 4px;
+  border-radius: 12px;
+  border: 1px solid #f1f5f9;
+  background: #f8fafc;
+  color: #1e3a5f;
+  font: inherit;
+  cursor: pointer;
+  min-width: 0;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.qy-dash__aging-cell:hover {
+  border-color: #6d28d9;
+  background: #ffffff;
+}
+
+.qy-dash__aging-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #64748b;
+  white-space: nowrap;
+}
+
+.qy-dash__aging-val {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #1e3a5f;
+  line-height: 1.2;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- 7. Unified Export Hub (5 Clean Pills) -------------------------------------------------- */
+.qy-dash__export-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.qy-dash__export-pill {
+  flex: 1 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 38px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #1e3a5f;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.qy-dash__export-pill:hover {
+  border-color: #6d28d9;
+  background: #f5f3ff;
+  color: #6d28d9;
+}
+
+.qy-dash__export-pill svg {
+  color: #6d28d9;
+  flex: none;
+}
+
+.qy-dash__export-pill--primary {
+  background: #f5f3ff;
+  border-color: #ddd6fe;
+  color: #5b21b6;
+}
+
+.qy-dash__export-pill--primary:hover {
+  background: #6d28d9;
+  border-color: #6d28d9;
+  color: #ffffff;
+}
+
+.qy-dash__export-pill--primary:hover svg {
+  color: #ffffff;
+}
+
+/* ---- 8. Quick Actions Row (+ دخل / − مصروف / + دين) ----------------------------------------- */
+.qy-dash__quick-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.qy-dash__qbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 48px;
+  padding: 0 10px;
+  border-radius: 14px;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 120ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+
+.qy-dash__qbtn:active {
+  transform: translateY(1px);
+}
+
+.qy-dash__qbtn--income {
+  border: 0;
+  background: #6d28d9;
+  color: #ffffff;
+  box-shadow: 0 6px 16px rgba(109, 40, 217, 0.22);
+}
+
+.qy-dash__qbtn--income:hover {
+  background: #5b21b6;
+}
+
+.qy-dash__qbtn--expense {
+  border: 0;
+  background: #1e3a5f;
+  color: #ffffff;
+  box-shadow: 0 6px 16px rgba(30, 58, 95, 0.18);
+}
+
+.qy-dash__qbtn--expense:hover {
+  background: #162c49;
+}
+
+.qy-dash__qbtn--debt {
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #1e3a5f;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.qy-dash__qbtn--debt:hover {
+  border-color: #6d28d9;
+  color: #6d28d9;
+}
+
+/* ---- Sheets Helpers (Aging Parties, Search, Export, Notifications, Quick Debt) -------------- */
+.qy-dash__sheet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.qy-dash__sheet-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.qy-dash__sheet-row--btn {
+  inline-size: 100%;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color 140ms ease;
+}
+
+.qy-dash__sheet-row--btn:hover {
+  border-color: #6d28d9;
+  background: #ffffff;
+}
+
+.qy-dash__row-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.qy-dash__row-title {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #1e3a5f;
+}
+
+.qy-dash__row-sub {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.qy-dash__wa-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid #bbf7d0;
+  background: #ecfdf5;
+  color: #15803d;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-decoration: none;
+  white-space: nowrap;
+  flex: none;
+}
+
+.qy-dash__wa-btn:hover {
+  background: #dcfce7;
+}
+
+.qy-dash__chip-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.qy-dash__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.qy-dash__chip[aria-pressed='true'] {
+  background: #6d28d9;
+  border-color: #6d28d9;
+  color: #ffffff;
+}
+
+.qy-dash__notice {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #ecfdf5;
+  border: 1px solid #bbf7d0;
+  color: #15803d;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.qy-dash__bell-badge {
+  position: absolute;
+  top: 4px;
+  inset-inline-end: 4px;
+  min-inline-size: 17px;
+  block-size: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #6d28d9;
+  color: #ffffff;
+  font-size: 0.65rem;
+  font-weight: 800;
+  display: inline-grid;
+  place-items: center;
+  border: 2px solid #ffffff;
+  line-height: 1;
+}
+
+.qy-dash__insights-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.qy-dash__insight-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #1e3a5f;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+  min-width: 0;
+}
+
+.qy-dash__freq-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.qy-dash__freq-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #1e3a5f;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.qy-dash__freq-chip:hover {
+  border-color: #6d28d9;
+  background: #f5f3ff;
+}

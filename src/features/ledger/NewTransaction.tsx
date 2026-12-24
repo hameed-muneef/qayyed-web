@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { UserPlus } from 'lucide-react';
+import { AmountInput } from '../../components/AmountInput';
 import { CURRENCIES } from '../../domain/currencies';
 import { todayIso } from '../../lib/dates';
 import type { LedgerEntry, Party, Side } from '../../domain/types';
@@ -141,14 +142,11 @@ export function NewTransaction({ parties, currency, onSaved, onClose }: Props) {
 
         <label className="qy-field">
           <span className="qy-field__label">{H.amount}</span>
-          <input
+          <AmountInput
             value={amountText}
             data-testid="home-amount"
-            inputMode="decimal"
-            dir="ltr"
-            autoComplete="off"
             placeholder="0"
-            onChange={(event) => setAmountText(event.target.value)}
+            onValueChange={setAmountText}
           />
         </label>
 

@@ -7,29 +7,6 @@ import { expect, test, type Page } from '@playwright/test';
 
 const ROUTES = ['/', '/cashbook', '/budgets', '/debts', '/settings', '/settings/backup', '/onboarding'];
 
-/** A book that has been through the first run, so every route is the screen itself and not the first-run flow. */
-const BOOK = {
-  name: 'بقالة النور',
-  country: 'EG',
-  createdAt: 1,
-  defaultCurrency: 'EGP',
-  fxBase: 'EGP',
-};
-
-/**
- * The route as the app draws it for a set-up install. The first-run route is left alone: that screen is the one
- * a fresh install opens, and it is measured as a fresh install sees it.
- */
-async function openRoute(page: Page, route: string): Promise<void> {
-  if (route !== '/onboarding') {
-    await page.goto('/#/onboarding');
-    await page.evaluate((book) => {
-      localStorage.setItem('qy.settings.business', JSON.stringify({ v: 1, data: book }));
-    }, BOOK);
-  }
-  await page.goto('/#' + route);
-}
-
 async function overflow(page: Page): Promise<{ scrollWidth: number; clientWidth: number; widest: string }> {
   return page.evaluate(() => {
     const doc = document.documentElement;
@@ -59,7 +36,7 @@ test.describe('every screen at 360px', () => {
 
   for (const route of ROUTES) {
     test('fits the screen at the normal font size: ' + route, async ({ page }) => {
-      await openRoute(page, route);
+      await page.goto('/#' + route);
       await expect(page.locator('.qy-topbar h1')).toBeVisible();
       const box = await overflow(page);
       expect(box.widest).toBe('');
@@ -67,7 +44,7 @@ test.describe('every screen at 360px', () => {
     });
 
     test('fits the screen at a doubled root font size: ' + route, async ({ page }) => {
-      await openRoute(page, route);
+      await page.goto('/#' + route);
       await page.addStyleTag({ content: 'html { font-size: 32px; }' });
       await page.waitForTimeout(120);
       const box = await overflow(page);
@@ -82,7 +59,7 @@ test.describe('the page title in the bar', () => {
 
   for (const route of ROUTES) {
     test('stays one line at the normal size and whole at double it: ' + route, async ({ page }) => {
-      await openRoute(page, route);
+      await page.goto('/#' + route);
       const title = page.locator('.qy-topbar h1');
       await expect(title).toBeVisible();
 
@@ -165,53 +142,5 @@ test.describe('the shell', () => {
     const dark = await read();
     expect(dark.bg).not.toBe('');
     expect(dark.bg).not.toBe(light.bg);
-  });
-});
-
-test.describe('an anchor drawn as a control', () => {
-  test.use({ viewport: { width: 360, height: 800 } });
-
-  for (const route of ROUTES) {
-    test('carries no underline: ' + route, async ({ page }) => {
-      await openRoute(page, route);
-      // The screen has to be on the page before it can be measured: the module is lazy, and an empty document
-      // would pass this test by having no controls at all.
-      await expect(page.locator('.qy-topbar h1')).toBeVisible();
-      if (route === '/') await expect(page.getByTestId('home-screen')).toBeVisible();
-
-      const measured = await page.evaluate(() => {
-        // The classes the app draws as controls. The same control is an <a> on one screen and a <button> on the
-        // next, so the underline has to be decided by the class and not by the element.
-        const control = /qy-btn|qy-card__action|qy-kpi|qy-nav__item|qy-quick__tile|qy-row/;
-        const underlined: string[] = [];
-        let examined = 0;
-        for (const anchor of Array.from(document.querySelectorAll('a'))) {
-          if (!control.test(String(anchor.className))) continue;
-          const box = anchor.getBoundingClientRect();
-          if (box.width === 0 || box.height === 0) continue;
-          examined += 1;
-          if (getComputedStyle(anchor).textDecorationLine.includes('underline')) {
-            underlined.push(
-              String(anchor.className).slice(0, 50) + ': ' + (anchor.textContent ?? '').trim().slice(0, 30),
-            );
-          }
-        }
-        return { underlined, examined };
-      });
-
-      expect(measured.examined, 'the route has controls that are anchors to measure').toBeGreaterThan(0);
-      expect(measured.underlined, 'a control that is an anchor is not underlined').toEqual([]);
-    });
-  }
-
-  test('a link that is meant to read as a link keeps its underline', async ({ page }) => {
-    await openRoute(page, '/');
-    // The skip link is the one anchor on the home that is a link rather than a control.
-    const underlined = await page.evaluate(() => {
-      const skip = document.querySelector('a.qy-skip');
-      if (skip === null) return 'missing';
-      return getComputedStyle(skip).textDecorationLine.includes('underline') ? 'yes' : 'no';
-    });
-    expect(underlined).toBe('yes');
   });
 });

@@ -49,7 +49,7 @@ export function CurrenciesSection() {
       icon={<Coins size={18} />}
       testId="settings-currencies"
     >
-      <ul className="qy-stack qy-list-plain">
+      <ul className="qy-stack qy-list-plain" style={{ gap: 8 }}>
         {current
           .filter((row) => row.enabled)
           .map((row) => {
@@ -58,15 +58,37 @@ export function CurrenciesSection() {
             return (
               <li
                 key={row.code}
-                className="qy-card qy-card--flat qy-stack"
+                className="qy-more__sub-row qy-more__sub-row--currency"
                 data-testid={'settings-currency-' + row.code}
               >
-                <div className="qy-row">
-                  <span className="qy-inline">
-                    <strong>{row.code}</strong>
-                    <span className="qy-muted">{currency?.nameAr ?? ''}</span>
-                    {isBase ? <span className="qy-chip">{s.currenciesBase}</span> : null}
-                  </span>
+                <div className="qy-more__sub-row-body">
+                  <div className="qy-inline" style={{ gap: 6 }}>
+                    <strong className="qy-more__sub-row-title">{row.code}</strong>
+                    <span className="qy-muted" style={{ fontSize: '0.84rem' }}>
+                      {currency?.nameAr ?? ''}
+                    </span>
+                    {isBase ? (
+                      <span className="qy-caption" style={{ color: 'var(--qy-primary)', fontWeight: 700 }}>
+                        · {s.currenciesBase}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="qy-inline" style={{ gap: 8, flexShrink: 0 }}>
+                  <label className="qy-more__dec-label">
+                    <span className="qy-caption">{s.currenciesDecimals}</span>
+                    <input
+                      className="qy-more__dec-input"
+                      type="number"
+                      min={0}
+                      max={exponentOf(row.code)}
+                      value={row.displayDecimals}
+                      aria-label={`${s.currenciesDecimals} (${row.code})`}
+                      data-testid={'settings-currency-decimals-' + row.code}
+                      onChange={(event) => decimals(row.code, event.target.value)}
+                    />
+                  </label>
                   {isBase ? null : (
                     <Button
                       tone="ghost"
@@ -78,26 +100,13 @@ export function CurrenciesSection() {
                     </Button>
                   )}
                 </div>
-                <label className="qy-field">
-                  <span className="qy-field__label">
-                    {s.currenciesDecimals} ({row.code})
-                  </span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={exponentOf(row.code)}
-                    value={row.displayDecimals}
-                    data-testid={'settings-currency-decimals-' + row.code}
-                    onChange={(event) => decimals(row.code, event.target.value)}
-                  />
-                </label>
               </li>
             );
           })}
       </ul>
 
       {off.length === 0 ? null : (
-        <div className="qy-stack">
+        <div className="qy-more__add-curr">
           <SelectField
             label={s.currenciesAddLabel}
             value={pick}
@@ -113,7 +122,6 @@ export function CurrenciesSection() {
           />
           <Button
             tone="tonal"
-            block
             icon={<Plus size={18} aria-hidden="true" />}
             disabled={pick === ''}
             onClick={() => {

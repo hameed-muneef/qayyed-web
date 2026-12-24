@@ -1,6 +1,6 @@
 /** Making the encrypted backup: a password, a recovery key shown once, and the file itself. */
 
-import { Copy, Download, KeyRound, TriangleAlert } from 'lucide-react';
+import { Copy, Download, KeyRound, Share2, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import {
   Button,
@@ -34,6 +34,7 @@ export function ExportCard({ refresh }: { readonly refresh: () => void }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
   const [recoveryKey, setRecoveryKey] = useState<string | null>(null);
+  const [lastFile, setLastFile] = useState<{ readonly bytes: Uint8Array; readonly fileName: string } | null>(null);
   const [skipped, setSkipped] = useState<readonly string[]>(() => readBook(browserBookStorage()).unreadable);
   const [acknowledged, setAcknowledged] = useState(false);
 
@@ -68,6 +69,7 @@ export function ExportCard({ refresh }: { readonly refresh: () => void }) {
       };
       const written = await writeBackup(payload, { password, producer: 'qayyed-web/' + __APP_VERSION__ });
       saveBytes(written.bytes, written.fileName, 'application/octet-stream');
+      setLastFile({ bytes: written.bytes, fileName: written.fileName });
       const next: BackupState = recordBackup(
         state,
         {
@@ -99,6 +101,36 @@ export function ExportCard({ refresh }: { readonly refresh: () => void }) {
       () => setMessage({ tone: 'info', text: s.recoveryCopied }),
       () => setMessage({ tone: 'info', text: s.recoveryTitle }),
     );
+  };
+
+  const shareToDrive = async (): Promise<void> => {
+    if (lastFile === null) return;
+    const copyBytes = new Uint8Array(lastFile.bytes.length);
+    copyBytes.set(lastFile.bytes);
+    const file = new File([copyBytes.buffer], lastFile.fileName, { type: 'application/octet-stream' });
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        if (typeof navigator.canShare !== 'function' || navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            title: 'نسخة احتياطية مشفّرة — قيّد',
+            text: 'اختر Google Drive أو الملفات لحفظ النسخة الاحتياطية المشفّرة على حسابك الخاص.',
+            files: [file],
+          });
+          setMessage({ tone: 'ok', text: 'تمت مشاركة ملف النسخة الاحتياطية بنجاح.' });
+          return;
+        }
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          return;
+        }
+        // browser rejected file share -> fallback to direct download
+      }
+    }
+    saveBytes(lastFile.bytes, lastFile.fileName, 'application/octet-stream');
+    setMessage({
+      tone: 'info',
+      text: 'تم تنزيل ملف النسخة المشفّرة؛ يمكنك رفعه مباشرة إلى Google Drive من مدير الملفات.',
+    });
   };
 
   return (
@@ -143,6 +175,18 @@ export function ExportCard({ refresh }: { readonly refresh: () => void }) {
       >
         {busy ? s.making : s.makeBackup}
       </Button>
+
+      {lastFile !== null ? (
+        <Button
+          block
+          tone="tonal"
+          icon={<Share2 size={17} aria-hidden="true" />}
+          onClick={() => void shareToDrive()}
+          testId="backup-share-drive"
+        >
+          مشاركة إلى Google Drive أو الملفات
+        </Button>
+      ) : null}
 
       {recoveryKey === null ? null : (
         <div className="qy-card qy-card--flat qy-stack" data-testid="backup-recovery">

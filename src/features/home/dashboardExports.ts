@@ -1,0 +1,457 @@
+/**
+ * Unified Report Export Hub for the Dashboard:
+ * Supports 5 report types ("كشف حساب", "الصندوق", "الميزانية", "أعمار الديون", and Business-only "الجرد والإغلاق"),
+ * period presets (today, week, month, custom range), and both formatted RTL PDF (`Sheet`) + Excel/CSV (UTF-8 BOM).
+ */
+
+import { csvCell } from '../../components/report/files';
+import { Sheet, type SheetBand, type SheetCard, type SheetColumn } from '../../components/report/sheet';
+import { formatIn, minor, addAmounts } from '../../domain/money';
+import type { Budget, CashItem, LedgerEntry, Mode, Party } from '../../domain/types';
+import { buildBudgetCsvBlob, buildBudgetSummaryText } from '../budgets/helpers';
+import { budgetReport } from '../budgets/report';
+import { budgetReportPdf } from '../budgets/reportFiles';
+import { budgetProgress, type SpendingRow } from '../budgets/rules';
+import { fullCurrencyName } from '../cashbook/flags';
+import { totalsFor } from '../cashbook/selectors';
+import { liquidityFor, type InternalTransfer } from '../cashbook/extras';
+import { buildCashbookCsvBlob, buildCashbookPdfBlob, buildCashbookSummaryText, type ExportFormat } from '../cashbook/exportFiles';
+import type { DailyClosing } from '../cashbook/closing';
+import type { OpenDebt } from '../debts/selectors';
+import { agingBucketsForCurrency } from './dashboardHelpers';
+
+export type UnifiedReportKind = 'statement' | 'cashbook' | 'budget' | 'aging' | 'closing';
+export type ExportPeriodPreset = 'today' | 'week' | 'month' | 'custom';
+
+export interface PeriodRange {
+  readonly start: string;
+  readonly end: string;
+  readonly label: string;
+}
+
+function shiftDays(iso: string, delta: number): string {
+  const dt = new Date(iso + 'T00:00:00Z');
+  if (Number.isNaN(dt.getTime())) return iso;
+  dt.setUTCDate(dt.getUTCDate() + delta);
+  return dt.toISOString().slice(0, 10);
+}
+
+export function resolvePeriodRange(
+  preset: ExportPeriodPreset,
+  today: string,
+  customStart: string,
+  customEnd: string,
+): PeriodRange {
+  if (preset === 'today') {
+    return { start: today, end: today, label: 'اليوم (' + today + ')' };
+  }
+  if (preset === 'week') {
+    const start = shiftDays(today, -6);
+    return { start, end: today, label: 'آخر 7 أيام (' + start + ' — ' + today + ')' };
+  }
+  if (preset === 'month') {
+    const start = today.slice(0, 8) + '01';
+    return { start, end: today, label: 'هذا الشهر (' + start + ' — ' + today + ')' };
+  }
+  const s = customStart !== '' ? customStart : today.slice(0, 8) + '01';
+  const e = customEnd !== '' ? customEnd : today;
+  const start = s <= e ? s : e;
+  const end = s <= e ? e : s;
+  return { start, end, label: start + ' — ' + end };
+}
+
+export interface UnifiedExportInput {
+  readonly kind: UnifiedReportKind;
+  readonly format: ExportFormat;
+  readonly currency: string;
+  readonly period: PeriodRange;
+  readonly today: string;
+  readonly mode: Mode;
+  readonly shopName: string;
+  readonly registry: string | null;
+  readonly partyId: string; // '' means all parties (for statement)
+  readonly parties: readonly Party[];
+  readonly entries: readonly LedgerEntry[];
+  readonly openDebts: readonly OpenDebt[];
+  readonly cashItems: readonly CashItem[];
+  readonly transfers: readonly InternalTransfer[];
+  readonly budgets: readonly Budget[];
+  readonly closings: readonly DailyClosing[];
+}
+
+export interface UnifiedExportAsset {
+  readonly blob: Blob;
+  readonly fileName: string;
+  readonly title: string;
+  readonly summaryText: string;
+}
+
+function csvBlob(headers: readonly string[], rows: readonly (readonly string[])[]): Blob {
+  const lines = [headers.map(csvCell).join(','), ...rows.map((r) => r.map(csvCell).join(','))];
+  return new Blob(['\uFEFF' + lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
+}
+
+export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promise<UnifiedExportAsset> {
+  const curName = fullCurrencyName(input.currency);
+  const brand = input.shopName.trim() !== '' ? input.shopName.trim() : 'قيّد';
+
+  if (input.kind === 'cashbook') {
+    const scoped = input.cashItems.filter(
+      (item) =>
+        item.currency === input.currency &&
+        item.dateIso >= input.period.start &&
+        item.dateIso <= input.period.end,
+    );
+    const t = totalsFor(scoped, input.currency);
+    const liq = liquidityFor(scoped, input.currency, input.transfers);
+    const summaryText = buildCashbookSummaryText({
+      currency: input.currency,
+      today: input.period.label,
+      netMinor: t.netMinor,
+      inMinor: t.inMinor,
+      outMinor: t.outMinor,
+      drawerMinor: liq.drawerMinor,
+      nonCashMinor: liq.nonCashMinor,
+    });
+    if (input.format === 'csv') {
+      return {
+        blob: buildCashbookCsvBlob(scoped),
+        fileName: `cashbook-${input.currency}-${input.period.start}.csv`,
+        title: 'تقرير الصندوق',
+        summaryText,
+      };
+    }
+    const blob = await buildCashbookPdfBlob({
+      items: scoped,
+      currency: input.currency,
+      today: input.today,
+      netMinor: t.netMinor,
+      inMinor: t.inMinor,
+      outMinor: t.outMinor,
+      drawerMinor: liq.drawerMinor,
+      nonCashMinor: liq.nonCashMinor,
+      activeCount: t.count,
+      shopName: brand,
+      registry: input.registry,
+    });
+    return {
+      blob,
+      fileName: `cashbook-${input.currency}-${input.period.start}.pdf`,
+      title: 'تقرير الصندوق',
+      summaryText,
+    };
+  }
+
+  if (input.kind === 'budget') {
+    const budget =
+      input.budgets.find(
+        (b) =>
+          b.currency === input.currency &&
+          b.period.start <= input.period.end &&
+          b.period.end >= input.period.start,
+      ) ?? input.budgets.find((b) => b.currency === input.currency);
+
+    if (budget !== undefined) {
+      const spendingRows: readonly SpendingRow[] = input.cashItems
+        .filter(
+          (item) =>
+            !item.cancelled &&
+            item.kind === 'EXPENSE' &&
+            item.currency === budget.currency &&
+            item.dateIso >= budget.period.start &&
+            item.dateIso <= budget.period.end,
+        )
+        .map((item) => ({
+          category: item.category,
+          currency: item.currency,
+          amountMinor: item.amountMinor,
+          dateIso: item.dateIso,
+        }));
+      const progress = budgetProgress(budget, spendingRows, input.today);
+      const report = budgetReport(budget, progress, input.today);
+      const isBusiness = input.mode === 'business';
+      const summaryText = buildBudgetSummaryText(budget, progress, isBusiness);
+      if (input.format === 'csv') {
+        return {
+          blob: buildBudgetCsvBlob(report, isBusiness),
+          fileName: `budget-${input.currency}-${input.today}.csv`,
+          title: 'تقرير الميزانية',
+          summaryText,
+        };
+      }
+      const bytes = await budgetReportPdf(report, brand, input.registry);
+      return {
+        blob: new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' }),
+        fileName: `budget-${input.currency}-${input.today}.pdf`,
+        title: 'تقرير الميزانية',
+        summaryText,
+      };
+    }
+    // No budget exists for this currency — emit an honest empty report.
+    const emptyText = `تقرير الميزانية (${curName}) — ${input.period.label}\nلا توجد ميزانية مسجلة بهذه العملة حالياً.`;
+    if (input.format === 'csv') {
+      return {
+        blob: csvBlob(['البند', 'المخطط', 'المصروف', 'المتبقي'], []),
+        fileName: `budget-${input.currency}-${input.today}.csv`,
+        title: 'تقرير الميزانية',
+        summaryText: emptyText,
+      };
+    }
+    const sheet = await Sheet.create(
+      {
+        brand,
+        brandLine: input.registry,
+        title: 'تقرير الميزانية',
+        subtitle: curName,
+        facts: [
+          { label: 'الفترة:', value: input.period.label },
+          { label: 'العملة:', value: curName },
+        ],
+      },
+      { line: 'تقرير صادر عن تطبيق قيّد', pageLabel: 'صفحة', signature: brand, issue: input.today },
+    );
+    sheet.start([{ label: 'الحالة', value: 'لا توجد ميزانية', unit: curName, accent: 'ink' }]);
+    const bytes = sheet.finish();
+    return {
+      blob: new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' }),
+      fileName: `budget-${input.currency}-${input.today}.pdf`,
+      title: 'تقرير الميزانية',
+      summaryText: emptyText,
+    };
+  }
+
+  if (input.kind === 'aging') {
+    const buckets = agingBucketsForCurrency(input.openDebts, input.parties, input.currency, input.today);
+    let totalAll = minor(0);
+    for (const b of buckets) totalAll = addAmounts(totalAll, b.totalMinor);
+    const summaryLines = [
+      `تقرير أعمار الديون (${curName}) — ${input.today}`,
+      ...buckets.map((b) => `• ${b.label}: ${formatIn(input.currency, b.totalMinor)} ${curName}`),
+      `الإجمالي: ${formatIn(input.currency, totalAll)} ${curName}`,
+    ];
+    const summaryText = summaryLines.join('\n');
+
+    const tableRows: string[][] = [];
+    for (const b of buckets) {
+      for (const p of b.parties) {
+        tableRows.push([
+          b.label,
+          p.partyName,
+          p.phone ?? '—',
+          String(p.debtCount),
+          formatIn(input.currency, p.remainingMinor),
+        ]);
+      }
+    }
+
+    if (input.format === 'csv') {
+      return {
+        blob: csvBlob(['الفئة الزمنية', 'الاسم', 'الهاتف', 'عدد الديون', `المتبقي (${curName})`], tableRows),
+        fileName: `aging-${input.currency}-${input.today}.csv`,
+        title: 'تقرير أعمار الديون',
+        summaryText,
+      };
+    }
+
+    const sheet = await Sheet.create(
+      {
+        brand,
+        brandLine: input.registry,
+        title: 'تقرير أعمار الديون',
+        subtitle: curName,
+        facts: [
+          { label: 'التاريخ:', value: input.today },
+          { label: 'العملة:', value: curName },
+        ],
+      },
+      { line: 'تقرير صادر عن تطبيق قيّد', pageLabel: 'صفحة', signature: brand, issue: input.today },
+    );
+    const cards: SheetCard[] = buckets.map((b) => ({
+      label: b.label,
+      value: formatIn(input.currency, b.totalMinor),
+      unit: curName,
+      accent: 'ink',
+    }));
+    sheet.start(cards);
+    const columns: SheetColumn[] = [
+      { title: 'الفئة', width: 88 },
+      { title: 'الاسم', width: 170, align: 'right' },
+      { title: 'الهاتف', width: 110 },
+      { title: 'الديون', width: 62, numeric: true },
+      { title: 'المتبقي', unit: curName, width: 110, numeric: true },
+    ];
+    sheet.table(columns, tableRows, tableRows.map(() => null), 100);
+    const bands: SheetBand[] = [
+      { label: 'الإجمالي', cells: { 4: `${formatIn(input.currency, totalAll)} ${curName}` } },
+    ];
+    sheet.bands(bands);
+    const bytes = sheet.finish();
+    return {
+      blob: new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' }),
+      fileName: `aging-${input.currency}-${input.today}.pdf`,
+      title: 'تقرير أعمار الديون',
+      summaryText,
+    };
+  }
+
+  if (input.kind === 'closing') {
+    const scoped = input.closings.filter(
+      (c) =>
+        c.currency === input.currency &&
+        c.dateIso >= input.period.start &&
+        c.dateIso <= input.period.end,
+    );
+    const statusAr = (s: 'BALANCED' | 'SHORTAGE' | 'SURPLUS'): string =>
+      s === 'BALANCED' ? 'مطابق' : s === 'SHORTAGE' ? 'عجز' : 'زيادة';
+
+    const rows = scoped.map((c) => {
+      const last = c.revisions[c.revisions.length - 1];
+      return [
+        c.dateIso,
+        last ? formatIn(c.currency, last.expectedMinor) : '0',
+        last ? formatIn(c.currency, last.countedMinor) : '0',
+        last ? formatIn(c.currency, last.differenceMinor) : '0',
+        last ? statusAr(last.status) : '—',
+        last?.note ?? '—',
+      ];
+    });
+    const summaryText = [
+      `تقرير الجرد والإغلاق (${curName}) — ${input.period.label}`,
+      `عدد أيام الجرد: ${String(scoped.length)}`,
+    ].join('\n');
+
+    if (input.format === 'csv') {
+      return {
+        blob: csvBlob(
+          ['التاريخ', 'المتوقع', 'المعدود', 'الفرق', 'الحالة', 'ملاحظة'],
+          rows,
+        ),
+        fileName: `closing-${input.currency}-${input.period.start}.csv`,
+        title: 'تقرير الجرد والإغلاق',
+        summaryText,
+      };
+    }
+
+    const sheet = await Sheet.create(
+      {
+        brand,
+        brandLine: input.registry,
+        title: 'تقرير الجرد والإغلاق',
+        subtitle: curName,
+        facts: [
+          { label: 'الفترة:', value: input.period.label },
+          { label: 'العملة:', value: curName },
+          { label: 'أيام الجرد:', value: String(scoped.length) },
+        ],
+      },
+      { line: 'تقرير صادر عن تطبيق قيّد', pageLabel: 'صفحة', signature: brand, issue: input.today },
+    );
+    sheet.start([{ label: 'أيام الجرد', value: String(scoped.length), unit: curName, accent: 'ink' }]);
+    const columns: SheetColumn[] = [
+      { title: 'التاريخ', width: 78 },
+      { title: 'المتوقع', width: 92, numeric: true },
+      { title: 'المعدود', width: 92, numeric: true },
+      { title: 'الفرق', width: 84, numeric: true },
+      { title: 'الحالة', width: 64 },
+      { title: 'ملاحظة', width: 130, align: 'right' },
+    ];
+    sheet.table(columns, rows, rows.map(() => null), 100);
+    const bytes = sheet.finish();
+    return {
+      blob: new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' }),
+      fileName: `closing-${input.currency}-${input.period.start}.pdf`,
+      title: 'تقرير الجرد والإغلاق',
+      summaryText,
+    };
+  }
+
+  // Default: 'statement' ("كشف حساب")
+  const partyById = new Map<string, Party>();
+  for (const p of input.parties) partyById.set(p.id, p);
+  const selectedParty = input.partyId !== '' ? (partyById.get(input.partyId) ?? null) : null;
+
+  const scopedEntries = input.entries
+    .filter(
+      (e) =>
+        e.currency === input.currency &&
+        e.entryDate >= input.period.start &&
+        e.entryDate <= input.period.end &&
+        (selectedParty === null || e.partyId === selectedParty.id),
+    )
+    .slice()
+    .sort((a, b) => (a.entryDate < b.entryDate ? -1 : a.entryDate > b.entryDate ? 1 : a.createdAt - b.createdAt));
+
+  let totalDebt = minor(0);
+  let totalPaid = minor(0);
+  const typeAr = (e: LedgerEntry): string =>
+    e.type === 'REVERSAL'
+      ? 'إلغاء'
+      : e.type === 'PAYMENT'
+        ? 'سداد'
+        : e.side === 'RECEIVABLE'
+          ? 'دين لك'
+          : 'دين عليك';
+
+  const rows = scopedEntries.map((e) => {
+    if (e.type === 'DEBT') totalDebt = addAmounts(totalDebt, e.amountMinor);
+    if (e.type === 'PAYMENT') totalPaid = addAmounts(totalPaid, e.amountMinor);
+    return [
+      e.entryDate,
+      partyById.get(e.partyId)?.name ?? '—',
+      typeAr(e),
+      e.description ?? e.reference,
+      formatIn(e.currency, e.amountMinor),
+    ];
+  });
+
+  const subject = selectedParty !== null ? selectedParty.name : 'جميع الأطراف';
+  const summaryText = [
+    `كشف حساب — ${subject} (${curName})`,
+    `الفترة: ${input.period.label}`,
+    `إجمالي الديون: ${formatIn(input.currency, totalDebt)} ${curName}`,
+    `إجمالي السداد: ${formatIn(input.currency, totalPaid)} ${curName}`,
+  ].join('\n');
+
+  if (input.format === 'csv') {
+    return {
+      blob: csvBlob(['التاريخ', 'الطرف', 'النوع', 'البيان', `المبلغ (${curName})`], rows),
+      fileName: `statement-${input.currency}-${input.period.start}.csv`,
+      title: 'كشف حساب',
+      summaryText,
+    };
+  }
+
+  const sheet = await Sheet.create(
+    {
+      brand,
+      brandLine: input.registry,
+      title: 'كشف حساب',
+      subtitle: `${subject} · ${curName}`,
+      facts: [
+        { label: 'الفترة:', value: input.period.label },
+        { label: 'العملة:', value: curName },
+        { label: 'الحركات:', value: String(scopedEntries.length) },
+      ],
+    },
+    { line: 'تقرير صادر عن تطبيق قيّد', pageLabel: 'صفحة', signature: brand, issue: input.today },
+  );
+  sheet.start([
+    { label: 'الديون', value: formatIn(input.currency, totalDebt), unit: curName, accent: 'ink' },
+    { label: 'السداد', value: formatIn(input.currency, totalPaid), unit: curName, accent: 'ink' },
+  ]);
+  const columns: SheetColumn[] = [
+    { title: 'التاريخ', width: 78 },
+    { title: 'الطرف', width: 130, align: 'right' },
+    { title: 'النوع', width: 72 },
+    { title: 'البيان', width: 150, align: 'right' },
+    { title: 'المبلغ', unit: curName, width: 110, numeric: true },
+  ];
+  sheet.table(columns, rows, rows.map(() => null), 100);
+  const bytes = sheet.finish();
+  return {
+    blob: new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' }),
+    fileName: `statement-${input.currency}-${input.period.start}.pdf`,
+    title: 'كشف حساب',
+    summaryText,
+  };
+}

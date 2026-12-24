@@ -15,11 +15,10 @@ import type { ComponentType, SVGProps } from 'react';
 import {
   ArrowDownLeft,
   ArrowUpRight,
-  ChartNoAxesColumn,
-  HandCoins,
+  CreditCard,
   House,
-  ReceiptText,
-  Settings,
+  MoreHorizontal,
+  PieChart,
   Undo2,
   Wallet,
 } from 'lucide-react';
@@ -71,10 +70,10 @@ export function Icon({
  */
 export const NAV_ICON = {
   home: House,
-  cashbook: ReceiptText,
-  budgets: ChartNoAxesColumn,
-  debts: HandCoins,
-  settings: Settings,
+  cashbook: Wallet,
+  budgets: PieChart,
+  debts: CreditCard,
+  settings: MoreHorizontal,
 } as const satisfies Record<string, Glyph>;
 
 export type NavIconName = keyof typeof NAV_ICON;

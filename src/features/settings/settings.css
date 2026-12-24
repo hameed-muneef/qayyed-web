@@ -1,0 +1,483 @@
+/* More / Settings Hub ("المزيد") — Clean, Token-Driven RTL Styles (Light & Dark Ready) */
+
+.qy-more {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 680px;
+  margin: 0 auto;
+  padding-block-end: 28px;
+  direction: rtl;
+  letter-spacing: 0 !important;
+}
+
+/* ---- 1. Top Header Bar ----------------------------------------------------------------------- */
+.qy-more__topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.qy-more__title {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 800;
+  color: var(--qy-text);
+  line-height: 1.25;
+}
+
+.qy-more__mode-switch {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--qy-surface-3);
+  border: 1px solid var(--qy-border);
+}
+
+.qy-more__mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--qy-text-2);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.qy-more__mode-btn[aria-pressed='true'] {
+  background: var(--qy-surface);
+  color: var(--qy-primary);
+  box-shadow: var(--qy-shadow-1);
+}
+
+/* ---- 2. Active Book Hero Card ---------------------------------------------------------------- */
+.qy-more__hero {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #1e3a5f 0%, #2d3e7a 54%, #6d28d9 100%);
+  color: #ffffff;
+  box-shadow: 0 10px 26px rgba(30, 58, 95, 0.18);
+}
+
+.qy-more__hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.qy-more__identity {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  flex: 1 1 180px;
+}
+
+.qy-more__badge-ico {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 42px;
+  block-size: 42px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.qy-more__id-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.qy-more__book-name {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #ffffff;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qy-more__book-meta {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.84);
+}
+
+/* Glass styling for embedded BookSwitcher button inside Hero */
+.qy-more__hero-switcher {
+  flex: none;
+}
+
+.qy-more__hero-switcher .qy-bookbtn {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+  min-height: 40px;
+  padding: 5px 10px;
+  box-shadow: none;
+}
+
+.qy-more__hero-switcher .qy-bookbtn:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.qy-more__hero-switcher .qy-bookbtn__icon {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  inline-size: 28px;
+  block-size: 28px;
+}
+
+.qy-more__hero-switcher .qy-bookbtn__name {
+  color: #ffffff;
+  font-size: 0.78rem;
+  max-width: 110px;
+}
+
+.qy-more__hero-switcher .qy-bookbtn__sub,
+.qy-more__hero-switcher .qy-bookbtn__chev {
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.qy-more__health-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.qy-more__health-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 10px 11px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  min-width: 0;
+  min-height: 54px;
+  transition: background-color 140ms ease;
+}
+
+.qy-more__health-cell:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.qy-more__health-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.qy-more__health-val {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-inline-size: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- 3. Quick Tools Row (3 real actions) ----------------------------------------------------- */
+.qy-more__tools {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.qy-more__tool-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 13px 8px;
+  border-radius: 16px;
+  background: var(--qy-surface);
+  border: 1px solid var(--qy-border);
+  color: var(--qy-text);
+  text-decoration: none;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  min-height: 92px;
+  box-shadow: var(--qy-shadow-1);
+  transition: border-color 140ms ease, box-shadow 140ms ease, transform 120ms ease;
+}
+
+.qy-more__tool-card:hover {
+  border-color: var(--qy-primary);
+}
+
+.qy-more__tool-card:active {
+  transform: translateY(1px);
+}
+
+.qy-more__tool-ico {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 38px;
+  block-size: 38px;
+  border-radius: 11px;
+  margin-block-end: 2px;
+}
+
+.qy-more__tool-ico--purple {
+  background: var(--qy-primary-tint);
+  color: var(--qy-primary);
+}
+
+.qy-more__tool-ico--navy {
+  background: var(--qy-navy-tint);
+  color: var(--qy-text);
+}
+
+.qy-more__tool-ico--ok {
+  background: var(--qy-success-tint);
+  color: var(--qy-success-text);
+}
+
+.qy-more__tool-title {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--qy-text);
+  line-height: 1.2;
+}
+
+.qy-more__tool-sub {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--qy-text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-inline-size: 100%;
+}
+
+/* ---- 4. Category Tabs ------------------------------------------------------------------------ */
+.qy-more__tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 13px;
+  background: var(--qy-surface-3);
+  border: 1px solid var(--qy-border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.qy-more__tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.qy-more__tab {
+  flex: 1 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--qy-text-2);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.qy-more__tab[aria-selected='true'] {
+  background: var(--qy-surface);
+  color: var(--qy-primary);
+  box-shadow: var(--qy-shadow-1);
+}
+
+/* ---- 5. Grouped Settings Sections ------------------------------------------------------------ */
+.qy-more__group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.qy-more__group-title {
+  margin: 4px 2px 0;
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--qy-text-2);
+}
+
+/* ---- Collapsible Optional Drawers Inside Sections -------------------------------------------- */
+.qy-more__details {
+  border-top: 1px solid var(--qy-border);
+  padding-top: 10px;
+}
+
+.qy-more__details-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 38px;
+  padding: 4px 2px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--qy-text);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.qy-more__details-summary::-webkit-details-marker {
+  display: none;
+}
+
+.qy-more__details-chev {
+  flex: none;
+  color: var(--qy-text-2);
+  transition: transform 160ms ease;
+}
+
+.qy-more__details[open] .qy-more__details-chev {
+  transform: rotate(180deg);
+}
+
+.qy-more__details-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 10px;
+}
+
+.qy-more__convert-row {
+  padding-top: 6px;
+  border-top: 1px solid var(--qy-border);
+}
+
+/* ---- Compact Sub-rows (Currencies, Custom Reminders, Custom Categories) ---------------------- */
+.qy-more__sub-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--qy-surface-2);
+  border: 1px solid var(--qy-border);
+}
+
+.qy-more__sub-row--currency {
+  flex-wrap: wrap;
+}
+
+.qy-more__sub-row-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 130px;
+}
+
+.qy-more__sub-row-title {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--qy-text);
+}
+
+.qy-more__dec-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.qy-more__dec-input {
+  inline-size: 54px !important;
+  min-height: 36px !important;
+  padding: 4px 8px !important;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.qy-more__add-curr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+
+/* ---- Toast & Quiet Minimal Footer ------------------------------------------------------------ */
+.qy-more__toast {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--qy-success-tint);
+  border: 1px solid var(--qy-success-border);
+  color: var(--qy-success-text);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.qy-more__footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding-top: 8px;
+  text-align: center;
+}
+
+.qy-more__footer-text {
+  margin: 0;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--qy-text-2);
+}
+
+@media (max-width: 390px) {
+  .qy-more__tools {
+    gap: 8px;
+  }
+
+  .qy-more__tool-card {
+    padding: 11px 6px;
+  }
+
+  .qy-more__add-curr {
+    grid-template-columns: 1fr;
+  }
+}

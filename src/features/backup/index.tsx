@@ -5,12 +5,17 @@
  * allows between features: a second copy of a PIN check is how a lock ends up with two behaviours.
  */
 
-import { Archive, TriangleAlert } from 'lucide-react';
+import { Archive, FileSpreadsheet, TriangleAlert } from 'lucide-react';
 import { useCallback, useState } from 'react';
+import { todayIso } from '../../lib/dates';
+import { CsvImportModal } from '../cashbook/CsvImportModal';
+import { useCashbook } from '../cashbook/useCashbook';
 import { LockGate, useNow, useStored } from '../settings/public';
+import { businessStore } from '../settings/store';
 import { browserBookStorage, readBook, type BookSnapshot } from './book';
 import { ExportCard } from './sections/export';
 import { RestoreCard } from './sections/restore';
+import { ScheduleCard } from './sections/schedule';
 import { EraseCard, TablesCard } from './sections/tables';
 import { backupStateStore, staleness } from './state';
 import { s } from './strings';
@@ -80,7 +85,11 @@ function StateCard() {
 
 export default function BackupScreen() {
   const [state, writeState] = useStored(backupStateStore);
+  const [business] = useStored(businessStore);
   const [snapshot, setSnapshot] = useState<BookSnapshot>(() => readBook(browserBookStorage()));
+  const [csvOpen, setCsvOpen] = useState(false);
+  const [csvNotice, setCsvNotice] = useState<string | null>(null);
+  const cashbook = useCashbook();
   const now = useNow(60_000);
 
   const refresh = useCallback(() => {
@@ -92,10 +101,50 @@ export default function BackupScreen() {
       <div className="qy-stack qy-stack--loose" data-testid="backup-screen">
         <p className="qy-page-intro">{s.pageIntro}</p>
         <StateCard />
+        <ScheduleCard refresh={refresh} />
         <ExportCard refresh={refresh} />
         <RestoreCard refresh={refresh} />
+
+        <section className="qy-card qy-stack" data-testid="backup-csv-import-card">
+          <div className="qy-row">
+            <h2 className="qy-section__title" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <FileSpreadsheet size={18} aria-hidden="true" />
+              <span>استيراد حركات من Excel / CSV</span>
+            </h2>
+          </div>
+          <p className="qy-caption" style={{ margin: 0 }}>
+            انقل سجلاتك السابقة من جداول Excel أو Google Sheets دفعة واحدة إلى الصندوق مع التحقق التلقائي من المبالغ والعملات.
+          </p>
+          {csvNotice !== null ? (
+            <p className="qy-cash__ok" role="status" style={{ margin: 0 }}>
+              {csvNotice}
+            </p>
+          ) : null}
+          <button
+            type="button"
+            className="qy-btn qy-btn--tonal"
+            data-testid="backup-open-csv-import"
+            onClick={() => setCsvOpen(true)}
+          >
+            <FileSpreadsheet size={16} aria-hidden="true" />
+            <span>اختيار ملف CSV للاستيراد</span>
+          </button>
+        </section>
+
         <TablesCard snapshot={snapshot} state={state} writeState={writeState} now={now} />
         <EraseCard />
+
+        <CsvImportModal
+          open={csvOpen}
+          today={todayIso()}
+          defaultCurrency={business.defaultCurrency || 'YER'}
+          add={cashbook.add}
+          onClose={() => setCsvOpen(false)}
+          onImported={(count) => {
+            setCsvNotice(`تم استيراد ${String(count)} حركة بنجاح إلى الصندوق.`);
+            refresh();
+          }}
+        />
       </div>
     </LockGate>
   );

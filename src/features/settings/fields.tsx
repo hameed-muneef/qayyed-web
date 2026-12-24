@@ -8,6 +8,7 @@
 
 import type { ChangeEvent, ReactNode } from 'react';
 import { AlertCircle, CheckCircle2, Info, TriangleAlert } from 'lucide-react';
+import { AmountInput } from '../../components/AmountInput';
 
 export type MessageTone = 'ok' | 'error' | 'info';
 
@@ -76,17 +77,29 @@ export function TextField({
   return (
     <label className="qy-field">
       <span className="qy-field__label">{label}</span>
-      <input
-        type={type}
-        value={value}
-        inputMode={inputMode}
-        maxLength={maxLength}
-        placeholder={placeholder}
-        dir={dir}
-        aria-invalid={invalid ? 'true' : undefined}
-        data-testid={testId}
-        onChange={(event: ChangeEvent<HTMLInputElement>) => onChange(event.target.value)}
-      />
+      {inputMode === 'decimal' && type === 'text' ? (
+        <AmountInput
+          value={value}
+          maxLength={maxLength}
+          placeholder={placeholder}
+          dir={dir ?? 'ltr'}
+          aria-invalid={invalid ? 'true' : undefined}
+          data-testid={testId}
+          onValueChange={onChange}
+        />
+      ) : (
+        <input
+          type={type}
+          value={value}
+          inputMode={inputMode}
+          maxLength={maxLength}
+          placeholder={placeholder}
+          dir={dir}
+          aria-invalid={invalid ? 'true' : undefined}
+          data-testid={testId}
+          onChange={(event: ChangeEvent<HTMLInputElement>) => onChange(event.target.value)}
+        />
+      )}
       {hint === undefined ? null : <span className="qy-field__hint">{hint}</span>}
     </label>
   );

@@ -12,9 +12,9 @@ export const ar = {
   'nav.label': 'التنقل',
   'nav.home': 'الرئيسية',
   'nav.cashbook': 'الصندوق',
-  'nav.budgets': 'الميزانيات',
+  'nav.budgets': 'الميزانية',
   'nav.debts': 'الديون',
-  'nav.settings': 'الإعدادات',
+  'nav.settings': 'المزيد',
   'nav.backup': 'النسخ الاحتياطي',
 
   'common.skipToContent': 'تخطَّ إلى المحتوى',
@@ -73,6 +73,8 @@ export const ar = {
   'backup.items.1': 'استعادة إلى قاعدة مؤقتة ثم فحص ثم تبديل',
   'backup.items.2': 'نسخة تلقائية إلى مجلد يختاره، ونسخة دورية صامتة',
   'backup.items.3': 'استيراد ملف من التطبيق الأصلي (Kotlin) عبر .qyb',
+
+  'audit.title': 'سجل التدقيق والمحذوفات',
 
   'onboarding.title': 'البداية',
   'onboarding.purpose': 'أول تشغيل: اسم المتجر، البلد والعملة، ثم اختيار دفتر تجاري أو شخصي.',
