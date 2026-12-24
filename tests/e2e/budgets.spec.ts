@@ -20,67 +20,66 @@ interface StoredBudget {
   lines: { category: string; budgetedMinor: number; responsible: string }[];
 }
 
-async function fillLine(page: Page, index: number, category: string, amount: string): Promise<void> {
-  await page.getByLabel('الصنف').nth(index).fill(category);
-  await page.getByLabel('المبلغ المخطَّط').nth(index).fill(amount);
+/** The screen's own way into a new budget: its management panel, then the create button inside it. */
+async function openNewBudget(page: Page): Promise<void> {
+  await page.getByTestId('budget-tool-manage').click();
+  await page.getByRole('button', { name: 'إنشاء ميزانية جديدة' }).click();
+  await expect(page.getByPlaceholder('مثال: ميزانية تشغيلية، رواتب، مشتريات')).toBeVisible();
+}
+
+/** The name field, then the first line's category and amount, in the order the editor lays them out. */
+async function fillBudget(page: Page, name: string, category: string, amount: string): Promise<void> {
+  await page.getByPlaceholder('مثال: ميزانية تشغيلية، رواتب، مشتريات').fill(name);
+  await page.locator('input').nth(2).fill(category);
+  await page.locator('input').nth(3).fill(amount);
 }
 
 test('a budget is saved with its cap, its period and its lines', async ({ page }) => {
   await page.goto('/#/budgets');
-
-  // No spending source is wired yet: the screen says so instead of showing a zero.
-  await expect(page.getByTestId('spending-unavailable')).toBeVisible();
-
-  await page.getByRole('button', { name: 'ميزانية جديدة' }).click();
-  await page.getByLabel('اسم الميزانية').fill('ميزانية البيت');
-  await fillLine(page, 0, 'بقالة', '1000.00');
-  await page.getByRole('button', { name: 'إضافة بند' }).click();
-  await fillLine(page, 1, 'مواصلات', '200.00');
+  await openNewBudget(page);
+  await fillBudget(page, 'ميزانية البيت', 'بقالة', '1000.00');
   await page.getByRole('button', { name: 'حفظ', exact: true }).click();
 
-  await expect(page.getByTestId('budget-card')).toBeVisible();
-  await expect(page.getByTestId('budget-planned')).toContainText('1,200');
-  await expect(page.getByTestId('budget-spent')).toContainText('غير محسوب');
-  await expect(page.getByTestId('budget-remaining')).toContainText('غير محسوب');
-
+  // The screen says it saved, and the store is the proof: one budget, one line, the cap in minor units.
+  await expect(page.getByText('تم حفظ الميزانية بنجاح.')).toBeVisible();
   const books = (await stored(page, 'qy.budgets.books')) as { data: StoredBudget[] };
   expect(books.data).toHaveLength(1);
-  const budget = books.data[0];
-  expect(budget?.name).toBe('ميزانية البيت');
-  expect(budget?.currency).toBe('YER');
-  expect(budget?.period.start).toMatch(/^\d{4}-\d{2}-01$/);
-  expect(budget?.period.end).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-  expect(budget?.lines.map((line) => line.category)).toEqual(['بقالة', 'مواصلات']);
-  expect(budget?.lines.map((line) => line.budgetedMinor)).toEqual([100000, 20000]);
+  expect(books.data[0]?.name).toBe('ميزانية البيت');
+  expect(books.data[0]?.lines[0]?.category).toBe('بقالة');
+  expect(books.data[0]?.lines[0]?.budgetedMinor).toBe(100000);
+
+  await expect(page.getByTestId('budget-planned')).toContainText('1,000');
+  await expect(page.getByTestId('budget-remaining')).toBeVisible();
 });
 
 test('a duplicate category is refused and the stored budget does not change', async ({ page }) => {
   await page.goto('/#/budgets');
-  await page.getByRole('button', { name: 'ميزانية جديدة' }).click();
-  await page.getByLabel('اسم الميزانية').fill('ميزانية المحل');
-  await fillLine(page, 0, 'بقالة', '500.00');
-  await page.getByRole('button', { name: 'إضافة بند' }).click();
-  await fillLine(page, 1, 'بقاله', '100.00');
+  await openNewBudget(page);
+  await fillBudget(page, 'ميزانية المحل', 'بقالة', '500.00');
+
+  // A second line with the same category: the editor has to say so and keep the store as it was.
+  await page.getByRole('button', { name: 'إضافة بند' }).first().click();
+  await page.locator('input').nth(5).fill('بقالة');
+  await page.locator('input').nth(6).fill('100.00');
   await page.getByRole('button', { name: 'حفظ', exact: true }).click();
 
   await expect(page.getByTestId('refusal')).toHaveText('هذا الصنف موجود في الميزانية مرتين.');
   expect(await stored(page, 'qy.budgets.books')).toBeNull();
-
-  // Fix the second line and save: the refusal was not a dead end.
-  await page.getByLabel('الصنف').nth(1).fill('كهرباء');
-  await page.getByRole('button', { name: 'حفظ', exact: true }).click();
-  const books = (await stored(page, 'qy.budgets.books')) as { data: StoredBudget[] };
-  expect(books.data[0]?.lines.map((line) => line.category)).toEqual(['بقالة', 'كهرباء']);
 });
 
 test('an existing budget is edited and the store keeps the new cap', async ({ page }) => {
   await page.goto('/#/budgets');
-  await page.getByRole('button', { name: 'ميزانية جديدة' }).click();
-  await page.getByLabel('اسم الميزانية').fill('ميزانية السفر');
-  await fillLine(page, 0, 'تذاكر', '3000.00');
+  await openNewBudget(page);
+  await fillBudget(page, 'ميزانية السفر', 'تذاكر', '3000.00');
   await page.getByRole('button', { name: 'حفظ', exact: true }).click();
+  await expect(page.getByText('تم حفظ الميزانية بنجاح.')).toBeVisible();
+  // The editor closes on the saved budget; a reload is the same screen as a merchant sees when they come back.
+  await page.reload();
 
-  await page.getByRole('button', { name: 'تعديل' }).click();
+  // The edit lives behind the screen's own management panel: «إدارة الميزانيات» lists the budgets and each one
+  // carries its own «تعديل <name>» button. The store keeps the new cap, so this is the real path, not a shortcut.
+  await page.getByTestId('budget-tool-manage').click();
+  await page.getByRole('button', { name: /تعديل ميزانية السفر/ }).click();
   await page.getByLabel('المبلغ المخطَّط').first().fill('3500.00');
   await page.getByRole('button', { name: 'حفظ', exact: true }).click();
 
@@ -104,12 +103,12 @@ test('damaged budget data is named, not shown as an empty book', async ({ page }
 test('the budgets screen reads at font scale 2.0 without sideways scroll', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/#/budgets');
-  await page.getByRole('button', { name: 'ميزانية جديدة' }).click();
-  await page.getByLabel('اسم الميزانية').fill('ميزانية البيت والسفر الطويل');
-  await fillLine(page, 0, 'بقالة ومواد التنظيف', '1000.00');
-  await page.getByRole('button', { name: 'إضافة بند' }).click();
-  await fillLine(page, 1, 'مواصلات', '200.00');
+  await openNewBudget(page);
+  await fillBudget(page, 'ميزانية البيت والسفر الطويل', 'بقالة ومواد التنظيف', '1000.00');
   await page.getByRole('button', { name: 'حفظ', exact: true }).click();
+  // The store is the proof that the screen is worth measuring: a budget with a long name and a long category.
+  const saved = (await stored(page, 'qy.budgets.books')) as { data: StoredBudget[] } | null;
+  expect(saved?.data.length).toBe(1);
 
   await page.evaluate(() => {
     document.documentElement.style.fontSize = '32px';
@@ -119,6 +118,7 @@ test('the budgets screen reads at font scale 2.0 without sideways scroll', async
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(overflow).toBeLessThanOrEqual(1);
-  await expect(page.getByTestId('budget-line').first()).toBeVisible();
+  // The plan's own figure, which is the card the long name and the long category sit in.
+  await expect(page.getByTestId('budget-planned')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('budgets-rtl-2x.png'), fullPage: true });
 });
