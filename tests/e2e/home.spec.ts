@@ -254,20 +254,28 @@ test('the dashboard is unchanged at a doubled root font size, because the app pi
 });
 
 test('a very large figure stays inside its card at 360', async ({ page }) => {
-  // The dashboard does not do this yet: at 360px a nine-figure amount overflows its stat card by 11px, so the
-  // number is drawn over the card's edge. Measured on 4d9d0d0 (home scrollWidth 343 against a client width of 331,
-  // the offender .qy-dash__stat-val). Reported to the owner on 24 Dec 2026; the assertion stays for the fix.
-  test.fixme(true, 'a nine-figure amount overflows its stat card by 11px at 360 — reported, not fixed here');
-
+  // At 360 a nine-figure amount used to run 11px past its stat card (measured on 4d9d0d0: home scrollWidth 343
+  // against a client width of 331, the offender .qy-dash__stat-val). The figure now breaks inside the card, at the
+  // same type size and with every digit still there.
   await page.setViewportSize({ width: 360, height: 800 });
   await seedBook(page, { debt: { ...DEBT, amountMinor: 999_999_999_999 } });
   await expect(page.getByTestId('dashboard-stats-grid')).toBeVisible();
 
   const box = await page.evaluate(() => {
     const home = document.querySelector('[data-testid="home-screen"]');
-    return { scroll: home === null ? 0 : home.scrollWidth, client: home === null ? 0 : home.clientWidth };
+    const values = Array.from(document.querySelectorAll('.qy-dash__stat-val'));
+    return {
+      scroll: home === null ? 0 : home.scrollWidth,
+      client: home === null ? 0 : home.clientWidth,
+      // Every digit is still on the screen: the figure may break onto a second line, it may not be cut.
+      clipped: values.map((el) => el.scrollWidth - el.clientWidth),
+      texts: values.map((el) => (el.textContent ?? '').trim()),
+    };
   });
   expect(box.scroll).toBeLessThanOrEqual(box.client + 1);
+  for (const clipped of box.clipped) expect(clipped).toBeLessThanOrEqual(1);
+  // The full figure is readable, not shortened to a rounded abbreviation: the longest one carries every digit.
+  expect(box.texts.some((text) => text.replace(/[^0-9]/g, '').length >= 12)).toBe(true);
 });
 
 test('no control sits on top of a card at 360 or 390', async ({ page }) => {
