@@ -143,19 +143,24 @@ test('the export pills are all on the dashboard', async ({ page }) => {
 });
 
 test('an unreadable book is named instead of shown as a zero', async ({ page }) => {
-  // The dashboard does not do this yet: a ledger it cannot read renders as ordinary zeros, and the merchant has no
-  // way to tell "nothing happened" from "your book could not be read". Reported to the owner on 24 Dec 2026; the
-  // assertion stays here so the fix has something to turn green.
-  test.fixme(true, 'the dashboard renders an unreadable ledger as zeros — reported, not fixed here');
-
   await seedBook(page);
   await page.evaluate(() => {
     localStorage.setItem('qy.debts.entries', 'not json at all');
   });
   await page.reload();
 
-  await expect(page.locator('[role="alert"]')).toBeVisible();
-  await expect(page.getByTestId('stat-card-receivable')).not.toContainText('0');
+  const state = page.getByTestId('unreadable-book');
+  await expect(state).toBeVisible();
+  await expect(state).toContainText('تعذّرت قراءة');
+  // What he can do about it, from this screen.
+  await expect(page.getByTestId('unreadable-retry')).toBeVisible();
+  // No figure at all: no hero balance, no stat cards, no zero pretending to be a book he can read.
+  await expect(page.getByTestId('dashboard-hero')).toHaveCount(0);
+  await expect(page.getByTestId('dashboard-stats-grid')).toHaveCount(0);
+  await expect(page.getByTestId(/^stat-card-/)).toHaveCount(0);
+  // And the way out is real: the backup screen opens.
+  await page.getByTestId('unreadable-backup').click();
+  await expect(page.getByTestId('backup-make')).toBeVisible();
 });
 
 test('the dashboard fits 360 and 390 wide, at the normal and the doubled root font size', async ({

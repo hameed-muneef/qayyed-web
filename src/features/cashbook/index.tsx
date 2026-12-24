@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useRouter } from '../../app/router';
 import { AmountInput } from '../../components/AmountInput';
+import { UnreadableBook } from '../../components/UnreadableBook';
 import { ReceiptShareModal } from '../../components/report/ReceiptShareModal';
 import type { ReceiptCardData } from '../../components/report/receiptCard';
 import { UnifiedExportSheet } from '../../components/report/UnifiedExportSheet';
@@ -503,15 +504,11 @@ export default function CashbookScreen() {
       </div>
 
       {readState === 'unreadable' ? (
-        <p className="qy-cash__error" role="alert" data-testid="cashbook-unreadable">
-          {S.unreadable}
-        </p>
+        <UnreadableBook what="دفتر الصندوق" testId="cashbook-unreadable" />
       ) : null}
 
       {ledgerFailed ? (
-        <p className="qy-cash__error" role="alert" data-testid="cashbook-ledger-unreadable">
-          {S.ledgerUnreadable}
-        </p>
+        <UnreadableBook what="دفتر الديون الذي يقرأه الصندوق" testId="cashbook-ledger-unreadable" />
       ) : null}
 
       {savedNotice !== null ? (

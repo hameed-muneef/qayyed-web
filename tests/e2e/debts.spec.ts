@@ -111,19 +111,58 @@ test('the customer and supplier lists, and archive then restore', async ({ page 
 });
 
 test('damaged debts data is named, not shown as zero', async ({ page }) => {
-  // The debts screen does not do this yet: unreadable rows render as ordinary zeros. Reported on 24 Dec 2026.
-  test.fixme(true, 'the debts screen shows an unreadable ledger as zeros — reported, not fixed here');
-
   await page.goto('/#/debts');
   await page.evaluate(() => {
     localStorage.setItem('qy.debts.entries', 'not json at all');
   });
   await page.reload();
 
-  await expect(page.getByTestId('damaged-data')).toBeVisible();
-  // No invented empty book, and no button that would write over the damaged rows.
+  const state = page.getByTestId('damaged-data');
+  await expect(state).toBeVisible();
+  await expect(state).toContainText('تعذّرت قراءة دفتر الديون');
+  await expect(page.getByTestId('unreadable-retry')).toBeVisible();
+  // No invented empty book, no balances, and no button that would write over the damaged rows.
   await expect(page.getByText('لا يوجد أشخاص بعد')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'شخص جديد' })).toHaveCount(0);
+  await expect(page.getByText('دين لك')).toHaveCount(0);
+});
+
+/**
+ * The half that protects the file: a save attempted in that state is refused before any store is touched, so the
+ * bytes that could not be read are still the bytes on disk afterwards.
+ */
+test('a save on an unreadable debts book is refused and writes nothing', async ({ page }) => {
+  await page.goto('/#/debts');
+  await page.evaluate(() => {
+    localStorage.setItem('qy.debts.entries', 'not json at all');
+  });
+  await page.reload();
+
+  // The screen keeps the controls away, and the write path refuses anyway if it is reached.
+  const outcome = await page.evaluate(async () => {
+    // A computed specifier: the dev server resolves it at runtime, and the type checker has nothing to resolve.
+    const modulePath = '/src/features/debts/write.ts';
+    const write = (await import(/* @vite-ignore */ modulePath)) as {
+      addParty: (input: {
+        name: string;
+        phone: string;
+        isCustomer: boolean;
+        isSupplier: boolean;
+      }) => Promise<{ ok: boolean; code?: string }>;
+    };
+    const result = await write.addParty({
+      name: 'أحمد علي',
+      phone: '',
+      isCustomer: true,
+      isSupplier: false,
+    });
+    return { ok: result.ok, code: result.ok ? null : (result.code ?? null) };
+  });
+  expect(outcome).toEqual({ ok: false, code: 'bookUnreadable' });
+
+  // Nothing was written over it: the unreadable bytes are exactly what is still stored.
+  const bytes = await page.evaluate(() => localStorage.getItem('qy.debts.entries'));
+  expect(bytes).toBe('not json at all');
 });
 
 test('the debts screens keep their layout when the system asks for a larger font', async ({

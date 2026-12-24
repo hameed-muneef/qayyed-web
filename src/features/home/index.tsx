@@ -47,7 +47,9 @@ import type { ParsedVoiceEntry } from '../../lib/voiceEntry';
 import { privacyStore } from '../../lib/privacy';
 import { whatsappLink, whatsappPhoneLink } from '../../lib/share';
 import { backupStateStore } from '../backup/state';
+import { UnreadableBook } from '../../components/UnreadableBook';
 import { budgetsStore } from '../budgets/store';
+import { debtsReadState } from '../debts/public';
 import { budgetAlertsStore } from '../budgets/helpers';
 import { CashEntryModal } from '../cashbook/CashEntryModal';
 import { currencyExchangesStore, exchangeAdjustmentFor } from '../cashbook/exchange';
@@ -104,6 +106,15 @@ export default function HomeScreen() {
   const entries = useStored(entriesStore);
   const allocations = useStored(allocationsStore);
   const budgets = useStored(budgetsStore);
+
+  /**
+   * The dashboard reads three books: the cashbook, the debts ledger and the budgets. If any of them could not be
+   * read, no figure on this screen is a fact, so the screen says so instead of drawing zeros.
+   */
+  const bookUnreadable =
+    cashbook.readState === 'unreadable' ||
+    debtsReadState() === 'unreadable' ||
+    budgetsStore.readState() === 'unreadable';
   const templates = useStored(recurringStore);
   const alertSettings = useStored(budgetAlertsStore);
   const exchanges = useStored(currencyExchangesStore);
@@ -576,384 +587,394 @@ export default function HomeScreen() {
         </div>
       </div>
 
-      {/* 3. Hero Summary Card (#1E3A5F -> #6D28D9) */}
-      <section className="qy-dash__hero" data-testid="dashboard-hero">
-        <div className="qy-dash__hero-head">
-          <span className="qy-dash__hero-label">
-            <Wallet size={18} aria-hidden="true" />
-            <span>إجمالي الرصيد</span>
-          </span>
-        </div>
-
-        <div className="qy-dash__hero-value-wrap">
-          <p className="qy-dash__hero-value" data-testid="dashboard-hero-balance">
-            <bdi className="qy-dash__num">{fmt(cashTotals.netMinor)}</bdi>
-          </p>
-          <span className="qy-dash__hero-currency">{curName}</span>
-        </div>
-
-        <div className="qy-dash__hero-strip">
-          <span>{mode === 'personal' ? 'الصافي • نقداً وحساب بنكي' : 'الصافي • صندوق وبنك'}</span>
-        </div>
-      </section>
-
-      {toast !== null ? (
-        <p className="qy-dash__notice" role="status">
-          {toast}
-        </p>
-      ) : null}
-
-      {/* 4. 2x2 Stats & Access Grid */}
-      <section className="qy-dash__stats-grid" data-testid="dashboard-stats-grid">
-        <button
-          type="button"
-          className="qy-dash__stat-card"
-          data-testid="stat-card-cashbook"
-          onClick={() => navigate('/cashbook')}
-        >
-          <span className="qy-dash__stat-head">
-            <span className="qy-dash__stat-title">الصندوق</span>
-            <Wallet size={17} className="qy-dash__stat-ico" aria-hidden="true" />
-          </span>
-          <strong className="qy-dash__stat-val">
-            <bdi className="qy-dash__num">{fmt(cashTotals.netMinor)}</bdi>
-          </strong>
-          <span className="qy-dash__stat-cur">{curName}</span>
-        </button>
-
-        <button
-          type="button"
-          className="qy-dash__stat-card"
-          data-testid="stat-card-budgets"
-          onClick={() => navigate('/budgets')}
-        >
-          <span className="qy-dash__stat-head">
-            <span className="qy-dash__stat-title">
-              {budgetSummary.status === 'near' ? (
-                <span className="qy-dash__dot qy-dash__dot--warn" aria-hidden="true" />
-              ) : budgetSummary.status === 'over' ? (
-                <span className="qy-dash__dot qy-dash__dot--danger" aria-hidden="true" />
-              ) : budgetSummary.status === 'ok' ? (
-                <span className="qy-dash__dot qy-dash__dot--ok" aria-hidden="true" />
-              ) : null}
-              <span>الميزانية</span>
-            </span>
-            <PieChart size={17} className="qy-dash__stat-ico" aria-hidden="true" />
-          </span>
-          <strong className="qy-dash__stat-val">
-            <bdi className="qy-dash__num">{fmt(budgetSummary.remainingMinor)}</bdi>
-          </strong>
-          <span className="qy-dash__stat-cur">{curName}</span>
-        </button>
-
-        <button
-          type="button"
-          className="qy-dash__stat-card"
-          data-testid="stat-card-receivable"
-          onClick={() => {
-            setPendingDebtsFilter('customers');
-            navigate('/debts');
-          }}
-        >
-          <span className="qy-dash__stat-head">
-            <span className="qy-dash__stat-title">
-              <span className="qy-dash__dot qy-dash__dot--ok" aria-hidden="true" />
-              <span>ديون لك</span>
-            </span>
-          </span>
-          <strong className="qy-dash__stat-val">
-            <bdi className="qy-dash__num">{fmt(receivableTotal)}</bdi>
-          </strong>
-          <span className="qy-dash__stat-cur">{curName}</span>
-        </button>
-
-        <button
-          type="button"
-          className="qy-dash__stat-card"
-          data-testid="stat-card-payable"
-          onClick={() => {
-            setPendingDebtsFilter('suppliers');
-            navigate('/debts');
-          }}
-        >
-          <span className="qy-dash__stat-head">
-            <span className="qy-dash__stat-title">
-              <span className="qy-dash__dot qy-dash__dot--danger" aria-hidden="true" />
-              <span>ديون عليك</span>
-            </span>
-          </span>
-          <strong className="qy-dash__stat-val">
-            <bdi className="qy-dash__num">{fmt(payableTotal)}</bdi>
-          </strong>
-          <span className="qy-dash__stat-cur">{curName}</span>
-        </button>
-      </section>
-
-      {/* 4B. Smart Financial Insights (End-of-Month Forecast + Consolidated Net Worth) */}
-      <section className="qy-dash__insights-grid" data-testid="dashboard-smart-insights">
-        <article className="qy-dash__insight-card" data-testid="insight-cashflow-forecast">
-          <span className="qy-dash__stat-head">
-            <span className="qy-dash__stat-title">
-              <span
-                className={
-                  cashflowForecast.warning === 'shortfall'
-                    ? 'qy-dash__dot qy-dash__dot--danger'
-                    : cashflowForecast.warning === 'tight'
-                      ? 'qy-dash__dot qy-dash__dot--warn'
-                      : 'qy-dash__dot qy-dash__dot--ok'
-                }
-                aria-hidden="true"
-              />
-              <span>توقّع نهاية الشهر</span>
-            </span>
-            <TrendingUp size={16} className="qy-dash__stat-ico" aria-hidden="true" />
-          </span>
-          <strong className="qy-dash__stat-val">
-            <bdi className="qy-dash__num">{fmt(cashflowForecast.projectedBalanceMinor)}</bdi>
-          </strong>
-          <span className="qy-dash__stat-cur">
-            {cashflowForecast.itemCount === 0
-              ? 'وفق الرصيد الحالي'
-              : `باحتساب ${String(cashflowForecast.itemCount)} استحقاقات قادمة`}
-          </span>
-        </article>
-
-        <article className="qy-dash__insight-card" data-testid="insight-consolidated-net">
-          <span className="qy-dash__stat-head">
-            <span className="qy-dash__stat-title">
-              <span className="qy-dash__dot qy-dash__dot--ok" aria-hidden="true" />
-              <span>صافي المركز المالي</span>
-            </span>
-            <Landmark size={16} className="qy-dash__stat-ico" aria-hidden="true" />
-          </span>
-          <strong className="qy-dash__stat-val">
-            <bdi className="qy-dash__num">
-              {hidden ? MASK : formatIn(consolidatedNet.baseCurrency, consolidatedNet.totalNetBaseMinor)}
-            </bdi>
-          </strong>
-          <span className="qy-dash__stat-cur">
-            {fullCurrencyName(consolidatedNet.baseCurrency)}
-            {consolidatedNet.missingRateCurrencies.length > 0
-              ? ` · بلا سعر صرف لـ ${consolidatedNet.missingRateCurrencies.join('، ')}`
-              : ' · صندوق + ديون لك − عليك'}
-          </span>
-        </article>
-      </section>
-
-      {/* 4C. Due Today & This Week Installments Card */}
-      {dueInstallments.length > 0 ? (
-        <section className="qy-dash__section" data-testid="dashboard-due-installments">
-          <div className="qy-row">
-            <h2 className="qy-dash__section-title">مستحقات اليوم وهذا الأسبوع</h2>
-            <button
-              type="button"
-              className="qy-btn qy-btn--ghost qy-btn--sm"
-              onClick={() => navigate('/debts')}
-            >
-              عرض الكل
-            </button>
-          </div>
-          <div className="qy-dash__card">
-            <div className="qy-dash__sheet-list">
-              {dueInstallments.slice(0, 3).map((item) => {
-                const pName = parties.find((p) => p.id === item.installment.partyId)?.name ?? 'طرف';
-                const dotClass =
-                  item.status === 'overdue'
-                    ? 'qy-dash__dot--danger'
-                    : item.status === 'today'
-                      ? 'qy-dash__dot--warn'
-                      : 'qy-dash__dot--ok';
-                const tag =
-                  item.status === 'overdue'
-                    ? `متأخر ${String(Math.abs(item.daysDiff))} يوم`
-                    : item.status === 'today'
-                      ? 'مستحق اليوم'
-                      : `خلال ${String(item.daysDiff)} أيام`;
-                return (
-                  <div
-                    key={item.installment.id}
-                    className="qy-dash__sheet-row"
-                    style={{ padding: '9px 11px' }}
-                  >
-                    <div className="qy-dash__row-info">
-                      <strong
-                        className="qy-dash__row-title"
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                      >
-                        <span className={`qy-dash__dot ${dotClass}`} aria-hidden="true" />
-                        <span>{pName}</span>
-                      </strong>
-                      <span className="qy-dash__row-sub">
-                        <bdi className="qy-dash__num">
-                          {hidden ? MASK : formatIn(item.installment.currency, item.installment.amountMinor)}
-                        </bdi>{' '}
-                        {item.installment.currency} · {tag}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      className="qy-btn qy-btn--tonal qy-btn--sm"
-                      onClick={() => {
-                        markInstallmentPaid(item.installment.id, today);
-                        showToast(`تم توثيق سداد قسط ${pName}.`);
-                      }}
-                    >
-                      <CheckCircle2 size={14} aria-hidden="true" />
-                      <span>تم السداد</span>
-                    </button>
-                  </div>
-                );
-              })}
+      {/* The dashboard reads three books. If any of them could not be read, it shows the state instead of figures:
+          a zero built on an unread book reads as "nothing happened yet", which is the one thing it must not say. */}
+      {bookUnreadable ? (
+        <UnreadableBook what="دفتر الصندوق أو دفتر الديون أو دفتر الميزانيات" testId="unreadable-book" />
+      ) : (
+        <>
+          {/* 3. Hero Summary Card (#1E3A5F -> #6D28D9) */}
+          <section className="qy-dash__hero" data-testid="dashboard-hero">
+            <div className="qy-dash__hero-head">
+              <span className="qy-dash__hero-label">
+                <Wallet size={18} aria-hidden="true" />
+                <span>إجمالي الرصيد</span>
+              </span>
             </div>
-          </div>
-        </section>
-      ) : null}
 
-      {/* 5. Compact Debt Aging Section ("أعمار الديون") */}
-      <section className="qy-dash__section" data-testid="dashboard-aging">
-        <h2 className="qy-dash__section-title">أعمار الديون</h2>
-        <div className="qy-dash__card">
-          <div className="qy-dash__aging-bar">
-            {agingBuckets.map((bucket) => (
-              <button
-                key={bucket.id}
-                type="button"
-                className="qy-dash__aging-cell"
-                data-testid={`aging-bucket-${bucket.id}`}
-                onClick={() => openAgingBucket(bucket.id)}
-              >
-                <span className="qy-dash__aging-label">
-                  <span className={`qy-dash__dot qy-dash__dot--${bucket.dotTone}`} aria-hidden="true" />
-                  <span>{bucket.label}</span>
+            <div className="qy-dash__hero-value-wrap">
+              <p className="qy-dash__hero-value" data-testid="dashboard-hero-balance">
+                <bdi className="qy-dash__num">{fmt(cashTotals.netMinor)}</bdi>
+              </p>
+              <span className="qy-dash__hero-currency">{curName}</span>
+            </div>
+
+            <div className="qy-dash__hero-strip">
+              <span>{mode === 'personal' ? 'الصافي • نقداً وحساب بنكي' : 'الصافي • صندوق وبنك'}</span>
+            </div>
+          </section>
+
+          {toast !== null ? (
+            <p className="qy-dash__notice" role="status">
+              {toast}
+            </p>
+          ) : null}
+
+          {/* 4. 2x2 Stats & Access Grid */}
+          <section className="qy-dash__stats-grid" data-testid="dashboard-stats-grid">
+            <button
+              type="button"
+              className="qy-dash__stat-card"
+              data-testid="stat-card-cashbook"
+              onClick={() => navigate('/cashbook')}
+            >
+              <span className="qy-dash__stat-head">
+                <span className="qy-dash__stat-title">الصندوق</span>
+                <Wallet size={17} className="qy-dash__stat-ico" aria-hidden="true" />
+              </span>
+              <strong className="qy-dash__stat-val">
+                <bdi className="qy-dash__num">{fmt(cashTotals.netMinor)}</bdi>
+              </strong>
+              <span className="qy-dash__stat-cur">{curName}</span>
+            </button>
+
+            <button
+              type="button"
+              className="qy-dash__stat-card"
+              data-testid="stat-card-budgets"
+              onClick={() => navigate('/budgets')}
+            >
+              <span className="qy-dash__stat-head">
+                <span className="qy-dash__stat-title">
+                  {budgetSummary.status === 'near' ? (
+                    <span className="qy-dash__dot qy-dash__dot--warn" aria-hidden="true" />
+                  ) : budgetSummary.status === 'over' ? (
+                    <span className="qy-dash__dot qy-dash__dot--danger" aria-hidden="true" />
+                  ) : budgetSummary.status === 'ok' ? (
+                    <span className="qy-dash__dot qy-dash__dot--ok" aria-hidden="true" />
+                  ) : null}
+                  <span>الميزانية</span>
                 </span>
-                <strong className="qy-dash__aging-val">
-                  <bdi className="qy-dash__num">{fmt(bucket.totalMinor)}</bdi>
-                </strong>
-              </button>
-            ))}
-          </div>
-        </div>
-      </section>
+                <PieChart size={17} className="qy-dash__stat-ico" aria-hidden="true" />
+              </span>
+              <strong className="qy-dash__stat-val">
+                <bdi className="qy-dash__num">{fmt(budgetSummary.remainingMinor)}</bdi>
+              </strong>
+              <span className="qy-dash__stat-cur">{curName}</span>
+            </button>
 
-      {/* 6. Unified Export Hub ("تصدير التقارير") */}
-      <section className="qy-dash__section" data-testid="dashboard-export-hub">
-        <h2 className="qy-dash__section-title">تصدير التقارير</h2>
-        <div className="qy-dash__card">
-          <div className="qy-dash__export-pills">
             <button
               type="button"
-              className="qy-dash__export-pill"
-              data-testid="export-pill-statement"
-              onClick={() => openExportHub('statement')}
+              className="qy-dash__stat-card"
+              data-testid="stat-card-receivable"
+              onClick={() => {
+                setPendingDebtsFilter('customers');
+                navigate('/debts');
+              }}
             >
-              <FileText size={14} aria-hidden="true" />
-              <span>كشف حساب</span>
+              <span className="qy-dash__stat-head">
+                <span className="qy-dash__stat-title">
+                  <span className="qy-dash__dot qy-dash__dot--ok" aria-hidden="true" />
+                  <span>ديون لك</span>
+                </span>
+              </span>
+              <strong className="qy-dash__stat-val">
+                <bdi className="qy-dash__num">{fmt(receivableTotal)}</bdi>
+              </strong>
+              <span className="qy-dash__stat-cur">{curName}</span>
             </button>
-            <button
-              type="button"
-              className="qy-dash__export-pill"
-              data-testid="export-pill-cashbook"
-              onClick={() => openExportHub('cashbook')}
-            >
-              <Wallet size={14} aria-hidden="true" />
-              <span>الصندوق</span>
-            </button>
-            <button
-              type="button"
-              className="qy-dash__export-pill"
-              data-testid="export-pill-budget"
-              onClick={() => openExportHub('budget')}
-            >
-              <PieChart size={14} aria-hidden="true" />
-              <span>الميزانية</span>
-            </button>
-            <button
-              type="button"
-              className="qy-dash__export-pill"
-              data-testid="export-pill-aging"
-              onClick={() => openExportHub('aging')}
-            >
-              <CalendarClock size={14} aria-hidden="true" />
-              <span>أعمار الديون</span>
-            </button>
-            <button
-              type="button"
-              className="qy-dash__export-pill qy-dash__export-pill--primary"
-              data-testid="export-pill-comprehensive"
-              onClick={() => openExportHub('comprehensive')}
-            >
-              <FileBarChart2 size={14} aria-hidden="true" />
-              <span>تقرير شامل</span>
-            </button>
-            <button
-              type="button"
-              className="qy-dash__export-pill qy-dash__export-pill--primary"
-              data-testid="export-pill-executive"
-              onClick={() => openExportHub('executive')}
-            >
-              <BarChart3 size={14} aria-hidden="true" />
-              <span>تقرير تحليلي ذكي</span>
-            </button>
-            <button
-              type="button"
-              className="qy-dash__export-pill"
-              data-testid="export-pill-debts-intelligence"
-              onClick={() => openExportHub('debts_intelligence')}
-            >
-              <BarChart3 size={14} aria-hidden="true" />
-              <span>تحليل الديون</span>
-            </button>
-            {mode === 'business' ? (
-              <button
-                type="button"
-                className="qy-dash__export-pill"
-                data-testid="export-pill-closure-intelligence"
-                onClick={() => openExportHub('closure_intelligence')}
-              >
-                <FileBarChart2 size={14} aria-hidden="true" />
-                <span>تحليل الجرد والإغلاق</span>
-              </button>
-            ) : null}
-          </div>
-        </div>
-      </section>
 
-      {/* 6B. Frequent Operations 1-Tap Shortcuts */}
-      {frequentOps.length > 0 ? (
-        <section className="qy-dash__section" data-testid="dashboard-frequent-ops">
-          <h2
-            className="qy-dash__section-title"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
-            <Zap size={14} aria-hidden="true" />
-            <span>اختصارات سريعة</span>
-          </h2>
-          <div className="qy-dash__freq-strip">
-            {frequentOps.map((op) => (
-              <button
-                key={op.key}
-                type="button"
-                className="qy-dash__freq-chip"
-                data-testid={`frequent-op-${op.category}`}
-                onClick={() => openFrequentOp(op)}
-              >
-                <span
-                  className={
-                    op.kind === 'INCOME'
-                      ? 'qy-dash__dot qy-dash__dot--ok'
-                      : 'qy-dash__dot qy-dash__dot--danger'
-                  }
-                  aria-hidden="true"
-                />
-                <span>{op.category}</span>
-                <bdi className="qy-dash__num" style={{ color: '#64748b', fontSize: '0.74rem' }}>
-                  {hidden ? MASK : formatIn(op.currency, op.amountMinor)}
+            <button
+              type="button"
+              className="qy-dash__stat-card"
+              data-testid="stat-card-payable"
+              onClick={() => {
+                setPendingDebtsFilter('suppliers');
+                navigate('/debts');
+              }}
+            >
+              <span className="qy-dash__stat-head">
+                <span className="qy-dash__stat-title">
+                  <span className="qy-dash__dot qy-dash__dot--danger" aria-hidden="true" />
+                  <span>ديون عليك</span>
+                </span>
+              </span>
+              <strong className="qy-dash__stat-val">
+                <bdi className="qy-dash__num">{fmt(payableTotal)}</bdi>
+              </strong>
+              <span className="qy-dash__stat-cur">{curName}</span>
+            </button>
+          </section>
+
+          {/* 4B. Smart Financial Insights (End-of-Month Forecast + Consolidated Net Worth) */}
+          <section className="qy-dash__insights-grid" data-testid="dashboard-smart-insights">
+            <article className="qy-dash__insight-card" data-testid="insight-cashflow-forecast">
+              <span className="qy-dash__stat-head">
+                <span className="qy-dash__stat-title">
+                  <span
+                    className={
+                      cashflowForecast.warning === 'shortfall'
+                        ? 'qy-dash__dot qy-dash__dot--danger'
+                        : cashflowForecast.warning === 'tight'
+                          ? 'qy-dash__dot qy-dash__dot--warn'
+                          : 'qy-dash__dot qy-dash__dot--ok'
+                    }
+                    aria-hidden="true"
+                  />
+                  <span>توقّع نهاية الشهر</span>
+                </span>
+                <TrendingUp size={16} className="qy-dash__stat-ico" aria-hidden="true" />
+              </span>
+              <strong className="qy-dash__stat-val">
+                <bdi className="qy-dash__num">{fmt(cashflowForecast.projectedBalanceMinor)}</bdi>
+              </strong>
+              <span className="qy-dash__stat-cur">
+                {cashflowForecast.itemCount === 0
+                  ? 'وفق الرصيد الحالي'
+                  : `باحتساب ${String(cashflowForecast.itemCount)} استحقاقات قادمة`}
+              </span>
+            </article>
+
+            <article className="qy-dash__insight-card" data-testid="insight-consolidated-net">
+              <span className="qy-dash__stat-head">
+                <span className="qy-dash__stat-title">
+                  <span className="qy-dash__dot qy-dash__dot--ok" aria-hidden="true" />
+                  <span>صافي المركز المالي</span>
+                </span>
+                <Landmark size={16} className="qy-dash__stat-ico" aria-hidden="true" />
+              </span>
+              <strong className="qy-dash__stat-val">
+                <bdi className="qy-dash__num">
+                  {hidden ? MASK : formatIn(consolidatedNet.baseCurrency, consolidatedNet.totalNetBaseMinor)}
                 </bdi>
-              </button>
-            ))}
-          </div>
-        </section>
-      ) : null}
+              </strong>
+              <span className="qy-dash__stat-cur">
+                {fullCurrencyName(consolidatedNet.baseCurrency)}
+                {consolidatedNet.missingRateCurrencies.length > 0
+                  ? ` · بلا سعر صرف لـ ${consolidatedNet.missingRateCurrencies.join('، ')}`
+                  : ' · صندوق + ديون لك − عليك'}
+              </span>
+            </article>
+          </section>
+
+          {/* 4C. Due Today & This Week Installments Card */}
+          {dueInstallments.length > 0 ? (
+            <section className="qy-dash__section" data-testid="dashboard-due-installments">
+              <div className="qy-row">
+                <h2 className="qy-dash__section-title">مستحقات اليوم وهذا الأسبوع</h2>
+                <button
+                  type="button"
+                  className="qy-btn qy-btn--ghost qy-btn--sm"
+                  onClick={() => navigate('/debts')}
+                >
+                  عرض الكل
+                </button>
+              </div>
+              <div className="qy-dash__card">
+                <div className="qy-dash__sheet-list">
+                  {dueInstallments.slice(0, 3).map((item) => {
+                    const pName = parties.find((p) => p.id === item.installment.partyId)?.name ?? 'طرف';
+                    const dotClass =
+                      item.status === 'overdue'
+                        ? 'qy-dash__dot--danger'
+                        : item.status === 'today'
+                          ? 'qy-dash__dot--warn'
+                          : 'qy-dash__dot--ok';
+                    const tag =
+                      item.status === 'overdue'
+                        ? `متأخر ${String(Math.abs(item.daysDiff))} يوم`
+                        : item.status === 'today'
+                          ? 'مستحق اليوم'
+                          : `خلال ${String(item.daysDiff)} أيام`;
+                    return (
+                      <div
+                        key={item.installment.id}
+                        className="qy-dash__sheet-row"
+                        style={{ padding: '9px 11px' }}
+                      >
+                        <div className="qy-dash__row-info">
+                          <strong
+                            className="qy-dash__row-title"
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                          >
+                            <span className={`qy-dash__dot ${dotClass}`} aria-hidden="true" />
+                            <span>{pName}</span>
+                          </strong>
+                          <span className="qy-dash__row-sub">
+                            <bdi className="qy-dash__num">
+                              {hidden
+                                ? MASK
+                                : formatIn(item.installment.currency, item.installment.amountMinor)}
+                            </bdi>{' '}
+                            {item.installment.currency} · {tag}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          className="qy-btn qy-btn--tonal qy-btn--sm"
+                          onClick={() => {
+                            markInstallmentPaid(item.installment.id, today);
+                            showToast(`تم توثيق سداد قسط ${pName}.`);
+                          }}
+                        >
+                          <CheckCircle2 size={14} aria-hidden="true" />
+                          <span>تم السداد</span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+          ) : null}
+
+          {/* 5. Compact Debt Aging Section ("أعمار الديون") */}
+          <section className="qy-dash__section" data-testid="dashboard-aging">
+            <h2 className="qy-dash__section-title">أعمار الديون</h2>
+            <div className="qy-dash__card">
+              <div className="qy-dash__aging-bar">
+                {agingBuckets.map((bucket) => (
+                  <button
+                    key={bucket.id}
+                    type="button"
+                    className="qy-dash__aging-cell"
+                    data-testid={`aging-bucket-${bucket.id}`}
+                    onClick={() => openAgingBucket(bucket.id)}
+                  >
+                    <span className="qy-dash__aging-label">
+                      <span className={`qy-dash__dot qy-dash__dot--${bucket.dotTone}`} aria-hidden="true" />
+                      <span>{bucket.label}</span>
+                    </span>
+                    <strong className="qy-dash__aging-val">
+                      <bdi className="qy-dash__num">{fmt(bucket.totalMinor)}</bdi>
+                    </strong>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* 6. Unified Export Hub ("تصدير التقارير") */}
+          <section className="qy-dash__section" data-testid="dashboard-export-hub">
+            <h2 className="qy-dash__section-title">تصدير التقارير</h2>
+            <div className="qy-dash__card">
+              <div className="qy-dash__export-pills">
+                <button
+                  type="button"
+                  className="qy-dash__export-pill"
+                  data-testid="export-pill-statement"
+                  onClick={() => openExportHub('statement')}
+                >
+                  <FileText size={14} aria-hidden="true" />
+                  <span>كشف حساب</span>
+                </button>
+                <button
+                  type="button"
+                  className="qy-dash__export-pill"
+                  data-testid="export-pill-cashbook"
+                  onClick={() => openExportHub('cashbook')}
+                >
+                  <Wallet size={14} aria-hidden="true" />
+                  <span>الصندوق</span>
+                </button>
+                <button
+                  type="button"
+                  className="qy-dash__export-pill"
+                  data-testid="export-pill-budget"
+                  onClick={() => openExportHub('budget')}
+                >
+                  <PieChart size={14} aria-hidden="true" />
+                  <span>الميزانية</span>
+                </button>
+                <button
+                  type="button"
+                  className="qy-dash__export-pill"
+                  data-testid="export-pill-aging"
+                  onClick={() => openExportHub('aging')}
+                >
+                  <CalendarClock size={14} aria-hidden="true" />
+                  <span>أعمار الديون</span>
+                </button>
+                <button
+                  type="button"
+                  className="qy-dash__export-pill qy-dash__export-pill--primary"
+                  data-testid="export-pill-comprehensive"
+                  onClick={() => openExportHub('comprehensive')}
+                >
+                  <FileBarChart2 size={14} aria-hidden="true" />
+                  <span>تقرير شامل</span>
+                </button>
+                <button
+                  type="button"
+                  className="qy-dash__export-pill qy-dash__export-pill--primary"
+                  data-testid="export-pill-executive"
+                  onClick={() => openExportHub('executive')}
+                >
+                  <BarChart3 size={14} aria-hidden="true" />
+                  <span>تقرير تحليلي ذكي</span>
+                </button>
+                <button
+                  type="button"
+                  className="qy-dash__export-pill"
+                  data-testid="export-pill-debts-intelligence"
+                  onClick={() => openExportHub('debts_intelligence')}
+                >
+                  <BarChart3 size={14} aria-hidden="true" />
+                  <span>تحليل الديون</span>
+                </button>
+                {mode === 'business' ? (
+                  <button
+                    type="button"
+                    className="qy-dash__export-pill"
+                    data-testid="export-pill-closure-intelligence"
+                    onClick={() => openExportHub('closure_intelligence')}
+                  >
+                    <FileBarChart2 size={14} aria-hidden="true" />
+                    <span>تحليل الجرد والإغلاق</span>
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          </section>
+
+          {/* 6B. Frequent Operations 1-Tap Shortcuts */}
+          {frequentOps.length > 0 ? (
+            <section className="qy-dash__section" data-testid="dashboard-frequent-ops">
+              <h2
+                className="qy-dash__section-title"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                <Zap size={14} aria-hidden="true" />
+                <span>اختصارات سريعة</span>
+              </h2>
+              <div className="qy-dash__freq-strip">
+                {frequentOps.map((op) => (
+                  <button
+                    key={op.key}
+                    type="button"
+                    className="qy-dash__freq-chip"
+                    data-testid={`frequent-op-${op.category}`}
+                    onClick={() => openFrequentOp(op)}
+                  >
+                    <span
+                      className={
+                        op.kind === 'INCOME'
+                          ? 'qy-dash__dot qy-dash__dot--ok'
+                          : 'qy-dash__dot qy-dash__dot--danger'
+                      }
+                      aria-hidden="true"
+                    />
+                    <span>{op.category}</span>
+                    <bdi className="qy-dash__num" style={{ color: '#64748b', fontSize: '0.74rem' }}>
+                      {hidden ? MASK : formatIn(op.currency, op.amountMinor)}
+                    </bdi>
+                  </button>
+                ))}
+              </div>
+            </section>
+          ) : null}
+        </>
+      )}
 
       {/* 7. Quick Actions Row (+ دخل / − مصروف / + دين) */}
       <section className="qy-dash__quick-row" data-testid="dashboard-quick-actions">

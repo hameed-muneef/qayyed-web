@@ -32,6 +32,7 @@ import { PartyView } from './PartyView';
 import { balancesByParty, openDebts, searchParties, type OpenDebt } from './selectors';
 import { allocationsStore, auditStore, entriesStore, partiesStore } from './store';
 import { REFUSALS, S, type RefusalCode } from './strings';
+import { UnreadableBook } from '../../components/UnreadableBook';
 import { useStored } from './useStored';
 import { buildReminderMessage, creditLimitsStore, creditLimitState } from './whatsapp';
 import { addParty } from './write';
@@ -339,359 +340,368 @@ function DebtsList({
         </div>
       ) : null}
 
-      {/* 2. Executive Gradient KPI Hero Card */}
-      <section className="qy-debts__hero" aria-label="ملخص الديون">
-        <div className="qy-debts__hero-top">
-          <div className="qy-debts__hero-main">
-            <span className="qy-debts__hero-label">صافي الديون ({curFullName})</span>
-            <p className="qy-debts__hero-net" data-testid="debts-hero-net">
-              {kpi.netMinor > 0 && !hidden ? '+' : ''}
-              {fmt(kpi.netMinor)}
-            </p>
-            <span className="qy-debts__hero-cur">
-              {currencyFlag(viewCurrency)} {curFullName}
-            </span>
-          </div>
-          <span className="qy-debts__hero-status">
-            <span className={`qy-debts__hero-dot ${netStatusDot}`} aria-hidden="true" />
-            <span>{netStatusLabel}</span>
-          </span>
-        </div>
-
-        <div className="qy-debts__hero-grid">
-          <button
-            type="button"
-            className="qy-debts__kpi qy-debts__kpi--btn"
-            onClick={() => {
-              setTab('open');
-              setOpenFilter('receivable');
-            }}
-          >
-            <span className="qy-debts__kpi-head">
-              <span>ديون لك (تحصيل)</span>
-              <ArrowDownLeft size={15} color="#86efac" aria-hidden="true" />
-            </span>
-            <span className="qy-debts__kpi-val">{fmt(kpi.recMinor)}</span>
-            <span className="qy-debts__kpi-sub">{kpi.recPartyCount} طرف مفتوح</span>
-          </button>
-
-          <button
-            type="button"
-            className="qy-debts__kpi qy-debts__kpi--btn"
-            onClick={() => {
-              setTab('open');
-              setOpenFilter('payable');
-            }}
-          >
-            <span className="qy-debts__kpi-head">
-              <span>ديون عليك (سداد)</span>
-              <ArrowUpRight size={15} color="#fda4af" aria-hidden="true" />
-            </span>
-            <span className="qy-debts__kpi-val">{fmt(kpi.payMinor)}</span>
-            <span className="qy-debts__kpi-sub">{kpi.payPartyCount} طرف مفتوح</span>
-          </button>
-
-          <button
-            type="button"
-            className="qy-debts__kpi qy-debts__kpi--btn"
-            onClick={() => {
-              setTab('open');
-              setOpenFilter('overdue');
-            }}
-          >
-            <span className="qy-debts__kpi-head">
-              <span>ديون متأخرة</span>
-              <AlertTriangle size={15} color="#fde68a" aria-hidden="true" />
-            </span>
-            <span className="qy-debts__kpi-val">{fmt(kpi.overdueMinor)}</span>
-            <span className="qy-debts__kpi-sub">{kpi.overdueCount} فاتورة متأخرة</span>
-          </button>
-
-          <button
-            type="button"
-            className="qy-debts__kpi qy-debts__kpi--btn"
-            onClick={() => setTab('installments')}
-          >
-            <span className="qy-debts__kpi-head">
-              <span>أقساط مجدولة</span>
-              <CalendarClock size={15} color="#ddd6fe" aria-hidden="true" />
-            </span>
-            <span className="qy-debts__kpi-val">{fmt(kpi.unpaidInstMinor)}</span>
-            <span className="qy-debts__kpi-sub">{kpi.unpaidInstCount} قسط قادم</span>
-          </button>
-        </div>
-      </section>
-
-      {/* 3. Clean 2-Button Quick Actions Row */}
-      <div className="qy-debts__quick">
-        <button
-          type="button"
-          className="qy-debts__qbtn qy-debts__qbtn--primary"
-          disabled={damaged}
-          onClick={() => setAdding(true)}
-        >
-          <Plus size={18} aria-hidden="true" />
-          <span>{mode === 'personal' ? 'إضافة شخص' : S.addParty}</span>
-        </button>
-        <button
-          type="button"
-          className="qy-debts__qbtn qy-debts__qbtn--secondary"
-          data-testid="debts-intelligence-pdf"
-          onClick={() => {
-            setExportKind('debts_intelligence');
-            setExportOpen(true);
-          }}
-        >
-          <BarChart3 size={17} aria-hidden="true" />
-          <span>تحليل الديون (PDF)</span>
-        </button>
-      </div>
-
-      {toast !== null ? (
-        <p className="qy-debts__toast" role="status">
-          {toast}
-        </p>
-      ) : null}
-
+      {/* An unreadable book has no figures and no writes: the state replaces the whole money half of the screen. */}
       {damaged ? (
-        <p className="qy-debts__refusal" role="alert" data-testid="damaged-data">
-          {S.damagedData}
-        </p>
-      ) : null}
-
-      {/* 4. Single-Row Segmented Tabs */}
-      <div className="qy-debts__tabs" role="tablist" aria-label={S.title}>
-        {(
-          [
-            {
-              id: 'parties',
-              label: mode === 'personal' ? 'الأشخاص' : S.tabs.parties,
-              count: activePartiesCount,
-            },
-            { id: 'open', label: 'المفتوحة', count: debts.length },
-            { id: 'installments', label: 'الأقساط', count: kpi.unpaidInstCount },
-            { id: 'log', label: S.tabs.log, count: null },
-          ] as const
-        ).map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            className="qy-debts__tab"
-            aria-selected={tab === item.id}
-            onClick={() => setTab(item.id)}
-          >
-            <span>{item.label}</span>
-            {item.count !== null && item.count > 0 ? (
-              <span className="qy-debts__tab-count">({item.count})</span>
-            ) : null}
-          </button>
-        ))}
-      </div>
-
-      {/* TAB 1: PARTIES */}
-      {tab === 'parties' ? (
+        <UnreadableBook what="دفتر الديون" testId="damaged-data" />
+      ) : (
         <>
-          <div className="qy-debts__toolbar">
-            <div className="qy-debts__search-row">
-              <div className="qy-debts__search-wrap">
-                <Search size={16} className="qy-debts__search-ico" aria-hidden="true" />
-                <input
-                  className="qy-debts__search"
-                  type="text"
-                  inputMode="search"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder={mode === 'personal' ? 'ابحث باسم الشخص أو رقمه...' : S.search}
-                  aria-label={S.searchLabel}
-                />
-                {query !== '' ? (
-                  <button
-                    type="button"
-                    className="qy-debts__search-clear"
-                    aria-label="مسح البحث"
-                    onClick={() => setQuery('')}
-                  >
-                    <X size={14} aria-hidden="true" />
-                  </button>
+          {/* 2. Executive Gradient KPI Hero Card */}
+          <section className="qy-debts__hero" aria-label="ملخص الديون">
+            <div className="qy-debts__hero-top">
+              <div className="qy-debts__hero-main">
+                <span className="qy-debts__hero-label">صافي الديون ({curFullName})</span>
+                <p className="qy-debts__hero-net" data-testid="debts-hero-net">
+                  {kpi.netMinor > 0 && !hidden ? '+' : ''}
+                  {fmt(kpi.netMinor)}
+                </p>
+                <span className="qy-debts__hero-cur">
+                  {currencyFlag(viewCurrency)} {curFullName}
+                </span>
+              </div>
+              <span className="qy-debts__hero-status">
+                <span className={`qy-debts__hero-dot ${netStatusDot}`} aria-hidden="true" />
+                <span>{netStatusLabel}</span>
+              </span>
+            </div>
+
+            <div className="qy-debts__hero-grid">
+              <button
+                type="button"
+                className="qy-debts__kpi qy-debts__kpi--btn"
+                onClick={() => {
+                  setTab('open');
+                  setOpenFilter('receivable');
+                }}
+              >
+                <span className="qy-debts__kpi-head">
+                  <span>ديون لك (تحصيل)</span>
+                  <ArrowDownLeft size={15} color="#86efac" aria-hidden="true" />
+                </span>
+                <span className="qy-debts__kpi-val">{fmt(kpi.recMinor)}</span>
+                <span className="qy-debts__kpi-sub">{kpi.recPartyCount} طرف مفتوح</span>
+              </button>
+
+              <button
+                type="button"
+                className="qy-debts__kpi qy-debts__kpi--btn"
+                onClick={() => {
+                  setTab('open');
+                  setOpenFilter('payable');
+                }}
+              >
+                <span className="qy-debts__kpi-head">
+                  <span>ديون عليك (سداد)</span>
+                  <ArrowUpRight size={15} color="#fda4af" aria-hidden="true" />
+                </span>
+                <span className="qy-debts__kpi-val">{fmt(kpi.payMinor)}</span>
+                <span className="qy-debts__kpi-sub">{kpi.payPartyCount} طرف مفتوح</span>
+              </button>
+
+              <button
+                type="button"
+                className="qy-debts__kpi qy-debts__kpi--btn"
+                onClick={() => {
+                  setTab('open');
+                  setOpenFilter('overdue');
+                }}
+              >
+                <span className="qy-debts__kpi-head">
+                  <span>ديون متأخرة</span>
+                  <AlertTriangle size={15} color="#fde68a" aria-hidden="true" />
+                </span>
+                <span className="qy-debts__kpi-val">{fmt(kpi.overdueMinor)}</span>
+                <span className="qy-debts__kpi-sub">{kpi.overdueCount} فاتورة متأخرة</span>
+              </button>
+
+              <button
+                type="button"
+                className="qy-debts__kpi qy-debts__kpi--btn"
+                onClick={() => setTab('installments')}
+              >
+                <span className="qy-debts__kpi-head">
+                  <span>أقساط مجدولة</span>
+                  <CalendarClock size={15} color="#ddd6fe" aria-hidden="true" />
+                </span>
+                <span className="qy-debts__kpi-val">{fmt(kpi.unpaidInstMinor)}</span>
+                <span className="qy-debts__kpi-sub">{kpi.unpaidInstCount} قسط قادم</span>
+              </button>
+            </div>
+          </section>
+
+          {/* 3. Clean 2-Button Quick Actions Row */}
+          <div className="qy-debts__quick">
+            <button
+              type="button"
+              className="qy-debts__qbtn qy-debts__qbtn--primary"
+              disabled={damaged}
+              onClick={() => setAdding(true)}
+            >
+              <Plus size={18} aria-hidden="true" />
+              <span>{mode === 'personal' ? 'إضافة شخص' : S.addParty}</span>
+            </button>
+            <button
+              type="button"
+              className="qy-debts__qbtn qy-debts__qbtn--secondary"
+              data-testid="debts-intelligence-pdf"
+              onClick={() => {
+                setExportKind('debts_intelligence');
+                setExportOpen(true);
+              }}
+            >
+              <BarChart3 size={17} aria-hidden="true" />
+              <span>تحليل الديون (PDF)</span>
+            </button>
+          </div>
+
+          {toast !== null ? (
+            <p className="qy-debts__toast" role="status">
+              {toast}
+            </p>
+          ) : null}
+
+          {/* 4. Single-Row Segmented Tabs */}
+          <div className="qy-debts__tabs" role="tablist" aria-label={S.title}>
+            {(
+              [
+                {
+                  id: 'parties',
+                  label: mode === 'personal' ? 'الأشخاص' : S.tabs.parties,
+                  count: activePartiesCount,
+                },
+                { id: 'open', label: 'المفتوحة', count: debts.length },
+                { id: 'installments', label: 'الأقساط', count: kpi.unpaidInstCount },
+                { id: 'log', label: S.tabs.log, count: null },
+              ] as const
+            ).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                className="qy-debts__tab"
+                aria-selected={tab === item.id}
+                onClick={() => setTab(item.id)}
+              >
+                <span>{item.label}</span>
+                {item.count !== null && item.count > 0 ? (
+                  <span className="qy-debts__tab-count">({item.count})</span>
                 ) : null}
+              </button>
+            ))}
+          </div>
+
+          {/* TAB 1: PARTIES */}
+          {tab === 'parties' ? (
+            <>
+              <div className="qy-debts__toolbar">
+                <div className="qy-debts__search-row">
+                  <div className="qy-debts__search-wrap">
+                    <Search size={16} className="qy-debts__search-ico" aria-hidden="true" />
+                    <input
+                      className="qy-debts__search"
+                      type="text"
+                      inputMode="search"
+                      value={query}
+                      onChange={(event) => setQuery(event.target.value)}
+                      placeholder={mode === 'personal' ? 'ابحث باسم الشخص أو رقمه...' : S.search}
+                      aria-label={S.searchLabel}
+                    />
+                    {query !== '' ? (
+                      <button
+                        type="button"
+                        className="qy-debts__search-clear"
+                        aria-label="مسح البحث"
+                        onClick={() => setQuery('')}
+                      >
+                        <X size={14} aria-hidden="true" />
+                      </button>
+                    ) : null}
+                  </div>
+
+                  <select
+                    className="qy-debts__sort"
+                    aria-label="ترتيب القائمة"
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as SortMode)}
+                  >
+                    <option value="balanceDesc">الأعلى رصيداً</option>
+                    <option value="overdueFirst">المتأخرون أولاً</option>
+                    <option value="nameAsc">الاسم (أ–ي)</option>
+                  </select>
+                </div>
+
+                <div className="qy-debts__filters" role="group" aria-label="تصفية الأطراف">
+                  {activeFilters.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className="qy-debts__filter-btn"
+                      aria-selected={filter === item.id}
+                      data-danger={item.danger ? 'true' : undefined}
+                      onClick={() => setFilter(item.id)}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              <select
-                className="qy-debts__sort"
-                aria-label="ترتيب القائمة"
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as SortMode)}
-              >
-                <option value="balanceDesc">الأعلى رصيداً</option>
-                <option value="overdueFirst">المتأخرون أولاً</option>
-                <option value="nameAsc">الاسم (أ–ي)</option>
-              </select>
-            </div>
+              <div className="qy-debts__list-card">
+                {visible.length === 0 ? (
+                  damaged ? null : (
+                    <p className="qy-debts__empty">
+                      {parties.length === 0 ? S.emptyParties : S.emptyFiltered}
+                    </p>
+                  )
+                ) : (
+                  visible.map((party) => {
+                    const partyBalancesList = balances.get(party.id) ?? [];
+                    const limitState =
+                      mode === 'business' ? creditLimitState(partyBalancesList, limits[party.id]) : 'none';
+                    const isOverdueParty = kpi.overduePartyIds.has(party.id);
+                    const receivables = partyBalancesList.filter(
+                      (r) => r.side === 'RECEIVABLE' && r.balance > 0,
+                    );
+                    const waHref =
+                      receivables.length > 0
+                        ? (() => {
+                            const text = buildReminderMessage({
+                              mode,
+                              partyName: party.name,
+                              businessName: business.name,
+                              receivables: receivables.map((r) => ({
+                                currency: r.currency,
+                                amountMinor: r.balance,
+                              })),
+                              overdueCount: isOverdueParty ? 1 : 0,
+                            });
+                            return party.phone !== null && party.phone.trim() !== ''
+                              ? whatsappPhoneLink(party.phone, text)
+                              : whatsappLink(text);
+                          })()
+                        : null;
 
-            <div className="qy-debts__filters" role="group" aria-label="تصفية الأطراف">
-              {activeFilters.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className="qy-debts__filter-btn"
-                  aria-selected={filter === item.id}
-                  data-danger={item.danger ? 'true' : undefined}
-                  onClick={() => setFilter(item.id)}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          </div>
+                    const metaParts: string[] = [];
+                    if (mode === 'business' && party.isCustomer) metaParts.push(S.customerTag);
+                    if (mode === 'business' && party.isSupplier) metaParts.push(S.supplierTag);
+                    if (party.phone !== null && party.phone.trim() !== '') metaParts.push(party.phone.trim());
+                    if (party.archivedAt !== null) metaParts.push(S.archivedTag);
 
-          <div className="qy-debts__list-card">
-            {visible.length === 0 ? (
-              damaged ? null : (
-                <p className="qy-debts__empty">{parties.length === 0 ? S.emptyParties : S.emptyFiltered}</p>
-              )
-            ) : (
-              visible.map((party) => {
-                const partyBalancesList = balances.get(party.id) ?? [];
-                const limitState =
-                  mode === 'business' ? creditLimitState(partyBalancesList, limits[party.id]) : 'none';
-                const isOverdueParty = kpi.overduePartyIds.has(party.id);
-                const receivables = partyBalancesList.filter((r) => r.side === 'RECEIVABLE' && r.balance > 0);
-                const waHref =
-                  receivables.length > 0
-                    ? (() => {
-                        const text = buildReminderMessage({
-                          mode,
-                          partyName: party.name,
-                          businessName: business.name,
-                          receivables: receivables.map((r) => ({
-                            currency: r.currency,
-                            amountMinor: r.balance,
-                          })),
-                          overdueCount: isOverdueParty ? 1 : 0,
-                        });
-                        return party.phone !== null && party.phone.trim() !== ''
-                          ? whatsappPhoneLink(party.phone, text)
-                          : whatsappLink(text);
-                      })()
-                    : null;
+                    const avatarTone =
+                      isOverdueParty || limitState === 'exceeded'
+                        ? 'qy-debts__avatar--danger'
+                        : party.isCustomer
+                          ? 'qy-debts__avatar--purple'
+                          : 'qy-debts__avatar--navy';
 
-                const metaParts: string[] = [];
-                if (mode === 'business' && party.isCustomer) metaParts.push(S.customerTag);
-                if (mode === 'business' && party.isSupplier) metaParts.push(S.supplierTag);
-                if (party.phone !== null && party.phone.trim() !== '') metaParts.push(party.phone.trim());
-                if (party.archivedAt !== null) metaParts.push(S.archivedTag);
-
-                const avatarTone =
-                  isOverdueParty || limitState === 'exceeded'
-                    ? 'qy-debts__avatar--danger'
-                    : party.isCustomer
-                      ? 'qy-debts__avatar--purple'
-                      : 'qy-debts__avatar--navy';
-
-                return (
-                  <div key={party.id} className="qy-debts__row" data-testid="party-row">
-                    <button type="button" className="qy-debts__row-hit" onClick={() => onOpenParty(party.id)}>
-                      <span className={`qy-debts__avatar ${avatarTone}`} aria-hidden="true">
-                        {initialsOf(party.name)}
-                      </span>
-                      <span className="qy-debts__rowmain">
-                        <span className="qy-debts__name">{party.name}</span>
-                        <span className="qy-debts__meta">
-                          {metaParts.join(' · ')}
-                          {isOverdueParty ? (
-                            <span className="qy-debts__meta-alert">
-                              {metaParts.length > 0 ? ' · ' : ''}متأخر السداد
-                            </span>
-                          ) : null}
-                          {limitState === 'exceeded' ? (
-                            <span className="qy-debts__meta-alert"> · تجاوز الحد الائتماني</span>
-                          ) : limitState === 'near' ? (
-                            <span> · قرب الحد الائتماني</span>
-                          ) : null}
-                        </span>
-                      </span>
-                    </button>
-
-                    <div className="qy-debts__row-end">
-                      <span className="qy-debts__amounts">
-                        {partyBalancesList.length === 0 ? (
-                          <span className="qy-caption">{S.noBalance}</span>
-                        ) : (
-                          partyBalancesList.map((row) => (
-                            <span
-                              key={row.side + row.currency}
-                              className={
-                                row.side === 'RECEIVABLE'
-                                  ? 'qy-debts__money qy-debts__money-in'
-                                  : 'qy-debts__money qy-debts__money-out'
-                              }
-                              data-testid="party-balance"
-                            >
-                              <span className="qy-caption">
-                                {row.side === 'RECEIVABLE' ? S.owedToYou : S.owedByYou}
-                              </span>
-                              <span className="qy-debts__money-val">
-                                {hidden ? MASK : formatIn(row.currency, row.balance)}{' '}
-                                {currencyLabel(row.currency)}
-                              </span>
-                            </span>
-                          ))
-                        )}
-                      </span>
-
-                      {waHref !== null ? (
-                        <a
-                          href={waHref}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="qy-debts__wa-ico"
-                          aria-label={`تذكير واتساب إلى ${party.name}`}
-                          title="تذكير واتساب"
+                    return (
+                      <div key={party.id} className="qy-debts__row" data-testid="party-row">
+                        <button
+                          type="button"
+                          className="qy-debts__row-hit"
+                          onClick={() => onOpenParty(party.id)}
                         >
-                          <MessageCircle size={16} aria-hidden="true" />
-                        </a>
-                      ) : null}
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
+                          <span className={`qy-debts__avatar ${avatarTone}`} aria-hidden="true">
+                            {initialsOf(party.name)}
+                          </span>
+                          <span className="qy-debts__rowmain">
+                            <span className="qy-debts__name">{party.name}</span>
+                            <span className="qy-debts__meta">
+                              {metaParts.join(' · ')}
+                              {isOverdueParty ? (
+                                <span className="qy-debts__meta-alert">
+                                  {metaParts.length > 0 ? ' · ' : ''}متأخر السداد
+                                </span>
+                              ) : null}
+                              {limitState === 'exceeded' ? (
+                                <span className="qy-debts__meta-alert"> · تجاوز الحد الائتماني</span>
+                              ) : limitState === 'near' ? (
+                                <span> · قرب الحد الائتماني</span>
+                              ) : null}
+                            </span>
+                          </span>
+                        </button>
+
+                        <div className="qy-debts__row-end">
+                          <span className="qy-debts__amounts">
+                            {partyBalancesList.length === 0 ? (
+                              <span className="qy-caption">{S.noBalance}</span>
+                            ) : (
+                              partyBalancesList.map((row) => (
+                                <span
+                                  key={row.side + row.currency}
+                                  className={
+                                    row.side === 'RECEIVABLE'
+                                      ? 'qy-debts__money qy-debts__money-in'
+                                      : 'qy-debts__money qy-debts__money-out'
+                                  }
+                                  data-testid="party-balance"
+                                >
+                                  <span className="qy-caption">
+                                    {row.side === 'RECEIVABLE' ? S.owedToYou : S.owedByYou}
+                                  </span>
+                                  <span className="qy-debts__money-val">
+                                    {hidden ? MASK : formatIn(row.currency, row.balance)}{' '}
+                                    {currencyLabel(row.currency)}
+                                  </span>
+                                </span>
+                              ))
+                            )}
+                          </span>
+
+                          {waHref !== null ? (
+                            <a
+                              href={waHref}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="qy-debts__wa-ico"
+                              aria-label={`تذكير واتساب إلى ${party.name}`}
+                              title="تذكير واتساب"
+                            >
+                              <MessageCircle size={16} aria-hidden="true" />
+                            </a>
+                          ) : null}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </>
+          ) : null}
+
+          {/* TAB 2: OPEN DEBTS */}
+          {tab === 'open' ? (
+            <OpenDebtsView
+              debts={debts}
+              parties={parties}
+              damaged={damaged}
+              mode={mode}
+              businessName={business.name}
+              hidden={hidden}
+              filter={openFilter}
+              onFilterChange={setOpenFilter}
+              onOpenParty={onOpenParty}
+            />
+          ) : null}
+
+          {/* TAB 3: INSTALLMENTS OVERVIEW */}
+          {tab === 'installments' ? (
+            <AllInstallmentsView
+              installments={installments}
+              parties={parties}
+              today={today}
+              mode={mode}
+              businessName={business.name}
+              hidden={hidden}
+              onOpenParty={onOpenParty}
+              onPaid={() => showToast('تم تسجيل سداد القسط بنجاح.')}
+            />
+          ) : null}
+
+          {/* TAB 4: AUDIT LOG */}
+          {tab === 'log' ? <LogView /> : null}
         </>
-      ) : null}
-
-      {/* TAB 2: OPEN DEBTS */}
-      {tab === 'open' ? (
-        <OpenDebtsView
-          debts={debts}
-          parties={parties}
-          damaged={damaged}
-          mode={mode}
-          businessName={business.name}
-          hidden={hidden}
-          filter={openFilter}
-          onFilterChange={setOpenFilter}
-          onOpenParty={onOpenParty}
-        />
-      ) : null}
-
-      {/* TAB 3: INSTALLMENTS OVERVIEW */}
-      {tab === 'installments' ? (
-        <AllInstallmentsView
-          installments={installments}
-          parties={parties}
-          today={today}
-          mode={mode}
-          businessName={business.name}
-          hidden={hidden}
-          onOpenParty={onOpenParty}
-          onPaid={() => showToast('تم تسجيل سداد القسط بنجاح.')}
-        />
-      ) : null}
-
-      {/* TAB 4: AUDIT LOG */}
-      {tab === 'log' ? <LogView /> : null}
+      )}
 
       {/* MODAL: ADD PARTY */}
       {adding ? (

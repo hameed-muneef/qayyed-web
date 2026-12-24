@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { UnreadableBook } from '../../components/UnreadableBook';
 import {
   BarChart3,
   Bell,
@@ -434,225 +435,226 @@ export default function BudgetsScreen() {
         </div>
       </div>
 
-      {damaged ? (
-        <p className="qy-budgets__error" role="alert" data-testid="damaged-data">
-          {S.damagedData}
-        </p>
-      ) : null}
-
       {savedNotice !== null ? (
         <p className="qy-budgets__ok" role="status">
           {savedNotice}
         </p>
       ) : null}
 
-      {/* 3. Hero Budget Card — High-Contrast Deep Blue Gradient, Pure White Numbers, Smart Indicator Dots */}
-      <article className="qy-budgets__hero" data-testid="budget-hero-card">
-        <div className="qy-budgets__hero-top">
-          <span className="qy-budgets__hero-label">
-            <Wallet size={17} aria-hidden="true" />
-            <span>المتبقي</span>
-          </span>
-          <button
-            type="button"
-            className="qy-budgets__hero-status"
-            data-testid="budget-status-pill"
-            onClick={() => setActiveSheet('pace')}
-          >
-            <span className={`qy-budgets__dot qy-budgets__dot--${statusBadge.dot}`} aria-hidden="true" />
-            <span>{statusBadge.label}</span>
-          </button>
-        </div>
+      {/* An unreadable budget book has no figures: the state stands where they would be, and every save refuses. */}
+      {damaged ? (
+        <UnreadableBook what="دفتر الميزانيات" testId="damaged-data" />
+      ) : (
+        <>
+          {/* 3. Hero Budget Card — High-Contrast Deep Blue Gradient, Pure White Numbers, Smart Indicator Dots */}
+          <article className="qy-budgets__hero" data-testid="budget-hero-card">
+            <div className="qy-budgets__hero-top">
+              <span className="qy-budgets__hero-label">
+                <Wallet size={17} aria-hidden="true" />
+                <span>المتبقي</span>
+              </span>
+              <button
+                type="button"
+                className="qy-budgets__hero-status"
+                data-testid="budget-status-pill"
+                onClick={() => setActiveSheet('pace')}
+              >
+                <span className={`qy-budgets__dot qy-budgets__dot--${statusBadge.dot}`} aria-hidden="true" />
+                <span>{statusBadge.label}</span>
+              </button>
+            </div>
 
-        <div className="qy-budgets__hero-center">
-          <p className="qy-budgets__hero-remaining">
-            <bdi className="qy-budgets__num" dir="ltr" data-testid="budget-remaining">
-              {formatIn(viewCurrency, remainingMinor)}
-            </bdi>
-          </p>
-          <span className="qy-budgets__hero-cur">{viewCurName}</span>
-        </div>
+            <div className="qy-budgets__hero-center">
+              <p className="qy-budgets__hero-remaining">
+                <bdi className="qy-budgets__num" dir="ltr" data-testid="budget-remaining">
+                  {formatIn(viewCurrency, remainingMinor)}
+                </bdi>
+              </p>
+              <span className="qy-budgets__hero-cur">{viewCurName}</span>
+            </div>
 
-        <div className="qy-budgets__progress-wrap">
-          <div
-            className="qy-budgets__progress-track"
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.min(spentPercent, 100)}
-            aria-label="نسبة الإنفاق"
-          >
-            <span
-              className={`qy-budgets__progress-fill qy-budgets__progress-fill--${isOver ? 'over' : isNear ? 'near' : 'ok'}`}
-              style={{ inlineSize: `${String(Math.min(Math.max(spentPercent, 0), 100))}%` }}
-            />
+            <div className="qy-budgets__progress-wrap">
+              <div
+                className="qy-budgets__progress-track"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.min(spentPercent, 100)}
+                aria-label="نسبة الإنفاق"
+              >
+                <span
+                  className={`qy-budgets__progress-fill qy-budgets__progress-fill--${isOver ? 'over' : isNear ? 'near' : 'ok'}`}
+                  style={{ inlineSize: `${String(Math.min(Math.max(spentPercent, 0), 100))}%` }}
+                />
+              </div>
+              <div className="qy-budgets__progress-meta">
+                <span>
+                  الإنفاق: <bdi dir="ltr">{String(spentPercent)}%</bdi>
+                </span>
+                <span>
+                  المتاح اليوم:{' '}
+                  <bdi className="qy-budgets__num" dir="ltr">
+                    {availableTodayDisplay}
+                  </bdi>{' '}
+                  {viewCurName}
+                </span>
+              </div>
+            </div>
+
+            <div className="qy-budgets__hero-grid">
+              {/* 1. المخطط */}
+              <div className="qy-budgets__hero-cell">
+                <span className="qy-budgets__hero-cell-label">المخطط</span>
+                <span className="qy-budgets__hero-cell-val">
+                  <bdi className="qy-budgets__num" dir="ltr" data-testid="budget-planned">
+                    {formatIn(viewCurrency, plannedMinor)}
+                  </bdi>
+                </span>
+                <span className="qy-budgets__hero-cell-sub">{viewCurName}</span>
+              </div>
+
+              {/* 2. المصروف (Smart yellow dot at 80%-99%, red dot at >100%) */}
+              <div className="qy-budgets__hero-cell">
+                <span className="qy-budgets__hero-cell-label">
+                  <span>المصروف</span>
+                  {spentPercent > 100 ? (
+                    <span className="qy-budgets__dot qy-budgets__dot--over" aria-label="تجاوز السقف" />
+                  ) : spentPercent >= alertPrefs.nearPercent && plannedMinor > 0 ? (
+                    <span className="qy-budgets__dot qy-budgets__dot--near" aria-label="قريب من السقف" />
+                  ) : null}
+                </span>
+                <span className="qy-budgets__hero-cell-val">
+                  <bdi className="qy-budgets__num" dir="ltr" data-testid="budget-spent">
+                    {formatIn(viewCurrency, spentMinor)}
+                  </bdi>
+                </span>
+                <span className="qy-budgets__hero-cell-sub">{viewCurName}</span>
+              </div>
+
+              {/* 3. الأيام المتبقية (Days ONLY, NO percentage and NO currency) */}
+              <div className="qy-budgets__hero-cell">
+                <span className="qy-budgets__hero-cell-label">الأيام المتبقية</span>
+                <span className="qy-budgets__hero-cell-val" data-testid="budget-days-left">
+                  {daysInfo.label}
+                </span>
+                <span className="qy-budgets__hero-cell-sub">{daysInfo.subLabel}</span>
+              </div>
+
+              {/* 4. التجاوز (Smart red dot ONLY when overspend > 0) */}
+              <div className="qy-budgets__hero-cell">
+                <span className="qy-budgets__hero-cell-label">
+                  <span>التجاوز</span>
+                  {overspendMinor > 0 ? (
+                    <span className="qy-budgets__dot qy-budgets__dot--over" aria-label="يوجد تجاوز" />
+                  ) : null}
+                </span>
+                <span className="qy-budgets__hero-cell-val">
+                  <bdi className="qy-budgets__num" dir="ltr" data-testid="budget-overspend">
+                    {formatIn(viewCurrency, overspendMinor)}
+                  </bdi>
+                </span>
+                <span className="qy-budgets__hero-cell-sub">{viewCurName}</span>
+              </div>
+            </div>
+          </article>
+
+          {/* 4. Quick Actions: Right = "+ بند ميزانية" (#6D28D9) | Left = "− تسجيل مصروف" (#1E3A5F -> Shared Cashbook Modal) */}
+          <div className="qy-budgets__quick-actions">
+            <button
+              type="button"
+              className="qy-budgets__action-btn qy-budgets__action-btn--primary"
+              data-testid="budget-add-line"
+              onClick={openAddLine}
+            >
+              <span>+ بند ميزانية</span>
+            </button>
+            <button
+              type="button"
+              className="qy-budgets__action-btn qy-budgets__action-btn--expense"
+              data-testid="budget-record-expense"
+              onClick={() => openExpenseComposer('')}
+            >
+              <span>− تسجيل مصروف</span>
+            </button>
           </div>
-          <div className="qy-budgets__progress-meta">
-            <span>
-              الإنفاق: <bdi dir="ltr">{String(spentPercent)}%</bdi>
-            </span>
-            <span>
-              المتاح اليوم:{' '}
-              <bdi className="qy-budgets__num" dir="ltr">
-                {availableTodayDisplay}
-              </bdi>{' '}
-              {viewCurName}
-            </span>
-          </div>
-        </div>
 
-        <div className="qy-budgets__hero-grid">
-          {/* 1. المخطط */}
-          <div className="qy-budgets__hero-cell">
-            <span className="qy-budgets__hero-cell-label">المخطط</span>
-            <span className="qy-budgets__hero-cell-val">
-              <bdi className="qy-budgets__num" dir="ltr" data-testid="budget-planned">
-                {formatIn(viewCurrency, plannedMinor)}
-              </bdi>
-            </span>
-            <span className="qy-budgets__hero-cell-sub">{viewCurName}</span>
-          </div>
+          {/* 5. "أدوات الميزانية" (2x2 White Cards Grid, Purple Icons, 2-word titles ONLY, zero subtitles) */}
+          <section className="qy-budgets__tools-section" aria-label="أدوات الميزانية">
+            <h2 className="qy-budgets__tools-heading">أدوات الميزانية</h2>
+            <div className="qy-budgets__tools-grid">
+              <button
+                type="button"
+                className="qy-budgets__tool-card"
+                data-testid="budget-tool-lines"
+                onClick={() => {
+                  setLinesQuery('');
+                  setActiveSheet('lines');
+                }}
+              >
+                <span className="qy-budgets__tool-ico" aria-hidden="true">
+                  <ClipboardCheck size={22} strokeWidth={2} />
+                </span>
+                <span className="qy-budgets__tool-title">بنود الميزانية</span>
+              </button>
 
-          {/* 2. المصروف (Smart yellow dot at 80%-99%, red dot at >100%) */}
-          <div className="qy-budgets__hero-cell">
-            <span className="qy-budgets__hero-cell-label">
-              <span>المصروف</span>
-              {spentPercent > 100 ? (
-                <span className="qy-budgets__dot qy-budgets__dot--over" aria-label="تجاوز السقف" />
-              ) : spentPercent >= alertPrefs.nearPercent && plannedMinor > 0 ? (
-                <span className="qy-budgets__dot qy-budgets__dot--near" aria-label="قريب من السقف" />
-              ) : null}
-            </span>
-            <span className="qy-budgets__hero-cell-val">
-              <bdi className="qy-budgets__num" dir="ltr" data-testid="budget-spent">
-                {formatIn(viewCurrency, spentMinor)}
-              </bdi>
-            </span>
-            <span className="qy-budgets__hero-cell-sub">{viewCurName}</span>
-          </div>
+              <button
+                type="button"
+                className="qy-budgets__tool-card"
+                data-testid="budget-tool-export"
+                onClick={() => setActiveSheet('export')}
+              >
+                <span className="qy-budgets__tool-ico" aria-hidden="true">
+                  <FileOutput size={22} strokeWidth={2} />
+                </span>
+                <span className="qy-budgets__tool-title">تصدير ومشاركة</span>
+              </button>
 
-          {/* 3. الأيام المتبقية (Days ONLY, NO percentage and NO currency) */}
-          <div className="qy-budgets__hero-cell">
-            <span className="qy-budgets__hero-cell-label">الأيام المتبقية</span>
-            <span className="qy-budgets__hero-cell-val" data-testid="budget-days-left">
-              {daysInfo.label}
-            </span>
-            <span className="qy-budgets__hero-cell-sub">{daysInfo.subLabel}</span>
-          </div>
+              <button
+                type="button"
+                className="qy-budgets__tool-card"
+                data-testid="budget-tool-manage"
+                onClick={() => {
+                  setEditingBudget(null);
+                  setManageTab('budgets');
+                  setActiveSheet('manage');
+                }}
+              >
+                <span className="qy-budgets__tool-ico" aria-hidden="true">
+                  <Settings size={22} strokeWidth={2} />
+                </span>
+                <span className="qy-budgets__tool-title">إدارة الميزانيات</span>
+              </button>
 
-          {/* 4. التجاوز (Smart red dot ONLY when overspend > 0) */}
-          <div className="qy-budgets__hero-cell">
-            <span className="qy-budgets__hero-cell-label">
-              <span>التجاوز</span>
-              {overspendMinor > 0 ? (
-                <span className="qy-budgets__dot qy-budgets__dot--over" aria-label="يوجد تجاوز" />
-              ) : null}
-            </span>
-            <span className="qy-budgets__hero-cell-val">
-              <bdi className="qy-budgets__num" dir="ltr" data-testid="budget-overspend">
-                {formatIn(viewCurrency, overspendMinor)}
-              </bdi>
-            </span>
-            <span className="qy-budgets__hero-cell-sub">{viewCurName}</span>
-          </div>
-        </div>
-      </article>
+              <button
+                type="button"
+                className="qy-budgets__tool-card"
+                data-testid="budget-tool-pace"
+                onClick={() => setActiveSheet('pace')}
+              >
+                <span className="qy-budgets__tool-ico" aria-hidden="true">
+                  <Bell size={22} strokeWidth={2} />
+                </span>
+                <span className="qy-budgets__tool-title">الوتيرة والتنبيهات</span>
+              </button>
+            </div>
 
-      {/* 4. Quick Actions: Right = "+ بند ميزانية" (#6D28D9) | Left = "− تسجيل مصروف" (#1E3A5F -> Shared Cashbook Modal) */}
-      <div className="qy-budgets__quick-actions">
-        <button
-          type="button"
-          className="qy-budgets__action-btn qy-budgets__action-btn--primary"
-          data-testid="budget-add-line"
-          onClick={openAddLine}
-        >
-          <span>+ بند ميزانية</span>
-        </button>
-        <button
-          type="button"
-          className="qy-budgets__action-btn qy-budgets__action-btn--expense"
-          data-testid="budget-record-expense"
-          onClick={() => openExpenseComposer('')}
-        >
-          <span>− تسجيل مصروف</span>
-        </button>
-      </div>
-
-      {/* 5. "أدوات الميزانية" (2x2 White Cards Grid, Purple Icons, 2-word titles ONLY, zero subtitles) */}
-      <section className="qy-budgets__tools-section" aria-label="أدوات الميزانية">
-        <h2 className="qy-budgets__tools-heading">أدوات الميزانية</h2>
-        <div className="qy-budgets__tools-grid">
-          <button
-            type="button"
-            className="qy-budgets__tool-card"
-            data-testid="budget-tool-lines"
-            onClick={() => {
-              setLinesQuery('');
-              setActiveSheet('lines');
-            }}
-          >
-            <span className="qy-budgets__tool-ico" aria-hidden="true">
-              <ClipboardCheck size={22} strokeWidth={2} />
-            </span>
-            <span className="qy-budgets__tool-title">بنود الميزانية</span>
-          </button>
-
-          <button
-            type="button"
-            className="qy-budgets__tool-card"
-            data-testid="budget-tool-export"
-            onClick={() => setActiveSheet('export')}
-          >
-            <span className="qy-budgets__tool-ico" aria-hidden="true">
-              <FileOutput size={22} strokeWidth={2} />
-            </span>
-            <span className="qy-budgets__tool-title">تصدير ومشاركة</span>
-          </button>
-
-          <button
-            type="button"
-            className="qy-budgets__tool-card"
-            data-testid="budget-tool-manage"
-            onClick={() => {
-              setEditingBudget(null);
-              setManageTab('budgets');
-              setActiveSheet('manage');
-            }}
-          >
-            <span className="qy-budgets__tool-ico" aria-hidden="true">
-              <Settings size={22} strokeWidth={2} />
-            </span>
-            <span className="qy-budgets__tool-title">إدارة الميزانيات</span>
-          </button>
-
-          <button
-            type="button"
-            className="qy-budgets__tool-card"
-            data-testid="budget-tool-pace"
-            onClick={() => setActiveSheet('pace')}
-          >
-            <span className="qy-budgets__tool-ico" aria-hidden="true">
-              <Bell size={22} strokeWidth={2} />
-            </span>
-            <span className="qy-budgets__tool-title">الوتيرة والتنبيهات</span>
-          </button>
-        </div>
-
-        <button
-          type="button"
-          className="qy-exec__quick-cta"
-          data-testid="budget-executive-pdf"
-          onClick={() => setActiveSheet('executiveExport')}
-        >
-          <span className="qy-exec__quick-cta-main">
-            <span className="qy-exec__quick-cta-ico" aria-hidden="true">
-              <BarChart3 size={18} strokeWidth={2} />
-            </span>
-            <span>تصدير تحليل الميزانية (PDF)</span>
-          </span>
-          <span className="qy-exec__quick-cta-tag">تحليلي ذكي</span>
-        </button>
-      </section>
+            <button
+              type="button"
+              className="qy-exec__quick-cta"
+              data-testid="budget-executive-pdf"
+              onClick={() => setActiveSheet('executiveExport')}
+            >
+              <span className="qy-exec__quick-cta-main">
+                <span className="qy-exec__quick-cta-ico" aria-hidden="true">
+                  <BarChart3 size={18} strokeWidth={2} />
+                </span>
+                <span>تصدير تحليل الميزانية (PDF)</span>
+              </span>
+              <span className="qy-exec__quick-cta-tag">تحليلي ذكي</span>
+            </button>
+          </section>
+        </>
+      )}
 
       {/* SHARED CASHBOOK EXPENSE MODAL (Single Source of Truth!) */}
       <CashEntryModal
