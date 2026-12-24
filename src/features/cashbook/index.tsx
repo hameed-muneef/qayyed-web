@@ -517,6 +517,22 @@ export default function CashbookScreen() {
         </p>
       ) : null}
 
+      {/* A book with nothing in it says so, and offers the one thing there is to do: start the first movement. */}
+      {readState === 'unreadable' || ledgerFailed || heroSummary.count > 0 || feed.length > 0 ? null : (
+        <section className="qy-cash__invite" data-testid="cashbook-empty-invite">
+          <p className="qy-cash__invite-title">لا حركات في الصندوق بعد.</p>
+          <p className="qy-cash__invite-text">ابدأ بأول حركة: دخل وصل، أو مصروف خرج. تُحفظ في هذا الجهاز.</p>
+          <button
+            type="button"
+            className="qy-btn qy-btn--primary"
+            data-testid="cashbook-empty-start"
+            onClick={() => openComposer('INCOME')}
+          >
+            تسجيل أول حركة
+          </button>
+        </section>
+      )}
+
       {/* 3. Hero Balance Card (#6D28D9 -> #1E3A5F) */}
       {readState === 'unreadable' || ledgerFailed ? null : (
         <article className="qy-cash__hero">

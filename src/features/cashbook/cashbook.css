@@ -1464,3 +1464,33 @@ body:has(.qy-cash) .qy-nav {
   border: 1px solid #e2e8f0;
   font-size: 0.875rem;
 }
+
+/* The empty book's invitation: a line that says there is nothing yet, and the button that starts the first row. */
+.qy-cash__invite {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px dashed #cbd5e1;
+  text-align: start;
+}
+
+.qy-cash__invite-title {
+  margin: 0;
+  font-size: var(--qy-fs-section);
+  font-weight: 800;
+  color: #1e3a5f;
+}
+
+.qy-cash__invite-text {
+  margin: 0;
+  font-size: var(--qy-fs-body-sm);
+  color: #475569;
+  line-height: var(--qy-lh-body);
+}
+
+.qy-cash__invite .qy-btn {
+  align-self: flex-start;
+}
