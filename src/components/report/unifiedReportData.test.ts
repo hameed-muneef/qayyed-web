@@ -215,7 +215,8 @@ describe('Unified Export System', () => {
     expect(yer.kpis[0]!.amountText).toBe('9,350');
     expect(yer.kpis[1]!.amountText).toBe('12,450');
     expect(yer.kpis[2]!.amountText).toBe('3,100');
-    expect(yer.kpis[3]!.amountText).toBe('+9,350');
+    // The net is a positive figure: no sign, and nothing to mark, because it did not go the other way.
+    expect(yer.kpis[3]!.amountText).toBe('9,350');
 
     // Budget review table: 2,800 / 3,000 = 93% (>= 80% near) -> warn
     expect(yer.budgetSection?.rows).toHaveLength(2);

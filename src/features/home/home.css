@@ -786,18 +786,3 @@ body:has(.qy-dash) .qy-nav {
   border-color: #6d28d9;
   background: #f5f3ff;
 }
-
-/* A figure that is negative is marked the way the cashbook already marks one: the app's own danger colour.
- * The sign is gone from every amount, so this is what tells a merchant the net went the other way. */
-.qy-dash__stat-val[data-negative='true'] {
-  color: var(--qy-danger);
-}
-
-/* The deep gradient heroes cannot take the danger red as type: it sits at about 1.9:1 against the card. The same
- * negative state is drawn there with the app's own error tint, a light red from the same family, which reads on
- * the gradient. No new colour is introduced; both values are already in tokens.css. */
-.qy-dash__hero-value[data-negative='true'] .qy-dash__num,
-.qy-cash__hero-net[data-negative='true'] .qy-cash__amount-text,
-.qy-debts__hero-net[data-negative='true'] {
-  color: var(--qy-error-tint);
-}

@@ -32,6 +32,7 @@ import { PartyView } from './PartyView';
 import { balancesByParty, openDebts, searchParties, type OpenDebt } from './selectors';
 import { allocationsStore, auditStore, entriesStore, partiesStore } from './store';
 import { REFUSALS, S, type RefusalCode } from './strings';
+import { BalanceWord } from '../../components/BalanceWord';
 import { UnreadableBook } from '../../components/UnreadableBook';
 import { useStored } from './useStored';
 import { buildReminderMessage, creditLimitsStore, creditLimitState } from './whatsapp';
@@ -350,13 +351,10 @@ function DebtsList({
             <div className="qy-debts__hero-top">
               <div className="qy-debts__hero-main">
                 <span className="qy-debts__hero-label">صافي الديون ({curFullName})</span>
-                <p
-                  className="qy-debts__hero-net"
-                  data-negative={kpi.netMinor < 0}
-                  data-testid="debts-hero-net"
-                >
-                  {/* No sign: the net is a figure, and the colour of this card carries the direction. */}
+                <p className="qy-debts__hero-net" data-testid="debts-hero-net">
+                  {/* No sign: the figure stays a figure, and the small word beside it says which way it went. */}
                   {fmt(kpi.netMinor)}
+                  <BalanceWord amount={kpi.netMinor} testId="debts-net-word" />
                 </p>
                 <span className="qy-debts__hero-cur">
                   {currencyFlag(viewCurrency)} {curFullName}

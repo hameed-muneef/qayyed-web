@@ -1,0 +1,13 @@
+/* The small word beside a balance: «فائض» or «عجز». Its own line in a hero, beside the figure in a card. */
+.qy-balance-word {
+  display: inline-block;
+  margin-inline-start: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--qy-surface-2, #f1f5f9);
+  color: var(--qy-text-2);
+  font-size: var(--qy-fs-caption);
+  font-weight: 700;
+  line-height: 1.5;
+  vertical-align: middle;
+}

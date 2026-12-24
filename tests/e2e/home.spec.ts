@@ -310,11 +310,11 @@ test('no control sits on top of a card at 360 or 390', async ({ page }) => {
 });
 
 /**
- * The sign is gone from every amount, so the colour is what tells a merchant the net went the other way. This
- * proves the dashboard actually marks it: the figure is coloured with the app's own negative colour, and it goes
- * back to its ordinary colour when the net is positive again.
+ * The sign is gone from every amount, so a small word carries the direction: «فائض» when the balance is in surplus,
+ * «عجز» when it is short. The figure itself stays neutral in both, because a negative balance is information, not an
+ * error, and it must not be dressed as a warning.
  */
-test('a negative figure is marked, not just a smaller number', async ({ page }) => {
+test('a balance says فائض or عجز in words, and the figure stays neutral', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await seedBook(page);
   await expect(page.getByTestId('dashboard-stats-grid')).toBeVisible();
@@ -323,55 +323,48 @@ test('a negative figure is marked, not just a smaller number', async ({ page }) 
     page.evaluate(() => {
       const hero = document.querySelector('[data-testid="dashboard-hero-balance"]');
       const card = document.querySelector('[data-testid="stat-card-cashbook"] .qy-dash__stat-val');
-      const probe = document.createElement('span');
-      probe.style.color = 'var(--qy-danger)';
-      document.body.appendChild(probe);
-      const danger = getComputedStyle(probe).color;
-      probe.remove();
-      const tint = document.createElement('span');
-      tint.style.color = 'var(--qy-error-tint)';
-      document.body.appendChild(tint);
-      const errorTint = getComputedStyle(tint).color;
-      tint.remove();
-      const heroNum = hero === null ? null : hero.querySelector('.qy-dash__num');
+      const heroWord = document.querySelector('[data-testid="dashboard-hero-word"]');
+      const cardWord = document.querySelector('[data-testid="stat-card-cashbook-word"]');
       return {
-        heroNegative: hero?.getAttribute('data-negative') === 'true',
-        heroColor: heroNum === null ? '' : getComputedStyle(heroNum).color,
-        cardNegative: card?.getAttribute('data-negative') === 'true',
+        heroWord: heroWord === null ? '' : (heroWord.textContent ?? '').trim(),
+        cardWord: cardWord === null ? '' : (cardWord.textContent ?? '').trim(),
+        heroColor: hero === null ? '' : getComputedStyle(hero.querySelector('.qy-dash__num') ?? hero).color,
         cardColor: card === null ? '' : getComputedStyle(card).color,
-        danger,
-        errorTint,
       };
     });
 
-  const positive = await read();
-  expect(positive.cardNegative).toBe(false);
-
-  // One expense and no income: the net is negative, and both the hero and the card say so in colour.
-  await page.getByTestId('quick-btn-expense').click();
+  // A balance in surplus first: the word says so, and the figure is the figure.
+  await page.getByTestId('quick-btn-income').click();
   await page.getByLabel('المبلغ').fill('500');
+  await page.getByPlaceholder('اختر أو اكتب التصنيف...').fill('مبيعات');
+  await page.getByRole('button', { name: 'حفظ الدخل' }).click();
+  await expect(page.getByTestId('dashboard-stats-grid')).toBeVisible();
+
+  const positive = await read();
+  expect(positive.cardWord).toBe('فائض');
+
+  // An expense that outweighs it: the balance is short, and the word changes with it.
+  await page.getByTestId('quick-btn-expense').click();
+  await page.getByLabel('المبلغ').fill('900');
   await page.getByPlaceholder('اختر أو اكتب التصنيف...').fill('بقالة');
   await page.getByRole('button', { name: 'حفظ المصروف' }).click();
   await expect(page.getByTestId('dashboard-stats-grid')).toBeVisible();
 
   const negative = await read();
-  expect(negative.cardNegative).toBe(true);
-  expect(negative.heroNegative).toBe(true);
-  // The card sits on white, so it takes the app's danger colour itself.
-  expect(negative.cardColor).toBe(negative.danger);
-  // The hero is a deep gradient, where that red is unreadable: it takes the app's error tint instead.
-  expect(negative.heroColor).toBe(negative.errorTint);
-  expect(negative.cardColor).not.toBe(positive.cardColor);
-  expect(negative.heroColor).not.toBe(positive.heroColor);
+  expect(negative.cardWord).toBe('عجز');
+  expect(negative.heroWord).toBe('عجز');
+  // The figure is neutral in both states: the word carries the direction, not a colour and not a sign.
+  expect(negative.cardColor).toBe(positive.cardColor);
+  expect(negative.heroColor).toBe(positive.heroColor);
 
-  // An income that outweighs it puts the net back in the black, and the colour comes back with it.
+  // An income that outweighs it puts the balance back in surplus, and the word follows.
   await page.getByTestId('quick-btn-income').click();
-  await page.getByLabel('المبلغ').fill('900');
+  await page.getByLabel('المبلغ').fill('1500');
   await page.getByPlaceholder('اختر أو اكتب التصنيف...').fill('مبيعات');
   await page.getByRole('button', { name: 'حفظ الدخل' }).click();
   await expect(page.getByTestId('dashboard-stats-grid')).toBeVisible();
 
   const back = await read();
-  expect(back.cardNegative).toBe(false);
-  expect(back.cardColor).toBe(positive.cardColor);
+  expect(back.cardWord).toBe('فائض');
+  expect(back.heroWord).toBe('فائض');
 });

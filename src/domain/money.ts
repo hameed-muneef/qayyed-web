@@ -146,6 +146,17 @@ export function formatIn(currency: string, amount: Minor): string {
  * number itself stays a plain figure with the same separators and the same decimals as before. The signed form
  * is still what formatIn() returns, because an export is a document for an accountant and keeps its sign.
  */
+/**
+ * A document's figure when it can legitimately be negative: the magnitude, and the word «عجز» beside it.
+ *
+ * No sign comes back into the app or into a document the owner reads, but a printed summary that showed a
+ * negative net as a plain figure would be lying by omission, so the direction is carried by a word.
+ */
+export function formatMarkedIn(currency: string, amount: Minor): string {
+  const magnitude = formatDisplayIn(currency, amount);
+  return amount < 0 ? magnitude + ' عجز' : magnitude;
+}
+
 export function formatDisplayIn(currency: string, amount: Minor): string {
   const magnitude = (amount < 0 ? -amount : amount) as Minor;
   return formatAmount(magnitude, exponentOf(currency));
