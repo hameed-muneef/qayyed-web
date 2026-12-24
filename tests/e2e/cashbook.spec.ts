@@ -79,6 +79,13 @@ async function ledgerRowGeometry(page: Page, rowId: string) {
  * The transactions list is not on the cashbook's default view any more: it lives behind the «الحركات المالية»
  * tool, which is one tap from the summary. Every journey that reads rows opens it first.
  */
+/** A save lands on the movements list now; closing it puts the merchant back on the cashbook itself. */
+async function closeMovements(page: Page): Promise<void> {
+  const list = page.getByRole('dialog', { name: 'الحركات المالية' });
+  await list.getByRole('button', { name: 'إغلاق' }).click();
+  await expect(list).toHaveCount(0);
+}
+
 async function openMovements(page: Page): Promise<void> {
   await page.getByTestId('cashbook-tool-movements').click();
   await expect(page.getByRole('dialog').or(page.locator('.qy-cash__rows')).first()).toBeVisible();
@@ -391,7 +398,9 @@ test('rows typed on the same day come back newest first', async ({ page }) => {
     await page.getByLabel('المبلغ').fill('10');
     await page.getByPlaceholder('اختر أو اكتب التصنيف...').fill(category);
     await page.getByRole('button', { name: /^حفظ (المصروف|الدخل)$/ }).click();
-    // The sheet closes on the saved row; the stored count is the signal that the next one can be entered.
+    // The sheet closes onto the saved row; the list is left before the next one is typed.
+    await closeMovements(page);
+    // The stored count is the signal that the next one can be entered.
     const saved = (await page.evaluate((key) => {
       const raw = localStorage.getItem(key);
       return raw === null ? 0 : (JSON.parse(raw) as { data: unknown[] }).data.length;
@@ -558,7 +567,7 @@ test('an unreadable ledger shows no reflected rows and no figure built without t
   await page.getByLabel('المبلغ').fill('40');
   await page.getByPlaceholder('اختر أو اكتب التصنيف...').fill('مبيعات');
   await page.getByRole('button', { name: /^حفظ (المصروف|الدخل)$/ }).click();
-  await openMovements(page);
+  // The save itself lands on the list, so the row is in front of him without opening «الحركات المالية».
   await expect(page.getByTestId(/^cashbook-row-/).filter({ hasText: 'مبيعات' })).toBeVisible();
   await expect(page.getByTestId('cashbook-ledger-unreadable')).toBeVisible();
   // And nothing invented a figure once the ledger was known to be unreadable.
@@ -1022,4 +1031,34 @@ test.describe('the filters at 360px, in Arabic, right to left', () => {
     );
     expect(overflow).toBeLessThanOrEqual(1);
   });
+});
+
+/**
+ * The merchant's own complaint, as a journey: he saves a movement, the sheet closes, the totals move, and the row
+ * is nowhere until he opens «الحركات المالية», which reads as if the money vanished. Saving must land him in front
+ * of the row he just entered, for income and for expense alike, with no second tap.
+ */
+test('a saved movement is on the screen the merchant lands on', async ({ page }) => {
+  await page.goto('/#/cashbook');
+
+  const save = async (kind: 'INCOME' | 'EXPENSE', amount: string, category: string): Promise<void> => {
+    await page.getByTestId(kind === 'INCOME' ? 'cashbook-open-income' : 'cashbook-open-expense').click();
+    await page.getByLabel('المبلغ').fill(amount);
+    await page.getByPlaceholder('اختر أو اكتب التصنيف...').fill(category);
+    await page.getByRole('button', { name: kind === 'INCOME' ? 'حفظ الدخل' : 'حفظ المصروف' }).click();
+
+    // No tap on «الحركات المالية»: the save itself opens the list, and the newest row is the first one.
+    const list = page.getByRole('dialog', { name: 'الحركات المالية' });
+    await expect(list).toBeVisible();
+    const first = page.getByTestId(/^cashbook-row-/).first();
+    await expect(first).toBeVisible();
+    await expect(first).toContainText(category);
+    await expect(first.locator('.qy-cash__amount-text')).toContainText(amount);
+
+    await list.getByRole('button', { name: 'إغلاق' }).click();
+    await expect(list).toHaveCount(0);
+  };
+
+  await save('INCOME', '125.50', 'مبيعات');
+  await save('EXPENSE', '40.25', 'بقالة');
 });

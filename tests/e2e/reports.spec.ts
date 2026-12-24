@@ -220,10 +220,9 @@ test.describe('the statement on a phone', () => {
     { width: 390, height: 844 },
   ]) {
     test(`fits ${size.width} at 16px and at 32px without scrolling sideways`, async ({ page }) => {
-      // The statement does not do this yet: at a doubled root font size the document is 55px wider than a 360
-      // screen and 25px wider than a 390 one. Measured on 4d9d0d0. Reported to the owner on 24 Dec 2026, because a
-      // statement a customer reads on a phone must not need a sideways scroll.
-      test.fixme(true, 'the statement overflows by 55px at 360 and 25px at 390 at a doubled root font size');
+      // The statement used to be 55px too wide at 360 and 25px at 390 at a doubled root font size (measured on
+      // 4d9d0d0). The app now pins its type scale, so the larger system font never reaches the document and a
+      // customer reading the statement on a phone reads the standard-size one.
 
       await page.setViewportSize(size);
       await openStatement(page);
@@ -232,6 +231,10 @@ test.describe('the statement on a phone', () => {
         await page.evaluate((value) => {
           document.documentElement.style.fontSize = value;
         }, root);
+        // The requested root does not land: the pin is what removes the old overflow.
+        expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize), root).toBe(
+          '16px',
+        );
         // The page is a page: the column may scroll, the document may not.
         const overflow = await page.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

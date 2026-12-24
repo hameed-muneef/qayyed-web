@@ -70,13 +70,18 @@ test.describe('the bottom bar at 360px', () => {
     await expect(page.locator('.qy-nav')).toHaveAttribute('data-compact', 'false');
   });
 
-  test('holds when the root font size is doubled, and every tab is still reachable', async ({ page }) => {
+  test('is unchanged when the root font size is doubled, because the app pins it', async ({ page }) => {
     await page.goto('/');
+    const before = await page.locator('.qy-nav').boundingBox();
     await page.addStyleTag({ content: 'html { font-size: 32px; }' });
-    // The bar must not widen with the text, and the five tabs must not land on each other.
+    // The app pins its type scale, so the doubled root never lands: the bar keeps its standard height and its
+    // words, and the five tabs stay where they were.
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe('16px');
     await assertBarFits(page, 360);
-    // Five Arabic labels cannot fit at this scale, so the bar falls back to its icons; the names stay.
-    await expect(page.locator('.qy-nav')).toHaveAttribute('data-compact', 'true');
+    await expect(page.locator('.qy-nav')).toHaveAttribute('data-compact', 'false');
+    const after = await page.locator('.qy-nav').boundingBox();
+    expect(after?.height).toBeCloseTo(before?.height ?? 0, 1);
+    expect(after?.width).toBeCloseTo(before?.width ?? 0, 1);
 
     const nav = page.getByRole('navigation');
     for (const label of NAV_LABELS) {

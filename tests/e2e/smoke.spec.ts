@@ -40,23 +40,8 @@ test('an unknown hash falls back to home instead of a blank screen', async ({ pa
   await expect(page.getByRole('heading', { name: 'قيّد' }).first()).toBeVisible();
 });
 
-test('the theme choice applies at once and survives a reload', async ({ page }) => {
-  // The appearance section is not rendered by the settings screen since 4d9d0d0, so the choice cannot be made from
-  // the app any more. Reported to the owner on 24 Dec 2026; the journey stays here for the day it comes back.
-  test.fixme(true, 'the settings screen does not render the appearance section — reported, not fixed here');
-
-  await page.goto('/#/settings');
-  await page.getByRole('button', { name: 'داكن' }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  // The applied theme is named in the app's own language, like every other state on the screen.
-  await expect(page.getByTestId('theme-resolved')).toHaveText('داكن');
-
-  await page.reload();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-
-  await page.getByRole('button', { name: 'فاتح' }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-});
+// A theme choice was dropped by the owner on 24 Dec 2026: the app keeps following the phone's light or dark
+// setting on its own, and offers no appearance section, so the journey that asked for the choice is gone.
 
 test('the settings screen opens with its sections', async ({ page }) => {
   await page.goto('/#/settings');

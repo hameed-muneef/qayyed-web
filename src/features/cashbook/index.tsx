@@ -231,6 +231,12 @@ export default function CashbookScreen() {
   } | null>(null);
   const [movementsTab, setMovementsTab] = useState<MovementsSubTab>('list');
   const [composerOpen, setComposerOpen] = useState(false);
+  /**
+   * Set by a save, so closing the entry sheet lands on the movements list instead of the totals alone. A ref, not
+   * state: the sheet calls onSaved and then onClose in the same tick, and the close handler it already holds would
+   * still read the old value.
+   */
+  const revealSavedRow = useRef(false);
   const [composerKind, setComposerKind] = useState<CashKind>('INCOME');
   const [viewingReceipt, setViewingReceipt] = useState<string | null>(null);
   const [voucherData, setVoucherData] = useState<ReceiptCardData | null>(null);
@@ -791,10 +797,21 @@ export default function CashbookScreen() {
         readState={readState}
         suggestions={suggestions}
         add={add}
-        onClose={() => setComposerOpen(false)}
+        onClose={() => {
+          setComposerOpen(false);
+          // A saved movement must be visible to the merchant on the screen he lands on. The feed puts the newest
+          // row at the top, so the movements list is where he sees what he just entered, without opening
+          // «الحركات المالية» himself. The tool stays, and so does his screen.
+          if (revealSavedRow.current) {
+            revealSavedRow.current = false;
+            setMovementsTab('list');
+            setActiveSheet('movements');
+          }
+        }}
         onSaved={(savedKind, savedCurrency) => {
           setSelectedViewCurrency(savedCurrency);
           setSavedNotice(savedKind === 'INCOME' ? 'تم تسجيل الدخل بنجاح.' : 'تم تسجيل المصروف بنجاح.');
+          revealSavedRow.current = true;
         }}
         onPreviewReceipt={(url) => setViewingReceipt(url)}
       />
