@@ -34,11 +34,6 @@ async function fillBudget(page: Page, name: string, category: string, amount: st
   await page.locator('input').nth(3).fill(amount);
 }
 
-async function fillLine(page: Page, index: number, category: string, amount: string): Promise<void> {
-  await page.getByLabel('الصنف').nth(index).fill(category);
-  await page.getByLabel('المبلغ المخطَّط').nth(index).fill(amount);
-}
-
 test('a budget is saved with its cap, its period and its lines', async ({ page }) => {
   await page.goto('/#/budgets');
   await openNewBudget(page);
