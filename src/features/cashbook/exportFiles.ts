@@ -13,7 +13,7 @@ import {
   type SheetColumn,
   type Tone,
 } from '../../components/report/sheet';
-import { type Minor, formatDisplayIn } from '../../domain/money';
+import { type Minor, formatDisplayIn, formatMarkedIn } from '../../domain/money';
 import type { CashItem } from '../../domain/types';
 import { toCsv } from './export';
 import { fullCurrencyName } from './flags';
@@ -79,7 +79,7 @@ export function buildCashbookSummaryText(input: {
   const curName = fullCurrencyName(input.currency);
   return [
     `ملخص الصندوق (${curName}) — ${input.today}`,
-    `الصافي: ${formatDisplayIn(input.currency, input.netMinor)} ${curName}`,
+    `الصافي: ${formatMarkedIn(input.currency, input.netMinor)} ${curName}`,
     `الدخل: ${formatDisplayIn(input.currency, input.inMinor)} ${curName}`,
     `المصروف: ${formatDisplayIn(input.currency, input.outMinor)} ${curName}`,
     `نقداً: ${formatDisplayIn(input.currency, input.drawerMinor)} ${curName}`,
@@ -127,7 +127,7 @@ export async function buildCashbookPdfBlob(input: CashbookPdfInput): Promise<Blo
     },
     {
       label: 'الصافي',
-      value: formatDisplayIn(input.currency, input.netMinor),
+      value: formatMarkedIn(input.currency, input.netMinor),
       unit: curName,
       accent: 'ink',
     },
@@ -169,7 +169,7 @@ export async function buildCashbookPdfBlob(input: CashbookPdfInput): Promise<Blo
     {
       label: 'صافي الصندوق',
       cells: {
-        4: `${formatDisplayIn(input.currency, input.netMinor)} ${curName}`,
+        4: `${formatMarkedIn(input.currency, input.netMinor)} ${curName}`,
       },
     },
   ];

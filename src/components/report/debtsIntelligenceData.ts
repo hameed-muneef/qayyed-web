@@ -148,14 +148,14 @@ function monthFullArabic(monthKey: string): string {
 
 function formatPlain(value: Minor, currency: string): string {
   const n = Number(value);
-  if (n < 0) return `-${formatDisplayIn(currency, minor(Math.abs(n)))}`;
+  if (n < 0) return `${formatDisplayIn(currency, minor(Math.abs(n)))} عجز`;
   return formatDisplayIn(currency, value);
 }
 
 function formatSigned(value: Minor, currency: string): string {
   const n = Number(value);
   if (n > 0) return `+${formatDisplayIn(currency, value)}`;
-  if (n < 0) return `-${formatDisplayIn(currency, minor(Math.abs(n)))}`;
+  if (n < 0) return `${formatDisplayIn(currency, minor(Math.abs(n)))} عجز`;
   return formatDisplayIn(currency, minor(0));
 }
 

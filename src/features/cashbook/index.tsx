@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useRouter } from '../../app/router';
 import { AmountInput } from '../../components/AmountInput';
+import { BalanceWord } from '../../components/BalanceWord';
 import { UnreadableBook } from '../../components/UnreadableBook';
 import { ReceiptShareModal } from '../../components/report/ReceiptShareModal';
 import type { ReceiptCardData } from '../../components/report/receiptCard';
@@ -547,7 +548,7 @@ export default function CashbookScreen() {
           </div>
 
           <div className="qy-cash__hero-center">
-            <p className="qy-cash__hero-net" data-negative={heroSummary.netMinor < 0}>
+            <p className="qy-cash__hero-net">
               <bdi
                 className="qy-cash__amount-text"
                 dir="ltr"
@@ -555,6 +556,7 @@ export default function CashbookScreen() {
               >
                 {formatDisplayIn(viewCurrency, heroSummary.netMinor)}
               </bdi>
+              <BalanceWord amount={heroSummary.netMinor} testId={`cashbook-balance-word-${viewCurrency}`} />
             </p>
             <span className="qy-cash__hero-cur-name">{viewCurName}</span>
 

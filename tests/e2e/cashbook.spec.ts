@@ -1124,3 +1124,40 @@ test('a new book invites the first movement', async ({ page }) => {
   await closeMovements(page);
   await expect(page.getByTestId('cashbook-empty-invite')).toHaveCount(0);
 });
+
+/**
+ * No sign comes back into a document either, but a printed summary that showed a negative net as a plain figure
+ * would be lying by omission. The figure carries the word «عجز» beside it instead, in the sheet and in the CSV.
+ */
+test('a negative net is marked in the export, not signed and not silent', async ({ page }) => {
+  await page.goto('/#/cashbook');
+
+  await page.getByTestId('cashbook-open-expense').click();
+  await page.getByLabel('المبلغ').fill('1750.25');
+  await page.getByPlaceholder('اختر أو اكتب التصنيف...').fill('إيجار');
+  await page.getByRole('button', { name: 'حفظ المصروف' }).click();
+  await closeMovements(page);
+
+  await page.getByTestId('cashbook-open-income').click();
+  await page.getByLabel('المبلغ').fill('1250.50');
+  await page.getByPlaceholder('اختر أو اكتب التصنيف...').fill('مبيعات');
+  await page.getByRole('button', { name: 'حفظ الدخل' }).click();
+  await closeMovements(page);
+
+  // The screen says it as well, in one word beside the figure.
+  await expect(page.getByTestId('cashbook-balance-word-YER')).toHaveText('عجز');
+
+  await page.getByTestId('cashbook-tool-export').click();
+  await expect(page.getByTestId('unified-export-sheet')).toBeVisible();
+  // The preview is the rendered page, not text in the DOM, so the file itself is what is read here.
+  await expect(page.getByTestId('unified-export-preview')).toBeVisible();
+
+  const downloading = page.waitForEvent('download');
+  await page.getByTestId('unified-format-csv').click();
+  await page.getByTestId('unified-export-download').click();
+  const file = await downloading;
+  const text = readFileSync(String(await file.path()), 'utf8');
+  expect(text).toContain('عجز');
+  // And no sign crept back in with it.
+  expect(text).not.toMatch(/[+\u2212]/);
+});

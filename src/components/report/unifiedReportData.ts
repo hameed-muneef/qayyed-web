@@ -338,11 +338,9 @@ function formatSignedAmount(
   amountMinor: Minor,
   sign: 'plus' | 'minus' | 'neutral',
 ): string {
-  const raw = amountMinor < 0 ? minor(-amountMinor) : amountMinor;
-  const formatted = formatDisplayIn(currency, raw);
-  if (sign === 'plus') return `+${formatted}`;
-  if (sign === 'minus') return `-${formatted}`;
-  return formatted;
+  const magnitude = formatDisplayIn(currency, amountMinor < 0 ? minor(-amountMinor) : amountMinor);
+  // No sign in a document either: a figure that went the other way is marked with the word, in the same type.
+  return amountMinor < 0 || sign === 'minus' ? magnitude + ' عجز' : magnitude;
 }
 
 function buildCurrencySection(
@@ -431,7 +429,7 @@ function buildCurrencySection(
         budgetedText: formatDisplayIn(currency, budgeted),
         spentText: formatDisplayIn(currency, spent),
         remainingText:
-          remaining < 0 ? `-${formatDisplayIn(currency, remAbs)}` : formatDisplayIn(currency, remAbs),
+          remaining < 0 ? formatDisplayIn(currency, remAbs) + ' عجز' : formatDisplayIn(currency, remAbs),
         percentText: `${String(pct)}%`,
         statusLabel,
         statusTone: tone,
@@ -464,7 +462,7 @@ function buildCurrencySection(
         totalSpentText: formatDisplayIn(currency, totalSpent),
         totalRemainingText:
           totalRemaining < 0
-            ? `-${formatDisplayIn(currency, totalRemAbs)}`
+            ? `${formatDisplayIn(currency, totalRemAbs)} عجز`
             : formatDisplayIn(currency, totalRemAbs),
         totalPercentText: totalPctFormatted,
         totalStatusLabel: totalStatus,
@@ -491,7 +489,7 @@ function buildCurrencySection(
     tone: budgetStatusTone,
   };
   if (allCashTotals.netMinor < 0) {
-    balanceBadge = { label: 'رصيد سالب', tone: 'danger' };
+    balanceBadge = { label: 'رصيد عجز', tone: 'danger' };
   } else if (overdueInCurrency.length > 0 && budgetStatusTone === 'ok') {
     balanceBadge = { label: 'ديون متأخرة', tone: 'warn' };
   }
