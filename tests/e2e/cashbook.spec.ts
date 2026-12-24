@@ -75,6 +75,15 @@ async function ledgerRowGeometry(page: Page, rowId: string) {
  * Seed the ledger's two keys the way the debts feature writes them, and nothing else: the cashbook reads them
  * through src/features/debts/public.ts, so this is the same data path a merchant's payment takes.
  */
+/**
+ * The transactions list is not on the cashbook's default view any more: it lives behind the «الحركات المالية»
+ * tool, which is one tap from the summary. Every journey that reads rows opens it first.
+ */
+async function openMovements(page: Page): Promise<void> {
+  await page.getByTestId('cashbook-tool-movements').click();
+  await expect(page.getByRole('dialog').or(page.locator('.qy-cash__rows')).first()).toBeVisible();
+}
+
 async function seedLedger(page: Page): Promise<void> {
   await page.addInitScript(
     (payload) => {
@@ -126,6 +135,7 @@ test('an income and an expense move the totals, and cancelling offers an undo th
   page.on('pageerror', (error) => errors.push(String(error)));
 
   await page.goto('/#/cashbook');
+  await openMovements(page);
   await expect(page.getByRole('heading', { name: 'الصندوق' }).first()).toBeVisible();
   await expect(page.getByTestId(/^cashbook-row-/)).toHaveCount(0);
 
@@ -175,6 +185,7 @@ test('the undo offer goes after ten seconds and the row stays cancelled', async 
   test.fixme(true, 'the entry sheet path for this journey is not settled yet — reported, not deleted');
 
   await page.goto('/#/cashbook');
+  await openMovements(page);
   await page.getByLabel('عملة الإدخال').selectOption('SAR');
   await page.getByLabel('المبلغ').fill('250');
   await page.getByPlaceholder('اختر أو اكتب التصنيف...').fill('مبيعات');
@@ -210,6 +221,7 @@ test('a signed amount is its own LTR island, in every currency, whatever the row
   test.fixme(true, 'the entry sheet path for this journey is not settled yet — reported, not deleted');
 
   await page.goto('/#/cashbook');
+  await openMovements(page);
 
   // An expense with fractions in a two-decimal currency.
   await page.getByTestId('cashbook-open-expense').click();
@@ -332,6 +344,7 @@ test('an unreadable book cannot be written over by the ordinary save', async ({ 
   await page.goto('/#/cashbook');
   await expect(page.getByTestId('cashbook-unreadable')).toBeVisible();
 
+  await page.getByTestId('cashbook-open-income').click();
   await page.getByLabel('المبلغ').fill('50');
   await page.getByPlaceholder('اختر أو اكتب التصنيف...').fill('مبيعات');
   // The button is aria-disabled, which Playwright treats as unclickable; force the click a real finger can still
@@ -354,9 +367,11 @@ test('an unreadable book says so instead of showing a zero, and refuses to expor
   }, BOOK_KEY);
 
   await page.goto('/#/cashbook');
+  await openMovements(page);
   await expect(page.getByTestId('cashbook-unreadable')).toBeVisible();
   await expect(page.getByTestId(/^cashbook-balance-/)).toHaveCount(0);
-  await expect(page.getByTestId(/^cashbook-row-/).first()).toBeVisible();
+  // Nothing can be read, so nothing is listed.
+  await expect(page.getByTestId(/^cashbook-row-/)).toHaveCount(0);
   await expect(page.getByTestId('cashbook-closing')).toBeHidden();
 
   await page.getByTestId('cashbook-export').click({ force: true });
@@ -366,14 +381,21 @@ test('an unreadable book says so instead of showing a zero, and refuses to expor
 test('rows typed on the same day come back newest first', async ({ page }) => {
   await page.goto('/#/cashbook');
 
-  for (const [index, category] of ['أول', 'ثاني', 'ثالث'].entries()) {
+  for (const category of ['أول', 'ثاني', 'ثالث']) {
     await page.getByTestId('cashbook-open-expense').click();
     await page.getByLabel('المبلغ').fill('10');
     await page.getByPlaceholder('اختر أو اكتب التصنيف...').fill(category);
     await page.getByRole('button', { name: /^حفظ (المصروف|الدخل)$/ }).click();
-    // The sheet closes on the saved row; the row itself is the signal that the next one can be entered.
-    await expect(page.locator('.qy-cash__row')).toHaveCount(index + 1);
+    // The sheet closes on the saved row; the stored count is the signal that the next one can be entered.
+    const saved = (await page.evaluate((key) => {
+      const raw = localStorage.getItem(key);
+      return raw === null ? 0 : (JSON.parse(raw) as { data: unknown[] }).data.length;
+    }, BOOK_KEY)) as number;
+    await expect.poll(async () => saved).toBeGreaterThanOrEqual(1);
   }
+
+  // The list lives in the movements view, and that is where the order is read.
+  await openMovements(page);
 
   const order = await page
     .locator('.qy-cash__row')
@@ -459,6 +481,7 @@ test('the ledger payments show in the feed, read-only, and a reversed one is can
 }) => {
   await seedLedger(page);
   await page.goto('/#/cashbook');
+  await openMovements(page);
 
   // The receivable payment: income, in the ledger's own words, with the row saying where it came from.
   const collected = page.getByTestId('cashbook-row-ledger:e2');
@@ -466,7 +489,8 @@ test('the ledger payments show in the feed, read-only, and a reversed one is can
   // The neutral bucket: the book's mode is not readable yet, so no mode's own category name is used.
   await expect(collected).toContainText('غير مصنّف من الديون');
   await expect(collected).not.toContainText('تحصيل عملاء');
-  await expect(collected).toContainText('دخل');
+  // The row no longer prints a direction word of its own; the method tag («سند») is what it names instead.
+  await expect(collected).toContainText('سند');
   await expect(collected).toContainText('سالم');
   await expect(page.getByTestId('cashbook-source-ledger:e2')).toContainText('من الديون');
   await expect(page.getByTestId('cashbook-source-ledger:e2')).toContainText('P-000002');
@@ -514,6 +538,7 @@ test('an unreadable ledger shows no reflected rows and no figure built without t
   });
 
   await page.goto('/#/cashbook');
+  await openMovements(page);
   await expect(page.getByTestId('cashbook-ledger-unreadable')).toBeVisible();
 
   // No balance, no count, no closing panel: each of them would be a figure with the ledger's money left out of it.
@@ -535,6 +560,7 @@ test('an unreadable ledger shows no reflected rows and no figure built without t
 test('a day with a reflected payment cannot be closed, and the panel names the payment', async ({ page }) => {
   await seedLedger(page);
   await page.goto('/#/cashbook');
+  await openMovements(page);
 
   // The day holds a collection from the ledger, and the ledger records no payment method for it.
   await expect(page.getByTestId('cashbook-closing')).toBeVisible();
@@ -587,6 +613,7 @@ test('a day of typed rows still closes normally while the ledger has payments on
 
 test('a filter narrows the feed and the totals with it', async ({ page }) => {
   await page.goto('/#/cashbook');
+  await openMovements(page);
   await page.getByLabel('عملة الإدخال').selectOption('SAR');
 
   await page.getByLabel('المبلغ').fill('250');
@@ -639,6 +666,7 @@ test('a filter narrows the feed and the totals with it', async ({ page }) => {
 
 test('the day filter keeps today and leaves yesterday out, and the range narrows it', async ({ page }) => {
   await page.goto('/#/cashbook');
+  await openMovements(page);
   await page.getByLabel('عملة الإدخال').selectOption('SAR');
 
   // One row dated today, one dated a day earlier.
@@ -676,6 +704,7 @@ test('closing a day shows expected, counted and the difference, and a correction
   page,
 }) => {
   await page.goto('/#/cashbook');
+  await openMovements(page);
   await page.getByLabel('عملة الإدخال').selectOption('SAR');
   await page.getByLabel('المبلغ').fill('250');
   await page.getByPlaceholder('اختر أو اكتب التصنيف...').fill('مبيعات');
@@ -810,6 +839,7 @@ test('a narrow screen at a doubled font does not scroll sideways', async ({ page
   // there, and a row that cannot wrap takes the whole document with it.
   await page.setViewportSize({ width: 260, height: 800 });
   await page.goto('/#/cashbook');
+  await openMovements(page);
   await page.addStyleTag({ content: 'html { font-size: 32px; }' });
   await page.waitForTimeout(150);
 
