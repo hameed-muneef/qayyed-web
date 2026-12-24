@@ -875,6 +875,19 @@ strong {
 
 /* ---- Links --------------------------------------------------------------------------------- */
 
+/*
+ * An anchor drawn as a control is not a link to be underlined.
+ *
+ * Every button, card action, tile and nav item in this app is sometimes an <a> and sometimes a <button>, because
+ * the same control both navigates and acts. The browser's default underline follows the element, not the design, so
+ * a merchant sees «أضف أول عميل» struck through as if it were body text with a link in it. This takes the default
+ * away from any anchor that was given a class, which is every control here; a link with no class keeps it, and so do
+ * .qy-link and the skip link, which are the two that are meant to read as links.
+ */
+a[class]:not(.qy-link):not(.qy-skip) {
+  text-decoration: none;
+}
+
 .qy-link {
   color: var(--qy-primary);
   font-weight: var(--qy-fw-bold);
