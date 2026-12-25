@@ -14,6 +14,24 @@ import { normalizeAmountDigits } from '../components/amountFormat';
 import { Capacitor } from '@capacitor/core';
 import { SpeechRecognition as NativeSpeechRecognition } from '@capacitor-community/speech-recognition';
 import { defineStore } from './storage';
+import {
+  DEBT_CONTEXT,
+  HALF_WORDS,
+  HANDOVER_OUT,
+  HANDOVER_TO_ME,
+  SETTLEMENT_CONTEXT,
+  THING_WORDS,
+  PARTY_STOP_WORDS,
+  PAYMENT_WITH_PARTY,
+  THOUSAND_WORDS,
+  VOICE_CATEGORIES,
+  VOICE_CURRENCIES,
+  VOICE_INTENTS,
+  VOICE_SCALES,
+  isPhraseIn,
+  normalizeSpeech,
+  phraseWeight,
+} from './voiceLexicon';
 
 export type VoiceEngineLayer = 'groq' | 'native' | 'system-online' | 'system-offline' | 'manual';
 
@@ -452,70 +470,166 @@ export interface ParsedVoiceEntry {
   readonly note: string;
 }
 
-const CURRENCY_PATTERNS: readonly { readonly code: string; readonly re: RegExp }[] = [
-  { code: 'SAR', re: /(?:ريال\s*سعودي|سعودي|ر\.?س|\bSAR\b)/i },
-  { code: 'USD', re: /(?:دولار(?:ات)?|امريكي|أمريكي|\bUSD\b|\$)/i },
-  { code: 'AED', re: /(?:درهم|اماراتي|إماراتي|\bAED\b)/i },
-  { code: 'EUR', re: /(?:يورو|\bEUR\b|€)/i },
-  { code: 'EGP', re: /(?:جنيه|مصري|\bEGP\b)/i },
-  { code: 'KWD', re: /(?:دينار\s*كويتي|كويتي|\bKWD\b)/i },
-  { code: 'OMR', re: /(?:ريال\s*عماني|عماني|\bOMR\b)/i },
-  { code: 'QAR', re: /(?:ريال\s*قطري|قطري|\bQAR\b)/i },
-  { code: 'YER', re: /(?:ريال\s*يمني|يمني|\bYER\b)/i },
-];
+/** The longest matching currency phrase wins, so «ريال يمني» is YER while «ريال سعودي» is not. */
+function findCurrency(normalized: string): string | null {
+  let best: { code: string; weight: number } | null = null;
+  for (const entry of VOICE_CURRENCIES) {
+    for (const phrase of entry.phrases) {
+      if (!isPhraseIn(normalized, phrase)) continue;
+      const weight = phraseWeight(phrase);
+      if (best === null || weight > best.weight) best = { code: entry.code, weight };
+    }
+  }
+  return best === null ? null : best.code;
+}
 
-const CATEGORY_PATTERNS: readonly { readonly category: string; readonly re: RegExp }[] = [
-  { category: 'طعام وشراب', re: /(?:قهوة|غداء|عشاء|فطور|مطعم|أكل|اكل|شاي|عصير|ماء)/ },
-  { category: 'مواصلات', re: /(?:بنزين|بترول|ديزل|مواصلات|تاكسي|أجرة|اجرة|باص|سيارة)/ },
-  { category: 'رواتب وأجور', re: /(?:راتب|رواتب|يومية|عامل|عمال|أجور|اجور|مرتب)/ },
-  { category: 'إيجار ومرافق', re: /(?:إيجار|ايجار|كهرباء|مياه|انترنت|إنترنت|نت|فاتورة)/ },
-  { category: 'بضاعة ومخزون', re: /(?:بضاعة|بضاعه|مخزون|توريد|مشتريات|جملة)/ },
-  { category: 'مبيعات', re: /(?:مبيعات|بيع|بعت|نقدية|دخل اليوم)/ },
-  { category: 'مقاضي ومنزل', re: /(?:مقاضي|بيت|منزل|سوبرماركت|بقالة|خضار)/ },
-  { category: 'صحة', re: /(?:دواء|صيدلية|مستشفى|دكتور|علاج|طبيب)/ },
-];
+/** Categories are listed from the most specific to the most general, and the first one found wins. */
+function findCategory(normalized: string): string | null {
+  for (const entry of VOICE_CATEGORIES) {
+    for (const phrase of entry.phrases) {
+      if (isPhraseIn(normalized, phrase)) return entry.category;
+    }
+  }
+  return null;
+}
 
-/** A spoken tens or hundreds word, so «خمسين ألف» can be fifty thousand instead of one thousand. */
-const SPOKEN_SCALES: readonly { readonly re: RegExp; readonly value: number }[] = [
-  { re: /(?:خمسين|خمسون)/, value: 50 },
-  { re: /(?:عشرين|عشرون)/, value: 20 },
-  { re: /(?:ثلاثين|ثلاثون)/, value: 30 },
-  { re: /(?:أربعين|اربعين|أربعون)/, value: 40 },
-  { re: /(?:ستين|ستون)/, value: 60 },
-  { re: /(?:سبعين|سبعون)/, value: 70 },
-  { re: /(?:ثمانين|ثمانون)/, value: 80 },
-  { re: /(?:تسعين|تسعون)/, value: 90 },
-  { re: /(?:مئتين|مائتين|مئتان|مائتان)/, value: 200 },
-  { re: /(?:مئة|مائة|مية|ميه)/, value: 100 },
-];
+/**
+ * A name after «من»، «على»، «عند»، «للعميل» or «للمورد», two words at most, never a currency or a stop word.
+ * Read from the sentence as it was said, so the name keeps its spelling when it lands in the form.
+ */
+function findParty(cleaned: string): string | null {
+  const match = cleaned.match(
+    /(?:للعميل|للمورد|العميل|المورد|على|عند|من)\s+([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)/,
+  );
+  if (match?.[1] === undefined) return null;
+  const words: string[] = [];
+  for (const word of match[1].split(' ')) {
+    if (PARTY_STOP_WORDS.includes(normalizeSpeech(word))) break;
+    words.push(word);
+    if (words.length === 2) break;
+  }
+  return words.length === 0 ? null : words.join(' ');
+}
 
 function extractSpokenAmount(normalized: string): string | null {
-  // 1) Explicit number + multiplier ("50 ألف", "2.5 الف")
-  const withThousand = normalized.match(/(\d+(?:\.\d+)?)\s*(?:ألف|الف|الاف|آلاف)/);
+  // 1) Digits with a multiplier: «50 ألف», «2.5 الف».
+  const withThousand = normalized.match(/(\d+(?:\.\d+)?)\s*(?:الف|الاف)/);
   if (withThousand?.[1] !== undefined) {
     const base = Number(withThousand[1]);
     if (Number.isFinite(base) && base > 0) return String(Math.round(base * 1000));
   }
-  // 2) Standard digits (including formatted commas like 15,000)
+  // 2) Plain digits, including a grouped «15,000».
   const numeric = normalized.match(/\b(\d{1,3}(?:,\d{3})+|\d+(?:\.\d{1,3})?)\b/);
-  if (numeric?.[1] !== undefined) {
-    return numeric[1].replace(/,/g, '');
-  }
-  // 3) A spoken tens or hundreds word right before ألف multiplies it: «خمسين ألف» is fifty thousand, not one.
-  if (/(?:خمسمائة|خمسمية|خمسمئة)\s*(?:ألف|الف|آلاف|الاف)/.test(normalized)) return '500000';
-  for (const scale of SPOKEN_SCALES) {
-    if (new RegExp(scale.re.source + '\\s*(?:ألف|الف|آلاف|الاف)').test(normalized)) {
-      return String(scale.value * 1000);
+  if (numeric?.[1] !== undefined) return numeric[1].replace(/,/g, '');
+  // 3) A spoken tens or hundreds word before ألف multiplies it: «خمسين ألف» is fifty thousand, not one.
+  for (const scale of VOICE_SCALES) {
+    for (const phrase of scale.phrases) {
+      if (new RegExp(phrase + '\\s*(?:الف|الاف)').test(normalized)) return String(scale.value * 1000);
     }
   }
-  // 4) Common spoken Arabic quantities
-  if (/(?:ألفين|الفين)/.test(normalized)) return '2000';
-  if (/(?:نص\s*(?:ألف|الف)|خمسمائة|خمسمية|خمسمئة)/.test(normalized)) return '500';
-  if (/(?:ألف|الف)/.test(normalized)) return '1000';
-  if (/(?:ميتين|مائتين|مئتين)/.test(normalized)) return '200';
-  if (/(?:مية|مائة|مئة)/.test(normalized)) return '100';
-  if (/(?:خمسين)/.test(normalized)) return '50';
+  // 4) «نص ألف» is five hundred, and «ألفين» is two thousand.
+  for (const half of HALF_WORDS) {
+    if (new RegExp(half + '\\s*(?:الف|الاف)').test(normalized)) return '500';
+  }
+  if (THOUSAND_WORDS.some((word) => word === 'الفين') && /(?:الفين)/.test(normalized)) return '2000';
+  // 5) The remaining spoken quantities, largest first so «مئتين» is not read as «مئه».
+  for (const scale of VOICE_SCALES) {
+    if (scale.phrases.some((phrase) => isPhraseIn(normalized, phrase))) return String(scale.value);
+  }
   return null;
+}
+
+/**
+ * The أعطى family, read from the sentence around it rather than from the verb. «أدّى لي» brings money in; «أديت له»
+ * takes it out, and what follows decides whether that is a debt, a payment or an expense. A bare «أديت له 5000» is
+ * left undecided on purpose: guessing between an expense and a loan is worse than letting him choose.
+ */
+function decideHandover(
+  normalized: string,
+): { readonly kind: ParsedVoiceEntry['kind']; readonly debtSide: ParsedVoiceEntry['debtSide'] } | null {
+  const toMe = HANDOVER_TO_ME.some((phrase) => isPhraseIn(normalized, phrase));
+  const out = HANDOVER_OUT.some((phrase) => isPhraseIn(normalized, phrase));
+  if (!toMe && !out) return null;
+
+  const saysDebt = DEBT_CONTEXT.some((word) => isPhraseIn(normalized, word));
+  const saysSettlement = SETTLEMENT_CONTEXT.some((word) => isPhraseIn(normalized, word));
+  const saysThing =
+    THING_WORDS.some((word) => isPhraseIn(normalized, word)) ||
+    VOICE_CATEGORIES.some((entry) => entry.phrases.some((phrase) => isPhraseIn(normalized, phrase)));
+
+  if (toMe) {
+    // Money reaching him on a debt is a payment; without a debt in the sentence it is income.
+    if (saysSettlement || saysDebt) return { kind: 'PAYMENT', debtSide: 'RECEIVABLE' };
+    return { kind: 'INCOME', debtSide: null };
+  }
+
+  if (saysSettlement) return { kind: 'PAYMENT', debtSide: 'PAYABLE' };
+  if (saysDebt) return { kind: 'DEBT', debtSide: 'RECEIVABLE' };
+  if (saysThing) return { kind: 'EXPENSE', debtSide: null };
+  return null;
+}
+
+/**
+ * Reads the kind and the direction from the lexicon. A payment or a debt always beats an income or an expense,
+ * even when the other phrase is longer, because «اديت له دين» is a debt and not a hand-out; within the same tier
+ * the longer phrase wins, so «له عند» beats «عند».
+ */
+function decideIntent(
+  normalized: string,
+  hasParty: boolean,
+): { readonly kind: ParsedVoiceEntry['kind']; readonly debtSide: ParsedVoiceEntry['debtSide'] } {
+  interface Candidate {
+    readonly kind: ParsedVoiceEntry['kind'];
+    readonly debtSide: ParsedVoiceEntry['debtSide'];
+    readonly tier: number;
+    readonly weight: number;
+    readonly order: number;
+  }
+  const candidates: Candidate[] = [];
+
+  VOICE_INTENTS.forEach((intent, order) => {
+    const tier = intent.kind === 'PAYMENT' || intent.kind === 'DEBT' ? 0 : 1;
+    for (const phrase of intent.phrases) {
+      if (phrase.requiresParty === true && !hasParty) continue;
+      if (!isPhraseIn(normalized, phrase.text)) continue;
+      candidates.push({
+        kind: intent.kind,
+        debtSide: intent.debtSide ?? null,
+        tier,
+        weight: phraseWeight(phrase.text),
+        order,
+      });
+    }
+  });
+
+  if (hasParty) {
+    for (const phrase of PAYMENT_WITH_PARTY) {
+      if (!isPhraseIn(normalized, phrase.text)) continue;
+      candidates.push({
+        kind: 'PAYMENT',
+        debtSide: null,
+        tier: 0,
+        weight: phraseWeight(phrase.text),
+        order: -1,
+      });
+    }
+  }
+
+  const handover = decideHandover(normalized);
+  // A hand-over verb with no other kind around it is the whole answer, and a bare one is no answer at all.
+  if (handover !== null) return handover;
+  if (candidates.length === 0) return { kind: null, debtSide: null };
+
+  candidates.sort((a, b) => a.tier - b.tier || b.weight - a.weight || a.order - b.order);
+  const winner = candidates[0]!;
+  // A payment keeps the direction the sentence gives it, and a plain payment is money received.
+  const debtSide =
+    winner.kind === 'PAYMENT'
+      ? isPhraseIn(normalized, 'للمورد') || isPhraseIn(normalized, 'عليه لي')
+        ? 'PAYABLE'
+        : 'RECEIVABLE'
+      : winner.debtSide;
+  return { kind: winner.kind, debtSide };
 }
 
 /**
@@ -524,69 +638,18 @@ function extractSpokenAmount(normalized: string): string | null {
  */
 export function parseArabicVoiceEntry(rawText: string): ParsedVoiceEntry {
   const cleaned = rawText.trim().replace(/\s+/g, ' ');
-  const normalized = normalizeAmountDigits(cleaned);
+  const normalized = normalizeSpeech(cleaned);
 
-  // Extract optional party name ("على أحمد", "من محمد علي", "للعميل صالح", "للمورد النور")
-  let partyName: string | null = null;
-  const partyMatch = normalized.match(
-    /(?:للعميل|للمورد|العميل|المورد|على|عند|من|لـ)\s+([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)/,
-  );
-  if (partyMatch?.[1] !== undefined) {
-    const candidate = partyMatch[1].trim();
-    const stopWords = /^(?:ريال|دولار|درهم|يمني|سعودي|دين|سداد|مصروف|دخل|الصندوق|البنك|نقد|ألف|الف)$/;
-    if (!stopWords.test(candidate)) {
-      partyName = candidate;
-    }
-  }
-
-  // Detect kind
-  let kind: ParsedVoiceEntry['kind'] = null;
-  let debtSide: ParsedVoiceEntry['debtSide'] = null;
-
-  // «دفعة» and «دفعنا» are money paid on a debt when the sentence names who it was for; «دفعت» alone stays an
-  // expense, so «دفعت إيجار» keeps going to the cashbook.
-  const saysPayment =
-    /(?:سداد|سدد|سددت|تسديد)/.test(normalized) || (/(?:دفعة|دفعنا)/.test(normalized) && partyName !== null);
-
-  if (saysPayment) {
-    kind = 'PAYMENT';
-    debtSide = /(?:للمورد|عليه لي|دفعت دين|سددت ل)/.test(normalized) ? 'PAYABLE' : 'RECEIVABLE';
-  } else if (/(?:دين|سلف|آجل|اجل|ذمة|عليه|له عند)/.test(normalized)) {
-    kind = 'DEBT';
-    debtSide = /(?:عليّ|علي\s|عليه|عليها|عليهم|عليك|للمورد|له\s)/.test(normalized) ? 'PAYABLE' : 'RECEIVABLE';
-  } else if (/(?:قبضت|استلمت|دخل|مبيعات|بعت|إيراد|ايراد|راتب|تحصيل|حصلت|أرباح|ارباح)/.test(normalized)) {
-    kind = 'INCOME';
-  } else if (
-    /(?:دفعت|صرفت|مصروف|اشتريت|شراء|فاتورة|إيجار|ايجار|قهوة|بنزين|يومية|بضاعة|مقاضي)/.test(normalized)
-  ) {
-    kind = 'EXPENSE';
-  }
-
-  const amountText = extractSpokenAmount(normalized);
-
-  let currency: string | null = null;
-  for (const item of CURRENCY_PATTERNS) {
-    if (item.re.test(normalized)) {
-      currency = item.code;
-      break;
-    }
-  }
-
-  let category: string | null = null;
-  for (const item of CATEGORY_PATTERNS) {
-    if (item.re.test(normalized)) {
-      category = item.category;
-      break;
-    }
-  }
+  const partyName = findParty(cleaned);
+  const { kind, debtSide } = decideIntent(normalized, partyName !== null);
 
   return {
     rawText: cleaned,
     kind,
     debtSide,
-    amountText,
-    currency,
-    category,
+    amountText: extractSpokenAmount(normalized),
+    currency: findCurrency(normalized),
+    category: findCategory(normalized),
     partyName,
     note: cleaned,
   };
