@@ -1,0 +1,71 @@
+/* The statement's own sheet: the reference report's language, carrying the statement's figures.
+ * Everything structural comes from the report stylesheet; only the statement's own details are set here. */
+
+.qy-stmt-a4 {
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+}
+
+@media (min-width: 560px) {
+  .qy-stmt-a4 .qy-stmt-a4__kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.qy-stmt-a4__unit {
+  display: block;
+  margin-top: 1px;
+  font-size: 0.6rem;
+  font-weight: 700;
+  color: #64748b;
+}
+
+.qy-stmt-a4__table th,
+.qy-stmt-a4__table td {
+  font-variant-numeric: tabular-nums;
+}
+
+.qy-stmt-a4__state {
+  white-space: nowrap;
+}
+
+/* The opening balance is not a movement: it sits quietly on the sheet, above the entries it builds on. */
+.qy-stmt-a4__opening td {
+  background: #ffffff;
+  color: #64748b;
+  font-weight: 700;
+}
+
+.qy-stmt-a4__open {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: #1e3a5f;
+  font-weight: 700;
+  text-align: start;
+  cursor: pointer;
+}
+
+.qy-stmt-a4__open:hover,
+.qy-stmt-a4__open:focus-visible {
+  color: #6d28d9;
+  text-decoration: underline;
+}
+
+.qy-stmt-a4__info td:first-child {
+  color: #64748b;
+  font-weight: 700;
+}
+
+.qy-stmt-a4__info td:last-child {
+  text-align: end;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.qy-stmt-a4 .qy-a4__qr-box {
+  inline-size: 76px;
+  block-size: 76px;
+}
