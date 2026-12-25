@@ -74,7 +74,7 @@ test.describe('a spoken sentence with no kind', () => {
 
     await page.getByTestId('voice-kind-expense').click();
     await expect(prompt).toBeHidden();
-    await expect(page.getByLabel(/المبلغ/)).toHaveValue('5000');
+    await expect(page.getByLabel(/المبلغ/)).toHaveValue('5,000');
     await expect(page.getByTestId('cashbook-party')).toHaveValue('سالم');
     await expect(page.getByTestId('cashbook-error')).toHaveCount(0);
   });
@@ -87,7 +87,7 @@ test.describe('a spoken sentence with no kind', () => {
 
     await page.getByTestId('voice-kind-income').click();
     await expect(page.getByTestId('voice-kind-prompt')).toBeHidden();
-    await expect(page.getByLabel(/المبلغ/)).toHaveValue('5000');
+    await expect(page.getByLabel(/المبلغ/)).toHaveValue('5,000');
     await expect(page.getByTestId('cashbook-party')).toHaveValue('سالم');
   });
 
@@ -99,7 +99,7 @@ test.describe('a spoken sentence with no kind', () => {
 
     await page.getByTestId('voice-kind-debt').click();
     await expect(page.getByRole('dialog', { name: 'إضافة دين جديد' })).toBeVisible();
-    await expect(page.getByLabel(/المبلغ/)).toHaveValue('5000');
+    await expect(page.getByLabel(/المبلغ/)).toHaveValue('5,000');
     await expect(page.getByTestId('quick-debt-party')).toHaveValue('سالم');
   });
 
