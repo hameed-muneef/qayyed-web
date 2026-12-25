@@ -2,8 +2,6 @@ import { test, type Page } from '@playwright/test';
 
 /** Temporary: renders the three corrected numbers so a human can look at them. */
 
-const today = (): string => new Date().toISOString().slice(0, 10);
-
 const PARTY = {
   id: 'p1',
   name: 'بقانة البركة',
