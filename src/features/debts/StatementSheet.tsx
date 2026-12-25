@@ -136,6 +136,24 @@ function StateChip({ text, tone }: { readonly text: string; readonly tone: Sheet
   );
 }
 
+/**
+ * A row's description, with its reference kept whole.
+ *
+ * The reference is what a customer and a merchant call the row to each other, so it is never split: the cell may
+ * break after the separator, never inside the number. «D-» on one line and «000002» on the next names nothing.
+ */
+function Description({ cell }: { readonly cell: string }) {
+  const match = /^(\S+)\s*·\s*([\s\S]*)$/.exec(cell);
+  if (match === null) return <>{cell}</>;
+  const [, reference = '', rest = ''] = match;
+  return (
+    <>
+      <span className="qy-stmt-a4__ref">{reference}</span>
+      {rest === '' ? null : <span className="qy-stmt-a4__rest"> · {rest}</span>}
+    </>
+  );
+}
+
 export function StatementSheet(props: StatementSheetProps) {
   const isBusiness = prefsStore.get().mode === 'business';
   const branding = isBusiness ? brandingStore.get() : null;
@@ -293,7 +311,7 @@ export function StatementSheet(props: StatementSheetProps) {
                               className="qy-stmt-a4__open"
                               onClick={() => props.onOpenRow?.(rowIndex)}
                             >
-                              {cell}
+                              <Description cell={cell} />
                             </button>
                           ) : isState && row.tone !== undefined && !row.note ? (
                             <span className="qy-a4__status-cell">

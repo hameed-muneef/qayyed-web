@@ -479,6 +479,28 @@ test.describe('the month view on a phone', () => {
     await expect(sheet.locator('tfoot td').nth(1)).toHaveText('0');
   });
 
+  for (const width of [360, 390]) {
+    test(`keeps the reference whole in the description at ${String(width)}`, async ({ page }) => {
+      await openMonth(page, width);
+      const sheet = page.getByTestId('statement-sheet');
+      const reference = sheet.locator('tbody .qy-stmt-a4__ref').first();
+      await expect(reference).toBeVisible();
+      // «D-000002» is one token: a hyphen on one line and the digits on the next names nothing.
+      const box = await reference.evaluate((element) => {
+        const style = getComputedStyle(element);
+        const stated = Number.parseFloat(style.lineHeight);
+        const lineHeight = Number.isFinite(stated) ? stated : Number.parseFloat(style.fontSize) * 1.2;
+        return { height: element.getBoundingClientRect().height, lineHeight };
+      });
+      expect(box.height).toBeLessThanOrEqual(box.lineHeight * 1.6);
+      // And the rows settle at one height instead of a ragged column.
+      const heights = await sheet
+        .locator('tbody tr')
+        .evaluateAll((rows) => rows.map((row) => Math.round(row.getBoundingClientRect().height)));
+      expect(new Set(heights).size).toBeLessThanOrEqual(2);
+    });
+  }
+
   test('keeps the closing row’s state whole at 360', async ({ page }) => {
     await openMonth(page, 360);
     const chip = page.getByTestId('statement-sheet').locator('tfoot .qy-a4__status-chip');

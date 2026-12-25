@@ -147,22 +147,22 @@
 
   .qy-stmt-a4__table th:nth-child(2),
   .qy-stmt-a4__table td:nth-child(2) {
-    inline-size: 15%;
+    inline-size: 20%;
   }
 
   .qy-stmt-a4__table th:nth-child(3),
   .qy-stmt-a4__table td:nth-child(3) {
-    inline-size: 16%;
+    inline-size: 14%;
   }
 
   .qy-stmt-a4__table th:nth-child(4),
   .qy-stmt-a4__table td:nth-child(4) {
-    inline-size: 16%;
+    inline-size: 14%;
   }
 
   .qy-stmt-a4__table th:nth-child(5),
   .qy-stmt-a4__table td:nth-child(5) {
-    inline-size: 17%;
+    inline-size: 14%;
   }
 
   .qy-stmt-a4__table th:nth-child(6),
@@ -227,4 +227,15 @@
   .qy-stmt-a4 {
     margin-block-end: calc(92px + env(safe-area-inset-bottom, 0px));
   }
+}
+
+/* The reference is one token: it never breaks inside itself, at any width. */
+.qy-stmt-a4__ref {
+  white-space: nowrap;
+}
+
+/* Every row is as tall as the tallest thing in it, and the description is the only cell that wraps: with the
+   reference held whole the rows settle at a consistent height instead of a ragged column. */
+.qy-stmt-a4__table tbody td {
+  line-height: 1.45;
 }
