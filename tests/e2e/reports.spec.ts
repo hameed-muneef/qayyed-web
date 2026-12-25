@@ -133,7 +133,7 @@ async function openStatement(page: Page): Promise<void> {
 /** The column labels alone: a money column carries the currency's name on a second line, and that is not its title. */
 async function headerLabels(page: Page): Promise<string[]> {
   return page
-    .getByTestId('report-sheet')
+    .getByTestId('statement-sheet')
     .locator('thead th')
     .evaluateAll((cells) =>
       cells.map((cell) =>
@@ -152,11 +152,13 @@ test.describe('the statement on a wide screen', () => {
   test('is a document: the shop, the party, the cards, the columns and the closing row', async ({ page }) => {
     await openStatement(page);
 
-    const sheet = page.getByTestId('report-sheet');
+    const sheet = page.getByTestId('statement-sheet');
     await expect(sheet).toBeVisible();
-    // The shop and the registry the merchant filled in.
-    await expect(sheet.locator('.qy-report__shop')).toHaveText('بقانة البركة');
-    await expect(sheet.locator('.qy-report__registry')).toContainText('5512');
+    // The banner is the product's, exactly as the reference draws it, and the card under it carries the shop
+    // and the registry the merchant filled in.
+    await expect(sheet.locator('.qy-a4__brand-name')).toHaveText('قيّد • Qayyed');
+    await expect(sheet.locator('.qy-a4__ben')).toContainText('بقانة البركة');
+    await expect(sheet.locator('.qy-a4__ben')).toContainText('5512');
 
     // Six columns, in the order the document writes them.
     expect(await headerLabels(page)).toEqual([
@@ -197,9 +199,9 @@ test.describe('the statement on a wide screen', () => {
     const sheet = page.getByTestId('report-sheet');
 
     // Once, in the header: the whole name, not the abbreviation.
-    await expect(sheet.locator('.qy-report__facts')).toContainText('جميع المبالغ بـريال يمني');
+    await expect(sheet.locator('.qy-a4__meta')).toContainText('ريال يمني');
     // And once per money column, in its heading.
-    await expect(sheet.locator('thead th:nth-child(3) .qy-report__col-unit')).toHaveText('ريال يمني');
+    await expect(sheet.locator('thead th:nth-child(3) .qy-stmt-a4__unit')).toHaveText('ريال يمني');
 
     // No cell repeats it: a column of figures stays addable by eye.
     const cells = await sheet.locator('tbody td').allInnerTexts();
@@ -210,7 +212,7 @@ test.describe('the statement on a wide screen', () => {
       .locator('tbody tr td:nth-child(5)')
       .first()
       .evaluate((cell) => getComputedStyle(cell).textAlign);
-    expect(align).toBe('right');
+    expect(align).toBe('center');
   });
 });
 
@@ -240,9 +242,15 @@ test.describe('the statement on a phone', () => {
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
         );
         expect(overflow, root).toBeLessThanOrEqual(1);
-        // Every row is a card on a phone, and the card carries the same fields.
-        await expect(page.locator('.qy-report__item').first()).toBeVisible();
-        await expect(page.locator('.qy-report__item-facts').first()).toContainText('مدفوع');
+        // All six columns fit the sheet: the table holds its own width, and the last one is on the page.
+        const sheet = page.getByTestId('statement-sheet');
+        await expect(sheet.locator('thead th').last()).toBeVisible();
+        const sideways = await sheet
+          .locator('.qy-a4__table-wrap')
+          .first()
+          .evaluate((wrap) => wrap.scrollWidth - wrap.clientWidth);
+        expect(sideways, root).toBeLessThanOrEqual(1);
+        await expect(sheet.locator('tfoot')).toContainText('الرصيد النهائي');
       }
     });
   }

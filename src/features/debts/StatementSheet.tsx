@@ -270,6 +270,7 @@ export function StatementSheet(props: StatementSheetProps) {
                   <tr
                     key={rowIndex}
                     data-testid={props.rowTestId ?? 'statement-row'}
+                    data-struck={row.struck === true ? 'yes' : undefined}
                     className={row.note === true ? 'qy-stmt-a4__opening' : undefined}
                   >
                     {row.cells.map((cell, cellIndex) => {
@@ -350,7 +351,7 @@ export function StatementSheet(props: StatementSheetProps) {
 
         {/* G. What was cancelled: context, never money. */}
         {props.audit === undefined || props.audit.length === 0 ? null : (
-          <section>
+          <section data-testid="report-audit">
             <h4 className="qy-a4__sec-head">
               <span className="qy-a4__sec-dot" aria-hidden="true" />
               <span>{props.auditTitle ?? ''}</span>
@@ -375,7 +376,7 @@ export function StatementSheet(props: StatementSheetProps) {
         {/* H. The code a customer (or the shop) can scan back to the statement. */}
         <footer className="qy-a4__auth">
           <div className="qy-a4__qr-wrap">
-            <div className="qy-a4__qr-box">
+            <div className="qy-a4__qr-box" data-testid="report-qr">
               <InlineQr payload={props.qr.payload} />
             </div>
             <div className="qy-a4__qr-text">

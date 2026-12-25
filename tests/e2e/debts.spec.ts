@@ -196,7 +196,7 @@ test('the debts screens keep their layout when the system asks for a larger font
  * The sideways-scroll check above passes while the date is drawn on top of the line under it: overlap costs no
  * width. This one measures the boxes, so a card that gives the date its own line is the only way it passes.
  */
-test('at a doubled root font the statement card gives the date its own line, unbroken', async ({ page }) => {
+test('at a doubled root font the statement gives the date its own line, unbroken', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/#/debts');
   await addParty(page, 'عبد الرحمن محمد صالح', 'customer');
@@ -209,9 +209,12 @@ test('at a doubled root font the statement card gives the date its own line, unb
     document.documentElement.style.fontSize = '32px';
   });
 
+  // The date sits in its own column and shares no pixels with the description beside it, and it is one line,
+  // not a date broken in two.
   const boxes = await page
-    .locator(".qy-report__item[data-note='no']")
-    .first()
+    .getByTestId('statement-sheet')
+    .locator('tbody tr')
+    .nth(1)
     .evaluate((row) => {
       const lineHeight = (element: Element): number => {
         const style = getComputedStyle(element);
@@ -220,7 +223,7 @@ test('at a doubled root font the statement card gives the date its own line, unb
       };
       const box = (selector: string) => {
         const found = row.querySelector(selector);
-        if (found === null) throw new Error('the statement card has no ' + selector);
+        if (found === null) throw new Error('the statement row has no ' + selector);
         const rect = found.getBoundingClientRect();
         return {
           top: rect.top,
@@ -231,16 +234,14 @@ test('at a doubled root font the statement card gives the date its own line, unb
           lineHeight: lineHeight(found),
         };
       };
-      return { head: box('.qy-report__item-head'), title: box('.qy-report__item-title') };
+      return { date: box('td:nth-child(1)'), description: box('td:nth-child(2)') };
     });
 
-  const intersects = (a: typeof boxes.head, b: typeof boxes.head): boolean =>
+  const intersects = (a: typeof boxes.date, b: typeof boxes.date): boolean =>
     a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
-  // The date sits on its own line, above the row's title, and shares no pixels with it.
-  expect(intersects(boxes.head, boxes.title)).toBe(false);
-  // And it is one line, not a date broken in two: its box is one line box tall.
-  expect(boxes.head.height).toBeLessThanOrEqual(boxes.head.lineHeight * 1.6);
+  expect(intersects(boxes.date, boxes.description)).toBe(false);
+  expect(boxes.date.height).toBeLessThanOrEqual(boxes.date.lineHeight * 1.6);
 });
 
 /**
