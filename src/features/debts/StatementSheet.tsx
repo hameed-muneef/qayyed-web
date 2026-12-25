@@ -41,8 +41,9 @@ export interface StatementRow {
 }
 
 export interface StatementSheetProps {
-  /** The book the statement is issued by: it sits in the card under the banner, the way the reference sets it. */
-  readonly shop: string;
+  /** The book the statement is issued by: it sits in the card under the banner, the way the reference sets it.
+   * A book with no name has no shop here: a section label is not a shop, and this paper goes to a customer. */
+  readonly shop: string | null;
   readonly shopLine: string | null;
   readonly shopLabel: string;
   readonly registryLabel: string;
@@ -180,22 +181,24 @@ export function StatementSheet(props: StatementSheetProps) {
         <section className="qy-a4__ben">
           <div className="qy-a4__ben-head">{props.customerHeading}</div>
           <div className="qy-a4__ben-grid">
-            <div className="qy-a4__ben-col">
-              <span className="qy-a4__ben-ico" aria-hidden="true">
-                <Store size={16} />
-              </span>
-              <div>
+            {props.shop === null ? null : (
+              <div className="qy-a4__ben-col">
+                <span className="qy-a4__ben-ico" aria-hidden="true">
+                  <Store size={16} />
+                </span>
                 <div>
-                  {props.shopLabel}: <strong>{props.shop}</strong>
-                </div>
-                {props.shopLine === null || props.shopLine.trim() === '' ? null : (
                   <div>
-                    {props.registryLabel}: {props.shopLine}
+                    {props.shopLabel}: <strong>{props.shop}</strong>
                   </div>
-                )}
-                {contactLine === null ? null : <div>{contactLine}</div>}
+                  {props.shopLine === null || props.shopLine.trim() === '' ? null : (
+                    <div>
+                      {props.registryLabel}: {props.shopLine}
+                    </div>
+                  )}
+                  {contactLine === null ? null : <div>{contactLine}</div>}
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="qy-a4__ben-col">
               <span className="qy-a4__ben-ico" aria-hidden="true">

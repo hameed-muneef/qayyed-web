@@ -140,17 +140,22 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
       party: {
         heading: S.stmt.customerHeading,
         columns: [
+          // A book with no name has no shop column: a section label in its place would be a false name on paper.
+          ...(file.shopName.trim() === ''
+            ? []
+            : [
+                {
+                  icon: 'shop' as const,
+                  facts: [
+                    { label: S.stmt.shopLabel, value: file.shopName },
+                    ...(file.registry === null || file.registry.trim() === ''
+                      ? []
+                      : [{ label: S.stmt.registryLabel, value: file.registry }]),
+                  ],
+                },
+              ]),
           {
-            icon: 'shop',
-            facts: [
-              { label: S.stmt.shopLabel, value: file.shopName },
-              ...(file.registry === null || file.registry.trim() === ''
-                ? []
-                : [{ label: S.stmt.registryLabel, value: file.registry }]),
-            ],
-          },
-          {
-            icon: 'user',
+            icon: 'user' as const,
             facts: [
               { label: file.customerLabel, value: file.partyName },
               ...(file.partyPhone === null || file.partyPhone.trim() === ''
@@ -199,7 +204,7 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
   const tones = file.rows.map((row) => {
     const state = row[5] ?? '';
     // Only the words the sheet knows carry a dot: an opening line, or a dash, is not a state.
-    if (state === file.activeWord || state.trim() === '' || state === '—') return null;
+    if (state.trim() === '' || state === '—') return null;
     if (state === file.cancelledWord) return 'due' as const;
     if (state === file.reversalWord) return 'warn' as const;
     return null;
@@ -230,8 +235,9 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
     notes.push({ label: file.cancelledPaymentLabel, value: amount(file.cancelledPayment) + ' ' + money });
   }
   sheet.sectionHead(file.reconciliationTitle);
+  // The heading above already says what the block is: the block itself carries no second title.
   sheet.block(
-    file.reconciliationTitle,
+    '',
     notes.map((line) => ({ label: line.label, value: bare(line.value) })),
     GUIDES,
   );

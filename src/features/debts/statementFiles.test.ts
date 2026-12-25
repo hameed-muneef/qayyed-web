@@ -25,8 +25,8 @@ const file: StatementFile = {
   columns: ['التاريخ', 'الوصف', 'دين جديد', 'مدفوع', 'صافي الدين', 'الحالة'],
   rows: [
     ['', 'رصيد سابق', '—', '—', '0', ''],
-    ['05/12/2026', 'D-000001 · دين', '120,000', '—', '120,000', 'نشط'],
-    ['20/12/2026', 'P-000002 · سداد', '—', '40,000', '80,000', 'نشط'],
+    ['05/12/2026', 'D-000001 · فاتورة', '120,000', '—', '120,000', 'مستحق'],
+    ['20/12/2026', 'P-000002 · دفعة', '—', '40,000', '80,000', 'مسدد'],
     ['21/12/2026', 'D-000003 · دين', '4,500', '—', '80,000', 'ملغى'],
   ],
   summary: {
@@ -49,12 +49,10 @@ const file: StatementFile = {
   cancelledDebtLabel: 'دين ملغي',
   cancelledPaymentLabel: 'دفعة ملغاة',
   summaryLabels: ['إجمالي الديون', 'المدفوعات', 'صافي الدين'],
-  totals: [
-    { currency: 'YER', label: 'صافي الدين · ريال يمني', debt: '120,000', paid: '40,000', balance: '80,000' },
-  ],
+  totals: [{ currency: 'YER', label: 'الرصيد النهائي', debt: '120,000', paid: '40,000', balance: '80,000' }],
   pageLabel: 'صفحة',
   pageOf: 'من',
-  activeWord: 'نشط',
+  activeWord: 'مستحق',
   cancelledWord: 'ملغى',
   reversalWord: 'عكس قيد',
   audit: [{ label: 'D-000003 · 21/12/2026', value: '4,500 — خطأ في الإدخال' }],
@@ -71,7 +69,7 @@ describe('the statement file', () => {
     const lines = csv.trimEnd().split('\r\n');
     expect(lines[0]).toBe('"التاريخ","الوصف","دين جديد","مدفوع","صافي الدين","الحالة"');
     expect(lines).toHaveLength(file.rows.length + 1 + file.totals.length);
-    expect(lines[lines.length - 1]).toContain('"صافي الدين · ريال يمني"');
+    expect(lines[lines.length - 1]).toContain('"الرصيد النهائي"');
   });
 
   it('names the currency once, in the closing row, and never beside a figure', () => {
@@ -80,14 +78,14 @@ describe('the statement file', () => {
       for (const cell of row) expect(cell).not.toContain('ريال يمني');
     }
     // The closing row says which currency its figures are in, because a file has no header to carry it.
-    expect(statementCsv(file)).toContain('"صافي الدين · ريال يمني"');
-    expect(statementText(file)).toContain('صافي الدين · ريال يمني');
+    expect(statementCsv(file)).toContain('"الرصيد النهائي"');
+    expect(statementText(file)).toContain('الرصيد النهائي');
   });
 
   it('quotes a cell that could be read as a formula', () => {
     const risky: StatementFile = {
       ...file,
-      rows: [['05/12/2026', '=SUM(A1:A9)', '1,000', '—', '1,000', 'نشط']],
+      rows: [['05/12/2026', '=SUM(A1:A9)', '1,000', '—', '1,000', 'مستحق']],
     };
     expect(statementCsv(risky)).toContain('"\'=SUM(A1:A9)"');
   });
