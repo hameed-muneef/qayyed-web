@@ -82,8 +82,13 @@ type ActiveSheet =
   | 'notifications';
 type MovementsSubTab = 'list' | 'recurring' | 'transfer';
 
-const REASONS: Record<'amount' | 'method' | 'category' | 'reserved' | 'date' | 'future', string> = {
-  amount: S.amountRefused,
+const REASONS: Record<
+  'amountEmpty' | 'amountInvalid' | 'amountZero' | 'method' | 'category' | 'reserved' | 'date' | 'future',
+  string
+> = {
+  amountEmpty: S.amountEmpty,
+  amountInvalid: S.amountInvalid,
+  amountZero: S.amountZero,
   method: S.methodRefused,
   category: S.categoryRefused,
   reserved: S.reservedRefused,

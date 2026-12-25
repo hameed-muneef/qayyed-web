@@ -146,7 +146,15 @@ export type DraftResult =
     }
   | {
       readonly ok: false;
-      readonly reason: 'amount' | 'method' | 'category' | 'reserved' | 'date' | 'future';
+      readonly reason:
+        | 'amountEmpty'
+        | 'amountInvalid'
+        | 'amountZero'
+        | 'method'
+        | 'category'
+        | 'reserved'
+        | 'date'
+        | 'future';
     };
 
 /**
@@ -157,8 +165,13 @@ export type DraftResult =
  * the cashbook, and a typed row carrying one would make two different kinds of money look the same.
  */
 export function readDraft(input: DraftInput, today: string): DraftResult {
-  const amountMinor = parseAmountIn(input.currency, input.amountText.trim());
-  if (amountMinor === null || amountMinor <= 0) return { ok: false, reason: 'amount' };
+  // A blank field, letters or a currency that cannot hold that many decimals, and a zero are three different
+  // mistakes: naming the wrong one sends the merchant looking in the wrong place.
+  const amountText = input.amountText.trim();
+  if (amountText === '') return { ok: false, reason: 'amountEmpty' };
+  const amountMinor = parseAmountIn(input.currency, amountText);
+  if (amountMinor === null) return { ok: false, reason: 'amountInvalid' };
+  if (amountMinor === 0) return { ok: false, reason: 'amountZero' };
 
   // The method is a closed list, and it is not defaulted here: a save that names none is a save that would have to
   // guess whether the money is in the drawer.
