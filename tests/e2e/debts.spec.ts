@@ -240,8 +240,21 @@ test('at a doubled root font the statement gives the date its own line, unbroken
   const intersects = (a: typeof boxes.date, b: typeof boxes.date): boolean =>
     a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
+  // The date is one line box, not a date broken in two: a table cell is as tall as its row, so the lines are
+  // counted from the range that covers the cell's own text.
+  const lines = await page
+    .getByTestId('statement-sheet')
+    .locator('tbody tr')
+    .nth(1)
+    .locator('td:nth-child(1)')
+    .evaluate((cell) => {
+      const range = document.createRange();
+      range.selectNodeContents(cell);
+      return range.getClientRects().length;
+    });
+
   expect(intersects(boxes.date, boxes.description)).toBe(false);
-  expect(boxes.date.height).toBeLessThanOrEqual(boxes.date.lineHeight * 1.6);
+  expect(lines).toBe(1);
 });
 
 /**
