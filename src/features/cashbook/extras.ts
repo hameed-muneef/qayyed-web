@@ -6,14 +6,8 @@
  *  - Compressed receipt / invoice photo attachments stored in a dedicated book-scoped store.
  */
 
-import {
-  addAmounts,
-  amountTextPlain,
-  exponentOf,
-  parseAmountIn,
-  subtractAmounts,
-  type Minor,
-} from '../../domain/money';
+import { exponentOf } from '../../domain/currencies';
+import { addAmounts, amountTextPlain, parseAmountIn, subtractAmounts, type Minor } from '../../domain/money';
 import type { CashItem, CashKind, Mode } from '../../domain/types';
 import { daysBetween, isIsoDate } from '../../lib/dates';
 import { newId } from '../../lib/ids';
