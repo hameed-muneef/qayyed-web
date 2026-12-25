@@ -43,23 +43,27 @@ test.describe('the aging card with two receivables for one person', () => {
   test.use({ viewport: { width: 360, height: 800 } });
 
   test('keeps the oldest money in +90', async ({ page }) => {
-    await page.addInitScript(
+    // The first run leaves a book name, which is what the app reads as "this install is set up".
+    await page.goto('/#/onboarding');
+    await page.evaluate(
       (payload) => {
         const put = (key: string, data: unknown): void =>
           localStorage.setItem(key, JSON.stringify({ v: 1, data }));
+        put('qy.settings.business', payload.book);
         put('qy.debts.parties', payload.parties);
         put('qy.debts.entries', payload.entries);
         put('qy.debts.allocations', []);
-        put('qy.settings.business', {
+        put('qy.debts.counters', { entry: 2 });
+      },
+      {
+        book: {
           name: 'بقانة البركة',
           country: 'YE',
           createdAt: 1,
           defaultCurrency: 'YER',
           fxBase: '',
           registry: '5512',
-        });
-      },
-      {
+        },
         parties: [PARTY],
         entries: [
           entry('1', 40_000, '2026-09-15', '2026-09-15', 10),
