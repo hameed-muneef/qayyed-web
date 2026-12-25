@@ -240,21 +240,24 @@ test('at a doubled root font the statement gives the date its own line, unbroken
   const intersects = (a: typeof boxes.date, b: typeof boxes.date): boolean =>
     a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
-  // The date is one line box, not a date broken in two: a table cell is as tall as its row, so the lines are
-  // counted from the range that covers the cell's own text.
-  const lines = await page
+  // The date is one line, not a date broken in two: the figure inside the cell is measured, because a table cell
+  // is as tall as its row and a range over bidi text reports a rectangle per run rather than per line.
+  const figure = await page
     .getByTestId('statement-sheet')
     .locator('tbody tr')
     .nth(1)
-    .locator('td:nth-child(1)')
-    .evaluate((cell) => {
-      const range = document.createRange();
-      range.selectNodeContents(cell);
-      return range.getClientRects().length;
+    .locator('td:nth-child(1) .qy-uexp__num')
+    .evaluate((element) => {
+      const style = getComputedStyle(element);
+      const stated = Number.parseFloat(style.lineHeight);
+      return {
+        height: element.getBoundingClientRect().height,
+        lineHeight: Number.isFinite(stated) ? stated : Number.parseFloat(style.fontSize) * 1.2,
+      };
     });
 
   expect(intersects(boxes.date, boxes.description)).toBe(false);
-  expect(lines).toBe(1);
+  expect(figure.height).toBeLessThanOrEqual(figure.lineHeight * 1.6);
 });
 
 /**
