@@ -561,10 +561,7 @@ export class Sheet {
   }
 
   /** Who issued the sheet and who it is for: one column each, under one heading. */
-  private partyCard(
-    party: NonNullable<SheetHeader['party']>,
-    top: number,
-  ): number {
+  private partyCard(party: NonNullable<SheetHeader['party']>, top: number): number {
     const padding = 12;
     const headHeight = 17;
     const rows = party.columns.reduce((most, column) => Math.max(most, column.facts.length), 1);

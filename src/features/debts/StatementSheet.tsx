@@ -72,7 +72,10 @@ export interface StatementSheetProps {
     readonly cells: readonly string[];
     readonly chip?: { readonly text: string; readonly tone: SheetTone };
   };
-  readonly info: { readonly title: string; readonly items: readonly { readonly label: string; readonly value: string }[] };
+  readonly info: {
+    readonly title: string;
+    readonly items: readonly { readonly label: string; readonly value: string }[];
+  };
   readonly audit?: readonly { readonly label: string; readonly value: string }[];
   readonly auditTitle?: string;
   readonly qr: { readonly payload: string };
