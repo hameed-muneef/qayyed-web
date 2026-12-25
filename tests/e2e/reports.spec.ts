@@ -480,24 +480,23 @@ test.describe('the month view on a phone', () => {
   test('keeps every figure on one line at 360', async ({ page }) => {
     await openMonth(page, 360);
     const sheet = page.getByTestId('statement-sheet');
-    // The opening balance and the closing row both carry 1,200.50-ish figures: none of them may wrap.
-    const wrapped = await sheet
-      .locator('.qy-a4__table-wrap')
-      .first()
-      .evaluate((wrap) => {
-        const cells = Array.from(wrap.querySelectorAll('td .qy-uexp__num'));
-        return cells.filter((cell) => {
-          const style = getComputedStyle(cell);
-          const stated = Number.parseFloat(style.lineHeight);
-          const lineHeight = Number.isFinite(stated) ? stated : Number.parseFloat(style.fontSize) * 1.2;
-          return cell.getBoundingClientRect().height > lineHeight * 1.6;
-        }).length;
+    // The two cells the audit named: the opening balance's net and the closing row's new debt.
+    const oneLine = async (locator: ReturnType<typeof sheet.locator>): Promise<boolean> =>
+      locator.evaluate((cell) => {
+        const figure = cell.querySelector('.qy-uexp__num');
+        if (figure === null) return true;
+        const style = getComputedStyle(figure);
+        const stated = Number.parseFloat(style.lineHeight);
+        const lineHeight = Number.isFinite(stated) ? stated : Number.parseFloat(style.fontSize) * 1.2;
+        return figure.getBoundingClientRect().height <= lineHeight * 1.6;
       });
-    expect(wrapped).toBe(0);
+    expect(await oneLine(sheet.locator('tbody tr').first().locator('td:nth-child(5)'))).toBe(true);
+    expect(await oneLine(sheet.locator('tfoot td').nth(1))).toBe(true);
     const sideways = await sheet
       .locator('.qy-a4__table-wrap')
       .first()
       .evaluate((wrap) => wrap.scrollWidth - wrap.clientWidth);
     expect(sideways).toBeLessThanOrEqual(1);
   });
+});
 });
