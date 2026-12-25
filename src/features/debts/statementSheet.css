@@ -69,3 +69,82 @@
   inline-size: 76px;
   block-size: 76px;
 }
+
+/* The table is the sheet's widest part: fixed columns, so six of them fit a phone instead of running off it. */
+.qy-stmt-a4__table {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.qy-stmt-a4__table th:nth-child(1),
+.qy-stmt-a4__table td:nth-child(1) {
+  inline-size: 15%;
+}
+
+.qy-stmt-a4__table th:nth-child(2),
+.qy-stmt-a4__table td:nth-child(2) {
+  inline-size: 29%;
+}
+
+.qy-stmt-a4__table th:nth-child(3),
+.qy-stmt-a4__table td:nth-child(3) {
+  inline-size: 14%;
+}
+
+.qy-stmt-a4__table th:nth-child(4),
+.qy-stmt-a4__table td:nth-child(4) {
+  inline-size: 14%;
+}
+
+.qy-stmt-a4__table th:nth-child(5),
+.qy-stmt-a4__table td:nth-child(5) {
+  inline-size: 15%;
+}
+
+.qy-stmt-a4__table th:nth-child(6),
+.qy-stmt-a4__table td:nth-child(6) {
+  inline-size: 13%;
+}
+
+/* A description is the one cell with words in it: it wraps rather than widening its column. */
+.qy-stmt-a4__table td {
+  overflow-wrap: anywhere;
+}
+
+.qy-stmt-a4 .qy-a4__kpi-val {
+  white-space: nowrap;
+}
+
+@media (max-width: 520px) {
+  /* Six columns on a phone: smaller type, tighter padding, headings that wrap instead of being clipped. */
+  .qy-stmt-a4__table {
+    font-size: 0.6rem;
+  }
+
+  .qy-stmt-a4__table th,
+  .qy-stmt-a4__table td {
+    padding: 5px 3px;
+  }
+
+  .qy-stmt-a4__table th {
+    white-space: normal;
+    line-height: 1.25;
+  }
+
+  .qy-stmt-a4 .qy-a4__kpi {
+    padding: 9px 5px;
+  }
+
+  .qy-stmt-a4 .qy-a4__kpi-val {
+    font-size: 0.8rem;
+  }
+
+  .qy-stmt-a4__unit {
+    font-size: 0.52rem;
+  }
+
+  /* The app's bar is fixed to the bottom: the sheet keeps room under it, so no row sits behind it. */
+  .qy-stmt-a4 {
+    margin-block-end: calc(92px + env(safe-area-inset-bottom, 0px));
+  }
+}

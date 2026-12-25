@@ -232,8 +232,10 @@ export function StatementSheet(props: StatementSheetProps) {
               <div key={card.label} className="qy-a4__kpi">
                 <span className="qy-a4__kpi-label">{card.label}</span>
                 <strong className="qy-a4__kpi-val">
-                  <bdi className="qy-uexp__num">{card.value}</bdi> {card.unit}
+                  <bdi className="qy-uexp__num">{card.value}</bdi>
                 </strong>
+                {/* The figure keeps one line; the currency's whole name sits under it, small, as the reference sets it. */}
+                <span className="qy-stmt-a4__unit">{card.unit}</span>
                 {card.chip === undefined ? null : <StateChip text={card.chip.text} tone={card.chip.tone} />}
               </div>
             ))}
