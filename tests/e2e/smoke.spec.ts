@@ -1,4 +1,20 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * A shop that is already set up. A fresh install now opens the first run, which has its own journey, so the shell
+ * and the bottom bar are exercised from a book that has been named.
+ */
+async function setUpShop(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'qy.settings.business',
+      JSON.stringify({
+        v: 1,
+        data: { name: 'بقالة النور', country: 'EG', createdAt: 1, defaultCurrency: 'EGP', fxBase: '', registry: '' },
+      }),
+    );
+  });
+}
 
 /** The bottom bar's five destinations, in the words the app gives them, and the route each one opens. */
 const NAV: readonly { readonly label: string; readonly hash: string }[] = [
@@ -13,6 +29,7 @@ test('the shell loads in Arabic, right to left, with no page errors', async ({ p
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(String(error)));
 
+  await setUpShop(page);
   await page.goto('/');
 
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
@@ -25,6 +42,7 @@ test('the shell loads in Arabic, right to left, with no page errors', async ({ p
 });
 
 test('every bottom-nav destination opens its screen', async ({ page }) => {
+  await setUpShop(page);
   await page.goto('/');
   for (const destination of NAV) {
     // The bottom nav's own label, not a dashboard card that also leads to the same screen.
