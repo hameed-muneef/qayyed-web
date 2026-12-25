@@ -138,36 +138,36 @@
     font-size: 0.54rem;
   }
 
-  /* A figure is one number and never breaks inside itself: the money columns take the width the description
-     gives up, so «1,200.50» stays on one line at 360 and at 390. */
+  /* The sheet gives the phone back the padding it can spare, so the columns have the width they need. */
+  .qy-a4__body {
+    padding: 12px 10px 14px;
+  }
+
+  /* Widths in pixels, not shares of 100%: each column is as wide as the one thing it may not break - the date,
+     a figure, and the state chip - and the description takes what is left. A share of 100% left the chip ten
+     pixels wider than its column and the wrap scrolled sideways. */
   .qy-stmt-a4__table th:nth-child(1),
   .qy-stmt-a4__table td:nth-child(1) {
-    inline-size: 17%;
+    inline-size: 46px;
   }
 
   .qy-stmt-a4__table th:nth-child(2),
   .qy-stmt-a4__table td:nth-child(2) {
-    inline-size: 17%;
+    inline-size: auto;
   }
 
   .qy-stmt-a4__table th:nth-child(3),
-  .qy-stmt-a4__table td:nth-child(3) {
-    inline-size: 16%;
-  }
-
+  .qy-stmt-a4__table td:nth-child(3),
   .qy-stmt-a4__table th:nth-child(4),
-  .qy-stmt-a4__table td:nth-child(4) {
-    inline-size: 16%;
-  }
-
+  .qy-stmt-a4__table td:nth-child(4),
   .qy-stmt-a4__table th:nth-child(5),
   .qy-stmt-a4__table td:nth-child(5) {
-    inline-size: 17%;
+    inline-size: 38px;
   }
 
   .qy-stmt-a4__table th:nth-child(6),
   .qy-stmt-a4__table td:nth-child(6) {
-    inline-size: 17%;
+    inline-size: 66px;
   }
 
   .qy-stmt-a4__table td:nth-child(n + 3) .qy-uexp__num,
@@ -214,15 +214,28 @@
     gap: 3px;
   }
 
-  /* The closing row's state has its own column, narrow as the rest: the pill gives up its padding rather than
-     being cut off, and the word wraps inside the cell. */
+  /* The closing row's state is one phrase and stays whole: the column is wide enough for it and the pill gives
+     up its padding before its words break. */
   .qy-stmt-a4 tfoot .qy-a4__status-chip {
     padding: 0;
     background: none;
+    font-size: 0.5rem;
+    white-space: nowrap;
   }
 
   /* The app's bar is fixed to the bottom: the sheet keeps room under it, so no row sits behind it. */
   .qy-stmt-a4 {
     margin-block-end: calc(92px + env(safe-area-inset-bottom, 0px));
   }
+}
+
+/* The reference is one token: it never breaks inside itself, at any width. */
+.qy-stmt-a4__ref {
+  white-space: nowrap;
+}
+
+/* Every row is as tall as the tallest thing in it, and the description is the only cell that wraps: with the
+   reference held whole the rows settle at a consistent height instead of a ragged column. */
+.qy-stmt-a4__table tbody td {
+  line-height: 1.45;
 }
