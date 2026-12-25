@@ -44,6 +44,22 @@ export function todayIso(now: Date = new Date()): string {
   return year + '-' + month + '-' + day;
 }
 
+/** The calendar day of an instant, in the device's own zone: east of UTC, toISOString() names the day before. */
+export function isoDayOf(ms: number): string {
+  return todayIso(new Date(ms));
+}
+
+/** Midnight of the instant's own day, in the device's zone. The base for a calendar-day difference. */
+export function startOfLocalDay(ms: number): number {
+  const date = new Date(ms);
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+}
+
+/** Whole calendar days from one instant's day to another's, in the device's zone. Never negative going back. */
+export function localDaysBetween(fromMs: number, toMs: number): number {
+  return Math.round((startOfLocalDay(toMs) - startOfLocalDay(fromMs)) / 86_400_000);
+}
+
 export function addDays(iso: string, days: number): string {
   if (!Number.isInteger(days)) throw new RangeError('days must be an integer');
   return fromUtc(toUtc(iso) + days * 86_400_000);

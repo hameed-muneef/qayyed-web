@@ -6,6 +6,7 @@
  * needs the file.
  */
 
+import { localDaysBetween } from '../../lib/dates';
 import { defineStore } from '../../lib/storage';
 
 export interface BackupState {
@@ -43,7 +44,9 @@ export interface Staleness {
 
 export function staleness(state: BackupState, now: number): Staleness {
   if (state.lastBackupAt === null) return { level: 'never', days: null };
-  const days = Math.floor((now - state.lastBackupAt) / 86_400_000);
+  // Calendar days in the device's zone, not a raw millisecond difference: a backup taken at 01:49 read as "-1 يوم"
+  // the next morning because the difference was measured against a day boundary in UTC.
+  const days = Math.max(0, localDaysBetween(state.lastBackupAt, now));
   if (days >= OVERDUE_DAYS) return { level: 'overdue', days };
   if (days >= DUE_DAYS) return { level: 'due', days };
   return { level: 'ok', days };

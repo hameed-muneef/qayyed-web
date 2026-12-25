@@ -8,6 +8,7 @@
  *   their full original values preserved intact (never silently deleted).
  */
 
+import { isoDayOf } from '../../lib/dates';
 import { History, Search, ShieldCheck, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { formatIn } from '../../domain/money';
@@ -49,7 +50,9 @@ function formatDateTimeAr(ms: number): string {
       minute: '2-digit',
     }).format(new Date(ms));
   } catch {
-    return new Date(ms).toISOString().slice(0, 16).replace('T', ' ');
+    const at = new Date(ms);
+    const pad = (value: number): string => String(value).padStart(2, '0');
+    return isoDayOf(ms) + ' ' + pad(at.getHours()) + ':' + pad(at.getMinutes());
   }
 }
 

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { isoDayOf } from '../../lib/dates';
 import { Image as ImageIcon, MessageCircle } from 'lucide-react';
 import { AmountInput } from '../../components/AmountInput';
 import { ReceiptShareModal } from '../../components/report/ReceiptShareModal';
@@ -237,9 +238,7 @@ export function EntryView({ entry, onBack }: Props) {
                   <span className="qy-amount">{formatDisplayIn(entry.currency, allocation.amountMinor)}</span>{' '}
                   {currencyLabel(entry.currency)}
                 </span>
-                <span className="qy-caption">
-                  {formatDay(new Date(allocation.createdAt).toISOString().slice(0, 10))}
-                </span>
+                <span className="qy-caption">{formatDay(isoDayOf(allocation.createdAt))}</span>
               </span>
               {allocation.voidedAt === null && !reversed ? (
                 <button
