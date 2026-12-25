@@ -35,8 +35,8 @@ const entry = (
   createdAt,
   reversesEntryId: null,
   correctionOfId: null,
-  actor: 'local',
-  purpose: 'SALE',
+  actor: 'merchant',
+  purpose: '',
 });
 
 test.describe('the aging card with two receivables for one person', () => {
