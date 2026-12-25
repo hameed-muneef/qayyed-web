@@ -63,7 +63,6 @@ const DEBT_OWED_BY_HIM = words(
   'عليه',
   'عليها',
   'عليهم',
-  'عليك',
   'باقي علي',
   'باقي عليه',
   'عليا',
@@ -79,6 +78,8 @@ const DEBT_OWED_TO_HIM = words(
   'سلفه',
   'سلفت',
   'سلفنا',
+  'سلفته',
+  'سلفتها',
   'استلفت',
   'استلف',
   'اجل',
@@ -91,6 +92,8 @@ const DEBT_OWED_TO_HIM = words(
   'باقي عنده',
   'له عندي',
   'ليه عندي',
+  'فاضل له',
+  'فاضل عندي',
   'عند',
   'مطلوب',
 );
@@ -304,14 +307,50 @@ export const SETTLEMENT_CONTEXT: readonly string[] = ['سداد', 'سدد', 'س�
 /** Words that make a hand-over an ordinary expense: something was bought or paid for. */
 export const THING_WORDS: readonly string[] = ['فاتوره', 'شراء', 'اشتريت', 'شريت', 'دفعت'];
 
+/** The number words one to ten, so «خمسة آلاف» is five thousand and not a bare thousand. */
+export const SMALL_NUMBERS: readonly LexScale[] = [
+  { value: 10, phrases: ['عشره'] },
+  { value: 9, phrases: ['تسعه'] },
+  { value: 8, phrases: ['ثمانيه'] },
+  { value: 7, phrases: ['سبعه'] },
+  { value: 6, phrases: ['سته'] },
+  { value: 5, phrases: ['خمسه'] },
+  { value: 4, phrases: ['اربعه'] },
+  { value: 3, phrases: ['ثلاثه'] },
+  { value: 2, phrases: ['اثنين', 'اثنان'] },
+];
+
 export const THOUSAND_WORDS: readonly string[] = ['الف', 'الاف', 'الفين'];
 
 /** Words that mean a half: «نص ألف» is five hundred. */
 export const HALF_WORDS: readonly string[] = ['نص'];
 
+/** A word without its definite article, so «الراتب» and «راتب» are one word to the matcher. */
+function bare(word: string): string {
+  return word.length > 3 && word.startsWith('ال') ? word.slice(2) : word;
+}
+
 /** The phrases the parser matches, ready to compare against a normalised sentence. */
 export function isPhraseIn(haystack: string, phrase: string): boolean {
-  return (' ' + haystack + ' ').includes(' ' + phrase + ' ');
+  const words = haystack
+    .split(' ')
+    .filter((word) => word !== '')
+    .map(bare);
+  const wanted = phrase
+    .split(' ')
+    .filter((word) => word !== '')
+    .map(bare);
+  for (let at = 0; at + wanted.length <= words.length; at += 1) {
+    let matched = true;
+    for (let index = 0; index < wanted.length; index += 1) {
+      if (words[at + index] !== wanted[index]) {
+        matched = false;
+        break;
+      }
+    }
+    if (matched) return true;
+  }
+  return false;
 }
 
 /** How many words a phrase has, so a longer phrase can beat a shorter one. */
