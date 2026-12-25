@@ -304,22 +304,22 @@ describe('the aging card keeps each debt in its own band', () => {
 
   it('sends an old receivable to +90 even when the same person has a new one', () => {
     const entries = [
-      debt('1', 400, '2026-09-15', '2026-09-15', 10),
-      debt('2', 1200_50, '2026-11-15', '2026-12-15', 20),
+      debt('1', 40_000, '2026-09-15', '2026-09-15', 10),
+      debt('2', 120_050, '2026-11-15', '2026-12-15', 20),
     ];
     const open = openDebts(entries, [], '2026-12-25');
     expect(open).toHaveLength(2);
     const buckets = agingBucketsForCurrency(open, [party], 'YER', '2026-12-25');
-    expect(buckets[3]?.totalMinor).toBe(400); // +90: the September debt, still 101 days old
-    expect(buckets[0]?.totalMinor).toBe(1200_50); // 0–30: the December debt alone
+    expect(buckets[3]?.totalMinor).toBe(40_000); // +90: 400.00, the September debt, 101 days old
+    expect(buckets[0]?.totalMinor).toBe(120_050); // 0–30: 1,200.50, the December debt alone
   });
 
   it('keeps the old band right after the payment that settles the old debt', () => {
     const entries = [
-      debt('1', 400, '2026-09-15', '2026-09-15', 10),
-      debt('2', 1200_50, '2026-11-15', '2026-12-15', 20),
+      debt('1', 40_000, '2026-09-15', '2026-09-15', 10),
+      debt('2', 120_050, '2026-11-15', '2026-12-15', 20),
       {
-        ...debt('3', 500_25, '2026-12-20', '2026-12-20', 30),
+        ...debt('3', 50_025, '2026-12-20', '2026-12-20', 30),
         type: 'PAYMENT' as const,
         side: 'RECEIVABLE' as const,
       },
@@ -327,6 +327,6 @@ describe('the aging card keeps each debt in its own band', () => {
     const open = openDebts(entries, [], '2026-12-25');
     const buckets = agingBucketsForCurrency(open, [party], 'YER', '2026-12-25');
     expect(buckets[3]?.totalMinor).toBe(0);
-    expect(buckets[0]?.totalMinor).toBe(1100_25);
+    expect(buckets[0]?.totalMinor).toBe(110_025); // 1,100.25 left once the payment settles the old debt
   });
 });
