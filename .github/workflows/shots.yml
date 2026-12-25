@@ -1,7 +1,7 @@
 name: Shots
 on:
   push:
-    branches: ['feat/**']
+    branches: ['feat/**', 'fix/**']
   workflow_dispatch:
 jobs:
   shots:
