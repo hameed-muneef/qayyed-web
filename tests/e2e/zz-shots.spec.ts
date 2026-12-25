@@ -44,6 +44,9 @@ test('shots: the statement page and the exported PDF', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   await sheet.scrollIntoViewIfNeeded();
   await sheet.screenshot({ path: 'shots/statement-phone.png' });
+  // What the phone actually shows at the end of the sheet: the closing row and the footer must clear the app's bar.
+  await page.getByTestId('statement-sheet').locator('tfoot').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'shots/statement-phone-bottom.png' });
 
   await page.setViewportSize({ width: 1280, height: 1000 });
   await page.getByTestId('party-export-open').click();
