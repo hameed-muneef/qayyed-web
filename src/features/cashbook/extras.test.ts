@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Minor } from '../../domain/money';
 import type { CashItem } from '../../domain/types';
 import { liquidityFor, modePresets } from './extras';
+import { recurringAlreadyPosted } from './strings';
 
 function item(partial: Partial<CashItem> & Pick<CashItem, 'kind' | 'amountMinor' | 'currency'>): CashItem {
   return {

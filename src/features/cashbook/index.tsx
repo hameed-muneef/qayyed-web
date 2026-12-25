@@ -49,7 +49,7 @@ import { CashEntryModal } from './CashEntryModal';
 import { isReservedCategory } from './reserved';
 import { FiltersBar } from './FiltersBar';
 import { ClosingPanel } from './ClosingPanel';
-import { cashStrings as S } from './strings';
+import { cashStrings as S, recurringAlreadyPosted } from './strings';
 import { type CashMethod } from './store';
 import { useCashbook } from './useCashbook';
 import { isStale, latestClosing } from './closing';
@@ -59,7 +59,6 @@ import { currencyExchangesStore, exchangeAdjustmentFor } from './exchange';
 import { ExchangeModal } from './ExchangeModal';
 import {
   cancelInternalTransfer,
-  dayText,
   internalTransfersStore,
   liquidityFor,
   postRecurringTemplate,
@@ -364,15 +363,7 @@ export default function CashbookScreen() {
     // was missed, must not put the same expense in the book twice.
     const outcome = postRecurringTemplate({ template: tpl, today, add });
     if (!outcome.ok) {
-      setTplNote(
-        outcome.reason === 'already'
-          ? 'تم تسجيل «' +
-              tpl.label +
-              '» لهذه الفترة بالفعل في ' +
-              dayText(tpl.lastPostedIso ?? today) +
-              '. مش هيتسجّل تاني غير في الفترة الجاية.'
-          : REASONS[outcome.reason],
-      );
+      setTplNote(outcome.reason === 'already' ? recurringAlreadyPosted(tpl.label) : REASONS[outcome.reason]);
       return;
     }
     setSelectedViewCurrency(tpl.currency);

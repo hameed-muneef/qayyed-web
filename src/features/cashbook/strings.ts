@@ -139,3 +139,11 @@ export const cashStrings = {
 } as const;
 
 export type CashStringKey = keyof typeof cashStrings;
+
+/**
+ * The refusal when a recurring template is asked to post twice in one period: one sentence, formal, and it says
+ * both halves - the entry is already in the book for this period, and the next one starts it again.
+ */
+export function recurringAlreadyPosted(label: string): string {
+  return 'حركة «' + label + '» مسجّلة بالفعل في هذه الفترة، ولا يمكن تسجيلها مرة أخرى قبل بدء الفترة التالية.';
+}
