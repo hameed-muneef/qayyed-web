@@ -94,29 +94,6 @@ export function StatementTable({ party, entries, period, onPeriod, brand, brandL
   const money = (minor: Minor): string => formatDisplayIn(active, minor);
   // The card and the table split the figure from the currency's whole name: the number is what the eye lands on.
   const unit = currencyName(active);
-  // The window before this one, read the same way: a merchant reads a month against the month before it.
-  const previousItem = ((): { label: string; value: string } | null => {
-    const anchor = period === 'month' ? month : (rows[rows.length - 1]?.entry.entryDate.slice(0, 7) ?? month);
-    const back = new Date(anchor + '-01T00:00:00Z');
-    back.setUTCMonth(back.getUTCMonth() - 1);
-    const key = back.toISOString().slice(0, 7);
-    const before = statement.filter(
-      (row) => row.entry.entryDate.startsWith(key) && row.entry.currency === active,
-    );
-    if (before.length === 0) return null;
-    let beforeDebt: Minor = 0 as Minor;
-    let beforePaid: Minor = 0 as Minor;
-    for (const row of before) {
-      if (row.reversed) continue;
-      if (row.entry.type === 'DEBT') beforeDebt = addAmounts(beforeDebt, row.entry.amountMinor);
-      if (row.entry.type === 'PAYMENT') beforePaid = addAmounts(beforePaid, row.entry.amountMinor);
-    }
-    return {
-      label: S.stmt.previousPeriod,
-      value: S.summaryDebt + ' ' + money(beforeDebt) + ' • ' + S.summaryPaid + ' ' + money(beforePaid),
-    };
-  })();
-
   // What was cancelled in this window: context, so it sits in the block under the table and never touches the
   // totals. The cancelled entry is the money that went away; the reversal beside it records the act, not a
   // second amount, so counting both would report 9,000 for a 4,500 cancellation.
