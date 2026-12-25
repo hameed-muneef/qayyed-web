@@ -504,11 +504,22 @@ function findParty(cleaned: string): string | null {
   if (match?.[1] === undefined) return null;
   const words: string[] = [];
   for (const word of match[1].split(' ')) {
-    if (PARTY_STOP_WORDS.includes(normalizeSpeech(word))) break;
+    // A currency, an amount word or a stop word ends the name: «دين على أحمد ألفين ريال» names أحمد, not «أحمد ألفين».
+    if (isNotAName(word)) break;
     words.push(word);
     if (words.length === 2) break;
   }
   return words.length === 0 ? null : words.join(' ');
+}
+
+/** Words that can follow a marker without being part of a name. */
+function isNotAName(word: string): boolean {
+  const normalized = normalizeSpeech(word);
+  if (PARTY_STOP_WORDS.includes(normalized)) return true;
+  if (THOUSAND_WORDS.includes(normalized)) return true;
+  if (HALF_WORDS.includes(normalized)) return true;
+  if (VOICE_SCALES.some((scale) => scale.phrases.includes(normalized))) return true;
+  return VOICE_CURRENCIES.some((entry) => entry.phrases.includes(normalized));
 }
 
 function extractSpokenAmount(normalized: string): string | null {

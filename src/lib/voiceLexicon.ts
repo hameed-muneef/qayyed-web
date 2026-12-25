@@ -216,6 +216,9 @@ export const PARTY_STOP_WORDS: readonly string[] = [
   'البنك',
   'نقد',
   'الف',
+  'الفين',
+  'الاف',
+  'نص',
   'اجل',
   'السوق',
 ];
