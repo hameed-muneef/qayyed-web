@@ -81,18 +81,22 @@ describe('the parser against the corpus', () => {
   it('counts the sentences the dictionary leaves undecided, per dialect', () => {
     const byDialect = new Map<CorpusDialect, { undecided: number; total: number }>();
     let undecided = 0;
+    let decideNothing = 0;
     for (const c of VOICE_CORPUS) {
       const tally = byDialect.get(c.dialect) ?? { undecided: 0, total: 0 };
       tally.total += 1;
       if (needsVoiceAssist(parseArabicVoiceEntry(c.text))) {
         undecided += 1;
         tally.undecided += 1;
+        // Sentences that should decide nothing at all: a model call there is spent and changes nothing.
+        if (c.kind === undefined) decideNothing += 1;
       }
       byDialect.set(c.dialect, tally);
     }
 
     const lines: string[] = [
-      `CORPUS MODEL ${String(undecided)}/${String(VOICE_CORPUS.length)} need a model call`,
+      `CORPUS MODEL ${String(undecided)}/${String(VOICE_CORPUS.length)} would be sent to the model`,
+      `CORPUS MODEL ${String(decideNothing)} of those should decide nothing at all`,
     ];
     for (const [dialect, tally] of byDialect) {
       lines.push(`CORPUS MODEL ${dialect} ${String(tally.undecided)}/${String(tally.total)}`);

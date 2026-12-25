@@ -153,13 +153,18 @@ export function validateAssist(
   if (parsedKind === 'DEBT' || parsedKind === 'PAYMENT') {
     const side = typeof r.debtSide === 'string' ? r.debtSide.trim().toUpperCase() : '';
     if (side === 'RECEIVABLE' || side === 'PAYABLE') debtSide = side;
-    else debtSide = base.debtSide ?? (parsedKind === 'DEBT' ? 'RECEIVABLE' : 'RECEIVABLE');
+    else debtSide = base.debtSide ?? 'RECEIVABLE';
   }
 
+  // An amount that disagrees with one the dictionary already read in the sentence means the model misread it, and a
+  // model that misread the amount is not trusted with the kind either.
+  const saidAmount =
+    typeof r.amount === 'string' || typeof r.amount === 'number' ? digitsOnly(String(r.amount)) : null;
+  if (base.amountText !== null && saidAmount !== null && saidAmount !== base.amountText) return null;
+
   let amountText: string | null = base.amountText;
-  if (amountText === null && (typeof r.amount === 'string' || typeof r.amount === 'number')) {
-    const candidate = String(r.amount).trim();
-    if (amountAppearsInSentence(candidate, sentence)) amountText = digitsOnly(candidate);
+  if (amountText === null && saidAmount !== null && amountAppearsInSentence(saidAmount, sentence)) {
+    amountText = saidAmount;
   }
   if (amountText === null) return null;
 
