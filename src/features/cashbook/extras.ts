@@ -6,7 +6,14 @@
  *  - Compressed receipt / invoice photo attachments stored in a dedicated book-scoped store.
  */
 
-import { addAmounts, parseAmountIn, subtractAmounts, type Minor } from '../../domain/money';
+import {
+  addAmounts,
+  amountTextPlain,
+  exponentOf,
+  parseAmountIn,
+  subtractAmounts,
+  type Minor,
+} from '../../domain/money';
 import type { CashItem, CashKind, Mode } from '../../domain/types';
 import { daysBetween, isIsoDate } from '../../lib/dates';
 import { newId } from '../../lib/ids';
@@ -231,6 +238,67 @@ export function markRecurringPosted(id: string, dateIso: string): void {
   recurringStore.update((current) =>
     current.map((tpl) => (tpl.id === id ? { ...tpl, lastPostedIso: dateIso } : tpl)),
   );
+}
+
+/**
+ * A template posted once per period, enforced where the money is written.
+ *
+ * The button used to post and only then remember that it had: a second tap, or a tap whose toast was missed,
+ * wrote the expense twice and doubled the month. The guard lives here, beside the store that records the post, so
+ * every caller - the sheet, a retry, anything added later - goes through it. A new period is due again on its own.
+ */
+/** dd/mm/yyyy, the way the book writes a day on screen. */
+export function dayText(iso: string): string {
+  const parts = iso.split('-');
+  return parts.length === 3 ? parts[2] + '/' + parts[1] + '/' + parts[0] : iso;
+}
+
+export type RecurringPostReason =
+  | 'already'
+  | 'amountEmpty'
+  | 'amountInvalid'
+  | 'amountZero'
+  | 'method'
+  | 'category'
+  | 'reserved'
+  | 'date'
+  | 'future';
+
+export type RecurringPostOutcome =
+  | { readonly ok: true; readonly postedIso: string }
+  | { readonly ok: false; readonly reason: RecurringPostReason };
+
+export function postRecurringTemplate(input: {
+  readonly template: RecurringTemplate;
+  readonly today: string;
+  readonly add: (draft: {
+    readonly kind: CashKind;
+    readonly amountText: string;
+    readonly currency: string;
+    readonly category: string;
+    readonly method: CashMethod;
+    readonly party: string;
+    readonly note: string;
+    readonly dateIso: string;
+  }) => { readonly ok: boolean; readonly reason?: RecurringPostReason };
+}): RecurringPostOutcome {
+  const { template, today, add } = input;
+  // Not due means it is already posted for this period: the money is in the book, and writing it again would
+  // count the same expense twice.
+  if (!isRecurringDue(template, today)) return { ok: false, reason: 'already' };
+  const result = add({
+    kind: template.kind,
+    amountText: amountTextPlain(template.amountMinor, exponentOf(template.currency)),
+    currency: template.currency,
+    category: template.category,
+    method: template.method,
+    party: '',
+    note: 'متكرر · ' + template.label,
+    dateIso: today,
+  });
+  if (!result.ok) return { ok: false, reason: result.reason ?? 'amountInvalid' };
+  markRecurringPosted(template.id, today);
+  return { ok: true, postedIso: today };
 }
 
 export type ReceiptMap = Readonly<Record<string, string>>;
