@@ -66,6 +66,7 @@ const DEBT_OWED_BY_HIM = words(
   'عليك',
   'باقي علي',
   'باقي عليه',
+  'عليا',
   'علي دين',
   'للمورد',
 );
@@ -76,6 +77,8 @@ const DEBT_OWED_TO_HIM = words(
   'ديون',
   'سلف',
   'سلفه',
+  'سلفت',
+  'سلفنا',
   'استلفت',
   'استلف',
   'اجل',
@@ -86,6 +89,8 @@ const DEBT_OWED_TO_HIM = words(
   'لي عند',
   'باقي له',
   'باقي عنده',
+  'له عندي',
+  'ليه عندي',
   'عند',
   'مطلوب',
 );
@@ -110,6 +115,11 @@ const INCOME = words(
   'وصلني',
   'حول لي',
   'ارباح',
+  // Egyptian and Gulf, the way the same thing is said there.
+  'مرتب',
+  'عطوني',
+  'دفعولي',
+  'جابوا لي',
 );
 
 /** Money going out. */
@@ -137,6 +147,8 @@ const EXPENSE = words(
   'يوميه',
   'مصروف',
   'مصاريف',
+  'خدت',
+  'خدنا',
   'كلفه',
   'رحت للسوق',
   'من السوق',
@@ -174,10 +186,11 @@ export const VOICE_CURRENCIES: readonly LexCurrency[] = [
   { code: 'YER', phrases: ['ريال يمني', 'ريال', 'ر.ي', 'يمني', 'yer'] },
   { code: 'SAR', phrases: ['ريال سعودي', 'سعودي', 'ر.س', 'sar'] },
   { code: 'USD', phrases: ['دولار', 'دولارات', 'امريكي', 'usd'] },
-  { code: 'AED', phrases: ['درهم', 'اماراتي', 'aed'] },
+  { code: 'AED', phrases: ['درهم اماراتي', 'درهم', 'اماراتي', 'د.ا', 'aed'] },
   { code: 'EUR', phrases: ['يورو', 'eur'] },
-  { code: 'EGP', phrases: ['جنيه', 'مصري', 'egp'] },
-  { code: 'KWD', phrases: ['دينار كويتي', 'كويتي', 'kwd'] },
+  { code: 'EGP', phrases: ['جنيه مصري', 'جنيه', 'مصري', 'ج.م', 'egp'] },
+  { code: 'KWD', phrases: ['دينار كويتي', 'كويتي', 'د.ك', 'kwd'] },
+  { code: 'BHD', phrases: ['دينار بحريني', 'بحريني', 'د.ب', 'bhd'] },
   { code: 'OMR', phrases: ['ريال عماني', 'عماني', 'omr'] },
   { code: 'QAR', phrases: ['ريال قطري', 'قطري', 'qar'] },
 ];
