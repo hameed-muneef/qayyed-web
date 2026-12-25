@@ -311,6 +311,7 @@ export default function HomeScreen() {
     readonly party: string;
     readonly note: string;
   }>({ category: '', amountText: '', method: 'cash', party: '', note: '' });
+  const [pendingVoice, setPendingVoice] = useState<ParsedVoiceEntry | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   // Keyboard shortcut: Ctrl+K / Cmd+K opens Smart Search instantly
@@ -387,8 +388,31 @@ export default function HomeScreen() {
    * What the home microphone heard, sent to the sheet that can record it. Nothing is saved here: the sheet opens
    * filled and he reviews it, exactly as the sheet's own «بالصوت» button does.
    */
+  const openDebtFromVoice = (parsed: ParsedVoiceEntry, entryType: 'DEBT' | 'PAYMENT', side: Side): void => {
+    setDebtEntryType(entryType);
+    setDebtSide(side);
+    setDebtAmount(parsed.amountText ?? '');
+    setDebtDesc(parsed.note);
+    setDebtEntryDate(today);
+    setDebtDueDate('');
+    setDebtError(null);
+    const name = parsed.partyName ?? '';
+    if (name !== '') {
+      const existing = activeParties.find((p) => p.name.includes(name));
+      if (existing !== undefined) {
+        setDebtCreatingParty(false);
+        setDebtPartyId(existing.id);
+      } else {
+        setDebtCreatingParty(true);
+        setDebtNewParty(name);
+      }
+    }
+    setActiveModal('debt');
+  };
+
   const applyVoiceFromHome = (parsed: ParsedVoiceEntry): void => {
     const landed = routeForVoice(parsed, 'EXPENSE');
+    setPendingVoice(parsed.kind === null ? parsed : null);
     if (landed.sheet === 'cashbook') {
       setCashModalKind(landed.kind);
       setCashModalPrefill({
@@ -402,24 +426,7 @@ export default function HomeScreen() {
       return;
     }
 
-    setDebtEntryType(landed.entryType);
-    setDebtSide(landed.side);
-    setDebtAmount(landed.amountText);
-    setDebtDesc(landed.note);
-    setDebtEntryDate(today);
-    setDebtDueDate('');
-    setDebtError(null);
-    if (landed.party !== '') {
-      const existing = activeParties.find((p) => p.name.includes(landed.party));
-      if (existing !== undefined) {
-        setDebtCreatingParty(false);
-        setDebtPartyId(existing.id);
-      } else {
-        setDebtCreatingParty(true);
-        setDebtNewParty(landed.party);
-      }
-    }
-    setActiveModal('debt');
+    openDebtFromVoice(parsed, landed.entryType, landed.side);
   };
 
   const voice = useVoiceCapture(applyVoiceFromHome);
@@ -1107,6 +1114,13 @@ export default function HomeScreen() {
         initialMethod={cashModalPrefill.method}
         initialParty={cashModalPrefill.party}
         initialNote={cashModalPrefill.note}
+        askKind={pendingVoice !== null}
+        onPickKindDebt={() => {
+          const parsed = pendingVoice;
+          setPendingVoice(null);
+          setCashModalOpen(false);
+          if (parsed !== null) openDebtFromVoice(parsed, 'DEBT', 'RECEIVABLE');
+        }}
         currency={viewCurrency}
         mode={mode}
         today={today}
@@ -1114,7 +1128,10 @@ export default function HomeScreen() {
         suggestions={existingCategories}
         budgetCategories={activeBudgetCategories}
         add={cashbook.add}
-        onClose={() => setCashModalOpen(false)}
+        onClose={() => {
+          setCashModalOpen(false);
+          setPendingVoice(null);
+        }}
         onSaved={(kind) => {
           setCashModalOpen(false);
           showToast(kind === 'INCOME' ? 'تم تسجيل الدخل في الصندوق.' : 'تم تسجيل المصروف في الصندوق.');
