@@ -200,10 +200,16 @@ export async function testGroqApiKey(rawKey: string): Promise<KeyTestResult> {
       signal: controller.signal,
     });
     if (res.ok) {
-      return { ok: true, message: 'المفتاح صالح ومتصل بخدمة Groq بنجاح.' };
+      return { ok: true, message: 'المفتاح جاهز: يُستخدم لفهم الجمل التي لا يفهمها القاموس.' };
     }
     if (res.status === 401 || res.status === 403) {
-      return { ok: false, message: 'المفتاح غير صحيح أو منتهي الصلاحية.' };
+      return { ok: false, message: 'المفتاح غير صحيح أو منتهي الصلاحية. التطبيق يعمل بلا مفتاح.' };
+    }
+    if (res.status === 429) {
+      return {
+        ok: false,
+        message: 'حصة Groq المجانية انتهت لهذا اليوم (100 طلب). التطبيق يعمل بلا مفتاح.',
+      };
     }
     return { ok: false, message: 'تعذّر التحقق من المفتاح حالياً (رمز ' + String(res.status) + ').' };
   } catch {

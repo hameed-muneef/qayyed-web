@@ -78,7 +78,7 @@ export function VoiceSettingsSection() {
   return (
     <Section
       title="الإدخال الصوتي"
-      hint="يعمل تلقائياً عبر ميكروفون الجهاز، مع خيار ربط مفتاح Groq لدقة أعلى في اللهجات العربية."
+      hint="يعمل بلا مفتاح: التعرّف الصوتي من الجهاز، والفهم من قاموس التطبيق. المفتاح يضيف فهماً للجمل الحرة التي لا يعرفها القاموس."
       icon={<Mic size={18} />}
       testId="settings-voice"
     >
@@ -154,9 +154,6 @@ export function VoiceSettingsSection() {
           </div>
 
           <div className="qy-actions">
-            <Button onClick={() => void handleSave()} disabled={busy} testId="settings-groq-save">
-              حفظ المفتاح
-            </Button>
             <Button
               tone="tonal"
               onClick={() => void handleTest()}
@@ -164,6 +161,9 @@ export function VoiceSettingsSection() {
               testId="settings-groq-test"
             >
               اختبار المفتاح
+            </Button>
+            <Button onClick={() => void handleSave()} disabled={busy} testId="settings-groq-save">
+              حفظ المفتاح
             </Button>
             {savedFlag ? (
               <Button
@@ -204,18 +204,17 @@ export function VoiceSettingsSection() {
               <li>
                 افتح{' '}
                 <a
-                  href="https://console.groq.com"
+                  href="https://console.groq.com/keys"
                   target="_blank"
                   rel="noreferrer"
                   dir="ltr"
                   style={{ color: 'var(--qy-primary)', fontWeight: 700 }}
-                >
-                  console.groq.com
+                  console.groq.com/keys
                 </a>{' '}
-                وسجّل بحسابك.
+                وأنشئ حساباً مجاناً.
               </li>
-              <li>اختر API Keys ثم Create API Key وانسخ المفتاح.</li>
-              <li>الصقه هنا واضغط حفظ؛ يبقى مشفّراً على جهازك فقط.</li>
+              <li>اضغط Create API Key ثم انسخ المفتاح الذي يظهر مرة واحدة.</li>
+              <li>الصقه في الحقل أعلاه واضغط «اختبار المفتاح» ثم «حفظ المفتاح».</li>
             </ol>
           </div>
         </div>
