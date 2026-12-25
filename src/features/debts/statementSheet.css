@@ -83,22 +83,22 @@
 
 .qy-stmt-a4__table th:nth-child(1),
 .qy-stmt-a4__table td:nth-child(1) {
-  inline-size: 15%;
+  inline-size: 19%;
 }
 
 .qy-stmt-a4__table th:nth-child(2),
 .qy-stmt-a4__table td:nth-child(2) {
-  inline-size: 29%;
+  inline-size: 25%;
 }
 
 .qy-stmt-a4__table th:nth-child(3),
 .qy-stmt-a4__table td:nth-child(3) {
-  inline-size: 14%;
+  inline-size: 13%;
 }
 
 .qy-stmt-a4__table th:nth-child(4),
 .qy-stmt-a4__table td:nth-child(4) {
-  inline-size: 14%;
+  inline-size: 13%;
 }
 
 .qy-stmt-a4__table th:nth-child(5),
@@ -109,6 +109,11 @@
 .qy-stmt-a4__table th:nth-child(6),
 .qy-stmt-a4__table td:nth-child(6) {
   inline-size: 13%;
+}
+
+/* The date is ten characters and must stay one line: its column is wide enough and it never wraps. */
+.qy-stmt-a4__table td:nth-child(1) {
+  white-space: nowrap;
 }
 
 /* A description is the one cell with words in it: it wraps rather than widening its column. */
@@ -146,6 +151,18 @@
 
   .qy-stmt-a4__unit {
     font-size: 0.52rem;
+  }
+
+  /* A state is a word, not a sentence: on a narrow sheet it wraps inside its column instead of pushing out. */
+  .qy-stmt-a4__state,
+  .qy-stmt-a4 .qy-a4__status-cell {
+    white-space: normal;
+  }
+
+  .qy-stmt-a4 .qy-a4__status-chip {
+    font-size: 0.55rem;
+    padding: 1px 4px;
+    gap: 3px;
   }
 
   /* The app's bar is fixed to the bottom: the sheet keeps room under it, so no row sits behind it. */
