@@ -268,6 +268,12 @@ export default function CashbookScreen() {
     null,
   );
   const [tplNote, setTplNote] = useState<string | null>(null);
+  // A refusal is not a success: the note wears the book's own error presentation when the book said no.
+  const [tplNoteTone, setTplNoteTone] = useState<'ok' | 'error'>('ok');
+  const showTplNote = (text: string, tone: 'ok' | 'error' = 'ok'): void => {
+    setTplNote(text);
+    setTplNoteTone(tone);
+  };
 
   const filtered = useMemo(() => filterItems(items, filter, today), [items, filter, today]);
   const feed = useMemo(() => feedOf(filtered.items), [filtered.items]);
@@ -325,16 +331,16 @@ export default function CashbookScreen() {
     const label = tplLabel.trim();
     const category = tplCategory.trim() || label;
     if (label === '') {
-      setTplNote('اكتب اسمًا للحركة المتكررة.');
+      showTplNote('اكتب اسمًا للحركة المتكررة.', 'error');
       return;
     }
     if (isReservedCategory(category)) {
-      setTplNote(S.reservedRefused);
+      showTplNote(S.reservedRefused, 'error');
       return;
     }
     const parsed = parseAmount(tplAmount, exponentOf(entryCurrency));
     if (parsed === null || parsed <= 0) {
-      setTplNote(S.amountRefused);
+      showTplNote(S.amountRefused, 'error');
       return;
     }
     const dayNum = Math.min(31, Math.max(1, Number.parseInt(tplDay, 10) || 1));
@@ -355,7 +361,7 @@ export default function CashbookScreen() {
     setTplAmount('');
     setTplCategory('');
     setAddingTemplate(false);
-    setTplNote('تم حفظ القالب المتكرر.');
+    showTplNote('تم حفظ القالب المتكرر.');
   };
 
   const postTemplate = (tpl: RecurringTemplate): void => {
@@ -363,11 +369,14 @@ export default function CashbookScreen() {
     // was missed, must not put the same expense in the book twice.
     const outcome = postRecurringTemplate({ template: tpl, today, add });
     if (!outcome.ok) {
-      setTplNote(outcome.reason === 'already' ? recurringAlreadyPosted(tpl.label) : REASONS[outcome.reason]);
+      showTplNote(
+        outcome.reason === 'already' ? recurringAlreadyPosted(tpl.label) : REASONS[outcome.reason],
+        'error',
+      );
       return;
     }
     setSelectedViewCurrency(tpl.currency);
-    setTplNote('تم تسجيل «' + tpl.label + '» في الصندوق.');
+    showTplNote('تم تسجيل «' + tpl.label + '» في الصندوق.');
   };
 
   const removeTemplate = (id: string): void => {
@@ -1120,7 +1129,11 @@ export default function CashbookScreen() {
                 </div>
 
                 {tplNote !== null ? (
-                  <p className="qy-cash__ok" role="status">
+                  <p
+                    className={tplNoteTone === 'error' ? 'qy-cash__error' : 'qy-cash__ok'}
+                    role={tplNoteTone === 'error' ? 'alert' : 'status'}
+                    data-testid="recurring-note"
+                  >
                     {tplNote}
                   </p>
                 ) : null}
