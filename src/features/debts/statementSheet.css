@@ -1,0 +1,177 @@
+/* The statement's own sheet: the reference report's language, carrying the statement's figures.
+ * Everything structural comes from the report stylesheet; only the statement's own details are set here. */
+
+.qy-stmt-a4 {
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+}
+
+@media (min-width: 560px) {
+  .qy-stmt-a4 .qy-stmt-a4__kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.qy-stmt-a4__unit {
+  display: block;
+  margin-top: 1px;
+  font-size: 0.6rem;
+  font-weight: 700;
+  color: #64748b;
+}
+
+.qy-stmt-a4__table th,
+.qy-stmt-a4__table td {
+  font-variant-numeric: tabular-nums;
+}
+
+.qy-stmt-a4__state {
+  white-space: nowrap;
+}
+
+/* The opening balance is not a movement: it sits quietly on the sheet, above the entries it builds on. */
+.qy-stmt-a4__opening td {
+  background: #ffffff;
+  color: #64748b;
+  font-weight: 700;
+}
+
+.qy-stmt-a4__open {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: #1e3a5f;
+  font-weight: 700;
+  text-align: start;
+  cursor: pointer;
+}
+
+.qy-stmt-a4__open:hover,
+.qy-stmt-a4__open:focus-visible {
+  color: #6d28d9;
+  text-decoration: underline;
+}
+
+.qy-stmt-a4__info td:first-child {
+  color: #64748b;
+  font-weight: 700;
+}
+
+.qy-stmt-a4__info td:last-child {
+  text-align: end;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.qy-stmt-a4 .qy-a4__qr-box {
+  inline-size: 76px;
+  block-size: 76px;
+}
+
+/* The table is the sheet's widest part: fixed columns, so six of them fit a phone instead of running off it. */
+.qy-stmt-a4__table {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.qy-stmt-a4__table th,
+.qy-stmt-a4__table td {
+  box-sizing: border-box;
+}
+
+.qy-stmt-a4__table th:nth-child(1),
+.qy-stmt-a4__table td:nth-child(1) {
+  inline-size: 21%;
+}
+
+.qy-stmt-a4__table th:nth-child(2),
+.qy-stmt-a4__table td:nth-child(2) {
+  inline-size: 23%;
+}
+
+.qy-stmt-a4__table th:nth-child(3),
+.qy-stmt-a4__table td:nth-child(3) {
+  inline-size: 13%;
+}
+
+.qy-stmt-a4__table th:nth-child(4),
+.qy-stmt-a4__table td:nth-child(4) {
+  inline-size: 13%;
+}
+
+.qy-stmt-a4__table th:nth-child(5),
+.qy-stmt-a4__table td:nth-child(5) {
+  inline-size: 15%;
+}
+
+.qy-stmt-a4__table th:nth-child(6),
+.qy-stmt-a4__table td:nth-child(6) {
+  inline-size: 13%;
+}
+
+/* The date is ten characters and must stay one line: its column is wide enough and it never wraps. */
+.qy-stmt-a4__table td:nth-child(1) {
+  white-space: nowrap;
+}
+
+/* The figure inside that cell is drawn as an inline block: it wraps itself unless it is told not to. */
+.qy-stmt-a4__table td:nth-child(1) .qy-uexp__num {
+  white-space: nowrap;
+}
+
+/* A description is the one cell with words in it: it wraps rather than widening its column. */
+.qy-stmt-a4__table td {
+  overflow-wrap: anywhere;
+}
+
+.qy-stmt-a4 .qy-a4__kpi-val {
+  white-space: nowrap;
+}
+
+@media (max-width: 520px) {
+  /* Six columns on a phone: smaller type, tighter padding, headings that wrap instead of being clipped. */
+  .qy-stmt-a4__table {
+    font-size: 0.58rem;
+  }
+
+  .qy-stmt-a4__table th,
+  .qy-stmt-a4__table td {
+    padding: 5px 3px;
+  }
+
+  .qy-stmt-a4__table th {
+    white-space: normal;
+    line-height: 1.25;
+  }
+
+  .qy-stmt-a4 .qy-a4__kpi {
+    padding: 9px 5px;
+  }
+
+  .qy-stmt-a4 .qy-a4__kpi-val {
+    font-size: 0.8rem;
+  }
+
+  .qy-stmt-a4__unit {
+    font-size: 0.52rem;
+  }
+
+  /* A state is a word, not a sentence: on a narrow sheet it wraps inside its column instead of pushing out. */
+  .qy-stmt-a4__state,
+  .qy-stmt-a4 .qy-a4__status-cell {
+    white-space: normal;
+  }
+
+  .qy-stmt-a4 .qy-a4__status-chip {
+    font-size: 0.55rem;
+    padding: 1px 4px;
+    gap: 3px;
+  }
+
+  /* The app's bar is fixed to the bottom: the sheet keeps room under it, so no row sits behind it. */
+  .qy-stmt-a4 {
+    margin-block-end: calc(92px + env(safe-area-inset-bottom, 0px));
+  }
+}

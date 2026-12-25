@@ -2,10 +2,10 @@ import { useMemo, useState } from 'react';
 import { absAmount, addAmounts, type Minor, formatDisplayIn } from '../../domain/money';
 import type { LedgerEntry, Party } from '../../domain/types';
 import { statementOf, type StatementRow } from './selectors';
-import { allAmountsLabel, currencyName, formatDay, statementReference } from './format';
+import { currencyName, formatDay, statementReference } from './format';
 import { S } from './strings';
 import { todayIso } from '../../lib/dates';
-import { ReportSheet, type ReportRow } from '../../components/report/ReportSheet';
+import { StatementSheet, type StatementRow as SheetRow } from './StatementSheet';
 
 /**
  * The statement, drawn as the document it is.
@@ -159,13 +159,12 @@ export function StatementTable({ party, entries, period, onPeriod, brand, brandL
 
   // The account as it stood before the first row on the sheet, so the running column has a starting point the
   // reader can check the first figure against.
-  const openingRow: ReportRow = {
+  const openingRow: SheetRow = {
     cells: ['', S.stmt.carriedBalance, '—', '—', money(opening), ''],
-    plain: true,
     note: true,
   };
 
-  const reportRows: ReportRow[] = rows.map((row) => {
+  const reportRows: SheetRow[] = rows.map((row) => {
     const entry = row.entry;
     const isDebt = entry.type === 'DEBT';
     const isPayment = entry.type === 'PAYMENT';
@@ -189,9 +188,11 @@ export function StatementTable({ party, entries, period, onPeriod, brand, brandL
         money(row.balance),
         entry.type === 'REVERSAL' ? S.stmt.rowReversal : row.reversed ? S.rowCancelled : S.rowActive,
       ],
-      tone: row.reversed ? 'due' : entry.type === 'REVERSAL' ? 'warn' : 'ok',
-      plain: !(row.reversed || entry.type === 'REVERSAL'),
+      tone: row.reversed ? 'due' : entry.type === 'REVERSAL' ? 'warn' : undefined,
+      // A cancellation is drawn through what went away: the description and the two money columns. The running
+      // balance did not move, and the date and the state word are not what was cancelled.
       struck: row.reversed,
+      strikeColumns: [1, 2, 3],
     };
   });
 
@@ -239,21 +240,29 @@ export function StatementTable({ party, entries, period, onPeriod, brand, brandL
       </div>
 
       <div className="qy-stmt__sheet">
-        <ReportSheet
-          headTone="teal"
+        <StatementSheet
           rowTestId="statement-row"
-          brand={brand}
-          brandLine={brandLine}
+          shop={brand}
+          shopLine={brandLine}
+          shopLabel={S.stmt.shopLabel}
+          registryLabel={S.stmt.registryLabel}
           title={S.statementTitle}
-          subtitle={null}
-          facts={[
-            { label: S.stmt.customerLabel, value: party.name },
-            ...(party.phone === null ? [] : [{ label: S.phoneLabel, value: party.phone }]),
-            { label: S.stmt.referenceLabel, value: reference },
-            { label: S.period, value: periodText },
-            { label: S.stmt.issuedOn, value: formatDay(todayIso()) },
-            { label: allAmountsLabel(active), value: '' },
-          ]}
+          subtitle={S.stmt.sheetSubtitle}
+          referenceLabel={S.stmt.referenceLabel}
+          reference={reference}
+          issuedLabel={S.stmt.issuedOn}
+          issued={formatDay(todayIso())}
+          periodLabel={S.period}
+          period={periodText}
+          currencyLabel={S.stmt.currencyColumn}
+          currency={unit}
+          customerHeading={S.stmt.customerHeading}
+          customerLabel={S.stmt.customerLabel}
+          customer={party.name}
+          phoneLabel={S.phoneLabel}
+          phone={party.phone}
+          summaryHeading={S.stmt.summaryHeading}
+          movementsHeading={S.stmt.movementsHeading}
           cards={[
             { label: S.summaryDebt, value: figure(debt), unit },
             { label: S.summaryPaid, value: figure(paid), unit },
@@ -267,13 +276,7 @@ export function StatementTable({ party, entries, period, onPeriod, brand, brandL
             S.stmt.colNet,
             S.stmt.colBalanceWord,
           ]}
-          columnUnits={[undefined, undefined, unit, unit, unit, undefined]}
-          // On a phone the date leads the card, the description is its title, and the three figures are labelled
-          // facts under it: the same document, read one row at a time.
-          titleIndex={1}
-          // A cancellation is drawn through what went away: the description and the two money columns. The running
-          // balance did not move, and the date and the state word are not what was cancelled.
-          strikeColumns={[1, 2, 3]}
+          columnUnits={[null, null, unit, unit, unit, null]}
           rows={[openingRow, ...reportRows]}
           onOpenRow={(index) => {
             const row = rows[index - 1];
@@ -281,14 +284,11 @@ export function StatementTable({ party, entries, period, onPeriod, brand, brandL
           }}
           totals={{
             label: S.stmt.closing,
-            span: 2,
             cells: [money(debt), money(paid), money(closing)],
             chip,
           }}
-          // The blocks sit on the table's own columns: the name on «الوصف», the figure on «صافي الدين».
-          blockGuides={{ label: 1, value: 4 }}
           info={{
-            title: S.stmt.reconciliation + ':',
+            title: S.stmt.reconciliation,
             items: [
               { label: S.stmt.opening, value: money(opening) },
               { label: S.summaryDebt, value: money(debt) },
