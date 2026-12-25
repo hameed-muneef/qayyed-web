@@ -34,8 +34,9 @@ test.describe('a recurring template on the cashbook', () => {
   test('posts once, and the second post is refused in the book error style', async ({ page }) => {
     await seedBook(page);
     await page.goto('/#/cashbook');
-    // The templates live on their own tab of the movements sheet.
-    await page.getByRole('tab', { name: /^المتكررة/ }).click();
+    // The templates live on their own tab, inside the movements sheet.
+    await page.getByTestId('cashbook-tool-movements').click();
+    await page.getByRole('tab', { name: /المتكررة/ }).click();
     const panel = page.getByTestId('cashbook-recurring');
     await expect(panel).toBeVisible();
 
