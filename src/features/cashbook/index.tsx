@@ -29,7 +29,7 @@ import { ReceiptShareModal } from '../../components/report/ReceiptShareModal';
 import type { ReceiptCardData } from '../../components/report/receiptCard';
 import { UnifiedExportSheet } from '../../components/report/UnifiedExportSheet';
 import { CURRENCIES, exponentOf } from '../../domain/currencies';
-import { addAmounts, amountTextPlain, parseAmount, formatDisplayIn } from '../../domain/money';
+import { addAmounts, parseAmount, formatDisplayIn } from '../../domain/money';
 import type { CashKind } from '../../domain/types';
 import { newId } from '../../lib/ids';
 import { businessStore, prefsStore } from '../settings/store';

@@ -264,11 +264,10 @@ export type RecurringPostReason =
   | 'date'
   | 'future';
 
-export type RecurringPostOutcome =
-  | { readonly ok: true; readonly postedIso: string }
-  | { readonly ok: false; readonly reason: RecurringPostReason };
+export type RecurringPostOutcome<R extends string = never> =
+  { readonly ok: true; readonly postedIso: string } | { readonly ok: false; readonly reason: 'already' | R };
 
-export function postRecurringTemplate(input: {
+export function postRecurringTemplate<R extends string>(input: {
   readonly template: RecurringTemplate;
   readonly today: string;
   readonly add: (draft: {
@@ -280,8 +279,8 @@ export function postRecurringTemplate(input: {
     readonly party: string;
     readonly note: string;
     readonly dateIso: string;
-  }) => { readonly ok: boolean; readonly reason?: RecurringPostReason };
-}): RecurringPostOutcome {
+  }) => { readonly ok: true } | { readonly ok: false; readonly reason: R };
+}): RecurringPostOutcome<R> {
   const { template, today, add } = input;
   // Not due means it is already posted for this period: the money is in the book, and writing it again would
   // count the same expense twice.
@@ -296,7 +295,7 @@ export function postRecurringTemplate(input: {
     note: 'متكرر · ' + template.label,
     dateIso: today,
   });
-  if (!result.ok) return { ok: false, reason: result.reason ?? 'amountInvalid' };
+  if (!result.ok) return { ok: false, reason: result.reason };
   markRecurringPosted(template.id, today);
   return { ok: true, postedIso: today };
 }
