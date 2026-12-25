@@ -84,9 +84,11 @@ export function StatementTable({ party, entries, period, onPeriod, brand, brandL
 
   // The three figures the reader came for, in the currency on screen. A cancelled entry is not money: it is
   // named in the block under the table, and it never moves these.
+  // The window on screen, not the account's lifetime: «هذا الشهر» prints this month's figures, the way the PDF
+  // and the CSV already did. Reading the whole account here made the preview contradict its own export.
   let debt = 0 as Minor;
   let paid = 0 as Minor;
-  for (const row of inCurrency) {
+  for (const row of rows) {
     if (row.reversed) continue;
     if (row.entry.type === 'DEBT') debt = addAmounts(debt, row.entry.amountMinor);
     if (row.entry.type === 'PAYMENT') paid = addAmounts(paid, row.entry.amountMinor);
@@ -99,7 +101,7 @@ export function StatementTable({ party, entries, period, onPeriod, brand, brandL
   // second amount, so counting both would report 9,000 for a 4,500 cancellation.
   let cancelledDebt = 0 as Minor;
   let cancelledPayment = 0 as Minor;
-  for (const row of inCurrency) {
+  for (const row of rows) {
     if (!row.reversed) continue;
     if (row.entry.type === 'DEBT') cancelledDebt = addAmounts(cancelledDebt, row.entry.amountMinor);
     if (row.entry.type === 'PAYMENT') cancelledPayment = addAmounts(cancelledPayment, row.entry.amountMinor);
@@ -114,21 +116,30 @@ export function StatementTable({ party, entries, period, onPeriod, brand, brandL
         ? { text: S.stateDueOnYou, tone: 'due' as const }
         : { text: S.stateDueToYou, tone: 'ok' as const };
 
-  const dates = inCurrency
+  const dates = rows
     .map((row) => row.entry.entryDate)
     .filter((date) => date !== '')
     .sort();
-  // The period reads as a sentence: «من … إلى …», the way the header states it.
+  // The period reads as a sentence: «من … إلى …», the way the header states it. A month runs from its first day
+  // to today, which is the window the export prints; the account's own first and last dates belong to «كل الفترة».
   const periodText =
-    dates.length === 0
-      ? S.stmt.periodAll
-      : S.stmt.periodFrom +
+    period === 'month'
+      ? S.stmt.periodFrom +
         ' ' +
-        formatDay(dates[0] ?? '') +
+        formatDay(month + '-01') +
         ' ' +
         S.stmt.periodTo +
         ' ' +
-        formatDay(dates[dates.length - 1] ?? '');
+        formatDay(todayIso())
+      : dates.length === 0
+        ? S.stmt.periodAll
+        : S.stmt.periodFrom +
+          ' ' +
+          formatDay(dates[0] ?? '') +
+          ' ' +
+          S.stmt.periodTo +
+          ' ' +
+          formatDay(dates[dates.length - 1] ?? '');
 
   // The sheet's own number: it is printed in the facts and carried by the code in the corner, the way the PDF
   // encodes it, so the paper and the screen point at the same statement.

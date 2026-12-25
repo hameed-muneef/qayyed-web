@@ -135,7 +135,44 @@
 @media (max-width: 520px) {
   /* Six columns on a phone: smaller type, tighter padding, headings that wrap instead of being clipped. */
   .qy-stmt-a4__table {
-    font-size: 0.58rem;
+    font-size: 0.54rem;
+  }
+
+  /* A figure is one number and never breaks inside itself: the money columns take the width the description
+     gives up, so «1,200.50» stays on one line at 360 and at 390. */
+  .qy-stmt-a4__table th:nth-child(1),
+  .qy-stmt-a4__table td:nth-child(1) {
+    inline-size: 17%;
+  }
+
+  .qy-stmt-a4__table th:nth-child(2),
+  .qy-stmt-a4__table td:nth-child(2) {
+    inline-size: 17%;
+  }
+
+  .qy-stmt-a4__table th:nth-child(3),
+  .qy-stmt-a4__table td:nth-child(3) {
+    inline-size: 16%;
+  }
+
+  .qy-stmt-a4__table th:nth-child(4),
+  .qy-stmt-a4__table td:nth-child(4) {
+    inline-size: 16%;
+  }
+
+  .qy-stmt-a4__table th:nth-child(5),
+  .qy-stmt-a4__table td:nth-child(5) {
+    inline-size: 17%;
+  }
+
+  .qy-stmt-a4__table th:nth-child(6),
+  .qy-stmt-a4__table td:nth-child(6) {
+    inline-size: 17%;
+  }
+
+  .qy-stmt-a4__table td:nth-child(n + 3) .qy-uexp__num,
+  .qy-stmt-a4__table tfoot td .qy-uexp__num {
+    white-space: nowrap;
   }
 
   .qy-stmt-a4__table th,

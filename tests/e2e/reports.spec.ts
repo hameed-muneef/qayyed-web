@@ -417,3 +417,87 @@ test.describe('the budget report', () => {
     }
   });
 });
+
+/**
+ * «هذا الشهر» is a window, not a label: the preview must print the month's figures, the same ones the PDF and
+ * the CSV print, and no figure may break across two lines at 360.
+ */
+test.describe('the month view on a phone', () => {
+  const NOV = entry({
+    id: 'n1',
+    reference: 'D-000001',
+    amountMinor: 120050,
+    entryDate: '2026-11-15',
+    dueDate: '2026-12-15',
+    createdAt: 1,
+  });
+  const DEC = entry({
+    id: 'n2',
+    reference: 'P-000002',
+    type: 'PAYMENT',
+    amountMinor: 50025,
+    entryDate: '2026-12-01',
+    createdAt: 2,
+  });
+
+  async function openMonth(page: Page, width: number): Promise<void> {
+    await page.setViewportSize({ width, height: 800 });
+    await page.addInitScript(
+      (payload) => {
+        const put = (key: string, data: unknown): void =>
+          localStorage.setItem(key, JSON.stringify({ v: 1, data }));
+        put('qy.debts.parties', [payload.party]);
+        put('qy.debts.entries', payload.entries);
+        put('qy.debts.allocations', []);
+        put('qy.settings.business', {
+          name: 'بقانة البركة',
+          country: 'YE',
+          createdAt: 1,
+          defaultCurrency: 'YER',
+          fxBase: '',
+          registry: '5512',
+        });
+      },
+      { party: { ...PARTY, name: 'أحمد علي' }, entries: [NOV, DEC] },
+    );
+    await page.goto('/#/debts');
+    await page.getByTestId('party-row').filter({ hasText: 'أحمد علي' }).getByRole('button').first().click();
+    await expect(page.getByTestId('statement-table')).toBeVisible();
+    await page.getByRole('button', { name: 'هذا الشهر' }).click();
+  }
+
+  test('prints the month, not the account’s lifetime', async ({ page }) => {
+    await openMonth(page, 390);
+    const sheet = page.getByTestId('statement-sheet');
+    // The period is the month, stated the way the export states it.
+    await expect(sheet.locator('.qy-a4__meta')).toContainText('من 01/12/2026');
+    // The November invoice is outside the window: nothing was charged inside it.
+    await expect(sheet.locator('.qy-a4__kpi').nth(1)).toContainText('إجمالي الديون');
+    await expect(sheet.locator('.qy-a4__kpi').nth(1)).toContainText('0');
+    await expect(sheet.locator('tfoot td').nth(1)).toHaveText('0');
+  });
+
+  test('keeps every figure on one line at 360', async ({ page }) => {
+    await openMonth(page, 360);
+    const sheet = page.getByTestId('statement-sheet');
+    // The opening balance and the closing row both carry 1,200.50-ish figures: none of them may wrap.
+    const wrapped = await sheet
+      .locator('.qy-a4__table-wrap')
+      .first()
+      .evaluate((wrap) => {
+        const cells = Array.from(wrap.querySelectorAll('td .qy-uexp__num'));
+        return cells.filter((cell) => {
+          const style = getComputedStyle(cell);
+          const stated = Number.parseFloat(style.lineHeight);
+          const lineHeight = Number.isFinite(stated) ? stated : Number.parseFloat(style.fontSize) * 1.2;
+          return cell.getBoundingClientRect().height > lineHeight * 1.6;
+        }).length;
+      });
+    expect(wrapped).toBe(0);
+    const sideways = await sheet
+      .locator('.qy-a4__table-wrap')
+      .first()
+      .evaluate((wrap) => wrap.scrollWidth - wrap.clientWidth);
+    expect(sideways).toBeLessThanOrEqual(1);
+  });
+});
