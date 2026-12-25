@@ -188,6 +188,8 @@ describe('the amounts', () => {
 
   it('reads the Yemeni currency forms', () => {
     expect(parseArabicVoiceEntry('صرفت 500 ريال يمني').currency).toBe('YER');
+    // Arabic-Indic digits are read like any other.
+    expect(parseArabicVoiceEntry('صرفت ٥٠٠ ريال').amountText).toBe('500');
     expect(parseArabicVoiceEntry('صرفت 500 ريال').currency).toBe('YER');
     expect(parseArabicVoiceEntry('صرفت 500 ريال سعودي').currency).toBe('SAR');
     expect(parseArabicVoiceEntry('صرفت 500 دولار').currency).toBe('USD');

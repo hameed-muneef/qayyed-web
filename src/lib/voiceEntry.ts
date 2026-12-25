@@ -638,7 +638,8 @@ function decideIntent(
  */
 export function parseArabicVoiceEntry(rawText: string): ParsedVoiceEntry {
   const cleaned = rawText.trim().replace(/\s+/g, ' ');
-  const normalized = normalizeSpeech(cleaned);
+  // The digits are read first: «٥٠٠» is five hundred, and the lexicon only speaks ASCII digits.
+  const normalized = normalizeSpeech(normalizeAmountDigits(cleaned));
 
   const partyName = findParty(cleaned);
   const { kind, debtSide } = decideIntent(normalized, partyName !== null);

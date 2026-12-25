@@ -16,7 +16,7 @@ export function normalizeSpeech(text: string): string {
     .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
     .replace(/[أإآٱ]/g, 'ا')
     .replace(/ة/g, 'ه')
-    .replace(/[^\u0621-\u064A0-9.,\s]/g, ' ')
+    .replace(/[^\u0621-\u064A0-9\u0660-\u0669\u06F0-\u06F9.,\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   return base
