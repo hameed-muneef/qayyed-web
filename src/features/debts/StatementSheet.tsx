@@ -330,28 +330,6 @@ export function StatementSheet(props: StatementSheetProps) {
           </div>
         </section>
 
-        {/* F. The arithmetic behind the closing figure, so the customer can check it. */}
-        <section>
-          <h4 className="qy-a4__sec-head">
-            <span className="qy-a4__sec-dot" aria-hidden="true" />
-            <span>{props.info.title}</span>
-          </h4>
-          <div className="qy-a4__table-wrap">
-            <table className="qy-a4__table qy-stmt-a4__info">
-              <tbody>
-                {props.info.items.map((item) => (
-                  <tr key={item.label}>
-                    <td>{item.label}</td>
-                    <td>
-                      <bdi className="qy-uexp__num">{item.value}</bdi>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
         {/* G. What was cancelled: context, never money. */}
         {props.audit === undefined || props.audit.length === 0 ? null : (
           <section data-testid="report-audit">

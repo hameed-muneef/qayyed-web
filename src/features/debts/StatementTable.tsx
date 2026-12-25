@@ -270,6 +270,9 @@ export function StatementTable({ party, entries, period, onPeriod, brand, brandL
           summaryHeading={S.stmt.summaryHeading}
           movementsHeading={S.stmt.movementsHeading}
           cards={[
+            // The opening balance is one of the four figures, not a block of its own: the summary row carries the
+            // whole arithmetic, and nothing under it repeats the same numbers.
+            { label: S.stmt.opening, value: figure(opening), unit },
             { label: S.summaryDebt, value: figure(debt), unit },
             { label: S.summaryPaid, value: figure(paid), unit },
             { label: S.summaryBalance, value: figure(absAmount(closing)), unit, chip },
@@ -291,16 +294,6 @@ export function StatementTable({ party, entries, period, onPeriod, brand, brandL
             label: S.stmt.closing,
             cells: [money(debt), money(paid), money(closing)],
             chip,
-          }}
-          info={{
-            title: S.stmt.reconciliation,
-            items: [
-              { label: S.stmt.opening, value: money(opening) },
-              { label: S.summaryDebt, value: money(debt) },
-              { label: S.summaryPaid, value: money(paid) },
-              { label: S.stmt.closing, value: money(closing) },
-              ...(previousItem === null ? [] : [previousItem]),
-            ],
           }}
           // What was cancelled keeps its own block: it is not money any more, and it is not silent either.
           audit={cancelled}
