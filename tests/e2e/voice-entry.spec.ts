@@ -44,3 +44,22 @@ test.describe('voice entry on the web build', () => {
     await expect(page.getByTestId('voice-entry-status')).toContainText('تحدث الآن');
   });
 });
+
+test.describe('the microphone on the home screen', () => {
+  test.use({ viewport: { width: 360, height: 800 } });
+
+  test('sits under the quick buttons and listens when pressed', async ({ page }) => {
+    await seedBook(page);
+    await page.goto('/#/');
+
+    const mic = page.getByTestId('quick-btn-voice');
+    await expect(mic).toBeVisible();
+    await expect(mic).toContainText('بالصوت');
+    // It does not fight with «+ دين»: both are on the screen and neither is hidden behind the other.
+    await expect(page.getByTestId('quick-btn-debt')).toBeVisible();
+
+    await mic.click();
+    await expect(page.getByTestId('voice-entry-status')).toBeVisible();
+    await expect(page.getByTestId('voice-entry-status')).toContainText('تحدث الآن');
+  });
+});

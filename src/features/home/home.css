@@ -786,3 +786,25 @@ body:has(.qy-dash) .qy-nav {
   border-color: #6d28d9;
   background: #f5f3ff;
 }
+
+/* The microphone on the dashboard: the same shape as the three quick buttons, in the soft tone the voice
+   controls already use, and on its own line so it never crowds «+ دين». */
+.qy-dash__qbtn--voice {
+  grid-column: 1 / -1;
+  min-height: 44px;
+  border: 1px solid #ddd6fe;
+  background: #faf5ff;
+  color: #6d28d9;
+  box-shadow: none;
+}
+
+.qy-dash__qbtn--voice:hover {
+  background: #f3e8ff;
+  border-color: #c4b5fd;
+}
+
+.qy-dash__qbtn--voice-live {
+  border-color: #fca5a5;
+  background: #fef2f2;
+  color: #b91c1c;
+}

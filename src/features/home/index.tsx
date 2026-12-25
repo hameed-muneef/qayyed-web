@@ -21,10 +21,12 @@ import {
   FileText,
   Landmark,
   MessageCircle,
+  Mic,
   PieChart,
   Plus,
   Search,
   Settings,
+  Square,
   Store,
   TrendingUp,
   User,
@@ -60,6 +62,9 @@ import { budgetsStore } from '../budgets/store';
 import { debtsReadState } from '../debts/public';
 import { budgetAlertsStore } from '../budgets/helpers';
 import { CashEntryModal } from '../cashbook/CashEntryModal';
+import { VoiceStatus } from '../../components/VoiceStatus';
+import { useVoiceCapture } from '../../components/useVoiceCapture';
+import { routeForVoice } from './voiceRoute';
 import { currencyExchangesStore, exchangeAdjustmentFor } from '../cashbook/exchange';
 import { markRecurringPosted, recurringStore, type RecurringTemplate } from '../cashbook/extras';
 import { currencyFlag, fullCurrencyName } from '../cashbook/flags';
@@ -303,7 +308,9 @@ export default function HomeScreen() {
     readonly category: string;
     readonly amountText: string;
     readonly method: CashMethod;
-  }>({ category: '', amountText: '', method: 'cash' });
+    readonly party: string;
+    readonly note: string;
+  }>({ category: '', amountText: '', method: 'cash', party: '', note: '' });
   const [toast, setToast] = useState<string | null>(null);
 
   // Keyboard shortcut: Ctrl+K / Cmd+K opens Smart Search instantly
@@ -322,6 +329,7 @@ export default function HomeScreen() {
   const [exportKind, setExportKind] = useState<UnifiedReportKind>('comprehensive');
 
   // Quick Debt modal state ("+ دين")
+  const [debtEntryType, setDebtEntryType] = useState<'DEBT' | 'PAYMENT'>('DEBT');
   const [debtSide, setDebtSide] = useState<Side>('RECEIVABLE');
   const [debtCurrency, setDebtCurrency] = useState<string>(viewCurrency);
   const [debtPartyId, setDebtPartyId] = useState<string>('');
@@ -344,7 +352,7 @@ export default function HomeScreen() {
 
   const openCashModal = (kind: CashKind): void => {
     setCashModalKind(kind);
-    setCashModalPrefill({ category: '', amountText: '', method: 'cash' });
+    setCashModalPrefill({ category: '', amountText: '', method: 'cash', party: '', note: '' });
     setCashModalOpen(true);
   };
 
@@ -354,11 +362,14 @@ export default function HomeScreen() {
       category: op.category,
       amountText: amountTextPlain(op.amountMinor, exponentOf(op.currency)),
       method: op.method,
+      party: '',
+      note: '',
     });
     setCashModalOpen(true);
   };
 
   const openDebtModal = (): void => {
+    setDebtEntryType('DEBT');
     setDebtSide('RECEIVABLE');
     setDebtCurrency(viewCurrency);
     setDebtPartyId(activeParties[0]?.id ?? '');
@@ -371,6 +382,47 @@ export default function HomeScreen() {
     setDebtError(null);
     setActiveModal('debt');
   };
+
+  /**
+   * What the home microphone heard, sent to the sheet that can record it. Nothing is saved here: the sheet opens
+   * filled and he reviews it, exactly as the sheet's own «بالصوت» button does.
+   */
+  const applyVoiceFromHome = (parsed: ParsedVoiceEntry): void => {
+    const landed = routeForVoice(parsed, 'EXPENSE');
+    if (landed.sheet === 'cashbook') {
+      setCashModalKind(landed.kind);
+      setCashModalPrefill({
+        category: landed.category,
+        amountText: landed.amountText,
+        method: 'cash',
+        party: landed.party,
+        note: landed.note,
+      });
+      setCashModalOpen(true);
+      return;
+    }
+
+    setDebtEntryType(landed.entryType);
+    setDebtSide(landed.side);
+    setDebtAmount(landed.amountText);
+    setDebtDesc(landed.note);
+    setDebtEntryDate(today);
+    setDebtDueDate('');
+    setDebtError(null);
+    if (landed.party !== '') {
+      const existing = activeParties.find((p) => p.name.includes(landed.party));
+      if (existing !== undefined) {
+        setDebtCreatingParty(false);
+        setDebtPartyId(existing.id);
+      } else {
+        setDebtCreatingParty(true);
+        setDebtNewParty(landed.party);
+      }
+    }
+    setActiveModal('debt');
+  };
+
+  const voice = useVoiceCapture(applyVoiceFromHome);
 
   const openExportHub = (kind: UnifiedReportKind): void => {
     setExportKind(kind);
@@ -456,7 +508,7 @@ export default function HomeScreen() {
     }
     const saved = await addEntry({
       partyId: targetPartyId,
-      type: 'DEBT',
+      type: debtEntryType,
       side: debtSide,
       currency: debtCurrency,
       amountText: debtAmount,
@@ -1026,7 +1078,25 @@ export default function HomeScreen() {
         >
           <span>+ دين</span>
         </button>
+        <button
+          type="button"
+          className={
+            'qy-dash__qbtn qy-dash__qbtn--voice' + (voice.active ? ' qy-dash__qbtn--voice-live' : '')
+          }
+          data-testid="quick-btn-voice"
+          aria-label={voice.active ? 'إيقاف الإدخال الصوتي' : 'إدخال بالصوت'}
+          onClick={() => void (voice.active ? voice.stop() : voice.start())}
+        >
+          {voice.active ? <Square size={15} aria-hidden="true" /> : <Mic size={15} aria-hidden="true" />}
+          <span>{voice.active ? 'إيقاف' : 'بالصوت'}</span>
+        </button>
       </section>
+
+      {voice.phase === 'idle' ? null : (
+        <section className="qy-dash__section">
+          <VoiceStatus voice={voice} />
+        </section>
+      )}
 
       {/* SHARED CASHBOOK MODAL (Single Source of Truth across Home, Cashbook & Budget) */}
       <CashEntryModal
@@ -1035,6 +1105,8 @@ export default function HomeScreen() {
         initialCategory={cashModalPrefill.category}
         initialAmountText={cashModalPrefill.amountText}
         initialMethod={cashModalPrefill.method}
+        initialParty={cashModalPrefill.party}
+        initialNote={cashModalPrefill.note}
         currency={viewCurrency}
         mode={mode}
         today={today}
@@ -1303,12 +1375,14 @@ export default function HomeScreen() {
           className="qy-cash__sheet"
           role="dialog"
           aria-modal="true"
-          aria-label="إضافة دين جديد"
+          aria-label={debtEntryType === 'PAYMENT' ? 'تسجيل دفعة' : 'إضافة دين جديد'}
           onClick={() => setActiveModal(null)}
         >
           <div className="qy-cash__sheet-panel" onClick={(e) => e.stopPropagation()}>
             <div className="qy-cash__sheet-head">
-              <h2 className="qy-cash__sheet-title">إضافة دين</h2>
+              <h2 className="qy-cash__sheet-title">
+                {debtEntryType === 'PAYMENT' ? 'تسجيل دفعة' : 'إضافة دين'}
+              </h2>
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 <VoiceEntryButton onParsed={applyVoiceToQuickDebt} />
                 <button
@@ -1333,10 +1407,29 @@ export default function HomeScreen() {
                 <button
                   type="button"
                   data-kind="INCOME"
+                  aria-pressed={debtEntryType === 'DEBT'}
+                  onClick={() => setDebtEntryType('DEBT')}
+                >
+                  <span>دين</span>
+                </button>
+                <button
+                  type="button"
+                  data-kind="EXPENSE"
+                  aria-pressed={debtEntryType === 'PAYMENT'}
+                  onClick={() => setDebtEntryType('PAYMENT')}
+                >
+                  <span>دفعة</span>
+                </button>
+              </div>
+
+              <div className="qy-cash__kind">
+                <button
+                  type="button"
+                  data-kind="INCOME"
                   aria-pressed={debtSide === 'RECEIVABLE'}
                   onClick={() => setDebtSide('RECEIVABLE')}
                 >
-                  <span>دين لك</span>
+                  <span>{debtEntryType === 'PAYMENT' ? 'قبضت منه' : 'دين لك'}</span>
                 </button>
                 <button
                   type="button"
@@ -1344,7 +1437,7 @@ export default function HomeScreen() {
                   aria-pressed={debtSide === 'PAYABLE'}
                   onClick={() => setDebtSide('PAYABLE')}
                 >
-                  <span>دين عليك</span>
+                  <span>{debtEntryType === 'PAYMENT' ? 'دفعت له' : 'دين عليك'}</span>
                 </button>
               </div>
 

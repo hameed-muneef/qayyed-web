@@ -106,6 +106,9 @@ export interface CashEntryModalProps {
   readonly initialCategory?: string;
   readonly initialAmountText?: string;
   readonly initialMethod?: CashMethod;
+  /** A name and a note the sheet opens with, for a sentence that was spoken rather than typed. */
+  readonly initialParty?: string;
+  readonly initialNote?: string;
   readonly budgetCategories?: readonly string[];
   readonly mode: Mode;
   readonly today: string;
@@ -124,6 +127,8 @@ export function CashEntryModal({
   initialCategory = '',
   initialAmountText = '',
   initialMethod = 'cash',
+  initialParty = '',
+  initialNote = '',
   budgetCategories,
   mode,
   today,
@@ -139,8 +144,8 @@ export function CashEntryModal({
     amountText: initialAmountText,
     category: initialCategory,
     method: initialMethod,
-    party: '',
-    note: '',
+    party: initialParty,
+    note: initialNote,
     dateIso: today,
   }));
   const [receiptDraft, setReceiptDraft] = useState<string | null>(null);
@@ -174,9 +179,9 @@ export function CashEntryModal({
       kind: initialKind,
       amountText: initialAmountText,
       category: initialCategory,
+      party: initialParty,
+      note: initialNote,
       method: initialMethod,
-      party: '',
-      note: '',
       dateIso: today,
     });
     setReceiptDraft(null);
@@ -188,7 +193,16 @@ export function CashEntryModal({
     setSplitLegs([]);
     setSavedReceipt(null);
     setReceiptModalOpen(false);
-  }, [open, initialKind, initialCategory, initialAmountText, initialMethod, today]);
+  }, [
+    open,
+    initialKind,
+    initialCategory,
+    initialAmountText,
+    initialMethod,
+    initialParty,
+    initialNote,
+    today,
+  ]);
 
   const presetChips = useMemo(() => {
     const merged: string[] = [];
