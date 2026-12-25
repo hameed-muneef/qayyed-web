@@ -60,8 +60,13 @@ import { cashStrings as S } from './strings';
 import type { CashbookApi } from './useCashbook';
 import './cashbook.css';
 
-const REASONS: Record<'amount' | 'method' | 'category' | 'reserved' | 'date' | 'future', string> = {
-  amount: S.amountRefused,
+const REASONS: Record<
+  'amountEmpty' | 'amountInvalid' | 'amountZero' | 'method' | 'category' | 'reserved' | 'date' | 'future',
+  string
+> = {
+  amountEmpty: S.amountEmpty,
+  amountInvalid: S.amountInvalid,
+  amountZero: S.amountZero,
   method: S.methodRefused,
   category: S.categoryRefused,
   reserved: S.reservedRefused,
@@ -415,7 +420,7 @@ export function CashEntryModal({
         return;
       }
       if (totalMinor <= 0) {
-        setError(REASONS.amount);
+        setError(REASONS.amountInvalid);
         return;
       }
       const legs: SplitLegInput[] = [];

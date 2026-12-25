@@ -183,11 +183,20 @@ describe('a save refuses what it cannot store', () => {
     }
   });
 
-  it('refuses zero, a negative, text, and more decimals than the currency has', () => {
-    for (const amountText of ['0', '-5', 'abc', '1.234', '']) {
-      const result = readDraft(draft({ amountText, currency: 'SAR' }), TODAY);
-      expect(result).toEqual({ ok: false, reason: 'amount' });
+  it('names the cause: a blank field, an unreadable amount and a zero are not the same mistake', () => {
+    // Each one is refused for its own reason, so the screen can say what is actually wrong.
+    expect(readDraft(draft({ amountText: '' }), TODAY)).toEqual({ ok: false, reason: 'amountEmpty' });
+    for (const amountText of ['abc', '1.234', '-5']) {
+      expect(readDraft(draft({ amountText, currency: 'SAR' }), TODAY)).toEqual({
+        ok: false,
+        reason: 'amountInvalid',
+      });
     }
+    expect(readDraft(draft({ amountText: '0' }), TODAY)).toEqual({ ok: false, reason: 'amountZero' });
+    expect(readDraft(draft({ amountText: '10.005', currency: 'SAR' }), TODAY)).toEqual({
+      ok: false,
+      reason: 'amountInvalid',
+    });
   });
 
   it('refuses a missing category, a malformed date and a date after today', () => {

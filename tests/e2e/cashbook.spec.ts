@@ -424,7 +424,8 @@ test('a refused amount says which field and writes nothing', async ({ page }) =>
   await page.getByPlaceholder('اختر أو اكتب التصنيف...').fill('مبيعات');
   await page.getByRole('button', { name: /^حفظ (المصروف|الدخل)$/ }).click();
 
-  await expect(page.getByTestId('cashbook-error')).toHaveText('اكتب مبلغًا صحيحًا أكبر من صفر.');
+  // Zero now names its own cause instead of sharing one message with a blank and an unreadable amount.
+  await expect(page.getByTestId('cashbook-error')).toHaveText('المبلغ يجب أن يكون أكبر من صفر.');
   await expect(page.getByTestId(/^cashbook-row-/)).toHaveCount(0);
 });
 

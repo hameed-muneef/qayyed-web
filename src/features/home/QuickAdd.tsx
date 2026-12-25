@@ -187,7 +187,9 @@ export function QuickAdd({ tx }: { readonly tx: (key: HomeKey) => string }) {
     );
     if (!result.ok) {
       const messages: Record<typeof result.reason, string> = {
-        amount: 'اكتب مبلغًا صحيحًا أكبر من صفر.',
+        amountEmpty: 'اكتب المبلغ.',
+        amountInvalid: 'المبلغ غير مقروء. اكتب رقمًا، وليس أكثر من عدد الكسور التي تحملها العملة.',
+        amountZero: 'المبلغ يجب أن يكون أكبر من صفر.',
         category: 'اختر أو اكتب تصنيفًا للحركة.',
         method: 'اختر طريقة الدفع.',
         reserved: 'هذا الاسم محجوز لصفوف الديون. اختر اسمًا آخر.',
