@@ -385,6 +385,11 @@ export interface CloseInput {
   readonly now?: number;
   /** How each row was paid. Omitted means every row is cash (see PaymentMethod). */
   readonly methodOf?: (item: CashItem) => PaymentMethod;
+  /**
+   * The day's internal transfers. A transfer moves money between the drawer and the bank, so the closing that is
+   * stored has to see it: the preview and the saved revision are the same figure or neither is worth keeping.
+   */
+  readonly transfers?: readonly InternalTransfer[];
 }
 
 export interface ReviseInput extends CloseInput {
@@ -463,7 +468,7 @@ export function recordClosing(input: CloseInput): CloseOutcome {
   // an assumption and the book would keep it as the day's truth.
   if (blockingEntries(input.items, day, input.currency).length > 0) return { ok: false, reason: 'method' };
 
-  const figures = figuresFor(input.items, day, input.currency, input.methodOf);
+  const figures = figuresFor(input.items, day, input.currency, input.methodOf, input.transfers);
   const revision = revisionOf(figures, counted, input, 1, null);
   const next = withRevision(closingsStore.get(), day, input.currency, revision);
   closingsStore.set(next);
@@ -494,7 +499,7 @@ export function reviseClosing(input: ReviseInput): CloseOutcome {
   const revisionNumber = (last?.revision ?? 0) + 1;
   if (blockingEntries(input.items, day, input.currency).length > 0) return { ok: false, reason: 'method' };
 
-  const figures = figuresFor(input.items, day, input.currency, input.methodOf);
+  const figures = figuresFor(input.items, day, input.currency, input.methodOf, input.transfers);
   const revision = revisionOf(figures, counted, input, revisionNumber, reason);
   closingsStore.set(withRevision(closingsStore.get(), day, input.currency, revision));
   return {

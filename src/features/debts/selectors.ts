@@ -111,6 +111,77 @@ export function liveAllocations(
   );
 }
 
+/**
+ * The allocations the screens should read: the ones the merchant placed, plus the money a payment still holds that
+ * was never placed on an invoice.
+ *
+ * A payment is money the party has already given, so the ledger counts it the moment it is saved. The invoice list
+ * counted only what was placed by hand, and a merchant who saved a payment without tapping «حفظ التوزيع» saw his
+ * customer still owing the full invoice while the party's own balance read zero. Applying the unplaced remainder to
+ * the oldest open invoices, per party and currency, makes the list say what the ledger says - and it counts nothing
+ * twice, because only what is still unplaced is applied.
+ */
+export function effectiveAllocations(
+  entries: readonly LedgerEntry[],
+  allocations: readonly Allocation[],
+): readonly Allocation[] {
+  const live = liveAllocations(entries, allocations);
+  const placed = new Map<string, Minor>();
+  for (const allocation of live) {
+    placed.set(
+      allocation.paymentEntryId,
+      addAmounts(placed.get(allocation.paymentEntryId) ?? (0 as Minor), allocation.amountMinor),
+    );
+  }
+  const reversed = reversedEntryIds(entries);
+  const debts = entries
+    .filter((entry) => entry.type === 'DEBT' && !reversed.has(entry.id))
+    .slice()
+    .sort((a, b) =>
+      a.entryDate === b.entryDate ? a.createdAt - b.createdAt : a.entryDate < b.entryDate ? -1 : 1,
+    );
+  const payments = entries
+    .filter((entry) => entry.type === 'PAYMENT' && !reversed.has(entry.id))
+    .slice()
+    .sort((a, b) =>
+      a.entryDate === b.entryDate ? a.createdAt - b.createdAt : a.entryDate < b.entryDate ? -1 : 1,
+    );
+
+  // What each invoice still owes after the placed money, so the unplaced money lands on what is really open.
+  const owed = new Map<string, Minor>();
+  for (const debt of debts) {
+    const remaining = subtractAmounts(debt.amountMinor, allocatedToDebt(live, debt.id));
+    owed.set(debt.id, compareAmounts(remaining, 0 as Minor) < 0 ? (0 as Minor) : remaining);
+  }
+
+  const extra: Allocation[] = [];
+  for (const payment of payments) {
+    const unplaced = subtractAmounts(payment.amountMinor, placed.get(payment.id) ?? (0 as Minor));
+    if (compareAmounts(unplaced, 0 as Minor) <= 0) continue;
+    let left = unplaced;
+    for (const debt of debts) {
+      if (compareAmounts(left, 0 as Minor) <= 0) break;
+      if (debt.partyId !== payment.partyId || debt.currency !== payment.currency) continue;
+      if (debt.side !== payment.side) continue;
+      const open = owed.get(debt.id) ?? (0 as Minor);
+      if (compareAmounts(open, 0 as Minor) <= 0) continue;
+      const take = compareAmounts(open, left) < 0 ? open : left;
+      owed.set(debt.id, subtractAmounts(open, take));
+      left = subtractAmounts(left, take);
+      extra.push({
+        id: 'auto:' + payment.id + ':' + debt.id,
+        paymentEntryId: payment.id,
+        debtEntryId: debt.id,
+        amountMinor: take,
+        createdAt: payment.createdAt,
+        voidedAt: null,
+        origin: 'auto',
+      });
+    }
+  }
+  return [...live, ...extra];
+}
+
 export function allocatedToDebt(allocations: readonly Allocation[], debtEntryId: string): Minor {
   let total = 0 as Minor;
   for (const allocation of allocations) {
@@ -162,10 +233,13 @@ export function openDebts(
   today: string,
 ): readonly OpenDebt[] {
   const reversed = reversedEntryIds(entries);
+  // The money the party has already paid counts here too, placed or not: the list and the party's own balance are
+  // one answer, and a merchant must not read two.
+  const effective = effectiveAllocations(entries, allocations);
   const rows: OpenDebt[] = [];
   for (const entry of entries) {
     if (entry.type !== 'DEBT' || reversed.has(entry.id)) continue;
-    const remaining = debtRemaining(entries, allocations, entry.id);
+    const remaining = debtRemaining(entries, effective, entry.id);
     if (compareAmounts(remaining, 0 as Minor) === 0) continue;
     const allocated = subtractAmounts(entry.amountMinor, remaining);
     rows.push({

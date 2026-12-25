@@ -8,6 +8,7 @@ import { rememberCurrency } from './currency';
 import { mergeFeed, readDraft, type DraftInput, type DraftResult } from './selectors';
 import { readLedgerItems, type LedgerRead } from './ledgerRows';
 import { closingsStore, recordClosing, reviseClosing, type CloseOutcome, type DailyClosing } from './closing';
+import { internalTransfersStore } from './extras';
 import { formatIn } from '../../domain/money';
 import { recordAuditEvent } from '../../lib/auditLog';
 import { attachReceipt } from './extras';
@@ -231,7 +232,16 @@ export function useCashbook(): CashbookApi {
       if (cashbookStore.readState() === 'unreadable') return { ok: false, reason: 'unreadable' };
       // A ledger that cannot be read is a day's payments missing from the expected figure, so no day is closed.
       if (ledger.failed) return { ok: false, reason: 'ledger' };
-      return recordClosing({ day, currency, countedText, note, items, today: todayIso() });
+      // The drawer's expected figure includes the day's transfers: the saved revision must be the one on screen.
+      return recordClosing({
+        day,
+        currency,
+        countedText,
+        note,
+        items,
+        today: todayIso(),
+        transfers: internalTransfersStore.get(),
+      });
     },
     [items, ledger.failed],
   );
@@ -240,7 +250,16 @@ export function useCashbook(): CashbookApi {
     (day: string, currency: string, countedText: string, note: string, reason: string): CloseOutcome => {
       if (cashbookStore.readState() === 'unreadable') return { ok: false, reason: 'unreadable' };
       if (ledger.failed) return { ok: false, reason: 'ledger' };
-      return reviseClosing({ day, currency, countedText, note, reason, items, today: todayIso() });
+      return reviseClosing({
+        day,
+        currency,
+        countedText,
+        note,
+        reason,
+        items,
+        today: todayIso(),
+        transfers: internalTransfersStore.get(),
+      });
     },
     [items, ledger.failed],
   );

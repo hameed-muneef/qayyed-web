@@ -58,6 +58,7 @@ import {
   budgetProgress,
   elapsedDays,
   periodDays,
+  canonicalCategory,
   textKey,
   type BudgetInput,
   type BudgetProgress,
@@ -870,7 +871,7 @@ export default function BudgetsScreen() {
                       item.currency === activeBudget.currency &&
                       item.dateIso >= activeBudget.period.start &&
                       item.dateIso <= activeBudget.period.end &&
-                      textKey(item.category) === textKey(row.line.category),
+                      canonicalCategory(item.category) === canonicalCategory(row.line.category),
                   );
 
                   return (

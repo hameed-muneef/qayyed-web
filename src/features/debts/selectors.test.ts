@@ -172,3 +172,40 @@ describe('open debts and allocation remainders', () => {
     expect(openDebts([debt, older, reversal], [], '2026-12-21').map((row) => row.entry.id)).toEqual(['d1']);
   });
 });
+
+describe('a payment that was never placed on an invoice', () => {
+  const debt = entry({ id: 'd1', type: 'DEBT', amountMinor: minor(120_050) });
+  const payment = entry({
+    id: 'pay1',
+    type: 'PAYMENT',
+    amountMinor: minor(120_050),
+    entryDate: '2026-12-02',
+  });
+
+  it('settles the invoice the moment it is saved, so the list and the party agree', () => {
+    // The merchant saved the payment with «حفظ القيد» and never tapped «حفظ التوزيع».
+    const rows = openDebts([debt, payment], [], '2026-12-20');
+    expect(rows).toHaveLength(0);
+    // And the party's own balance says the same thing: nothing is owed.
+    expect(partyBalances([debt, payment], 'p1')).toHaveLength(0);
+  });
+
+  it('leaves only what is still unpaid on a larger invoice', () => {
+    const partial = entry({
+      id: 'pay2',
+      type: 'PAYMENT',
+      amountMinor: minor(40_000),
+      entryDate: '2026-12-02',
+    });
+    const rows = openDebts([debt, partial], [], '2026-12-20');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.remaining).toBe(80_050);
+  });
+
+  it('does not count money that was placed by hand a second time', () => {
+    const placed = [
+      allocation({ id: 'a1', paymentEntryId: 'pay1', debtEntryId: 'd1', amountMinor: minor(120_050) }),
+    ];
+    expect(openDebts([debt, payment], placed, '2026-12-20')).toHaveLength(0);
+  });
+});
