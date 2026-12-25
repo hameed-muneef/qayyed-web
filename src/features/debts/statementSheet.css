@@ -83,12 +83,12 @@
 
 .qy-stmt-a4__table th:nth-child(1),
 .qy-stmt-a4__table td:nth-child(1) {
-  inline-size: 19%;
+  inline-size: 21%;
 }
 
 .qy-stmt-a4__table th:nth-child(2),
 .qy-stmt-a4__table td:nth-child(2) {
-  inline-size: 25%;
+  inline-size: 23%;
 }
 
 .qy-stmt-a4__table th:nth-child(3),
@@ -116,6 +116,11 @@
   white-space: nowrap;
 }
 
+/* The figure inside that cell is drawn as an inline block: it wraps itself unless it is told not to. */
+.qy-stmt-a4__table td:nth-child(1) .qy-uexp__num {
+  white-space: nowrap;
+}
+
 /* A description is the one cell with words in it: it wraps rather than widening its column. */
 .qy-stmt-a4__table td {
   overflow-wrap: anywhere;
@@ -128,7 +133,7 @@
 @media (max-width: 520px) {
   /* Six columns on a phone: smaller type, tighter padding, headings that wrap instead of being clipped. */
   .qy-stmt-a4__table {
-    font-size: 0.6rem;
+    font-size: 0.58rem;
   }
 
   .qy-stmt-a4__table th,
