@@ -104,7 +104,7 @@ const CANONICAL_BY_NAME: ReadonlyMap<string, string> = (() => {
 /** The name a category is counted under: its group's first name, or itself when it belongs to no group. */
 export function canonicalCategory(text: string): string {
   const flat = textKey(text)
-    .replace(/[\/|،,·•\-–—]+/g, ' ')
+    .replace(/[/|،,·•\-–—]+/g, ' ')
     .replace(/\s+/g, '')
     .replace(/^ال/, '');
   return CANONICAL_BY_NAME.get(flat) ?? flat;
