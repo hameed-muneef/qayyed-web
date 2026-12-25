@@ -71,14 +71,7 @@ import { saveBudget } from './write';
 import './budgets.css';
 
 type ActiveSheet =
-  | null
-  | 'lines'
-  | 'export'
-  | 'executiveExport'
-  | 'manage'
-  | 'pace'
-  | 'notifications'
-  | 'addLine';
+  null | 'lines' | 'export' | 'executiveExport' | 'manage' | 'pace' | 'notifications' | 'addLine';
 type ManageTab = 'budgets' | 'goals';
 
 interface DraftLine {

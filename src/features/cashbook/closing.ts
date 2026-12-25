@@ -168,8 +168,7 @@ export type CloseRefusal =
   | 'ledger';
 
 export type CloseOutcome =
-  | { readonly ok: true; readonly value: DailyClosing }
-  | { readonly ok: false; readonly reason: CloseRefusal };
+  { readonly ok: true; readonly value: DailyClosing } | { readonly ok: false; readonly reason: CloseRefusal };
 
 function signed(item: CashItem): Minor {
   return item.kind === 'INCOME' ? item.amountMinor : negateAmount(item.amountMinor);
