@@ -5,16 +5,6 @@ import { expect, test } from '@playwright/test';
  * 1,200.50 from 15/11/2026. The older money belongs in +90 and must stay there; it used to fall into 0–30 as
  * soon as the second receivable existed, so the merchant chased a debt the card said was fresh.
  */
-const PARTY = {
-  id: 'p-salem',
-  name: 'سالم',
-  phone: '777123456',
-  isCustomer: true,
-  isSupplier: false,
-  archivedAt: null,
-  createdAt: 1,
-};
-
 /** A day as the app writes it: YYYY-MM-DD, counted back from today so the journey never depends on the clock. */
 function daysAgo(days: number): string {
   const d = new Date();
