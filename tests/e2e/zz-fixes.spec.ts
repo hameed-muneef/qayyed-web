@@ -139,8 +139,11 @@ test('fixes: the three corrected numbers', async ({ page }) => {
   await page.waitForTimeout(400);
   const counted = page.locator('input[inputmode="decimal"], input[type="text"]').last();
   await counted.fill('2150.25');
-  await page.waitForTimeout(400);
-  await page.screenshot({ path: 'shots/fix2-closing-preview.png', fullPage: false });
+  await page.waitForTimeout(300);
+  // Save it: the revision the app stores must be the figure the panel just showed, not the drawer plus the bank.
+  await page.getByRole('button', { name: 'حفظ الإغلاق' }).click();
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: 'shots/fix2-closing-saved.png', fullPage: false });
 
   // 3. The budget line must count the cashbook's own category name.
   await page.goto('/#/budgets');
