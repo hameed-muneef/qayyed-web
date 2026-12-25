@@ -290,6 +290,53 @@ test.describe('the exports', () => {
   });
 });
 
+/**
+ * A statement is about one party. The unified export's statement kind used to print the shop's own cash position
+ * under «الملخص المالي التنفيذي», and the shop's aging with it, so a customer read the merchant's whole business as
+ * his own debt. A payment row also carried «عجز» beside its amount, which read as a shortfall where he had paid.
+ */
+test('a party statement carries that party, never the shop', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await seed(page);
+  // Cash of the shop's own, so a shop-wide figure would be visibly different from the party's.
+  await page.goto('/#/cashbook');
+  await page.getByTestId('cashbook-open-income').click();
+  await page.getByLabel('المبلغ').fill('6200.50');
+  await page.getByPlaceholder('اختر أو اكتب التصنيف...').fill('مبيعات');
+  await page.getByRole('button', { name: 'حفظ الدخل' }).click();
+  await page.getByRole('dialog', { name: 'الحركات المالية' }).getByRole('button', { name: 'إغلاق' }).click();
+
+  // The statement as the dashboard's export hub builds it, which is the path a merchant takes.
+  await page.goto('/#/');
+  await page.getByTestId('export-pill-statement').click();
+  await expect(page.getByTestId('unified-export-sheet')).toBeVisible();
+  await page.getByTestId('unified-export-party').selectOption({ label: 'بقانة البركة' });
+
+  const downloading = page.waitForEvent('download');
+  await page.getByTestId('unified-format-csv').click();
+  await page.getByTestId('unified-export-download').click();
+  const file = await downloading;
+  const { readFileSync } = await import('node:fs');
+  const text = readFileSync(String(await file.path()), 'utf8');
+
+  // The party's own four figures.
+  expect(text).toContain('رصيد سابق');
+  expect(text).toContain('إجمالي الديون');
+  expect(text).toContain('المدفوعات');
+  expect(text).toContain('الصافي');
+
+  // Nothing of the shop's own position, and no shop-wide aging on a customer document.
+  expect(text).not.toContain('صافي الرصيد الفعلي');
+  expect(text).not.toContain('إجمالي الدخل');
+  expect(text).not.toContain('إجمالي المصروف');
+  expect(text).not.toContain('أعمار الديون');
+  expect(text).not.toContain('6,200.50');
+
+  // A payment row says what it is, and carries no balance word.
+  expect(text).not.toContain('عجز');
+  expect(text).not.toContain('فائض');
+});
+
 test.describe('the budget report', () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 

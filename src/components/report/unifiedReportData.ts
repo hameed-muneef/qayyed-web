@@ -333,14 +333,20 @@ function reportTitleAndSubtitle(
   }
 }
 
+/** A row's figure: the magnitude, nothing else. What the row is, its own label says (دفعة، تحصيل، فاتورة). */
 function formatSignedAmount(
   currency: string,
   amountMinor: Minor,
   sign: 'plus' | 'minus' | 'neutral',
 ): string {
+  void sign;
+  return formatDisplayIn(currency, amountMinor < 0 ? minor(-amountMinor) : amountMinor);
+}
+
+/** A balance or a net: the magnitude, and «عجز» beside it when it went the other way. Never a sign. */
+function formatBalanceAmount(currency: string, amountMinor: Minor): string {
   const magnitude = formatDisplayIn(currency, amountMinor < 0 ? minor(-amountMinor) : amountMinor);
-  // No sign in a document either: a figure that went the other way is marked with the word, in the same type.
-  return amountMinor < 0 || sign === 'minus' ? magnitude + ' عجز' : magnitude;
+  return amountMinor < 0 ? magnitude + ' عجز' : magnitude;
 }
 
 function buildCurrencySection(
@@ -504,7 +510,7 @@ function buildCurrencySection(
     {
       id: 'balance',
       label: 'صافي الرصيد الفعلي',
-      amountText: formatSignedAmount(currency, allCashTotals.netMinor, netBalanceSign),
+      amountText: formatBalanceAmount(currency, allCashTotals.netMinor),
       currencyName: curName,
       sign: netBalanceSign,
       badge: balanceBadge,
@@ -526,15 +532,80 @@ function buildCurrencySection(
     {
       id: 'netflow',
       label: 'صافي التدفق النقدي',
-      amountText: formatSignedAmount(currency, netFlowMinor, netFlowSign),
+      amountText: formatBalanceAmount(currency, netFlowMinor),
       currencyName: curName,
       sign: netFlowSign,
     },
   ];
 
-  // 5. Aging section (included in aging, statement, comprehensive)
+  // A statement is about one party. The shop's own cash position and the shop's aging are not that party's
+  // business, so on a statement the four figures a customer reads replace them.
+  const partyStatement = input.kind === 'statement' && selectedParty !== null;
+  if (partyStatement && selectedParty !== null) {
+    const own = input.entries.filter((e) => e.partyId === selectedParty.id && e.currency === currency);
+    let opening = minor(0);
+    let charged = minor(0);
+    let paid = minor(0);
+    for (const e of own) {
+      if (e.type === 'REVERSAL') continue;
+      const receivable = e.side === 'RECEIVABLE';
+      const delta =
+        e.type === 'DEBT'
+          ? receivable
+            ? e.amountMinor
+            : minor(-e.amountMinor)
+          : receivable
+            ? minor(-e.amountMinor)
+            : e.amountMinor;
+      if (e.entryDate < input.period.start) {
+        opening = addAmounts(opening, delta);
+        continue;
+      }
+      if (e.entryDate > input.period.end) continue;
+      if (e.type === 'DEBT') charged = addAmounts(charged, e.amountMinor);
+      else paid = addAmounts(paid, e.amountMinor);
+    }
+    const due = addAmounts(addAmounts(opening, charged), minor(-paid));
+    kpis.length = 0;
+    kpis.push(
+      {
+        id: 'balance',
+        label: 'رصيد سابق',
+        amountText: formatBalanceAmount(currency, opening),
+        currencyName: curName,
+        sign: opening < 0 ? 'minus' : 'neutral',
+      },
+      {
+        id: 'income',
+        label: 'إجمالي الديون',
+        amountText: formatBalanceAmount(currency, charged),
+        currencyName: curName,
+        sign: 'neutral',
+      },
+      {
+        id: 'expense',
+        label: 'المدفوعات',
+        amountText: formatBalanceAmount(currency, paid),
+        currencyName: curName,
+        sign: 'neutral',
+      },
+      {
+        id: 'netflow',
+        label: 'الصافي',
+        amountText: formatBalanceAmount(currency, due),
+        currencyName: curName,
+        sign: due < 0 ? 'minus' : 'neutral',
+      },
+    );
+  }
+
+  // 5. Aging section (included in aging, statement, comprehensive). Never on a party statement: the shop's aging
+  // is not the customer's, and the audit that found it there read it as the customer's own debt.
   let agingSection: AgingSectionData | null = null;
-  if (input.kind === 'aging' || input.kind === 'statement' || input.kind === 'comprehensive') {
+  if (
+    !partyStatement &&
+    (input.kind === 'aging' || input.kind === 'statement' || input.kind === 'comprehensive')
+  ) {
     const tagByBand: Record<'d0' | 'd30' | 'd60' | 'd90', string> = {
       d0: 'طبيعي',
       d30: 'تنبيه',
@@ -637,7 +708,6 @@ function buildCurrencySection(
         e.description !== null && e.description.trim() !== ''
           ? `${e.description} — ${partyName}`
           : `${accountLabel} — ${partyName}`;
-      const runSign: 'plus' | 'minus' | 'neutral' = running < 0 ? 'minus' : 'neutral';
       movements.push({
         dateIso: e.entryDate,
         refCode: e.reference,
@@ -645,7 +715,7 @@ function buildCurrencySection(
         accountOrCategory: accountLabel,
         amountText: formatSignedAmount(currency, e.amountMinor, sign),
         sign,
-        runningBalanceText: formatSignedAmount(currency, running, runSign),
+        runningBalanceText: formatBalanceAmount(currency, running),
         cancelled: e.type === 'REVERSAL',
       });
     }
@@ -692,7 +762,6 @@ function buildCurrencySection(
           : item.source === 'AUTO_SUPPLIER'
             ? 'ديون عليك (سداد)'
             : item.category;
-      const runSign: 'plus' | 'minus' | 'neutral' = running < 0 ? 'minus' : 'neutral';
       chronological.push({
         dateIso: item.dateIso,
         refCode,
@@ -700,7 +769,7 @@ function buildCurrencySection(
         accountOrCategory: accountLabel,
         amountText: formatSignedAmount(currency, item.amountMinor, sign),
         sign,
-        runningBalanceText: formatSignedAmount(currency, running, runSign),
+        runningBalanceText: formatBalanceAmount(currency, running),
         cancelled: item.cancelled,
       });
     });
@@ -736,13 +805,11 @@ function buildCurrencySection(
       const statusLabel = last.status === 'BALANCED' ? 'مطابق' : last.status === 'SHORTAGE' ? 'عجز' : 'زيادة';
       const statusTone: IndicatorTone =
         last.status === 'BALANCED' ? 'ok' : last.status === 'SHORTAGE' ? 'danger' : 'warn';
-      const diffSign: 'plus' | 'minus' | 'neutral' =
-        last.differenceMinor > 0 ? 'plus' : last.differenceMinor < 0 ? 'minus' : 'neutral';
       return {
         dateIso: c.dateIso,
         expectedText: formatDisplayIn(currency, last.expectedMinor),
         countedText: formatDisplayIn(currency, last.countedMinor),
-        differenceText: formatSignedAmount(currency, last.differenceMinor, diffSign),
+        differenceText: formatBalanceAmount(currency, last.differenceMinor),
         statusLabel,
         statusTone,
         note: last.note !== null && last.note.trim() !== '' ? last.note.trim() : '—',
