@@ -625,7 +625,11 @@ const QUESTION_WORDS: readonly string[] = [
   'وين',
 ];
 
+/** «ليه عندي» and «له عندي» open with a question word but are a statement: the money sits with him. */
+const QUESTION_LOOKALIKE_STATEMENTS: readonly string[] = ['ليه عندي', 'له عندي', 'لها عندي'];
+
 function isQuestion(normalized: string): boolean {
+  if (QUESTION_LOOKALIKE_STATEMENTS.some((phrase) => isPhraseIn(normalized, phrase))) return false;
   const first = normalized.split(' ')[0] ?? '';
   return QUESTION_WORDS.includes(first);
 }

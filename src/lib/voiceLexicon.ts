@@ -54,7 +54,20 @@ export interface LexIntent {
 const words = (...list: readonly string[]): readonly LexPhrase[] => list.map((text) => ({ text }));
 
 /** A payment on a debt: the money that settles what was owed, not a new expense. */
-const PAYMENT = words('سداد', 'سدد', 'سددت', 'سددنا', 'تسديد', 'دفعت دين', 'سددت دين', 'عليه لي');
+const PAYMENT = words(
+  'سداد',
+  'سدد',
+  'سددت',
+  'سددنا',
+  'تسديد',
+  'دفعت دين',
+  'سددت دين',
+  'عليه لي',
+  'دفعت للمورد',
+  'دفعنا للمورد',
+  'دفعت للعميل',
+  'دفعنا للعميل',
+);
 
 /** A debt he owes: the money sits on him. */
 const DEBT_OWED_BY_HIM = words(
