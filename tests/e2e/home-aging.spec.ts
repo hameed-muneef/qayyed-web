@@ -42,7 +42,7 @@ test.describe('a debt entered on the home screen ages from the day it happened',
 
     // An old receivable, typed in today: سالم owes 400.00 since a hundred days ago, due the same day.
     await page.getByTestId('quick-btn-debt').click();
-    await page.getByPlaceholder('اسم العميل أو المورد').fill('سالم');
+    await page.getByTestId('quick-debt-party').fill('سالم');
     await page.getByLabel(/المبلغ/).fill('400');
     await page.getByTestId('quick-debt-entry-date').fill(daysAgo(100));
     await page.getByLabel('تاريخ الاستحقاق (اختياري)').fill(daysAgo(100));
@@ -51,8 +51,8 @@ test.describe('a debt entered on the home screen ages from the day it happened',
     await expect(card.getByTestId('aging-bucket-d90')).toContainText('400');
 
     // A second, fresh receivable for the same person must not drag the old money into the young band.
+    // The second debt is for the same person, who is now in the list and already picked.
     await page.getByTestId('quick-btn-debt').click();
-    await page.getByPlaceholder('اسم العميل أو المورد').fill('سالم');
     await page.getByLabel(/المبلغ/).fill('1,200.50');
     await page.getByTestId('quick-debt-entry-date').fill(daysAgo(10));
     await page.getByLabel('تاريخ الاستحقاق (اختياري)').fill(daysAgo(1));

@@ -1364,6 +1364,7 @@ export default function HomeScreen() {
                 {debtCreatingParty || activeParties.length === 0 ? (
                   <input
                     placeholder={mode === 'business' ? 'اسم العميل أو المورد' : 'اسم الشخص'}
+                    data-testid="quick-debt-party"
                     value={debtNewParty}
                     autoFocus
                     onChange={(e) => setDebtNewParty(e.target.value)}
