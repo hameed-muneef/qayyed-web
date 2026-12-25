@@ -41,6 +41,12 @@ async function seed(page: Page): Promise<void> {
       put('qy.budgets.books', payload.budgets);
       put('qy.cashbook.entries', payload.cash);
       put('qy.cashbook.transfers', payload.transfers);
+      put('qy.settings.prefs', {
+        mode: 'business',
+        fontScale: 1,
+        reminder: { enabled: false, time: '08:00' },
+        pin: null,
+      });
       put('qy.settings.business', {
         name: 'بقانة البركة',
         country: 'YE',
@@ -86,8 +92,32 @@ async function seed(page: Page): Promise<void> {
           cancelled: false,
           cancelledAt: null,
         },
+        {
+          id: 'c2',
+          kind: 'INCOME',
+          category: 'مبيعات',
+          currency: 'YER',
+          amountMinor: 415025,
+          dateIso: '2026-12-25',
+          note: null,
+          party: null,
+          method: 'cash',
+          cancelled: false,
+          cancelledAt: null,
+        },
       ],
-      transfers: [],
+      transfers: [
+        {
+          id: 't1',
+          dateIso: '2026-12-25',
+          currency: 'YER',
+          amountMinor: 200000,
+          from: 'drawer',
+          to: 'bank',
+          note: null,
+          cancelled: false,
+        },
+      ],
     },
   );
 }
@@ -102,7 +132,17 @@ test('fixes: the three corrected numbers', async ({ page }) => {
   await page.waitForTimeout(600);
   await page.screenshot({ path: 'shots/fix1-debts.png', fullPage: false });
 
-  // 2. The budget line must count the cashbook's own category name.
+  // 2. A closing on a day with a transfer: the stored revision is the drawer, not the drawer plus the bank.
+  await page.goto('/#/cashbook');
+  await page.waitForTimeout(400);
+  await page.getByRole('button', { name: 'جرد وإغلاق' }).first().click();
+  await page.waitForTimeout(400);
+  const counted = page.locator('input[inputmode="decimal"], input[type="text"]').last();
+  await counted.fill('2150.25');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'shots/fix2-closing-preview.png', fullPage: false });
+
+  // 3. The budget line must count the cashbook's own category name.
   await page.goto('/#/budgets');
   await page.waitForTimeout(600);
   await page.screenshot({ path: 'shots/fix3-budget.png', fullPage: false });
