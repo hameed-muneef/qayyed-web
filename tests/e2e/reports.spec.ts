@@ -196,7 +196,7 @@ test.describe('the statement on a wide screen', () => {
 
   test('names the currency once and leaves every cell a figure', async ({ page }) => {
     await openStatement(page);
-    const sheet = page.getByTestId('report-sheet');
+    const sheet = page.getByTestId('statement-sheet');
 
     // Once, in the header: the whole name, not the abbreviation.
     await expect(sheet.locator('.qy-a4__meta')).toContainText('ريال يمني');
@@ -359,7 +359,7 @@ test.describe('the budget report', () => {
     await page.getByTestId('budget-report-open').click();
     await expect(page.getByTestId('budget-report')).toBeVisible();
 
-    const sheet = page.getByTestId('report-sheet');
+    const sheet = page.getByTestId('statement-sheet');
     await expect(sheet).toContainText('تقرير الميزانية');
     await expect(sheet).toContainText('ميزانية ديسمبر');
     expect(await headerLabels(page)).toEqual([

@@ -76,6 +76,11 @@
   width: 100%;
 }
 
+.qy-stmt-a4__table th,
+.qy-stmt-a4__table td {
+  box-sizing: border-box;
+}
+
 .qy-stmt-a4__table th:nth-child(1),
 .qy-stmt-a4__table td:nth-child(1) {
   inline-size: 15%;
