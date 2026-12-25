@@ -5,6 +5,7 @@
  * memory so the merchant can undo the swap while he is still on the screen.
  */
 
+import { isoDayOf } from '../../../lib/dates';
 import { FileUp, ShieldCheck, TriangleAlert, Undo2 } from 'lucide-react';
 import { useState, type ChangeEvent } from 'react';
 import {
@@ -164,7 +165,7 @@ export function RestoreCard({ refresh }: { readonly refresh: () => void }) {
           </div>
           <div className="qy-row">
             <span className="qy-muted">{s.fileDate}</span>
-            <span className="qy-amount">{new Date(summary.createdAt).toISOString().slice(0, 10)}</span>
+            <span className="qy-amount">{isoDayOf(summary.createdAt)}</span>
           </div>
         </div>
       )}

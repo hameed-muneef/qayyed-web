@@ -228,3 +228,29 @@ test('every stage reads at font scale 2.0 on a 360px screen', async ({ page }) =
   });
   await page.screenshot({ path: test.info().outputPath('onboarding-4-done-360-2x.png') });
 });
+
+/**
+ * A fresh install must land in the first run, not on a dashboard of zeros with no shop name and no hint that a
+ * backup can be restored. The redirect is mounted on the home route and runs before paint; a book that has a name
+ * is never sent back to it.
+ */
+test('a fresh install opens the first run instead of the dashboard', async ({ page }) => {
+  // Nothing seeded: this is what a phone holds the first time the app is opened.
+  await page.goto('/#/');
+  await expect(page).toHaveURL(/#\/onboarding/);
+  await expect(page.getByTestId('onboarding-screen').or(page.locator('h1'))).toBeVisible();
+
+  // Once the book has a name, the home route is the dashboard again and the redirect leaves it alone.
+  await page.goto('/#/onboarding');
+  await page.getByTestId('onboarding-start').click();
+  await page.getByTestId('onboarding-mode-business').click();
+  await page.getByTestId('onboarding-name').fill('بقالة النور');
+  await page.getByTestId('onboarding-country').selectOption('EG');
+  await page.getByTestId('onboarding-currency').selectOption('EGP');
+  await page.getByTestId('onboarding-submit').click();
+  await expect(page.getByTestId('onboarding-done')).toBeVisible();
+
+  await page.goto('/#/');
+  await expect(page.getByTestId('dashboard-stats-grid')).toBeVisible();
+  await expect(page).toHaveURL(/#\/$/);
+});

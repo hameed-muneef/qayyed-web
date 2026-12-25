@@ -2,6 +2,7 @@
  * Scheduled Automatic Encrypted Backup (`.qyb`) card inside the Backup screen.
  */
 
+import { isoDayOf } from '../../../lib/dates';
 import { CalendarClock, FolderOpen, Play } from 'lucide-react';
 import { useState } from 'react';
 import { recordAuditEvent } from '../../../lib/auditLog';
@@ -49,7 +50,7 @@ function formatDateAr(ms: number | null): string {
       minute: '2-digit',
     }).format(new Date(ms));
   } catch {
-    return new Date(ms).toISOString().slice(0, 10);
+    return isoDayOf(ms);
   }
 }
 

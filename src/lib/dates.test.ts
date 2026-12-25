@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, daysBetween, isIsoDate, monthPeriod, startOfWeek, todayIso, weekdayOf } from './dates';
+import {
+  addDays,
+  daysBetween,
+  isIsoDate,
+  isoDayOf,
+  localDaysBetween,
+  monthPeriod,
+  startOfLocalDay,
+  startOfWeek,
+  todayIso,
+  weekdayOf,
+} from './dates';
 
 describe('ISO dates', () => {
   it('accepts real dates and refuses the rest', () => {
@@ -33,5 +44,14 @@ describe('ISO dates', () => {
   it('reads today in the device time zone', () => {
     expect(todayIso(new Date(2026, 11, 23, 0, 5))).toBe('2026-12-23');
     expect(todayIso(new Date(2026, 11, 23, 23, 55))).toBe('2026-12-23');
+  });
+
+  it('reads a moment after midnight as the day it is, not yesterday', () => {
+    // A backup taken at 01:49 on 25 December must not be filed under the 24th.
+    const late = new Date(2026, 11, 25, 1, 49);
+    expect(isoDayOf(late.getTime())).toBe('2026-12-25');
+    expect(startOfLocalDay(late.getTime())).toBe(new Date(2026, 11, 25, 0, 0).getTime());
+    expect(localDaysBetween(new Date(2026, 11, 24, 23, 55).getTime(), late.getTime())).toBe(1);
+    expect(localDaysBetween(late.getTime(), late.getTime())).toBe(0);
   });
 });

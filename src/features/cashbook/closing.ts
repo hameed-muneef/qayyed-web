@@ -33,6 +33,7 @@ import {
 } from '../../domain/money';
 import { isFuture, isIsoDate } from '../../lib/dates';
 import type { CashItem } from '../../domain/types';
+import type { InternalTransfer } from './extras';
 import { defineStore } from '../../lib/storage';
 
 export type ClosingStatus = 'BALANCED' | 'SHORTAGE' | 'SURPLUS';
@@ -148,6 +149,9 @@ export interface DayFigures {
   /** The day's non-cash rows, net. They are in the feed and out of the drawer, so they are reported, not hidden. */
   readonly nonCashMinor: Minor;
   readonly nonCashRows: number;
+  /** Money moved into the drawer from the bank that day, and out of it to the bank. */
+  readonly transfersInMinor: Minor;
+  readonly transfersOutMinor: Minor;
 }
 
 export type CloseRefusal =
@@ -181,6 +185,7 @@ export function figuresFor(
   day: string,
   currency: string,
   methodOf: (item: CashItem) => PaymentMethod = METHOD_OF_ROW,
+  transfers: readonly InternalTransfer[] = [],
 ): DayFigures {
   let opening: Minor = 0 as Minor;
   let income: Minor = 0 as Minor;
@@ -190,6 +195,9 @@ export function figuresFor(
   let nonCash: Minor = 0 as Minor;
   let nonCashRows = 0;
   let rows = 0;
+  // Money moved between the drawer and the bank moves the drawer, so a correct count must not read as a shortage.
+  let transfersIn: Minor = 0 as Minor;
+  let transfersOut: Minor = 0 as Minor;
 
   for (const item of items) {
     if (item.cancelled) continue;
@@ -214,12 +222,28 @@ export function figuresFor(
     else expense = addAmounts(expense, item.amountMinor);
   }
 
+  for (const transfer of transfers) {
+    if (transfer.cancelled || transfer.currency !== currency) continue;
+    if (transfer.dateIso > day) continue;
+    const intoDrawer = transfer.to === 'drawer';
+    const outOfDrawer = transfer.from === 'drawer';
+    if (!intoDrawer && !outOfDrawer) continue;
+    if (transfer.dateIso < day) {
+      opening = addAmounts(opening, intoDrawer ? transfer.amountMinor : negateAmount(transfer.amountMinor));
+      continue;
+    }
+    if (intoDrawer) transfersIn = addAmounts(transfersIn, transfer.amountMinor);
+    else transfersOut = addAmounts(transfersOut, transfer.amountMinor);
+  }
+
   const expected = addAmounts(
-    addAmounts(addAmounts(opening, income), collections),
-    negateAmount(addAmounts(expense, supplierPayments)),
+    addAmounts(addAmounts(addAmounts(opening, income), collections), transfersIn),
+    negateAmount(addAmounts(addAmounts(expense, supplierPayments), transfersOut)),
   );
 
   return {
+    transfersInMinor: transfersIn,
+    transfersOutMinor: transfersOut,
     openingMinor: opening,
     incomeMinor: income,
     expenseMinor: expense,

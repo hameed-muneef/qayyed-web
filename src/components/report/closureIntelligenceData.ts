@@ -234,7 +234,7 @@ function buildCurrencySection(
 
   // Compute sales & expenses strictly from active cashItems (internal transfers NEVER included)
   const periodFlows = periodSalesAndExpenses(input.cashItems, currency, periodStartIso, closingDateIso);
-  const dayFigures = figuresFor(input.cashItems, closingDateIso, currency);
+  const dayFigures = figuresFor(input.cashItems, closingDateIso, currency, undefined, input.transfers);
 
   const salesMinor =
     input.cadence === 'daily' && revision !== null
