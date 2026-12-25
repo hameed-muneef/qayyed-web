@@ -158,7 +158,9 @@ test.describe('the statement on a wide screen', () => {
     // and the registry the merchant filled in.
     await expect(sheet.locator('.qy-a4__brand-name')).toHaveText('قيّد • Qayyed');
     await expect(sheet.locator('.qy-a4__ben')).toContainText('بقانة البركة');
-    await expect(sheet.locator('.qy-a4__ben')).toContainText('5512');
+    // The registry is one label and one value: the sheet prints the label, so the value must not carry it too.
+    await expect(sheet.locator('.qy-a4__ben')).toContainText('السجل التجاري: 5512');
+    await expect(sheet.locator('.qy-a4__ben')).not.toContainText('السجل التجاري: السجل التجاري');
 
     // Six columns, in the order the document writes them.
     expect(await headerLabels(page)).toEqual([

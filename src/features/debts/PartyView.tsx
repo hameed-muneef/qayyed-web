@@ -67,10 +67,12 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
   const identity = bookIdentity();
   // The book's own name, or nothing: a section title is not a shop, and a customer's paper must not carry one.
   const brand = identity.profile.name.trim() === '' ? null : identity.profile.name.trim();
+  // The registry number alone: the sheet prints its own label beside it, and a label written here as well would
+  // come out twice («السجل التجاري: السجل التجاري: 5512»).
   const registry =
-    identity.profile.registry === undefined || identity.profile.registry === ''
+    identity.profile.registry === undefined || identity.profile.registry.trim() === ''
       ? null
-      : S.registryPrefix + ' ' + identity.profile.registry;
+      : identity.profile.registry.trim();
 
   const party = parties.find((candidate) => candidate.id === partyId);
   const balances = useMemo(() => partyBalances(entries, partyId), [entries, partyId]);
