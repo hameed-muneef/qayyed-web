@@ -147,7 +147,7 @@
 
   .qy-stmt-a4__table th:nth-child(2),
   .qy-stmt-a4__table td:nth-child(2) {
-    inline-size: 17%;
+    inline-size: 15%;
   }
 
   .qy-stmt-a4__table th:nth-child(3),
@@ -167,7 +167,7 @@
 
   .qy-stmt-a4__table th:nth-child(6),
   .qy-stmt-a4__table td:nth-child(6) {
-    inline-size: 17%;
+    inline-size: 23%;
   }
 
   .qy-stmt-a4__table td:nth-child(n + 3) .qy-uexp__num,
@@ -214,11 +214,13 @@
     gap: 3px;
   }
 
-  /* The closing row's state has its own column, narrow as the rest: the pill gives up its padding rather than
-     being cut off, and the word wraps inside the cell. */
+  /* The closing row's state is one phrase and stays whole: the column is wide enough for it and the pill gives
+     up its padding before its words break. */
   .qy-stmt-a4 tfoot .qy-a4__status-chip {
     padding: 0;
     background: none;
+    font-size: 0.5rem;
+    white-space: nowrap;
   }
 
   /* The app's bar is fixed to the bottom: the sheet keeps room under it, so no row sits behind it. */

@@ -479,6 +479,20 @@ test.describe('the month view on a phone', () => {
     await expect(sheet.locator('tfoot td').nth(1)).toHaveText('0');
   });
 
+  test('keeps the closing row’s state whole at 360', async ({ page }) => {
+    await openMonth(page, 360);
+    const chip = page.getByTestId('statement-sheet').locator('tfoot .qy-a4__status-chip');
+    await expect(chip).toBeVisible();
+    const box = await chip.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const stated = Number.parseFloat(style.lineHeight);
+      const lineHeight = Number.isFinite(stated) ? stated : Number.parseFloat(style.fontSize) * 1.2;
+      return { height: element.getBoundingClientRect().height, lineHeight };
+    });
+    // One line: a state read in three pieces («مستحق» / «في» / «الدفع») is not a state.
+    expect(box.height).toBeLessThanOrEqual(box.lineHeight * 1.6);
+  });
+
   test('keeps every figure on one line at 360', async ({ page }) => {
     await openMonth(page, 360);
     const sheet = page.getByTestId('statement-sheet');
