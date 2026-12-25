@@ -15,30 +15,6 @@ const PARTY = {
   createdAt: 1,
 };
 
-const entry = (
-  id: string,
-  amountMinor: number,
-  entryDate: string,
-  dueDate: string | null,
-  createdAt: number,
-): Record<string, unknown> => ({
-  id,
-  reference: 'D-' + id.padStart(6, '0'),
-  type: 'DEBT',
-  partyId: PARTY.id,
-  side: 'RECEIVABLE',
-  currency: 'YER',
-  amountMinor,
-  entryDate,
-  dueDate,
-  description: null,
-  createdAt,
-  reversesEntryId: null,
-  correctionOfId: null,
-  actor: 'merchant',
-  purpose: '',
-});
-
 /** A day as the app writes it: YYYY-MM-DD, counted back from today so the journey never depends on the clock. */
 function daysAgo(days: number): string {
   const d = new Date();
