@@ -136,6 +136,9 @@
   /* Six columns on a phone: smaller type, tighter padding, headings that wrap instead of being clipped. */
   .qy-stmt-a4__table {
     font-size: 0.54rem;
+    /* The columns are told their widths and keep them: without this the browser grows the table to fit the
+       widest cell, and the sheet scrolls sideways by the few pixels a phone does not have. */
+    table-layout: fixed;
   }
 
   /* A figure is one number and never breaks inside itself: the money columns take the width the description
@@ -167,7 +170,7 @@
 
   .qy-stmt-a4__table th:nth-child(6),
   .qy-stmt-a4__table td:nth-child(6) {
-    inline-size: 23%;
+    inline-size: 21%;
   }
 
   .qy-stmt-a4__table td:nth-child(n + 3) .qy-uexp__num,
