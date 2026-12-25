@@ -629,7 +629,8 @@ const QUESTION_WORDS: readonly string[] = [
 const QUESTION_LOOKALIKE_STATEMENTS: readonly string[] = ['ليه عندي', 'له عندي', 'لها عندي'];
 
 function isQuestion(normalized: string): boolean {
-  if (QUESTION_LOOKALIKE_STATEMENTS.some((phrase) => isPhraseIn(normalized, phrase))) return false;
+  // «له عندي 2000» states a debt, but «كم له عندي» asks about one: only the opening decides.
+  if (QUESTION_LOOKALIKE_STATEMENTS.some((phrase) => normalized.startsWith(phrase + ' '))) return false;
   const first = normalized.split(' ')[0] ?? '';
   return QUESTION_WORDS.includes(first);
 }

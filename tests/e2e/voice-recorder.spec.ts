@@ -33,6 +33,9 @@ async function seedBook(page: import('@playwright/test').Page): Promise<void> {
   });
 }
 
+// The recorder stops itself after eight seconds, so the journey needs more room than the default thirty.
+test.setTimeout(90_000);
+
 test('a saved key makes the button ask for the microphone, record, and fill the form from the transcript', async ({
   page,
 }) => {
