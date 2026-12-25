@@ -38,4 +38,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The voice button: the phone's own recognizer records here, and the WebView asks for the same microphone
+         when a Groq key is saved. Capacitor grants the page's audio capture once this permission is held. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 </manifest>
