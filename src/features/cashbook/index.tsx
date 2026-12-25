@@ -380,6 +380,27 @@ export default function CashbookScreen() {
 
   const submitInternalTransfer = (): void => {
     const to: TransferChannel = trFrom === 'drawer' ? 'bank' : 'drawer';
+
+    // A pocket cannot pay out money it does not hold: the transfer used to go through and leave the drawer below
+    // zero, which then printed as a positive figure. It is refused here, naming what is actually available.
+    const requested = parseAmount(trAmount, exponentOf(entryCurrency));
+    const pockets = liquidityFor(items, entryCurrency, transfers, exchanges);
+    const available = trFrom === 'drawer' ? pockets.drawerMinor : pockets.nonCashMinor;
+    if (requested !== null && requested > available) {
+      setTrNotice({
+        text:
+          'المبلغ أكبر من المتاح في ' +
+          (trFrom === 'drawer' ? 'الدرج' : 'البنك') +
+          ': ' +
+          formatDisplayIn(entryCurrency, available) +
+          ' ' +
+          fullCurrencyName(entryCurrency) +
+          '.',
+        tone: 'error',
+      });
+      return;
+    }
+
     const outcome = recordInternalTransfer({
       dateIso: today,
       currency: entryCurrency,
@@ -618,6 +639,7 @@ export default function CashbookScreen() {
                   <bdi className="qy-cash__amount-text" dir="ltr">
                     {formatDisplayIn(viewCurrency, heroSummary.liquidity.drawerMinor)}
                   </bdi>
+                  <BalanceWord amount={heroSummary.liquidity.drawerMinor} testId="cashbook-drawer-word" />
                 </span>
                 <span className="qy-cash__hero-cell-cur">{viewCurName}</span>
               </div>
@@ -633,6 +655,7 @@ export default function CashbookScreen() {
                   <bdi className="qy-cash__amount-text" dir="ltr">
                     {formatDisplayIn(viewCurrency, heroSummary.liquidity.nonCashMinor)}
                   </bdi>
+                  <BalanceWord amount={heroSummary.liquidity.nonCashMinor} testId="cashbook-bank-word" />
                 </span>
                 <span className="qy-cash__hero-cell-cur">{viewCurName}</span>
               </div>
@@ -1384,6 +1407,7 @@ export default function CashbookScreen() {
                 defaultCurrency={viewCurrency}
                 currencies={bookCurrencies}
                 items={items}
+                transfers={transfers}
                 closings={closings}
                 closeDay={closeDay}
                 reviseDay={reviseDay}

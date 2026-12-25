@@ -1161,3 +1161,61 @@ test('a negative net is marked in the export, not signed and not silent', async 
   // And no sign crept back in with it.
   expect(text).not.toMatch(/[+\u2212]/);
 });
+
+/**
+ * A transfer between the drawer and the bank moves the drawer, so the closing panel's expected figure must count it.
+ * It used to ignore them: 5,000 of cash income and a 2,000 cash→bank transfer read as an expected 5,000, so a
+ * correct count of 3,000 was saved as a shortage of 2,000 and fed the closing PDF.
+ */
+test('a transfer moves the expected figure, so a correct count is not a shortage', async ({ page }) => {
+  await page.goto('/#/cashbook');
+
+  await page.getByTestId('cashbook-open-income').click();
+  await page.getByLabel('المبلغ').fill('5000');
+  await page.getByPlaceholder('اختر أو اكتب التصنيف...').fill('مبيعات');
+  await page.getByRole('button', { name: 'حفظ الدخل' }).click();
+
+  // 2,000 out of the drawer into the bank, from the movements sheet's own transfer tab.
+  await page.getByRole('tab', { name: /تحويل داخلي/ }).click();
+  await expect(page.getByTestId('cashbook-internal-transfer')).toBeVisible();
+  await page.getByTestId('transfer-amount').fill('2000');
+  await page.getByTestId('transfer-submit').click();
+  await expect(page.getByTestId('cashbook-internal-transfer')).toContainText('2,000');
+
+  await page.getByRole('dialog', { name: 'الحركات المالية' }).getByRole('button', { name: 'إغلاق' }).click();
+
+  // The drawer should now hold 3,000, and a count of 3,000 is balanced, not short.
+  await page.getByTestId('cashbook-tool-closing').click();
+  await expect(page.getByTestId('cashbook-closing-expected')).toContainText('3,000');
+  await page.getByTestId('cashbook-closing-counted').fill('3000');
+  await page.getByTestId('cashbook-closing-save').click();
+  await expect(page.getByTestId('cashbook-closing-difference')).toContainText('0');
+});
+
+/**
+ * A pocket cannot pay out money it does not hold. From 100 in the drawer, a 2,000 cash→bank transfer used to be
+ * accepted, and the summary then read a positive 1,900 cash beside a 2,000 bank, which does not reconcile. It is
+ * refused now, and the message names what is actually available.
+ */
+test('a transfer larger than the pocket is refused, and names what is available', async ({ page }) => {
+  await page.goto('/#/cashbook');
+
+  await page.getByTestId('cashbook-open-income').click();
+  await page.getByLabel('المبلغ').fill('100');
+  await page.getByPlaceholder('اختر أو اكتب التصنيف...').fill('مبيعات');
+  await page.getByRole('button', { name: 'حفظ الدخل' }).click();
+
+  await page.getByRole('tab', { name: /تحويل داخلي/ }).click();
+  await expect(page.getByTestId('cashbook-internal-transfer')).toBeVisible();
+  await page.getByTestId('transfer-amount').fill('2000');
+  await page.getByTestId('transfer-submit').click();
+
+  // Refused, with the figure he actually has in the drawer.
+  const notice = page.getByTestId('cashbook-internal-transfer').getByRole('status');
+  await expect(notice).toContainText('المبلغ أكبر من المتاح في الدرج');
+  await expect(notice).toContainText('100');
+
+  // And nothing moved: the drawer is still 100, the bank is still nothing.
+  await page.getByRole('dialog', { name: 'الحركات المالية' }).getByRole('button', { name: 'إغلاق' }).click();
+  await expect(page.getByTestId('cashbook-balance-YER')).toHaveText('100');
+});
