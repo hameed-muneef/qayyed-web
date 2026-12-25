@@ -65,7 +65,8 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
   // The book's own name and registry, printed at the top of the sheet. Read once per render: the identity is
   // written on another screen, and this one is rebuilt from the book whenever an entry changes.
   const identity = bookIdentity();
-  const brand = identity.profile.name === '' ? S.title : identity.profile.name;
+  // The book's own name, or nothing: a section title is not a shop, and a customer's paper must not carry one.
+  const brand = identity.profile.name.trim() === '' ? null : identity.profile.name.trim();
   const registry =
     identity.profile.registry === undefined || identity.profile.registry === ''
       ? null
@@ -153,7 +154,7 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       }
       return {
         currency,
-        label: S.summaryBalance + ' · ' + currencyName(currency),
+        label: S.stmt.closing,
         debt: money(currency, debt),
         paid: money(currency, paid),
         balance: money(currency, closingFor(currency)),
@@ -214,7 +215,7 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       referenceLabel: S.stmt.referenceLabel,
       qrCaption: '',
       customerLabel: S.stmt.customerLabel,
-      shopName: brand,
+      shopName: brand ?? '',
       registry,
       partyName: party.name,
       partyPhone: party.phone,
@@ -293,7 +294,11 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
               ? undefined
               : entries.find((candidate) => candidate.id === entry.reversesEntryId);
           const kind =
-            entry.type === 'DEBT' ? S.typeDebt : entry.type === 'PAYMENT' ? S.typePayment : S.typeReversal;
+            entry.type === 'DEBT'
+              ? S.stmt.rowDebt
+              : entry.type === 'PAYMENT'
+                ? S.stmt.rowPayment
+                : S.stmt.stateReversal;
           const description =
             entry.type === 'REVERSAL'
               ? S.stmt.reversalOf + ' ' + (original?.reference ?? '') + (note === '' ? '' : ' — ' + note)
@@ -302,7 +307,13 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
           const debtCell = entry.type === 'DEBT' ? money(entry.currency, entry.amountMinor) : '—';
           const paidCell = entry.type === 'PAYMENT' ? money(entry.currency, entry.amountMinor) : '—';
           const state =
-            entry.type === 'REVERSAL' ? S.stmt.rowReversal : row.reversed ? S.rowCancelled : S.rowActive;
+            entry.type === 'REVERSAL'
+              ? S.stmt.stateReversal
+              : row.reversed
+                ? S.stmt.stateCancelled
+                : entry.type === 'DEBT'
+                  ? S.stmt.stateOpen
+                  : S.stmt.statePaid;
           return [
             formatDay(entry.entryDate),
             description,
@@ -325,7 +336,7 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       totals,
       pageLabel: S.stmt.page,
       pageOf: S.stmt.pageOf,
-      activeWord: S.rowActive,
+      activeWord: S.stmt.stateOpen,
       cancelledWord: S.rowCancelled,
       reversalWord: S.stmt.rowReversal,
       footerLine: S.footerLine,

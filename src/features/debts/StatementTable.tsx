@@ -31,8 +31,8 @@ interface Props {
   /** The period the sheet covers: the reader's choice on screen is the one the export prints. */
   readonly period: StatementPeriod;
   readonly onPeriod: (period: StatementPeriod) => void;
-  /** The book's own name and registry, printed at the top of the sheet. */
-  readonly brand: string;
+  /** The book's own name and registry, printed at the top of the sheet; a nameless book prints neither. */
+  readonly brand: string | null;
   readonly brandLine: string | null;
   /** Opening one row's entry: the statement is where a merchant finds the row to cancel. */
   readonly onOpenEntry: (entryId: string) => void;
@@ -41,10 +41,10 @@ interface Props {
 /** What a row is, in the words the rest of the screen uses. A reversal names the entry it cancelled. */
 function rowLabel(row: StatementRow, all: readonly LedgerEntry[]): string {
   const entry = row.entry;
-  if (entry.type === 'DEBT') return S.typeDebt;
-  if (entry.type === 'PAYMENT') return S.typePayment;
+  if (entry.type === 'DEBT') return S.stmt.rowDebt;
+  if (entry.type === 'PAYMENT') return S.stmt.rowPayment;
   const target = all.find((candidate) => candidate.id === entry.reversesEntryId);
-  const word = target === undefined ? '' : target.type === 'DEBT' ? S.typeDebt : S.typePayment;
+  const word = target === undefined ? '' : target.type === 'DEBT' ? S.stmt.rowDebt : S.stmt.rowPayment;
   return word === ''
     ? S.typeReversal
     : S.typeReversal + ' ' + word + ' ' + formatDay(target?.entryDate ?? '');
@@ -186,7 +186,13 @@ export function StatementTable({ party, entries, period, onPeriod, brand, brandL
         isDebt ? money(entry.amountMinor) : '—',
         isPayment ? money(entry.amountMinor) : '—',
         money(row.balance),
-        entry.type === 'REVERSAL' ? S.stmt.rowReversal : row.reversed ? S.rowCancelled : S.rowActive,
+        entry.type === 'REVERSAL'
+          ? S.stmt.stateReversal
+          : row.reversed
+            ? S.stmt.stateCancelled
+            : isDebt
+              ? S.stmt.stateOpen
+              : S.stmt.statePaid,
       ],
       tone: row.reversed ? 'due' : entry.type === 'REVERSAL' ? 'warn' : undefined,
       // A cancellation is drawn through what went away: the description and the two money columns. The running
@@ -276,7 +282,6 @@ export function StatementTable({ party, entries, period, onPeriod, brand, brandL
             S.stmt.colNet,
             S.stmt.colBalanceWord,
           ]}
-          columnUnits={[null, null, unit, unit, unit, null]}
           rows={[openingRow, ...reportRows]}
           onOpenRow={(index) => {
             const row = rows[index - 1];
