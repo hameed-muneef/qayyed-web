@@ -499,4 +499,3 @@ test.describe('the month view on a phone', () => {
     expect(sideways).toBeLessThanOrEqual(1);
   });
 });
-});
