@@ -328,6 +328,9 @@ export default function HomeScreen() {
   const [debtNewParty, setDebtNewParty] = useState<string>('');
   const [debtCreatingParty, setDebtCreatingParty] = useState(false);
   const [debtAmount, setDebtAmount] = useState('');
+  // The day the debt was born, not the day it was typed: a merchant entering an old receivable needs the card to
+  // age it from September, and the entry date is what the aging reads.
+  const [debtEntryDate, setDebtEntryDate] = useState('');
   const [debtDueDate, setDebtDueDate] = useState('');
   const [debtDesc, setDebtDesc] = useState('');
   const [debtError, setDebtError] = useState<string | null>(null);
@@ -362,6 +365,7 @@ export default function HomeScreen() {
     setDebtCreatingParty(activeParties.length === 0);
     setDebtNewParty('');
     setDebtAmount('');
+    setDebtEntryDate(today);
     setDebtDueDate('');
     setDebtDesc('');
     setDebtError(null);
@@ -456,7 +460,7 @@ export default function HomeScreen() {
       side: debtSide,
       currency: debtCurrency,
       amountText: debtAmount,
-      entryDate: today,
+      entryDate: debtEntryDate === '' ? today : debtEntryDate,
       dueDate: debtDueDate,
       description: debtDesc,
     });
@@ -1444,6 +1448,15 @@ export default function HomeScreen() {
               ) : null}
 
               <div className="qy-cash__grid">
+                <label className="qy-cash__field">
+                  <span>تاريخ الدين</span>
+                  <input
+                    type="date"
+                    value={debtEntryDate}
+                    data-testid="quick-debt-entry-date"
+                    onChange={(e) => setDebtEntryDate(e.target.value)}
+                  />
+                </label>
                 <label className="qy-cash__field">
                   <span>تاريخ الاستحقاق (اختياري)</span>
                   <input type="date" value={debtDueDate} onChange={(e) => setDebtDueDate(e.target.value)} />

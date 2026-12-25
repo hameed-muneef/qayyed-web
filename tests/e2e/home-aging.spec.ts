@@ -39,45 +39,61 @@ const entry = (
   purpose: '',
 });
 
-test.describe('the aging card with two receivables for one person', () => {
+/** A day as the app writes it: YYYY-MM-DD, counted back from today so the journey never depends on the clock. */
+function daysAgo(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() - days);
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+}
+
+test.describe('a debt entered on the home screen ages from the day it happened', () => {
   test.use({ viewport: { width: 360, height: 800 } });
 
-  test('keeps the oldest money in +90', async ({ page }) => {
+  test('the oldest receivable stays in +90 when a second one is added', async ({ page }) => {
     // The first run leaves a book name, which is what the app reads as "this install is set up".
     await page.goto('/#/onboarding');
-    await page.evaluate(
-      (payload) => {
-        const put = (key: string, data: unknown): void =>
-          localStorage.setItem(key, JSON.stringify({ v: 1, data }));
-        put('qy.settings.business', payload.book);
-        put('qy.debts.parties', payload.parties);
-        put('qy.debts.entries', payload.entries);
-        put('qy.debts.allocations', []);
-        put('qy.debts.counters', { entry: 2 });
-      },
-      {
-        book: {
-          name: 'بقانة البركة',
-          country: 'YE',
-          createdAt: 1,
-          defaultCurrency: 'YER',
-          fxBase: '',
-          registry: '5512',
-        },
-        parties: [PARTY],
-        entries: [
-          entry('1', 40_000, '2026-09-15', '2026-09-15', 10),
-          entry('2', 120_050, '2026-11-15', '2026-12-15', 20),
-        ],
-      },
-    );
+    await page.evaluate(() => {
+      const put = (key: string, data: unknown): void =>
+        localStorage.setItem(key, JSON.stringify({ v: 1, data }));
+      put('qy.settings.business', {
+        name: 'بقانة البركة',
+        country: 'YE',
+        createdAt: 1,
+        defaultCurrency: 'YER',
+        fxBase: '',
+        registry: '5512',
+      });
+      put('qy.debts.parties', []);
+      put('qy.debts.entries', []);
+      put('qy.debts.allocations', []);
+      put('qy.debts.counters', { entry: 0 });
+    });
 
     await page.goto('/#/');
     const card = page.getByTestId('dashboard-aging');
     await expect(card).toBeVisible();
 
+    // An old receivable, typed in today: سالم owes 400.00 since a hundred days ago, due the same day.
+    await page.getByTestId('quick-btn-debt').click();
+    await page.getByPlaceholder('اسم العميل أو المورد').fill('سالم');
+    await page.getByLabel(/المبلغ/).fill('400');
+    await page.getByTestId('quick-debt-entry-date').fill(daysAgo(100));
+    await page.getByLabel('تاريخ الاستحقاق (اختياري)').fill(daysAgo(100));
+    await page.getByRole('button', { name: 'حفظ الدين' }).click();
+
+    await expect(card.getByTestId('aging-bucket-d90')).toContainText('400');
+
+    // A second, fresh receivable for the same person must not drag the old money into the young band.
+    await page.getByTestId('quick-btn-debt').click();
+    await page.getByPlaceholder('اسم العميل أو المورد').fill('سالم');
+    await page.getByLabel(/المبلغ/).fill('1,200.50');
+    await page.getByTestId('quick-debt-entry-date').fill(daysAgo(10));
+    await page.getByLabel('تاريخ الاستحقاق (اختياري)').fill(daysAgo(1));
+    await page.getByRole('button', { name: 'حفظ الدين' }).click();
+
     await expect(card.getByTestId('aging-bucket-d90')).toContainText('400');
     await expect(card.getByTestId('aging-bucket-d0')).toContainText('1,200.50');
-    await expect(card.getByTestId('aging-bucket-d90')).not.toContainText('1,600.50');
+    await expect(card.getByTestId('aging-bucket-d0')).not.toContainText('1,600.50');
   });
 });
