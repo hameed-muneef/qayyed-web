@@ -106,6 +106,13 @@ export interface CashEntryModalProps {
   readonly initialCategory?: string;
   readonly initialAmountText?: string;
   readonly initialMethod?: CashMethod;
+  /** A name and a note the sheet opens with, for a sentence that was spoken rather than typed. */
+  readonly initialParty?: string;
+  readonly initialNote?: string;
+  /** True when the spoken sentence decided no kind: the sheet asks «النوع؟» instead of guessing one. */
+  readonly askKind?: boolean;
+  /** Chosen «دين» from that prompt: the debt sheet takes over with what the sentence already gave. */
+  readonly onPickKindDebt?: () => void;
   readonly budgetCategories?: readonly string[];
   readonly mode: Mode;
   readonly today: string;
@@ -124,6 +131,10 @@ export function CashEntryModal({
   initialCategory = '',
   initialAmountText = '',
   initialMethod = 'cash',
+  initialParty = '',
+  initialNote = '',
+  askKind = false,
+  onPickKindDebt,
   budgetCategories,
   mode,
   today,
@@ -139,10 +150,11 @@ export function CashEntryModal({
     amountText: initialAmountText,
     category: initialCategory,
     method: initialMethod,
-    party: '',
-    note: '',
+    party: initialParty,
+    note: initialNote,
     dateIso: today,
   }));
+  const [askingKind, setAskingKind] = useState<boolean>(askKind);
   const [receiptDraft, setReceiptDraft] = useState<string | null>(null);
   const [ocrBusy, setOcrBusy] = useState(false);
   const [ocrNotice, setOcrNotice] = useState<string | null>(null);
@@ -174,11 +186,12 @@ export function CashEntryModal({
       kind: initialKind,
       amountText: initialAmountText,
       category: initialCategory,
+      party: initialParty,
+      note: initialNote,
       method: initialMethod,
-      party: '',
-      note: '',
       dateIso: today,
     });
+    setAskingKind(askKind);
     setReceiptDraft(null);
     setOcrBusy(false);
     setOcrNotice(null);
@@ -188,7 +201,16 @@ export function CashEntryModal({
     setSplitLegs([]);
     setSavedReceipt(null);
     setReceiptModalOpen(false);
-  }, [open, initialKind, initialCategory, initialAmountText, initialMethod, today]);
+  }, [
+    open,
+    initialKind,
+    initialCategory,
+    initialAmountText,
+    initialMethod,
+    initialParty,
+    initialNote,
+    today,
+  ]);
 
   const presetChips = useMemo(() => {
     const merged: string[] = [];
@@ -242,6 +264,22 @@ export function CashEntryModal({
       note: parsed.note,
     }));
     setError(null);
+  };
+
+  /** A kind picked by button or by a single spoken word. Only the kind moves; the fields stay as the parse left them. */
+  const pickKind = (kind: CashKind): void => {
+    setForm((current) => ({ ...current, kind }));
+    setAskingKind(false);
+  };
+
+  const applyKindByVoice = (parsed: ParsedVoiceEntry): void => {
+    if (parsed.kind === 'INCOME' || parsed.kind === 'EXPENSE') {
+      pickKind(parsed.kind);
+      return;
+    }
+    if (parsed.kind === 'DEBT' || parsed.kind === 'PAYMENT') {
+      onPickKindDebt?.();
+    }
   };
 
   const applyQuickPreset = (preset: Omit<QuickPreset, 'id'>): void => {
@@ -506,6 +544,40 @@ export function CashEntryModal({
               </button>
             </div>
           </div>
+
+          {askingKind ? (
+            <div className="qy-cash__kind-prompt" data-testid="voice-kind-prompt">
+              <span className="qy-cash__kind-question">النوع؟</span>
+              <div className="qy-cash__kind-prompt-row">
+                <button
+                  type="button"
+                  className="qy-btn qy-btn--tonal qy-btn--sm"
+                  data-testid="voice-kind-expense"
+                  onClick={() => pickKind('EXPENSE')}
+                >
+                  مصروف
+                </button>
+                <button
+                  type="button"
+                  className="qy-btn qy-btn--tonal qy-btn--sm"
+                  data-testid="voice-kind-income"
+                  onClick={() => pickKind('INCOME')}
+                >
+                  دخل
+                </button>
+                <button
+                  type="button"
+                  className="qy-btn qy-btn--tonal qy-btn--sm"
+                  data-testid="voice-kind-debt"
+                  onClick={() => onPickKindDebt?.()}
+                >
+                  دين
+                </button>
+                {/* It listens only when pressed: no open microphone while the question is on screen. */}
+                <VoiceEntryButton onParsed={applyKindByVoice} compact />
+              </div>
+            </div>
+          ) : null}
 
           {savedReceipt !== null ? (
             <div

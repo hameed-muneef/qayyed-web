@@ -1494,3 +1494,28 @@ body:has(.qy-cash) .qy-nav {
 .qy-cash__invite .qy-btn {
   align-self: flex-start;
 }
+
+/* «النوع؟»: the one question a spoken sentence can leave open, asked with the sheet's own buttons. */
+.qy-cash__kind-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  border: 1px solid #ddd6fe;
+  background: #faf5ff;
+}
+
+.qy-cash__kind-question {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #6d28d9;
+}
+
+.qy-cash__kind-prompt-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
