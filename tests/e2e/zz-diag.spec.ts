@@ -134,8 +134,9 @@ test('diagnostic: what makes the statement wrap scroll at 360', async ({ page })
     const out: string[] = ['wrap client=' + wrap.clientWidth + ' scroll=' + wrap.scrollWidth];
     wrap.querySelectorAll('*').forEach((el) => {
       const rect = el.getBoundingClientRect();
-      const over = Math.round(rect.right - wrapRect.right);
+      const over = Math.max(Math.round(rect.right - wrapRect.right), Math.round(wrapRect.left - rect.left));
       if (over > 0) {
+        const cs = getComputedStyle(el as HTMLElement);
         const node = el as HTMLElement;
         out.push(
           'OVER ' +
