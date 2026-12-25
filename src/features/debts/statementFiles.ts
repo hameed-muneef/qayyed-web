@@ -239,7 +239,9 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
   sheet.block(
     '',
     notes.map((line) => ({ label: line.label, value: bare(line.value) })),
-    GUIDES,
+    // The figures sit near their names: on a page this wide, the table's own money column would leave them
+    // stranded at the far edge with a hand's width of white between the two.
+    { label: 1, value: 2 },
   );
   return sheet.finish();
 }

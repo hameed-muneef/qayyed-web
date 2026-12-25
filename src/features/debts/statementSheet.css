@@ -54,9 +54,17 @@
   text-decoration: underline;
 }
 
+.qy-stmt-a4__info {
+  table-layout: fixed;
+}
+
 .qy-stmt-a4__info td:first-child {
   color: #64748b;
   font-weight: 700;
+}
+
+.qy-stmt-a4__info td:first-child {
+  inline-size: 66%;
 }
 
 .qy-stmt-a4__info td:last-child {
