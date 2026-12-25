@@ -6,7 +6,6 @@ import {
   isNativeVoicePlatform,
   isSystemSpeechSupported,
   loadGroqApiKey,
-  parseArabicVoiceEntry,
   startNativeSpeechRecognition,
   startSystemSpeechRecognition,
   stopNativeSpeechRecognition,
@@ -16,6 +15,7 @@ import {
   type ParsedVoiceEntry,
   type SystemSpeechHandle,
 } from '../lib/voiceEntry';
+import { understandVoiceEntry } from '../lib/voiceUnderstand';
 
 export type VoicePhase =
   'idle' | 'recording-groq' | 'transcribing-groq' | 'listening-system' | 'done' | 'fallback';
@@ -74,7 +74,7 @@ export function useVoiceCapture(onParsed: (parsed: ParsedVoiceEntry) => void): V
     const result = await startNativeSpeechRecognition();
     nativeListeningRef.current = false;
     if (result.ok && result.text !== undefined) {
-      const parsed = parseArabicVoiceEntry(result.text);
+      const parsed = await understandVoiceEntry(result.text);
       setTranscript(result.text);
       setMessage('تم تعبئة الحقول تلقائياً — راجعها ثم احفظ.');
       setPhase('done');
@@ -99,7 +99,7 @@ export function useVoiceCapture(onParsed: (parsed: ParsedVoiceEntry) => void): V
     speechHandleRef.current = null;
 
     if (result.ok) {
-      const parsed = parseArabicVoiceEntry(result.text);
+      const parsed = await understandVoiceEntry(result.text);
       setEngineLabel(result.engine === 'system-offline' ? 'أوفلاين' : 'النظام أونلاين');
       setTranscript(result.text);
       setMessage('تم تعبئة الحقول تلقائياً — راجعها ثم احفظ.');
@@ -190,9 +190,9 @@ export function useVoiceCapture(onParsed: (parsed: ParsedVoiceEntry) => void): V
             setEngineLabel('Groq');
             setMessage('جارٍ تحويل الصوت عبر Groq…');
 
-            void transcribeWithGroq(blob, apiKey).then((text) => {
+            void transcribeWithGroq(blob, apiKey).then(async (text) => {
               if (text !== null) {
-                const parsed = parseArabicVoiceEntry(text);
+                const parsed = await understandVoiceEntry(text);
                 setTranscript(text);
                 setMessage('تم تعبئة الحقول تلقائياً — راجعها ثم احفظ.');
                 setPhase('done');

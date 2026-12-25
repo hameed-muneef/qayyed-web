@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { VOICE_CORPUS, type CorpusCase, type CorpusDialect } from './voiceCorpus';
 import { parseArabicVoiceEntry } from './voiceEntry';
+import { needsVoiceAssist } from './voiceUnderstand';
 
 interface Failure {
   readonly sentence: string;
@@ -71,5 +72,34 @@ describe('the parser against the corpus', () => {
 
     expect(total).toBeGreaterThanOrEqual(200);
     expect(right).toBeGreaterThan(0);
+  });
+
+  /**
+   * The number that says what the key buys: a sentence the dictionary leaves undecided or incomplete is the only one
+   * worth spending a request on, and the free quota is a hundred a day.
+   */
+  it('counts the sentences the dictionary leaves undecided, per dialect', () => {
+    const byDialect = new Map<CorpusDialect, { undecided: number; total: number }>();
+    let undecided = 0;
+    for (const c of VOICE_CORPUS) {
+      const tally = byDialect.get(c.dialect) ?? { undecided: 0, total: 0 };
+      tally.total += 1;
+      if (needsVoiceAssist(parseArabicVoiceEntry(c.text))) {
+        undecided += 1;
+        tally.undecided += 1;
+      }
+      byDialect.set(c.dialect, tally);
+    }
+
+    const lines: string[] = [
+      `CORPUS MODEL ${String(undecided)}/${String(VOICE_CORPUS.length)} need a model call`,
+    ];
+    for (const [dialect, tally] of byDialect) {
+      lines.push(`CORPUS MODEL ${dialect} ${String(tally.undecided)}/${String(tally.total)}`);
+    }
+    console.log(lines.join('\n'));
+
+    // The dictionary is the first engine, so most sentences must never reach the model.
+    expect(undecided).toBeLessThan(VOICE_CORPUS.length / 2);
   });
 });

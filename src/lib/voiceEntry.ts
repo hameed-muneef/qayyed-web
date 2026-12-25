@@ -275,9 +275,9 @@ function getSystemSpeechConstructor(): SpeechCtor | null {
 export type VoiceEngineChoice = 'groq' | 'native' | 'browser' | 'none';
 
 /**
- * Which engine the button reaches for. A saved Groq key wins everywhere, as it always did; inside the Android
- * app the phone's own recognizer comes next, because the WebView has no Web Speech API; the browser's recognizer
- * is last, and with none of them the button says where to go instead of failing silently.
+ * Which engine hears the words. The phone's own recognizer comes first everywhere it exists - it is free and has no
+ * daily limit - and the browser's recognizer next; a saved Groq key is the last resort for a device with neither,
+ * because sending audio to it would spend a quota of a hundred requests a day on work the phone does for nothing.
  */
 export function chooseVoiceEngine(input: {
   readonly hasKey: boolean;
@@ -286,9 +286,9 @@ export function chooseVoiceEngine(input: {
   readonly native: boolean;
   readonly browserSupported: boolean;
 }): VoiceEngineChoice {
-  if (input.hasKey && !input.preferOffline && input.online) return 'groq';
   if (input.native) return 'native';
   if (input.browserSupported) return 'browser';
+  if (input.hasKey && !input.preferOffline && input.online) return 'groq';
   return 'none';
 }
 
@@ -633,6 +633,11 @@ const QUESTION_WORDS: readonly string[] = [
 
 /** «ليه عندي» and «له عندي» open with a question word but are a statement: the money sits with him. */
 const QUESTION_LOOKALIKE_STATEMENTS: readonly string[] = ['ليه عندي', 'له عندي', 'لها عندي'];
+
+/** True when the sentence is something he would ask the app rather than a movement to record. */
+export function isVoiceQuestion(rawText: string): boolean {
+  return isQuestion(normalizeSpeech(rawText.trim().replace(/\s+/g, ' ')));
+}
 
 function isQuestion(normalized: string): boolean {
   // «له عندي 2000» states a debt, but «كم له عندي» asks about one: only the opening decides.

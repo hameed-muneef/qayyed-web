@@ -83,7 +83,7 @@ export function VoiceSettingsSection() {
       testId="settings-voice"
     >
       <div className="qy-row">
-        <span className="qy-muted">محرّك التعرّف الصوتي</span>
+        <span className="qy-muted">مفتاح Groq للفهم</span>
         <span
           className="qy-inline"
           style={{
@@ -95,7 +95,7 @@ export function VoiceSettingsSection() {
           data-testid="voice-key-state"
         >
           <KeyRound size={13} aria-hidden="true" />
-          <span>{savedFlag ? 'Groq مفعّل (مشفّر محلياً)' : 'نظام الجهاز (افتراضي)'}</span>
+          <span>{savedFlag ? 'مربوط — لفهم الجمل الغامضة (مشفّر محلياً)' : 'غير مربوط — القاموس وحده'}</span>
         </span>
       </div>
 
