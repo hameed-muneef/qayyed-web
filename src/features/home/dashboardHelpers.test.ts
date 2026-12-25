@@ -15,6 +15,7 @@ import {
   type RecurringTemplate,
 } from '../cashbook/extras';
 import { totalsFor } from '../cashbook/selectors';
+import { openDebts } from '../debts/selectors';
 
 describe('Dashboard helpers', () => {
   it('lists only currencies with active transactions and falls back cleanly when empty', () => {
@@ -264,5 +265,68 @@ describe('Dashboard helpers', () => {
     };
     expect(isRecurringDue(weekly, '2026-12-21')).toBe(false);
     expect(isRecurringDue(weekly, '2026-12-23')).toBe(true);
+  });
+});
+
+describe('the aging card keeps each debt in its own band', () => {
+  const party: Party = {
+    id: 'p-salem',
+    name: 'سالم',
+    phone: null,
+    isCustomer: true,
+    isSupplier: false,
+    archivedAt: null,
+    createdAt: 1,
+  };
+  const debt = (
+    id: string,
+    amount: number,
+    entryDate: string,
+    dueDate: string,
+    createdAt: number,
+  ): LedgerEntry => ({
+    id,
+    reference: 'D-' + id,
+    type: 'DEBT',
+    partyId: party.id,
+    side: 'RECEIVABLE',
+    currency: 'YER',
+    amountMinor: minor(amount),
+    entryDate,
+    dueDate,
+    description: null,
+    createdAt,
+    reversesEntryId: null,
+    correctionOfId: null,
+    actor: 'local',
+    purpose: '',
+  });
+
+  it('sends an old receivable to +90 even when the same person has a new one', () => {
+    const entries = [
+      debt('1', 400, '2026-09-15', '2026-09-15', 10),
+      debt('2', 1200_50, '2026-11-15', '2026-12-15', 20),
+    ];
+    const open = openDebts(entries, [], '2026-12-25');
+    expect(open).toHaveLength(2);
+    const buckets = agingBucketsForCurrency(open, [party], 'YER', '2026-12-25');
+    expect(buckets[3]?.totalMinor).toBe(400); // +90: the September debt, still 101 days old
+    expect(buckets[0]?.totalMinor).toBe(1200_50); // 0–30: the December debt alone
+  });
+
+  it('keeps the old band right after the payment that settles the old debt', () => {
+    const entries = [
+      debt('1', 400, '2026-09-15', '2026-09-15', 10),
+      debt('2', 1200_50, '2026-11-15', '2026-12-15', 20),
+      {
+        ...debt('3', 500_25, '2026-12-20', '2026-12-20', 30),
+        type: 'PAYMENT' as const,
+        side: 'RECEIVABLE' as const,
+      },
+    ];
+    const open = openDebts(entries, [], '2026-12-25');
+    const buckets = agingBucketsForCurrency(open, [party], 'YER', '2026-12-25');
+    expect(buckets[3]?.totalMinor).toBe(0);
+    expect(buckets[0]?.totalMinor).toBe(1100_25);
   });
 });
