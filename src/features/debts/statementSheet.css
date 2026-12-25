@@ -138,38 +138,36 @@
     font-size: 0.54rem;
   }
 
-  /* A figure is one number and never breaks inside itself: the money columns take the width the description
-     gives up, so «1,200.50» stays on one line at 360 and at 390. */
+  /* The sheet gives the phone back the padding it can spare, so the columns have the width they need. */
+  .qy-a4__body {
+    padding: 12px 10px 14px;
+  }
+
+  /* Widths in pixels, not shares of 100%: each column is as wide as the one thing it may not break - the date,
+     a figure, and the state chip - and the description takes what is left. A share of 100% left the chip ten
+     pixels wider than its column and the wrap scrolled sideways. */
   .qy-stmt-a4__table th:nth-child(1),
   .qy-stmt-a4__table td:nth-child(1) {
-    inline-size: 17%;
+    inline-size: 46px;
   }
 
   .qy-stmt-a4__table th:nth-child(2),
   .qy-stmt-a4__table td:nth-child(2) {
-    inline-size: 20%;
+    inline-size: auto;
   }
 
   .qy-stmt-a4__table th:nth-child(3),
-  .qy-stmt-a4__table td:nth-child(3) {
-    inline-size: 14%;
-  }
-
+  .qy-stmt-a4__table td:nth-child(3),
   .qy-stmt-a4__table th:nth-child(4),
-  .qy-stmt-a4__table td:nth-child(4) {
-    inline-size: 14%;
-  }
-
+  .qy-stmt-a4__table td:nth-child(4),
   .qy-stmt-a4__table th:nth-child(5),
   .qy-stmt-a4__table td:nth-child(5) {
-    inline-size: 14%;
+    inline-size: 38px;
   }
 
-  /* The description takes what is left instead of a share of 100%: the five fixed columns plus the collapsed
-     cell borders came to ten pixels more than the sheet had, and the wrap scrolled sideways. */
   .qy-stmt-a4__table th:nth-child(6),
   .qy-stmt-a4__table td:nth-child(6) {
-    inline-size: auto;
+    inline-size: 66px;
   }
 
   .qy-stmt-a4__table td:nth-child(n + 3) .qy-uexp__num,
