@@ -460,7 +460,7 @@ export default function HomeScreen() {
       side: debtSide,
       currency: debtCurrency,
       amountText: debtAmount,
-      entryDate: debtEntryDate === '' ? today : debtEntryDate,
+      entryDate: today,
       dueDate: debtDueDate,
       description: debtDesc,
     });
