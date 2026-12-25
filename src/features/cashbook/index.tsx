@@ -29,7 +29,7 @@ import { ReceiptShareModal } from '../../components/report/ReceiptShareModal';
 import type { ReceiptCardData } from '../../components/report/receiptCard';
 import { UnifiedExportSheet } from '../../components/report/UnifiedExportSheet';
 import { CURRENCIES, exponentOf } from '../../domain/currencies';
-import { addAmounts, amountTextPlain, parseAmount, formatDisplayIn } from '../../domain/money';
+import { addAmounts, parseAmount, formatDisplayIn } from '../../domain/money';
 import type { CashKind } from '../../domain/types';
 import { newId } from '../../lib/ids';
 import { businessStore, prefsStore } from '../settings/store';
@@ -59,9 +59,10 @@ import { currencyExchangesStore, exchangeAdjustmentFor } from './exchange';
 import { ExchangeModal } from './ExchangeModal';
 import {
   cancelInternalTransfer,
+  dayText,
   internalTransfersStore,
   liquidityFor,
-  markRecurringPosted,
+  postRecurringTemplate,
   receiptsStore,
   recordInternalTransfer,
   recurringStore,
@@ -359,22 +360,21 @@ export default function CashbookScreen() {
   };
 
   const postTemplate = (tpl: RecurringTemplate): void => {
-    const amountText = amountTextPlain(tpl.amountMinor, exponentOf(tpl.currency));
-    const result = add({
-      kind: tpl.kind,
-      amountText,
-      currency: tpl.currency,
-      category: tpl.category,
-      method: tpl.method,
-      party: '',
-      note: 'متكرر · ' + tpl.label,
-      dateIso: today,
-    });
-    if (!result.ok) {
-      setTplNote(REASONS[result.reason]);
+    // One post per template per period, guarded where the money is written: a double tap, or a tap whose toast
+    // was missed, must not put the same expense in the book twice.
+    const outcome = postRecurringTemplate({ template: tpl, today, add });
+    if (!outcome.ok) {
+      setTplNote(
+        outcome.reason === 'already'
+          ? 'تم تسجيل «' +
+              tpl.label +
+              '» لهذه الفترة بالفعل في ' +
+              dayText(tpl.lastPostedIso ?? today) +
+              '. مش هيتسجّل تاني غير في الفترة الجاية.'
+          : REASONS[outcome.reason],
+      );
       return;
     }
-    markRecurringPosted(tpl.id, today);
     setSelectedViewCurrency(tpl.currency);
     setTplNote('تم تسجيل «' + tpl.label + '» في الصندوق.');
   };
