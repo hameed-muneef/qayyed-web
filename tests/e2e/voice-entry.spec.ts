@@ -54,7 +54,11 @@ test.describe('the microphone on the home screen', () => {
 
     const mic = page.getByTestId('quick-btn-voice');
     await expect(mic).toBeVisible();
-    await expect(mic).toContainText('بالصوت');
+    await expect(mic).toHaveAttribute('aria-label', 'إدخال بالصوت');
+    // It is on screen when the dashboard opens, not at the end of the page: no scrolling to reach it.
+    const box = await mic.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.y).toBeLessThan(200);
     // It does not fight with «+ دين»: both are on the screen and neither is hidden behind the other.
     await expect(page.getByTestId('quick-btn-debt')).toBeVisible();
 

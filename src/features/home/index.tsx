@@ -576,6 +576,15 @@ export default function HomeScreen() {
         <div className="qy-dash__topbar-actions">
           <button
             type="button"
+            className={'qy-dash__icon-btn qy-dash__icon-btn--voice' + (voice.active ? ' is-live' : '')}
+            aria-label={voice.active ? 'إيقاف الإدخال الصوتي' : 'إدخال بالصوت'}
+            data-testid="quick-btn-voice"
+            onClick={() => void (voice.active ? voice.stop() : voice.start())}
+          >
+            {voice.active ? <Square size={20} aria-hidden="true" /> : <Mic size={20} aria-hidden="true" />}
+          </button>
+          <button
+            type="button"
             className="qy-dash__icon-btn"
             aria-label={hidden ? 'إظهار الأرقام' : 'إخفاء الأرقام'}
             aria-pressed={hidden}
@@ -1085,22 +1094,10 @@ export default function HomeScreen() {
         >
           <span>+ دين</span>
         </button>
-        <button
-          type="button"
-          className={
-            'qy-dash__qbtn qy-dash__qbtn--voice' + (voice.active ? ' qy-dash__qbtn--voice-live' : '')
-          }
-          data-testid="quick-btn-voice"
-          aria-label={voice.active ? 'إيقاف الإدخال الصوتي' : 'إدخال بالصوت'}
-          onClick={() => void (voice.active ? voice.stop() : voice.start())}
-        >
-          {voice.active ? <Square size={15} aria-hidden="true" /> : <Mic size={15} aria-hidden="true" />}
-          <span>{voice.active ? 'إيقاف' : 'بالصوت'}</span>
-        </button>
       </section>
 
       {voice.phase === 'idle' ? null : (
-        <section className="qy-dash__section">
+        <section className="qy-dash__section qy-dash__voice-live">
           <VoiceStatus voice={voice} />
         </section>
       )}
