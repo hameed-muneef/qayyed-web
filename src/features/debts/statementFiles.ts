@@ -18,12 +18,6 @@ import {
  * the text file carry the same columns, so the paper and the spreadsheet never disagree.
  */
 
-/**
- * The columns the blocks under the table sit on: the name on «الوصف», the figure on «صافي الدين», so the blocks
- * read as the table continuing rather than a list stretched across the page.
- */
-const GUIDES = { label: 1, value: 4 };
-
 export interface StatementTotal {
   readonly currency: string;
   readonly label: string;
