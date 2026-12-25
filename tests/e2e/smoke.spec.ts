@@ -10,7 +10,14 @@ async function setUpShop(page: Page): Promise<void> {
       'qy.settings.business',
       JSON.stringify({
         v: 1,
-        data: { name: 'بقالة النور', country: 'EG', createdAt: 1, defaultCurrency: 'EGP', fxBase: '', registry: '' },
+        data: {
+          name: 'بقالة النور',
+          country: 'EG',
+          createdAt: 1,
+          defaultCurrency: 'EGP',
+          fxBase: '',
+          registry: '',
+        },
       }),
     );
   });
