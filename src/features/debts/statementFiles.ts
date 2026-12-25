@@ -1,6 +1,7 @@
 import { allAmountsLabel, currencyName, formatDay } from './format';
 import { type Minor, formatDisplayIn } from '../../domain/money';
 import { csvCell } from '../../components/report/files';
+import { S } from './strings';
 import {
   Sheet,
   type SheetBand,
@@ -119,13 +120,47 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
     { label: allAmountsLabel(file.totals[0]?.currency ?? 'YER'), value: '' },
   );
 
+  // The paper wears the report design: the product's banner carrying the statement's own number, then the shop
+  // and the customer in one card, the title, the section headings and the figures.
+  const moneyName = currencyName(file.totals[0]?.currency ?? 'YER');
   const sheet = await Sheet.create(
     {
       brand: file.shopName,
       brandLine: file.registry,
       title: file.heading,
-      subtitle: null,
+      subtitle: S.stmt.sheetSubtitle,
       facts,
+      design: 'a4',
+      meta: [
+        { label: file.referenceLabel, value: file.reference },
+        { label: file.issuedLabel, value: formatDay(file.issued) },
+        { label: file.periodLabel, value: file.period },
+        { label: S.stmt.currencyColumn, value: moneyName },
+      ],
+      party: {
+        heading: S.stmt.customerHeading,
+        columns: [
+          {
+            icon: 'shop',
+            facts: [
+              { label: S.stmt.shopLabel, value: file.shopName },
+              ...(file.registry === null || file.registry.trim() === ''
+                ? []
+                : [{ label: S.stmt.registryLabel, value: file.registry }]),
+            ],
+          },
+          {
+            icon: 'user',
+            facts: [
+              { label: file.customerLabel, value: file.partyName },
+              ...(file.partyPhone === null || file.partyPhone.trim() === ''
+                ? []
+                : [{ label: file.phoneLabel, value: file.partyPhone }]),
+            ],
+          },
+        ],
+      },
+      headings: { summary: S.stmt.summaryHeading, table: S.stmt.movementsHeading },
       qr: { payload: 'QAYYED|STATEMENT|' + file.reference + '|' + file.issued, caption: file.qrCaption },
     },
     { line: file.footerLine, pageLabel: file.pageLabel, signature: file.signature, issue: file.issued },
@@ -173,6 +208,7 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
   const tail = 40 + file.totals.length * 30;
   // A cancellation is drawn through the description and the two money columns, and nothing else: the date and the
   // state word are not what went away, and the running balance did not move.
+  sheet.sectionHead(S.stmt.movementsHeading);
   sheet.table(columns, rows, tones, tail + (file.reconciliation.length > 0 ? 34 : 0), struck, [1, 2, 3]);
 
   const amount = (minor: number): string =>
@@ -193,6 +229,7 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
   if (file.cancelledPayment > 0) {
     notes.push({ label: file.cancelledPaymentLabel, value: amount(file.cancelledPayment) + ' ' + money });
   }
+  sheet.sectionHead(file.reconciliationTitle);
   sheet.block(
     file.reconciliationTitle,
     notes.map((line) => ({ label: line.label, value: bare(line.value) })),
