@@ -209,6 +209,7 @@ export function VoiceSettingsSection() {
                   rel="noreferrer"
                   dir="ltr"
                   style={{ color: 'var(--qy-primary)', fontWeight: 700 }}
+                >
                   console.groq.com/keys
                 </a>{' '}
                 وأنشئ حساباً مجاناً.
