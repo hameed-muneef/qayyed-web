@@ -11,9 +11,11 @@
  */
 
 import { normalizeAmountDigits } from '../components/amountFormat';
+import { Capacitor } from '@capacitor/core';
+import { SpeechRecognition as NativeSpeechRecognition } from '@capacitor-community/speech-recognition';
 import { defineStore } from './storage';
 
-export type VoiceEngineLayer = 'groq' | 'system-online' | 'system-offline' | 'manual';
+export type VoiceEngineLayer = 'groq' | 'native' | 'system-online' | 'system-offline' | 'manual';
 
 export interface VoiceStoredConfig {
   readonly encryptedKey: string | null;
@@ -244,6 +246,92 @@ function getSystemSpeechConstructor(): SpeechCtor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
+/** The engines the button can use, in the order it tries them. */
+export type VoiceEngineChoice = 'groq' | 'native' | 'browser' | 'none';
+
+/**
+ * Which engine the button reaches for. A saved Groq key wins everywhere, as it always did; inside the Android
+ * app the phone's own recognizer comes next, because the WebView has no Web Speech API; the browser's recognizer
+ * is last, and with none of them the button says where to go instead of failing silently.
+ */
+export function chooseVoiceEngine(input: {
+  readonly hasKey: boolean;
+  readonly preferOffline: boolean;
+  readonly online: boolean;
+  readonly native: boolean;
+  readonly browserSupported: boolean;
+}): VoiceEngineChoice {
+  if (input.hasKey && !input.preferOffline && input.online) return 'groq';
+  if (input.native) return 'native';
+  if (input.browserSupported) return 'browser';
+  return 'none';
+}
+
+/** True inside the Android shell, where the phone's own SpeechRecognizer is the engine that works. */
+export function isNativeVoicePlatform(): boolean {
+  try {
+    return Capacitor.isNativePlatform();
+  } catch {
+    return false;
+  }
+}
+
+/** Said when no engine can run here, with the two ways forward the app actually has. */
+export const VOICE_NO_ENGINE_MESSAGE =
+  'التعرّف الصوتي غير متاح على هذا الجهاز. احفظ مفتاح Groq من «المزيد» ثم «الإدخال الصوتي»، أو اكتب الحركة يدويًا.';
+
+/** Said when the phone has a recognizer but refused the microphone. */
+export const VOICE_PERMISSION_REFUSED_MESSAGE =
+  'لم يُسمح بالوصول إلى الميكروفون. اسمح به من إعدادات الهاتف، أو احفظ مفتاح Groq من «المزيد» ثم «الإدخال الصوتي».';
+
+/** Said when the phone has no Arabic speech service the recognizer can use. */
+export const VOICE_NO_SERVICE_MESSAGE =
+  'خدمة التعرّف الصوتي غير متاحة على هذا الهاتف أو لا تحمل العربية. احفظ مفتاح Groq من «المزيد» ثم «الإدخال الصوتي»، أو اكتب الحركة يدويًا.';
+
+export interface NativeSpeechResult {
+  readonly ok: boolean;
+  readonly text?: string;
+  readonly reason?: string;
+}
+
+/**
+ * The phone's own recognizer, through the Capacitor plugin: it asks for the microphone once, listens in Arabic,
+ * and returns the words. No key, no server of ours.
+ */
+export async function startNativeSpeechRecognition(): Promise<NativeSpeechResult> {
+  try {
+    const status = await NativeSpeechRecognition.checkPermissions();
+    if (status.speechRecognition !== 'granted') {
+      const asked = await NativeSpeechRecognition.requestPermissions();
+      if (asked.speechRecognition !== 'granted')
+        return { ok: false, reason: VOICE_PERMISSION_REFUSED_MESSAGE };
+    }
+    const available = await NativeSpeechRecognition.available();
+    if (!available.available) return { ok: false, reason: VOICE_NO_SERVICE_MESSAGE };
+    const result = await NativeSpeechRecognition.start({
+      language: 'ar-SA',
+      maxResults: 1,
+      partialResults: false,
+      popup: false,
+      prompt: 'تحدث الآن…',
+    });
+    const text = result.matches?.[0]?.trim() ?? '';
+    if (text === '') return { ok: false, reason: VOICE_NO_SERVICE_MESSAGE };
+    return { ok: true, text };
+  } catch {
+    return { ok: false, reason: VOICE_NO_SERVICE_MESSAGE };
+  }
+}
+
+/** Stops the phone's recognizer while it is listening. */
+export async function stopNativeSpeechRecognition(): Promise<void> {
+  try {
+    await NativeSpeechRecognition.stop();
+  } catch {
+    // Nothing was listening.
+  }
+}
+
 export function isSystemSpeechSupported(): boolean {
   return getSystemSpeechConstructor() !== null;
 }
@@ -387,6 +475,20 @@ const CATEGORY_PATTERNS: readonly { readonly category: string; readonly re: RegE
   { category: 'صحة', re: /(?:دواء|صيدلية|مستشفى|دكتور|علاج|طبيب)/ },
 ];
 
+/** A spoken tens or hundreds word, so «خمسين ألف» can be fifty thousand instead of one thousand. */
+const SPOKEN_SCALES: readonly { readonly re: RegExp; readonly value: number }[] = [
+  { re: /(?:خمسين|خمسون)/, value: 50 },
+  { re: /(?:عشرين|عشرون)/, value: 20 },
+  { re: /(?:ثلاثين|ثلاثون)/, value: 30 },
+  { re: /(?:أربعين|اربعين|أربعون)/, value: 40 },
+  { re: /(?:ستين|ستون)/, value: 60 },
+  { re: /(?:سبعين|سبعون)/, value: 70 },
+  { re: /(?:ثمانين|ثمانون)/, value: 80 },
+  { re: /(?:تسعين|تسعون)/, value: 90 },
+  { re: /(?:مئتين|مائتين|مئتان|مائتان)/, value: 200 },
+  { re: /(?:مئة|مائة|مية|ميه)/, value: 100 },
+];
+
 function extractSpokenAmount(normalized: string): string | null {
   // 1) Explicit number + multiplier ("50 ألف", "2.5 الف")
   const withThousand = normalized.match(/(\d+(?:\.\d+)?)\s*(?:ألف|الف|الاف|آلاف)/);
@@ -399,7 +501,14 @@ function extractSpokenAmount(normalized: string): string | null {
   if (numeric?.[1] !== undefined) {
     return numeric[1].replace(/,/g, '');
   }
-  // 3) Common spoken Arabic quantities
+  // 3) A spoken tens or hundreds word right before ألف multiplies it: «خمسين ألف» is fifty thousand, not one.
+  if (/(?:خمسمائة|خمسمية|خمسمئة)\s*(?:ألف|الف|آلاف|الاف)/.test(normalized)) return '500000';
+  for (const scale of SPOKEN_SCALES) {
+    if (new RegExp(scale.re.source + '\\s*(?:ألف|الف|آلاف|الاف)').test(normalized)) {
+      return String(scale.value * 1000);
+    }
+  }
+  // 4) Common spoken Arabic quantities
   if (/(?:ألفين|الفين)/.test(normalized)) return '2000';
   if (/(?:نص\s*(?:ألف|الف)|خمسمائة|خمسمية|خمسمئة)/.test(normalized)) return '500';
   if (/(?:ألف|الف)/.test(normalized)) return '1000';
@@ -417,16 +526,34 @@ export function parseArabicVoiceEntry(rawText: string): ParsedVoiceEntry {
   const cleaned = rawText.trim().replace(/\s+/g, ' ');
   const normalized = normalizeAmountDigits(cleaned);
 
+  // Extract optional party name ("على أحمد", "من محمد علي", "للعميل صالح", "للمورد النور")
+  let partyName: string | null = null;
+  const partyMatch = normalized.match(
+    /(?:للعميل|للمورد|العميل|المورد|على|عند|من|لـ)\s+([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)/,
+  );
+  if (partyMatch?.[1] !== undefined) {
+    const candidate = partyMatch[1].trim();
+    const stopWords = /^(?:ريال|دولار|درهم|يمني|سعودي|دين|سداد|مصروف|دخل|الصندوق|البنك|نقد|ألف|الف)$/;
+    if (!stopWords.test(candidate)) {
+      partyName = candidate;
+    }
+  }
+
   // Detect kind
   let kind: ParsedVoiceEntry['kind'] = null;
   let debtSide: ParsedVoiceEntry['debtSide'] = null;
 
-  if (/(?:سداد|سدد|سددت|تسديد)/.test(normalized)) {
+  // «دفعة» and «دفعنا» are money paid on a debt when the sentence names who it was for; «دفعت» alone stays an
+  // expense, so «دفعت إيجار» keeps going to the cashbook.
+  const saysPayment =
+    /(?:سداد|سدد|سددت|تسديد)/.test(normalized) || (/(?:دفعة|دفعنا)/.test(normalized) && partyName !== null);
+
+  if (saysPayment) {
     kind = 'PAYMENT';
     debtSide = /(?:للمورد|عليه لي|دفعت دين|سددت ل)/.test(normalized) ? 'PAYABLE' : 'RECEIVABLE';
   } else if (/(?:دين|سلف|آجل|اجل|ذمة|عليه|له عند)/.test(normalized)) {
     kind = 'DEBT';
-    debtSide = /(?:عليّ|علي\s|للمورد|له\s)/.test(normalized) ? 'PAYABLE' : 'RECEIVABLE';
+    debtSide = /(?:عليّ|علي\s|عليه|عليها|عليهم|عليك|للمورد|له\s)/.test(normalized) ? 'PAYABLE' : 'RECEIVABLE';
   } else if (/(?:قبضت|استلمت|دخل|مبيعات|بعت|إيراد|ايراد|راتب|تحصيل|حصلت|أرباح|ارباح)/.test(normalized)) {
     kind = 'INCOME';
   } else if (
@@ -450,19 +577,6 @@ export function parseArabicVoiceEntry(rawText: string): ParsedVoiceEntry {
     if (item.re.test(normalized)) {
       category = item.category;
       break;
-    }
-  }
-
-  // Extract optional party name ("على أحمد", "من محمد علي", "للعميل صالح", "للمورد النور")
-  let partyName: string | null = null;
-  const partyMatch = normalized.match(
-    /(?:للعميل|للمورد|العميل|المورد|على|عند|من|لـ)\s+([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)/,
-  );
-  if (partyMatch?.[1] !== undefined) {
-    const candidate = partyMatch[1].trim();
-    const stopWords = /^(?:ريال|دولار|درهم|يمني|سعودي|دين|سداد|مصروف|دخل|الصندوق|البنك|نقد|ألف|الف)$/;
-    if (!stopWords.test(candidate)) {
-      partyName = candidate;
     }
   }
 

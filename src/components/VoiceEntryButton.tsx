@@ -2,8 +2,14 @@ import { Mic, Square } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
   activeVoiceEngineLabel,
+  chooseVoiceEngine,
+  isNativeVoicePlatform,
+  startNativeSpeechRecognition,
+  stopNativeSpeechRecognition,
+  VOICE_NO_ENGINE_MESSAGE,
   hasGroqApiKey,
   loadGroqApiKey,
+  isSystemSpeechSupported,
   parseArabicVoiceEntry,
   startSystemSpeechRecognition,
   transcribeWithGroq,
@@ -38,6 +44,7 @@ export function VoiceEntryButton({ onParsed, compact = false }: VoiceEntryButton
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const speechHandleRef = useRef<SystemSpeechHandle | null>(null);
+  const nativeListeningRef = useRef<boolean>(false);
   const autoStopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const cleanupMedia = (): void => {
@@ -58,6 +65,26 @@ export function VoiceEntryButton({ onParsed, compact = false }: VoiceEntryButton
       speechHandleRef.current?.stop();
     };
   }, []);
+
+  const runNativeLayer = async (fallbackNotice?: string): Promise<void> => {
+    setPhase('listening-system');
+    setEngineLabel('النظام (الهاتف)');
+    setMessage(fallbackNotice ?? 'تحدث الآن (مثلاً: صرفت 500 ريال بنزين)…');
+    nativeListeningRef.current = true;
+    const result = await startNativeSpeechRecognition();
+    nativeListeningRef.current = false;
+    if (result.ok && result.text !== undefined) {
+      const parsed = parseArabicVoiceEntry(result.text);
+      setTranscript(result.text);
+      setMessage('تم تعبئة الحقول تلقائياً — راجعها ثم احفظ.');
+      setPhase('done');
+      onParsed(parsed);
+      return;
+    }
+    setPhase('fallback');
+    setEngineLabel('أوفلاين');
+    setMessage(result.reason ?? VOICE_NO_ENGINE_MESSAGE);
+  };
 
   const runSystemLayer = async (preferOffline: boolean, fallbackNotice?: string): Promise<void> => {
     setPhase('listening-system');
@@ -94,6 +121,12 @@ export function VoiceEntryButton({ onParsed, compact = false }: VoiceEntryButton
       return;
     }
     if (phase === 'listening-system') {
+      if (nativeListeningRef.current) {
+        void stopNativeSpeechRecognition();
+        nativeListeningRef.current = false;
+        setPhase('idle');
+        return;
+      }
       speechHandleRef.current?.stop();
       return;
     }
@@ -111,8 +144,21 @@ export function VoiceEntryButton({ onParsed, compact = false }: VoiceEntryButton
     setMessage(null);
     const cfg = voiceConfigStore.get();
     const online = typeof navigator === 'undefined' ? true : navigator.onLine;
+    const engine = chooseVoiceEngine({
+      hasKey: hasGroqApiKey(),
+      preferOffline: cfg.preferOffline,
+      online,
+      native: isNativeVoicePlatform(),
+      browserSupported: isSystemSpeechSupported(),
+    });
+    if (engine === 'none') {
+      setPhase('fallback');
+      setEngineLabel('بلا محرك');
+      setMessage(VOICE_NO_ENGINE_MESSAGE);
+      return;
+    }
     const canTryGroq =
-      hasGroqApiKey() &&
+      engine === 'groq' &&
       !cfg.preferOffline &&
       online &&
       typeof navigator !== 'undefined' &&
@@ -137,7 +183,7 @@ export function VoiceEntryButton({ onParsed, compact = false }: VoiceEntryButton
             const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
             cleanupMedia();
             if (blob.size === 0) {
-              void runSystemLayer(cfg.preferOffline);
+              void (isNativeVoicePlatform() ? runNativeLayer() : runSystemLayer(cfg.preferOffline));
               return;
             }
             setPhase('transcribing-groq');
@@ -152,8 +198,10 @@ export function VoiceEntryButton({ onParsed, compact = false }: VoiceEntryButton
                 setPhase('done');
                 onParsed(parsed);
               } else {
-                // Automatic silent fallback to Layer 2 if Groq failed or timed out (>3s)
-                void runSystemLayer(cfg.preferOffline, 'تم التحويل إلى التعرّف الصوتي للنظام… تحدث الآن');
+                // Automatic silent fallback to the next engine if Groq failed or timed out (>3s)
+                void (isNativeVoicePlatform()
+                  ? runNativeLayer('تم التحويل إلى التعرّف الصوتي للنظام… تحدث الآن')
+                  : runSystemLayer(cfg.preferOffline, 'تم التحويل إلى التعرّف الصوتي للنظام… تحدث الآن'));
               }
             });
           };
@@ -173,7 +221,17 @@ export function VoiceEntryButton({ onParsed, compact = false }: VoiceEntryButton
       }
     }
 
-    await runSystemLayer(cfg.preferOffline);
+    if (engine === 'native') {
+      await runNativeLayer();
+      return;
+    }
+    if (engine === 'browser') {
+      await runSystemLayer(cfg.preferOffline);
+      return;
+    }
+    setPhase('fallback');
+    setEngineLabel('أوفلاين');
+    setMessage(VOICE_NO_ENGINE_MESSAGE);
   };
 
   const active = phase === 'recording-groq' || phase === 'listening-system' || phase === 'transcribing-groq';
