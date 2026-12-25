@@ -106,7 +106,7 @@ export const S = {
     registryLabel: 'السجل التجاري',
     summaryHeading: 'ملخص الحساب',
     movementsHeading: 'حركات الحساب',
-    sheetSubtitle: 'ملخص الحساب · حركات الحساب · من أين جاء الرصيد',
+    sheetSubtitle: 'ملخص الحساب · حركات الحساب',
     currencyColumn: 'العملة',
     customerLabel: 'العميل',
     referenceLabel: 'رقم الكشف',

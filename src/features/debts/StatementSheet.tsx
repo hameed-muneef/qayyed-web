@@ -73,10 +73,6 @@ export interface StatementSheetProps {
     readonly cells: readonly string[];
     readonly chip?: { readonly text: string; readonly tone: SheetTone };
   };
-  readonly info: {
-    readonly title: string;
-    readonly items: readonly { readonly label: string; readonly value: string }[];
-  };
   readonly audit?: readonly { readonly label: string; readonly value: string }[];
   readonly auditTitle?: string;
   readonly qr: { readonly payload: string };
@@ -326,28 +322,6 @@ export function StatementSheet(props: StatementSheetProps) {
                   </td>
                 </tr>
               </tfoot>
-            </table>
-          </div>
-        </section>
-
-        {/* F. The arithmetic behind the closing figure, so the customer can check it. */}
-        <section>
-          <h4 className="qy-a4__sec-head">
-            <span className="qy-a4__sec-dot" aria-hidden="true" />
-            <span>{props.info.title}</span>
-          </h4>
-          <div className="qy-a4__table-wrap">
-            <table className="qy-a4__table qy-stmt-a4__info">
-              <tbody>
-                {props.info.items.map((item) => (
-                  <tr key={item.label}>
-                    <td>{item.label}</td>
-                    <td>
-                      <bdi className="qy-uexp__num">{item.value}</bdi>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
             </table>
           </div>
         </section>

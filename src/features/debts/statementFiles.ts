@@ -169,6 +169,9 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
   const money = currencyName(file.totals[0]?.currency ?? 'YER');
   const bare = (text: string): string => text.replace(' ' + money, '');
   const cards: SheetCard[] = [
+    // The opening balance leads the row: the four figures together are the whole arithmetic, and no block under
+    // the table repeats them.
+    { label: S.stmt.opening, value: bare(file.opening), unit: money, accent: 'ink' },
     { label: file.summaryLabels[0], value: bare(file.summary.debt), unit: money, accent: 'ink' },
     { label: file.summaryLabels[1], value: bare(file.summary.paid), unit: money, accent: 'ink' },
     {
@@ -220,22 +223,23 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
   }));
   sheet.bands(bands);
   // A cancelled entry is already on the table, struck, with its reversal row beside it: it is not listed again
-  // in a block of its own. What was cancelled is context, not a row of the ledger: it sits with the rest of it.
-  const notes = [...file.reconciliation];
-  if (file.previousPeriod !== null) notes.push(file.previousPeriod);
+  // in a block of its own. What it took away is context, not a row of the ledger, so it keeps one quiet block.
+  const cancelledNotes: { readonly label: string; readonly value: string }[] = [];
   if (file.cancelledDebt > 0)
-    notes.push({ label: file.cancelledDebtLabel, value: amount(file.cancelledDebt) + ' ' + money });
+    cancelledNotes.push({ label: file.cancelledDebtLabel, value: amount(file.cancelledDebt) + ' ' + money });
   if (file.cancelledPayment > 0) {
-    notes.push({ label: file.cancelledPaymentLabel, value: amount(file.cancelledPayment) + ' ' + money });
+    cancelledNotes.push({
+      label: file.cancelledPaymentLabel,
+      value: amount(file.cancelledPayment) + ' ' + money,
+    });
   }
-  sheet.sectionHead(file.reconciliationTitle);
-  // The heading above already says what the block is: the block itself carries no second title.
-  sheet.block(
-    '',
-    notes.map((line) => ({ label: line.label, value: bare(line.value) })),
-    // The figures sit near their names: on a page this wide, the table's own money column would leave them
-    // stranded at the far edge with a hand's width of white between the two.
-    { label: 1, value: 2 },
-  );
+  if (cancelledNotes.length > 0) {
+    sheet.sectionHead(file.auditTitle);
+    sheet.block(
+      '',
+      cancelledNotes.map((line) => ({ label: line.label, value: bare(line.value) })),
+      { label: 1, value: 2 },
+    );
+  }
   return sheet.finish();
 }
