@@ -114,11 +114,6 @@
   inline-size: 15%;
 }
 
-/* A closing figure is one number: it never breaks inside itself on a narrow sheet. */
-.qy-stmt-a4__table tfoot td {
-  white-space: nowrap;
-}
-
 .qy-stmt-a4__table th:nth-child(6),
 .qy-stmt-a4__table td:nth-child(6) {
   inline-size: 17%;
