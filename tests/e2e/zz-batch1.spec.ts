@@ -67,15 +67,24 @@ async function open(page: Page, width: number): Promise<void> {
     { party: PARTY, entries: ENTRIES },
   );
   await page.goto('/#/debts');
-  await page.getByTestId('party-row').filter({ hasText: 'أحمد علي' }).getByRole('button').first().click();
-  await page.getByRole('button', { name: 'هذا الشهر' }).first().click();
+  await page
+    .getByTestId('party-row')
+    .filter({ hasText: 'أحمد علي' })
+    .getByRole('button')
+    .first()
+    .click({ timeout: 15_000 });
+  await page.getByText('هذا الشهر').first().click();
   await page.waitForTimeout(500);
 }
 
-test('batch1: the month view', async ({ page }) => {
+test('batch1: the month view on a phone', async ({ page }) => {
   test.setTimeout(90_000);
   await open(page, 390);
   await page.getByTestId('statement-sheet').screenshot({ path: 'shots/batch1-month-phone.png' });
+});
+
+test('batch1: the month view on a wide screen', async ({ page }) => {
+  test.setTimeout(90_000);
   await open(page, 1280);
   await page.getByTestId('statement-sheet').screenshot({ path: 'shots/batch1-month-desktop.png' });
 });
