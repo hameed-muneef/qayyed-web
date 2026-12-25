@@ -71,6 +71,45 @@ export function textKey(text: string): string {
     .toLowerCase();
 }
 
+/**
+ * The category a row belongs to, whichever of its names the merchant used.
+ *
+ * The cashbook's own chip stores «إيجار ومرافق» while the budget presets say «إيجار المحل», and the sheet accepts
+ * whatever he types. Matching by the literal word meant a budget never saw the spending: three names for one
+ * category, and a line that read 0 spent with the money sitting in the book. This maps the names the app itself
+ * ships, and the common ways of writing them, onto one key.
+ */
+const CATEGORY_GROUPS: readonly (readonly string[])[] = [
+  ['ايجار', 'ايجارالمحل', 'ايجارومرافق', 'ايجاركهرباء', 'ايجاروالكهرباء', 'الايجار'],
+  ['كهرباء', 'كهرباءومياه', 'فواتيروكهرباء', 'كهرباءمياه'],
+  ['بضاعه', 'شراءبضاعه', 'بضاعهومخزون', 'مخزون'],
+  ['رواتب', 'رواتبوالاجور', 'اجور'],
+  ['مواصلات', 'مواصلاتونقل', 'نقل'],
+  ['مقاضي', 'مقاضيالبيت', 'بقاله'],
+  ['صحه', 'صحهوعلاج', 'علاج'],
+  ['ترفيه', 'ترفيهوهدايا', 'هدايا'],
+  ['شحن', 'شحنتوصيل', 'شحنتوصيل'],
+  ['صيانه', 'صيانهواصلاح'],
+];
+
+const CANONICAL_BY_NAME: ReadonlyMap<string, string> = (() => {
+  const map = new Map<string, string>();
+  for (const group of CATEGORY_GROUPS) {
+    const canonical = group[0] ?? '';
+    for (const name of group) map.set(name, canonical);
+  }
+  return map;
+})();
+
+/** The name a category is counted under: its group's first name, or itself when it belongs to no group. */
+export function canonicalCategory(text: string): string {
+  const flat = textKey(text)
+    .replace(/[\/|،,·•\-–—]+/g, ' ')
+    .replace(/\s+/g, '')
+    .replace(/^ال/, '');
+  return CANONICAL_BY_NAME.get(flat) ?? flat;
+}
+
 export interface LineInput {
   readonly category: string;
   readonly amountText: string;
@@ -120,7 +159,8 @@ export function validateBudget(
     if (category === '') return refuse('categoryEmpty');
     if (hasHidden(draft.category)) return refuse('categoryEmpty');
     if (category.length > MAX_CATEGORY_LENGTH) return refuse('categoryTooLong');
-    const key = textKey(category);
+    // Two lines for one category would each count the same spending: the sheet keeps one line per concept.
+    const key = canonicalCategory(category);
     if (seen.has(key)) return refuse('categoryDuplicate');
     seen.add(key);
 
@@ -165,11 +205,12 @@ export function spentFor(
   category: string,
   period: BudgetPeriod,
 ): Minor {
-  const wanted = textKey(category);
+  const wanted = canonicalCategory(category);
   let total = 0 as Minor;
   for (const row of rows) {
     if (row.currency !== currency) continue;
-    if (textKey(row.category) !== wanted) continue;
+    // Matched by what the category is, not by the exact letters it was typed with.
+    if (canonicalCategory(row.category) !== wanted) continue;
     if (row.dateIso < period.start || row.dateIso > period.end) continue;
     total = addAmounts(total, row.amountMinor);
   }
@@ -295,12 +336,12 @@ export function budgetProgress(
   // Money the cashbook spent that no line covers: a budget that hides it would read as if every pound were planned.
   let unclassified: Minor | null = null;
   if (rows !== null) {
-    const named = new Set(lines.map((row) => textKey(row.line.category)));
+    const named = new Set(lines.map((row) => canonicalCategory(row.line.category)));
     let loose = 0 as Minor;
     for (const row of rows) {
       if (row.currency !== budget.currency) continue;
       if (row.dateIso < budget.period.start || row.dateIso > budget.period.end) continue;
-      if (named.has(textKey(row.category))) continue;
+      if (named.has(canonicalCategory(row.category))) continue;
       loose = addAmounts(loose, row.amountMinor);
     }
     unclassified = loose;

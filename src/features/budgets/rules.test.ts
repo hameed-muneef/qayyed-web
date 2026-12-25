@@ -190,3 +190,15 @@ describe('budget progress', () => {
     expect(progress.overBy).toBeNull();
   });
 });
+
+describe('one category under three names', () => {
+  it('counts the cashbook chip against the budget line, whichever name each was typed with', () => {
+    // The chip labelled «إيجار / كهرباء» stores «إيجار ومرافق»; the budget line is «إيجار المحل».
+    const rows = [row('إيجار ومرافق', 125_075)];
+    expect(spentFor(rows, 'YER', 'إيجار المحل', budget().period)).toBe(125_075);
+    expect(spentFor(rows, 'YER', 'إيجار / كهرباء', budget().period)).toBe(125_075);
+    expect(spentFor(rows, 'YER', 'إيجار ومرافق', budget().period)).toBe(125_075);
+    // A different concept is still a different line.
+    expect(spentFor(rows, 'YER', 'كهرباء ومياه', budget().period)).toBe(0);
+  });
+});

@@ -415,3 +415,37 @@ describe('the stored shape', () => {
     expect(isClosingList([{ dateIso: TODAY, currency: 'SAR', revisions: [withoutFlag] }])).toBe(false);
   });
 });
+
+describe('a closing on a day with a transfer', () => {
+  it('stores the drawer alone, the same figure the panel previews', () => {
+    const items = [item({ id: 'sale', kind: 'INCOME', amountMinor: 415_025 })];
+    const transfers = [
+      {
+        id: 't1',
+        dateIso: TODAY,
+        currency: 'SAR',
+        amountMinor: minor(200_000),
+        from: 'drawer' as const,
+        to: 'bank' as const,
+        note: null,
+        cancelled: false,
+      },
+    ];
+    const preview = figuresFor(items, TODAY, 'SAR', undefined, transfers);
+    const outcome = recordClosing({
+      day: TODAY,
+      currency: 'SAR',
+      countedText: '2150.25',
+      note: '',
+      items,
+      today: TODAY,
+      transfers,
+    });
+    expect(outcome.ok).toBe(true);
+    const closing = latestClosing(closingsStore.get(), TODAY, 'SAR');
+    // 4,150.25 in the drawer, 2,000 of it moved to the bank: 2,150.25 is expected, and the bank is not in it.
+    expect(preview.expectedMinor).toBe(215_025);
+    expect(closing?.revisions[0]?.expectedMinor).toBe(215_025);
+    expect(closing?.revisions[0]?.differenceMinor).toBe(0);
+  });
+});

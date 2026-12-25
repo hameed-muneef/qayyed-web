@@ -58,6 +58,7 @@ import {
   budgetProgress,
   elapsedDays,
   periodDays,
+  canonicalCategory,
   textKey,
   type BudgetInput,
   type BudgetProgress,
@@ -70,7 +71,14 @@ import { saveBudget } from './write';
 import './budgets.css';
 
 type ActiveSheet =
-  null | 'lines' | 'export' | 'executiveExport' | 'manage' | 'pace' | 'notifications' | 'addLine';
+  | null
+  | 'lines'
+  | 'export'
+  | 'executiveExport'
+  | 'manage'
+  | 'pace'
+  | 'notifications'
+  | 'addLine';
 type ManageTab = 'budgets' | 'goals';
 
 interface DraftLine {
@@ -870,7 +878,7 @@ export default function BudgetsScreen() {
                       item.currency === activeBudget.currency &&
                       item.dateIso >= activeBudget.period.start &&
                       item.dateIso <= activeBudget.period.end &&
-                      textKey(item.category) === textKey(row.line.category),
+                      canonicalCategory(item.category) === canonicalCategory(row.line.category),
                   );
 
                   return (
