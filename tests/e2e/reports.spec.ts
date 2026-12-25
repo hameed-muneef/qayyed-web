@@ -200,8 +200,10 @@ test.describe('the statement on a wide screen', () => {
 
     // Once, in the header: the whole name, not the abbreviation.
     await expect(sheet.locator('.qy-a4__meta')).toContainText('ريال يمني');
-    // And once per money column, in its heading.
-    await expect(sheet.locator('thead th:nth-child(3) .qy-stmt-a4__unit')).toHaveText('ريال يمني');
+    // The money columns carry the column's name alone: the currency is named once, in the banner, so a phone's
+    // header stays one line instead of three.
+    await expect(sheet.locator('thead th:nth-child(3)')).toHaveText('دين جديد');
+    expect(await sheet.locator('thead .qy-stmt-a4__unit').count()).toBe(0);
 
     // No cell repeats it: a column of figures stays addable by eye.
     const cells = await sheet.locator('tbody td').allInnerTexts();
