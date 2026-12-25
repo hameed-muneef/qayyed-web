@@ -96,7 +96,7 @@
 
 .qy-stmt-a4__table th:nth-child(2),
 .qy-stmt-a4__table td:nth-child(2) {
-  inline-size: 21%;
+  inline-size: 20%;
 }
 
 .qy-stmt-a4__table th:nth-child(3),
@@ -112,6 +112,11 @@
 .qy-stmt-a4__table th:nth-child(5),
 .qy-stmt-a4__table td:nth-child(5) {
   inline-size: 15%;
+}
+
+/* A closing figure is one number: it never breaks inside itself on a narrow sheet. */
+.qy-stmt-a4__table tfoot td {
+  white-space: nowrap;
 }
 
 .qy-stmt-a4__table th:nth-child(6),
@@ -152,6 +157,11 @@
   .qy-stmt-a4__table th {
     white-space: normal;
     line-height: 1.25;
+  }
+
+  .qy-stmt-a4__table tfoot td {
+    font-size: 0.52rem;
+    padding: 5px 2px;
   }
 
   .qy-stmt-a4 .qy-a4__kpi {
