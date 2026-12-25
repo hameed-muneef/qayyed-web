@@ -96,7 +96,7 @@
 
 .qy-stmt-a4__table th:nth-child(2),
 .qy-stmt-a4__table td:nth-child(2) {
-  inline-size: 23%;
+  inline-size: 21%;
 }
 
 .qy-stmt-a4__table th:nth-child(3),
@@ -116,7 +116,7 @@
 
 .qy-stmt-a4__table th:nth-child(6),
 .qy-stmt-a4__table td:nth-child(6) {
-  inline-size: 13%;
+  inline-size: 17%;
 }
 
 /* The date is ten characters and must stay one line: its column is wide enough and it never wraps. */
@@ -176,6 +176,13 @@
     font-size: 0.55rem;
     padding: 1px 4px;
     gap: 3px;
+  }
+
+  /* The closing row's state has its own column, narrow as the rest: the pill gives up its padding rather than
+     being cut off, and the word wraps inside the cell. */
+  .qy-stmt-a4 tfoot .qy-a4__status-chip {
+    padding: 0;
+    background: none;
   }
 
   /* The app's bar is fixed to the bottom: the sheet keeps room under it, so no row sits behind it. */
