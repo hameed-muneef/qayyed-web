@@ -420,7 +420,7 @@ export function CashEntryModal({
         return;
       }
       if (totalMinor <= 0) {
-        setError(REASONS.amount);
+        setError(REASONS.amountInvalid);
         return;
       }
       const legs: SplitLegInput[] = [];
