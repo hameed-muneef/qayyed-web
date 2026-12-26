@@ -653,4 +653,181 @@ const FILLER: readonly CorpusCase[] = [
   { text: 'كم باقي له', dialect: 'خليجي', kind: null },
 ];
 
-export const VOICE_CORPUS: readonly CorpusCase[] = [...YEMENI, ...EGYPTIAN, ...GULF, ...FILLER];
+/**
+ * The same sentences the way they are actually spoken: with filler, with the verb first and the figure last, with
+ * the figure first, with a day in the middle, and with the halves and the percentages a merchant says out loud.
+ * Built from the lexicon's own verbs and the app's own currencies, so a case's meaning is known by construction
+ * rather than guessed, and a failure points at the parser rather than at the sentence.
+ */
+interface Speakable {
+  readonly dialect: CorpusDialect;
+  readonly expenseVerbs: readonly string[];
+  readonly incomeVerbs: readonly string[];
+  readonly fillers: readonly string[];
+  readonly things: readonly string[];
+  readonly names: readonly string[];
+  readonly currencies: readonly { readonly word: string; readonly code: string }[];
+}
+
+const YEMENI_SPEECH: Speakable = {
+  dialect: 'يمني',
+  expenseVerbs: ['صرفت', 'دفعت', 'شريت'],
+  incomeVerbs: ['قبضت', 'حصلت', 'استلمت'],
+  fillers: ['يعني', 'والله', 'خلاص', 'كذا', 'عاد', 'طيب', 'اللي', 'منشان', 'عشان'],
+  things: ['بنزين', 'بضاعة', 'قهوة', 'دواء', 'إيجار', 'مقاضي', 'إنترنت'],
+  names: ['أحمد', 'سالم', 'عبده', 'صالح', 'فؤاد'],
+  currencies: [
+    { word: 'ريال يمني', code: 'YER' },
+    { word: 'ريال سعودي', code: 'SAR' },
+    { word: 'دولار', code: 'USD' },
+  ],
+};
+
+const EGYPTIAN_SPEECH: Speakable = {
+  dialect: 'مصري',
+  expenseVerbs: ['صرفت', 'دفعت', 'اشتريت'],
+  incomeVerbs: ['قبضت', 'حصلت', 'استلمت'],
+  fillers: ['يعني', 'خلاص', 'بقى', 'طيب', 'اللي', 'عشان', 'كذا'],
+  things: ['بنزين', 'بضاعة', 'أكل', 'دوا', 'إيجار', 'مشتريات', 'نت'],
+  names: ['سامي', 'محمود', 'حسن', 'كريم', 'طارق'],
+  currencies: [
+    { word: 'جنيه', code: 'EGP' },
+    { word: 'دولار', code: 'USD' },
+    { word: 'ريال سعودي', code: 'SAR' },
+  ],
+};
+
+const GULF_SPEECH: Speakable = {
+  dialect: 'خليجي',
+  expenseVerbs: ['صرفت', 'دفعت', 'شريت'],
+  incomeVerbs: ['قبضت', 'حصلت', 'استلمت'],
+  fillers: ['يعني', 'عاد', 'طيب', 'اللي', 'عشان', 'كذا', 'حقة'],
+  things: ['بنزين', 'بضاعة', 'قهوة', 'دوا', 'إيجار', 'مشتريات', 'نت'],
+  names: ['سالم', 'مبارك', 'خالد', 'راشد', 'فهد'],
+  currencies: [
+    { word: 'ريال سعودي', code: 'SAR' },
+    { word: 'درهم', code: 'AED' },
+    { word: 'ريال قطري', code: 'QAR' },
+  ],
+};
+
+const DIGITS: readonly string[] = [
+  '150',
+  '300',
+  '450',
+  '700',
+  '1200',
+  '2500',
+  '3000',
+  '4500',
+  '8000',
+  '15000',
+];
+
+const DAYS: readonly string[] = ['', ' اليوم', ' امبارح', ' أول الشهر', ' يوم الخميس'];
+
+function spokenCases(speech: Speakable): readonly CorpusCase[] {
+  const cases: CorpusCase[] = [];
+  let n = 0;
+  for (const verb of speech.expenseVerbs) {
+    for (const amount of DIGITS) {
+      const currency = speech.currencies[n % speech.currencies.length]!;
+      const thing = speech.things[n % speech.things.length]!;
+      const filler = speech.fillers[n % speech.fillers.length]!;
+      const day = DAYS[n % DAYS.length]!;
+      const shape = n % 4;
+      const text =
+        shape === 0
+          ? `${verb} ${amount} ${currency.word} ${thing}${day}`
+          : shape === 1
+            ? `${filler} ${verb} ${amount} ${currency.word}${day}`
+            : shape === 2
+              ? `${verb} ${amount} ${currency.word}${day} ${filler}`
+              : `${verb} ${thing} ${amount} ${currency.word}${day}`;
+      cases.push({
+        text,
+        dialect: speech.dialect,
+        kind: 'EXPENSE',
+        amount,
+        currency: currency.code,
+      });
+      n += 1;
+    }
+  }
+  n = 0;
+  for (const verb of speech.incomeVerbs) {
+    for (const amount of DIGITS) {
+      const currency = speech.currencies[n % speech.currencies.length]!;
+      const name = speech.names[n % speech.names.length]!;
+      const filler = speech.fillers[n % speech.fillers.length]!;
+      const day = DAYS[n % DAYS.length]!;
+      const shape = n % 3;
+      const text =
+        shape === 0
+          ? `${verb} ${amount} ${currency.word} من ${name}${day}`
+          : shape === 1
+            ? `${filler} ${verb} ${amount} ${currency.word} من ${name}`
+            : `${verb} من ${name} ${amount} ${currency.word}${day}`;
+      cases.push({
+        text,
+        dialect: speech.dialect,
+        kind: 'INCOME',
+        amount,
+        currency: currency.code,
+        party: name,
+      });
+      n += 1;
+    }
+  }
+  return cases;
+}
+
+/**
+ * The cases that must decide nothing: a question, a greeting, half a sentence, someone else's money, and a name
+ * with no figure. Each of these is one where a guess would put a wrong row in his book.
+ */
+const SPOKEN_NEGATIVES: readonly CorpusCase[] = [
+  { text: 'كم صرفت امبارح', dialect: 'يمني', kind: null },
+  { text: 'يعني كم باقي على أحمد', dialect: 'يمني', kind: null },
+  { text: 'والله كم دخل الشهر', dialect: 'يمني', kind: null },
+  { text: 'كيف الحال يا صاحبي', dialect: 'يمني', kind: null },
+  { text: 'السلام عليكم ورحمة الله', dialect: 'يمني', kind: null },
+  { text: 'صباح الخير', dialect: 'يمني', kind: null },
+  { text: 'طيب خلاص', dialect: 'يمني', kind: null },
+  { text: 'أحمد', dialect: 'يمني', kind: null },
+  { text: 'سالم بن علي', dialect: 'يمني', kind: null },
+  { text: 'أحمد عنده بضاعة', dialect: 'يمني', kind: null },
+  { text: 'فلوس أحمد عنده', dialect: 'يمني', kind: null },
+  { text: 'صرفت', dialect: 'يمني', kind: null },
+  { text: 'دفعت للبائع', dialect: 'يمني', kind: null },
+  { text: 'كم صرفت امبارح', dialect: 'مصري', kind: null },
+  { text: 'يعني كم باقي على سامي', dialect: 'مصري', kind: null },
+  { text: 'بقى كم دخل الشهر', dialect: 'مصري', kind: null },
+  { text: 'إزيك يا باشا', dialect: 'مصري', kind: null },
+  { text: 'صباح الفل', dialect: 'مصري', kind: null },
+  { text: 'خلاص كده', dialect: 'مصري', kind: null },
+  { text: 'محمود', dialect: 'مصري', kind: null },
+  { text: 'سامي معاه بضاعة', dialect: 'مصري', kind: null },
+  { text: 'صرفت', dialect: 'مصري', kind: null },
+  { text: 'كم صرفت امبارح', dialect: 'خليجي', kind: null },
+  { text: 'عاد كم باقي على خالد', dialect: 'خليجي', kind: null },
+  { text: 'شحالك يا الغالي', dialect: 'خليجي', kind: null },
+  { text: 'يعطيك العافية', dialect: 'خليجي', kind: null },
+  { text: 'طيب عاد', dialect: 'خليجي', kind: null },
+  { text: 'مبارك', dialect: 'خليجي', kind: null },
+  { text: 'خالد عنده فلوس', dialect: 'خليجي', kind: null },
+  { text: 'دفعت', dialect: 'خليجي', kind: null },
+  // A half payment and a percentage: the sentence decides a kind, but the figure it states is not the amount owed.
+  { text: 'دفعت نص المبلغ لأحمد', dialect: 'يمني', kind: null },
+  { text: 'دفعت 50% من الفاتورة', dialect: 'مصري', kind: null },
+  { text: 'سددت جزء من الدين', dialect: 'خليجي', kind: null },
+];
+
+const SPOKEN: readonly CorpusCase[] = [
+  ...spokenCases(YEMENI_SPEECH),
+  ...spokenCases(EGYPTIAN_SPEECH),
+  ...spokenCases(GULF_SPEECH),
+  ...SPOKEN_NEGATIVES,
+];
+
+export const VOICE_CORPUS: readonly CorpusCase[] = [...YEMENI, ...EGYPTIAN, ...GULF, ...FILLER, ...SPOKEN];

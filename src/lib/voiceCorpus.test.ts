@@ -70,7 +70,7 @@ describe('the parser against the corpus', () => {
     }
     console.log(lines.join('\n'));
 
-    expect(total).toBeGreaterThanOrEqual(200);
+    expect(total).toBeGreaterThanOrEqual(400);
     expect(right).toBeGreaterThan(0);
   });
 
