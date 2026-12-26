@@ -5,17 +5,14 @@ import { normalizeSpeech } from './voiceLexicon';
 describe('which engine the voice button uses', () => {
   const base = { hasKey: false, preferOffline: false, online: true, native: false, browserSupported: false };
 
-  it('lets a saved Groq key win everywhere, as it always did', () => {
-    expect(chooseVoiceEngine({ ...base, hasKey: true, native: true, browserSupported: true })).toBe('groq');
+  it('has the phone hear the words even when a key is saved', () => {
+    expect(chooseVoiceEngine({ ...base, hasKey: true, native: true, browserSupported: true })).toBe('native');
+    expect(chooseVoiceEngine({ ...base, hasKey: true, browserSupported: true })).toBe('browser');
+  });
+
+  it('keeps the key for a device with no recognizer of its own', () => {
     expect(chooseVoiceEngine({ ...base, hasKey: true })).toBe('groq');
-  });
-
-  it('uses the phone recognizer inside the Android app, ahead of the browser API', () => {
-    expect(chooseVoiceEngine({ ...base, native: true, browserSupported: true })).toBe('native');
-  });
-
-  it('keeps the browser API on the web build', () => {
-    expect(chooseVoiceEngine({ ...base, browserSupported: true })).toBe('browser');
+    expect(chooseVoiceEngine({ ...base, hasKey: true, preferOffline: true })).toBe('none');
   });
 
   it('says there is none rather than pretending', () => {

@@ -20,6 +20,7 @@ import {
   HANDOVER_OUT,
   HANDOVER_TO_ME,
   SETTLEMENT_CONTEXT,
+  SMALL_NUMBERS,
   THING_WORDS,
   PARTY_STOP_WORDS,
   PAYMENT_WITH_PARTY,
@@ -199,10 +200,16 @@ export async function testGroqApiKey(rawKey: string): Promise<KeyTestResult> {
       signal: controller.signal,
     });
     if (res.ok) {
-      return { ok: true, message: 'المفتاح صالح ومتصل بخدمة Groq بنجاح.' };
+      return { ok: true, message: 'المفتاح جاهز: يُستخدم لفهم الجمل التي لا يفهمها القاموس.' };
     }
     if (res.status === 401 || res.status === 403) {
-      return { ok: false, message: 'المفتاح غير صحيح أو منتهي الصلاحية.' };
+      return { ok: false, message: 'المفتاح غير صحيح أو منتهي الصلاحية. التطبيق يعمل بلا مفتاح.' };
+    }
+    if (res.status === 429) {
+      return {
+        ok: false,
+        message: 'حصة Groq المجانية انتهت لهذا اليوم (100 طلب). التطبيق يعمل بلا مفتاح.',
+      };
     }
     return { ok: false, message: 'تعذّر التحقق من المفتاح حالياً (رمز ' + String(res.status) + ').' };
   } catch {
@@ -268,9 +275,9 @@ function getSystemSpeechConstructor(): SpeechCtor | null {
 export type VoiceEngineChoice = 'groq' | 'native' | 'browser' | 'none';
 
 /**
- * Which engine the button reaches for. A saved Groq key wins everywhere, as it always did; inside the Android
- * app the phone's own recognizer comes next, because the WebView has no Web Speech API; the browser's recognizer
- * is last, and with none of them the button says where to go instead of failing silently.
+ * Which engine hears the words. The phone's own recognizer comes first everywhere it exists - it is free and has no
+ * daily limit - and the browser's recognizer next; a saved Groq key is the last resort for a device with neither,
+ * because sending audio to it would spend a quota of a hundred requests a day on work the phone does for nothing.
  */
 export function chooseVoiceEngine(input: {
   readonly hasKey: boolean;
@@ -279,9 +286,9 @@ export function chooseVoiceEngine(input: {
   readonly native: boolean;
   readonly browserSupported: boolean;
 }): VoiceEngineChoice {
-  if (input.hasKey && !input.preferOffline && input.online) return 'groq';
   if (input.native) return 'native';
   if (input.browserSupported) return 'browser';
+  if (input.hasKey && !input.preferOffline && input.online) return 'groq';
   return 'none';
 }
 
@@ -506,11 +513,25 @@ function findParty(cleaned: string): string | null {
   for (const word of match[1].split(' ')) {
     // A currency, an amount word or a stop word ends the name: «دين على أحمد ألفين ريال» names أحمد, not «أحمد ألفين».
     if (isNotAName(word)) break;
+    // «من العميل سالم» names سالم; the marker word in front of it is not part of the name.
+    if (words.length === 0 && NAME_MARKER_WORDS.includes(normalizeSpeech(word))) continue;
     words.push(word);
     if (words.length === 2) break;
   }
   return words.length === 0 ? null : words.join(' ');
 }
+
+/** The marker words themselves, which a captured name must not begin with. */
+const NAME_MARKER_WORDS: readonly string[] = [
+  'العميل',
+  'المورد',
+  'عميل',
+  'مورد',
+  'الزبون',
+  'زبون',
+  'الشخص',
+  'شخص',
+];
 
 /** Words that can follow a marker without being part of a name. */
 function isNotAName(word: string): boolean {
@@ -536,6 +557,12 @@ function extractSpokenAmount(normalized: string): string | null {
   for (const scale of VOICE_SCALES) {
     for (const phrase of scale.phrases) {
       if (new RegExp(phrase + '\\s*(?:الف|الاف)').test(normalized)) return String(scale.value * 1000);
+    }
+  }
+  // 3b) A small number word before آلاف multiplies it: «خمسة آلاف» is five thousand.
+  for (const small of SMALL_NUMBERS) {
+    for (const phrase of small.phrases) {
+      if (new RegExp(phrase + '\\s*(?:الف|الاف)').test(normalized)) return String(small.value * 1000);
     }
   }
   // 4) «نص ألف» is five hundred, and «ألفين» is two thousand.
@@ -585,6 +612,40 @@ function decideHandover(
  * even when the other phrase is longer, because «اديت له دين» is a debt and not a hand-out; within the same tier
  * the longer phrase wins, so «له عند» beats «عند».
  */
+/** A sentence that opens with one of these is a question, and a question is not a movement. */
+const QUESTION_WORDS: readonly string[] = [
+  'كم',
+  'كام',
+  'مين',
+  'مينو',
+  'هل',
+  'ليش',
+  'ليه',
+  'ايش',
+  'إيش',
+  'شو',
+  'قديش',
+  'بكم',
+  'كيف',
+  'متى',
+  'وين',
+];
+
+/** «ليه عندي» and «له عندي» open with a question word but are a statement: the money sits with him. */
+const QUESTION_LOOKALIKE_STATEMENTS: readonly string[] = ['ليه عندي', 'له عندي', 'لها عندي'];
+
+/** True when the sentence is something he would ask the app rather than a movement to record. */
+export function isVoiceQuestion(rawText: string): boolean {
+  return isQuestion(normalizeSpeech(rawText.trim().replace(/\s+/g, ' ')));
+}
+
+function isQuestion(normalized: string): boolean {
+  // «له عندي 2000» states a debt, but «كم له عندي» asks about one: only the opening decides.
+  if (QUESTION_LOOKALIKE_STATEMENTS.some((phrase) => normalized.startsWith(phrase + ' '))) return false;
+  const first = normalized.split(' ')[0] ?? '';
+  return QUESTION_WORDS.includes(first);
+}
+
 function decideIntent(
   normalized: string,
   hasParty: boolean,
@@ -596,6 +657,9 @@ function decideIntent(
     readonly weight: number;
     readonly order: number;
   }
+  // «كم باقي عند أحمد» is a question he would ask the app, not a movement to record.
+  if (isQuestion(normalized)) return { kind: null, debtSide: null };
+
   const candidates: Candidate[] = [];
 
   VOICE_INTENTS.forEach((intent, order) => {
