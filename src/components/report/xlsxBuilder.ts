@@ -50,7 +50,10 @@ function escapeXml(text: string): string {
 }
 
 function sanitizeSheetName(raw: string, used: Set<string>): string {
-  const cleaned = raw.replace(/[\\/*?:[\]]/g, ' ').replace(/\s+/g, ' ').trim();
+  const cleaned = raw
+    .replace(/[\\/*?:[\]]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
   const base = (cleaned === '' ? 'تقرير' : cleaned).slice(0, 28);
   let candidate = base;
   let n = 2;
@@ -329,8 +332,7 @@ export function buildXlsxBytes(sheets: readonly XlsxSheetInput[]): Uint8Array {
 
   const workbookSheetsXml = normalized
     .map(
-      (s, i) =>
-        `<sheet name="${escapeXml(s.name)}" sheetId="${String(i + 1)}" r:id="rId${String(i + 1)}"/>`,
+      (s, i) => `<sheet name="${escapeXml(s.name)}" sheetId="${String(i + 1)}" r:id="rId${String(i + 1)}"/>`,
     )
     .join('');
 

@@ -1064,7 +1064,9 @@ function buildCurrencySection(
     const scopedInst = input.installments
       .filter((inst) => inst.partyId === selectedParty.id && inst.currency === currency)
       .slice()
-      .sort((a, b) => (a.dueDateIso < b.dueDateIso ? -1 : a.dueDateIso > b.dueDateIso ? 1 : a.index - b.index));
+      .sort((a, b) =>
+        a.dueDateIso < b.dueDateIso ? -1 : a.dueDateIso > b.dueDateIso ? 1 : a.index - b.index,
+      );
     if (scopedInst.length > 0) {
       installments = scopedInst.map((inst) => {
         let statusLabel = 'قادم';

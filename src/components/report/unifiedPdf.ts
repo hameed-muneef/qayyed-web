@@ -616,7 +616,15 @@ class UnifiedPdfWriter {
       this.doc.setLineWidth(0.9);
       this.doc.line(this.margin, this.y + h, this.rightEdge, this.y + h);
       boxes.forEach((box, idx) => {
-        this.drawRtlCentered(headers[idx]!, box.center, this.y + 14.5, 8, PALETTE.navy, 'bold', box.width - 6);
+        this.drawRtlCentered(
+          headers[idx]!,
+          box.center,
+          this.y + 14.5,
+          8,
+          PALETTE.navy,
+          'bold',
+          box.width - 6,
+        );
       });
       this.y += h;
     };
@@ -640,7 +648,15 @@ class UnifiedPdfWriter {
       const base = this.y + 13.5;
       this.drawRtlCentered(row.label, boxes[0]!.center, base, 8, PALETTE.ink, 'bold', boxes[0]!.width - 6);
       this.drawRtlCentered(row.dueDateIso, boxes[1]!.center, base, 8, PALETTE.slate700, 'normal');
-      this.drawRtlCentered(row.amountText, boxes[2]!.center, base, 8, PALETTE.navy, 'bold', boxes[2]!.width - 6);
+      this.drawRtlCentered(
+        row.amountText,
+        boxes[2]!.center,
+        base,
+        8,
+        PALETTE.navy,
+        'bold',
+        boxes[2]!.width - 6,
+      );
       this.drawRtlCentered(
         row.statusLabel,
         boxes[3]!.center,
@@ -1487,7 +1503,14 @@ class UnifiedPdfWriter {
             44,
           );
         } catch {
-          this.drawRtlCentered('ختم المنشأة', leftCursor + stampW / 2, stampY + 27, 8.5, PALETTE.muted, 'bold');
+          this.drawRtlCentered(
+            'ختم المنشأة',
+            leftCursor + stampW / 2,
+            stampY + 27,
+            8.5,
+            PALETTE.muted,
+            'bold',
+          );
         }
       } else {
         this.drawRtlCentered('ختم المنشأة', leftCursor + stampW / 2, stampY + 27, 8.5, PALETTE.muted, 'bold');
@@ -1627,7 +1650,15 @@ class UnifiedPdfWriter {
 
       const wm = pageWatermark.get(page);
       if (wm !== undefined && wm !== '') {
-        this.drawRtlCentered(wm, this.pageW / 2, this.pageH * 0.56, 36, [238, 241, 248], 'bold', this.usableW);
+        this.drawRtlCentered(
+          wm,
+          this.pageW / 2,
+          this.pageH * 0.56,
+          36,
+          [238, 241, 248],
+          'bold',
+          this.usableW,
+        );
       }
 
       const lineY = this.pageH - 26;

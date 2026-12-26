@@ -251,13 +251,16 @@ export function integerToArabicWords(value: number, feminine = false): string {
   return parts.join(' و');
 }
 
-function attachUnit(count: number, unit: {
-  readonly singular: string;
-  readonly dual: string;
-  readonly plural: string;
-  readonly accusative: string;
-  readonly feminine: boolean;
-}): string {
+function attachUnit(
+  count: number,
+  unit: {
+    readonly singular: string;
+    readonly dual: string;
+    readonly plural: string;
+    readonly accusative: string;
+    readonly feminine: boolean;
+  },
+): string {
   if (count === 0) return `صفر ${unit.singular}`;
   if (count === 1) return unit.singular;
   if (count === 2) return unit.dual;

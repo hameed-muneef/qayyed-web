@@ -173,7 +173,10 @@ describe('dialectEngine — normalization & multi-dialect comprehension', () => 
     // Payable-specific semantic combinations — even when a party is literally named «علي»!
     const dataWithAli: AskData = {
       ...data,
-      parties: [...data.parties, makeParty({ id: 'p-ali', name: 'علي', isCustomer: false, isSupplier: true })],
+      parties: [
+        ...data.parties,
+        makeParty({ id: 'p-ali', name: 'علي', isCustomer: false, isSupplier: true }),
+      ],
     };
     for (const phrase of ['كم علي ديون', 'كم علينا ديون', 'كم للموردين', 'كم للناس عندي']) {
       const res = answerBotLocally(phrase, EMPTY_BOT_CONTEXT, dataWithAli);

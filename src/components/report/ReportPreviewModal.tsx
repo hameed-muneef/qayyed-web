@@ -705,7 +705,10 @@ export function ReportPreviewModal({ doc, busy, onClose, onDownloadPdf, onShareW
                               </td>
                               <td>
                                 <span className="qy-a4__status-cell">
-                                  <span className={`qy-a4__dot qy-a4__dot--${inst.tone}`} aria-hidden="true" />
+                                  <span
+                                    className={`qy-a4__dot qy-a4__dot--${inst.tone}`}
+                                    aria-hidden="true"
+                                  />
                                   <span>{inst.statusLabel}</span>
                                 </span>
                               </td>
@@ -731,8 +734,8 @@ export function ReportPreviewModal({ doc, busy, onClose, onDownloadPdf, onShareW
                       <div className="qy-a4__confirm-box" data-testid="preview-balance-confirm">
                         <strong>إقرار مطابقة الرصيد:</strong>
                         <p>
-                          أُقرّ بأنني اطّلعت على تفاصيل هذا الكشف وأوافق على صحة الرصيد الختامي المبيّن أعلاه ما لم
-                          يُخطَر بخلاف ذلك خلال 7 أيام من تاريخ الإصدار.
+                          أُقرّ بأنني اطّلعت على تفاصيل هذا الكشف وأوافق على صحة الرصيد الختامي المبيّن أعلاه ما
+                          لم يُخطَر بخلاف ذلك خلال 7 أيام من تاريخ الإصدار.
                         </p>
                         <div className="qy-a4__confirm-lines">
                           <span>اسم العميل / المستلم: ________________________</span>

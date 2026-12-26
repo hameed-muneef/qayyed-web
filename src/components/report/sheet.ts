@@ -196,7 +196,9 @@ export class Sheet {
     };
     const [fontBuffer, defaultLogo] = await Promise.all([loadFont(), loadLogo()]);
     const effectiveLogo =
-      header.customLogoDataUrl !== undefined && header.customLogoDataUrl !== null && header.customLogoDataUrl !== ''
+      header.customLogoDataUrl !== undefined &&
+      header.customLogoDataUrl !== null &&
+      header.customLogoDataUrl !== ''
         ? header.customLogoDataUrl
         : defaultLogo;
     const sheet = new Sheet(effectiveLogo, header, footer);
@@ -555,7 +557,14 @@ export class Sheet {
       this.header.customLogoDataUrl !== '' &&
       this.header.brand.trim() !== '';
     const brandRight = tileRight - tile - 12;
-    this.strong(hasCustomBrand ? this.header.brand : 'قيّد • Qayyed', brandRight, tileTop + 20, 15, 'right', SHEET.onBanner);
+    this.strong(
+      hasCustomBrand ? this.header.brand : 'قيّد • Qayyed',
+      brandRight,
+      tileTop + 20,
+      15,
+      'right',
+      SHEET.onBanner,
+    );
     this.mixed(
       hasCustomBrand ? 'صادر عبر تطبيق قيّد للإدارة المالية' : 'تطبيق الإدارة المالية والمحاسبية',
       brandRight,
@@ -1071,7 +1080,14 @@ export class Sheet {
     const sig = opts.signatureDataUrl ?? null;
     if (note === '' && !showConfirm && stamp === null && sig === null) return;
 
-    const noteLines = note === '' ? [] : note.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== '').slice(0, 3);
+    const noteLines =
+      note === ''
+        ? []
+        : note
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .filter((l) => l !== '')
+            .slice(0, 3);
     const noteH = noteLines.length > 0 ? 22 + noteLines.length * 13 : 0;
     const confirmH = showConfirm ? 54 : 0;
     const assetsH = stamp !== null || sig !== null ? 52 : 0;
@@ -1087,7 +1103,14 @@ export class Sheet {
       this.stroke(SHEET.border);
       this.doc.setLineWidth(0.7);
       this.doc.roundedRect(this.margin, this.y, this.usable, noteH, 6, 6, 'FD');
-      this.strong('ملاحظات وتفاصيل السداد والتحويل:', this.right - 10, this.y + 13, 8.2, 'right', SHEET.primary);
+      this.strong(
+        'ملاحظات وتفاصيل السداد والتحويل:',
+        this.right - 10,
+        this.y + 13,
+        8.2,
+        'right',
+        SHEET.primary,
+      );
       noteLines.forEach((line, idx) => {
         this.mixed(line, this.right - 10, this.y + 26 + idx * 13, 8, SHEET.ink, this.margin + 10);
       });
@@ -1109,8 +1132,22 @@ export class Sheet {
         SHEET.text2,
         this.margin + 10,
       );
-      this.mixed('اسم العميل / المستلم: ________________', this.right - 10, this.y + 44, 7.8, SHEET.ink, this.width / 2);
-      this.mixed('التوقيع والتاريخ: ________________', this.width / 2 - 10, this.y + 44, 7.8, SHEET.ink, this.margin + 10);
+      this.mixed(
+        'اسم العميل / المستلم: ________________',
+        this.right - 10,
+        this.y + 44,
+        7.8,
+        SHEET.ink,
+        this.width / 2,
+      );
+      this.mixed(
+        'التوقيع والتاريخ: ________________',
+        this.width / 2 - 10,
+        this.y + 44,
+        7.8,
+        SHEET.ink,
+        this.margin + 10,
+      );
       this.y += confirmH;
     }
 

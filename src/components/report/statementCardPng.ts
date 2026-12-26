@@ -87,7 +87,13 @@ function truncateText(ctx: CanvasRenderingContext2D, text: string, maxWidth: num
   return out + '…';
 }
 
-function drawQrOnCanvas(ctx: CanvasRenderingContext2D, payload: string, x: number, y: number, size: number): void {
+function drawQrOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  payload: string,
+  x: number,
+  y: number,
+  size: number,
+): void {
   try {
     const qr = QRCode.create(payload, { errorCorrectionLevel: 'M' });
     const modules = qr.modules;
@@ -249,8 +255,7 @@ async function renderCardCanvas(spec: CardSpec): Promise<Blob> {
     ctx.font = `600 19px ${FONT}`;
     ctx.fillText(truncateText(ctx, kpi.label, cardW - 24), cx + cardW / 2, y + 38);
 
-    ctx.fillStyle =
-      kpi.accent === 'teal' ? '#0F766E' : kpi.accent === 'crimson' ? '#9F1239' : '#0F172A';
+    ctx.fillStyle = kpi.accent === 'teal' ? '#0F766E' : kpi.accent === 'crimson' ? '#9F1239' : '#0F172A';
     ctx.font = `700 30px ${FONT}`;
     ctx.fillText(truncateText(ctx, kpi.value, cardW - 20), cx + cardW / 2, y + 84);
 
@@ -335,11 +340,7 @@ async function renderCardCanvas(spec: CardSpec): Promise<Blob> {
       ctx.textAlign = 'center';
       ctx.fillStyle = '#64748B';
       ctx.font = `500 18px ${FONT}`;
-      ctx.fillText(
-        `+ ${String(spec.extraRowsCount)} حركة إضافية متوفرة في كشف PDF الكامل`,
-        W / 2,
-        y + 30,
-      );
+      ctx.fillText(`+ ${String(spec.extraRowsCount)} حركة إضافية متوفرة في كشف PDF الكامل`, W / 2, y + 30);
       y += 44;
     }
     y += 18;

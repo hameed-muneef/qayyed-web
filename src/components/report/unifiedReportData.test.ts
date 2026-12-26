@@ -612,4 +612,3 @@ describe('Unified Export System', () => {
     expect(pdf.size).toBeGreaterThan(1000);
   });
 });
-

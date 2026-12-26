@@ -359,8 +359,7 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
           label: inst.note && inst.note.trim() !== '' ? inst.note.trim() : `قسط رقم ${String(idx + 1)}`,
           dueDateIso: inst.dueDateIso,
           amountText: money(inst.currency, inst.amountMinor) + ' ' + currencyName(inst.currency),
-          statusLabel:
-            inst.paidAtIso !== null ? 'مدفوع' : inst.dueDateIso < today ? 'متأخر' : 'مستحق قريباً',
+          statusLabel: inst.paidAtIso !== null ? 'مدفوع' : inst.dueDateIso < today ? 'متأخر' : 'مستحق قريباً',
         })),
       footerNote: [branding.paymentDetails ?? '', branding.defaultFooterNote ?? '']
         .map((s) => s.trim())
@@ -382,11 +381,7 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
     }
     if (format === 'xlsx') {
       const bytes = buildStatementXlsxBytes(file);
-      saveBytes(
-        bytes,
-        name + '.xlsx',
-        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      );
+      saveBytes(bytes, name + '.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       return;
     }
     if (format === 'png') {
