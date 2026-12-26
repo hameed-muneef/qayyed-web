@@ -15,7 +15,13 @@ import { isPhraseIn, normalizeSpeech } from './voiceLexicon';
 
 /** The six shapes the screen answers. Everything else is refused with three examples. */
 export type AskIntent =
-  'PARTY_BALANCE' | 'MONTH_SPENT' | 'MONTH_INCOME' | 'CASHBOX' | 'WHO_OWES' | 'LAST_MOVEMENT';
+  | 'PARTY_BALANCE'
+  | 'MONTH_SPENT'
+  | 'MONTH_INCOME'
+  | 'CASHBOX'
+  | 'WHO_OWES'
+  | 'LAST_MOVEMENT'
+  | 'TOP_CATEGORY';
 
 export type AskDirection = 'OWED_TO_ME' | 'OWED_BY_ME';
 
