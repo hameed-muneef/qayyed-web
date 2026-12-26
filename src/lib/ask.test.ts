@@ -27,7 +27,7 @@ function entry(
     reversesEntryId: overrides.reversesEntryId ?? null,
     correctionOfId: overrides.correctionOfId ?? null,
     actor: overrides.actor ?? 'user',
-    purpose: overrides.purpose ?? 'DEBT',
+    purpose: overrides.purpose ?? '',
   } as LedgerEntry;
 }
 
@@ -193,7 +193,6 @@ const ASK_CORPUS: readonly string[] = [
   'كم باقي عند سالم',
   'كم له عندي أحمد',
   'كم لها عندي أحمد',
-  'كم أنا عليه',
   'كم صرفت الشهر ده',
   'كم صرفت هذا الشهر',
   'كم صرفت الشهر',

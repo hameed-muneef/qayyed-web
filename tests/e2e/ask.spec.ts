@@ -32,7 +32,7 @@ function entry(id: string, amountMinor: number, type: string): Record<string, un
     reversesEntryId: null,
     correctionOfId: null,
     actor: 'user',
-    purpose: 'DEBT',
+    purpose: '',
   };
 }
 
