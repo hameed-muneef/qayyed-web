@@ -763,10 +763,15 @@ export function parseArabicVoiceEntry(rawText: string): ParsedVoiceEntry {
     isPhraseIn(normalized, 'سددنا');
   const bare = movement && saidVerb && amountText === null && partyName === null;
   // Goods that belong to someone else are not this merchant's purchase: «أحمد عنده بضاعة» records nothing.
+  // Goods that belong to someone else are not this merchant's purchase: «أحمد عنده بضاعة» records nothing, while a
+  // bare «فاتورة» still says which category it is.
+  const saysSomeone =
+    partyName !== null ||
+    ['عنده', 'عندها', 'معاه', 'معاها', 'حق'].some((word) => isPhraseIn(normalized, word));
   const thingOnly =
     decided.kind === 'EXPENSE' &&
     amountText === null &&
-    partyName !== null &&
+    saysSomeone &&
     !EXPENSE_VERBS.some((verb) => isPhraseIn(normalized, verb));
   const kind = bare || thingOnly ? null : decided.kind;
   const debtSide = kind === null ? null : decided.debtSide;
