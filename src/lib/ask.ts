@@ -7,7 +7,7 @@
  */
 
 import { currencyOf } from '../domain/currencies';
-import { addAmounts, formatDisplayIn, minor, type Minor } from '../domain/money';
+import { addAmounts, formatDisplayIn, formatMarkedIn, minor, type Minor } from '../domain/money';
 import { balanceOf, accountKeyOf } from '../domain/ledger';
 import type { LedgerEntry, Party, Side } from '../domain/types';
 import { addDays, monthPeriod, todayIso } from './dates';
@@ -376,11 +376,25 @@ function money(amount: Minor, currency: string): string {
   return formatDisplayIn(currency, amount) + ' ' + currencyName(currency);
 }
 
+/**
+ * The same figure for a total that can honestly be below zero: the drawer, and a party's balance read both ways. The
+ * app shows no sign on any amount (domain/money.ts, formatDisplayIn), so a deficit is carried by the word «عجز» - the
+ * mechanism formatMarkedIn already gives a printed summary. A cashbox shown as a plain figure while it is short is the
+ * one number a merchant would act on wrongly.
+ */
+function markedMoney(amount: Minor, currency: string): string {
+  return formatMarkedIn(currency, amount) + ' ' + currencyName(currency);
+}
+
 /** Sums by currency, display currency first, and drops the ones with nothing in them. */
-function byCurrency(totals: ReadonlyMap<string, Minor>, displayCurrency: string): readonly string[] {
+function byCurrency(
+  totals: ReadonlyMap<string, Minor>,
+  displayCurrency: string,
+  print: (amount: Minor, currency: string) => string = money,
+): readonly string[] {
   const codes = [...totals.keys()].filter((code) => totals.get(code) !== 0);
   codes.sort((a, b) => (a === displayCurrency ? -1 : b === displayCurrency ? 1 : a < b ? -1 : 1));
-  return codes.map((code) => money(totals.get(code)!, code));
+  return codes.map((code) => print(totals.get(code)!, code));
 }
 
 function addInto(totals: Map<string, Minor>, currency: string, amount: Minor): void {
@@ -445,7 +459,7 @@ function partyBalance(query: AskQuery, data: AskData): AskAnswer {
   if (lines.length === 0) {
     return {
       kind: 'answer',
-      headline: query.direction === 'OWED_BY_ME' ? 'ما لك عنده شيء.' : 'ما بقي على ' + party.name + ' شيء.',
+      headline: query.direction === 'OWED_BY_ME' ? 'ما له عندك شيء.' : 'ما بقي على ' + party.name + ' شيء.',
       period: 'حتى اليوم',
       lines: [],
       understoodAs: (query.direction === 'OWED_BY_ME' ? 'كم له عندي — ' : 'كم باقي عند ') + party.name,
@@ -561,7 +575,8 @@ function cashbox(data: AskData): AskAnswer {
     const signed = row.kind === 'INCOME' ? row.amountMinor : (-row.amountMinor as Minor);
     addInto(totals, row.currency, signed);
   }
-  const lines = byCurrency(totals, data.displayCurrency);
+  // A drawer that is short is said in words, not printed as if it were full: see markedMoney.
+  const lines = byCurrency(totals, data.displayCurrency, markedMoney);
   if (lines.length === 0) {
     return {
       kind: 'answer',

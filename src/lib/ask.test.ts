@@ -125,7 +125,7 @@ describe('the figures it answers with', () => {
   it('reads the other direction when the name is there', () => {
     const answer = askLocally('كم له عندي أحمد؟', DATA);
     expect(answer.kind).toBe('answer');
-    expect(answer.headline).toContain('ما لك عنده شيء');
+    expect(answer.headline).toContain('ما له عندك شيء');
   });
 
   it('sums this month only, and names the month and its days', () => {
