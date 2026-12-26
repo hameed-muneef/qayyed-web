@@ -343,7 +343,9 @@ export function matchAskQuery(raw: string, parties: readonly Party[] = []): AskQ
     return { intent: 'PARTY_BALANCE', direction: 'OWED_TO_ME', partyName: party.name };
   }
 
-  const period = periodIn(trimmed) ?? undefined;
+  // This month is what a question with no span means, so naming it adds nothing.
+  const named = periodIn(trimmed);
+  const period = named === null || named === 'THIS_MONTH' ? undefined : named;
 
   if (says(normalized, TOP_CATEGORY_PHRASES)) {
     return period === undefined ? { intent: 'TOP_CATEGORY' } : { intent: 'TOP_CATEGORY', period };

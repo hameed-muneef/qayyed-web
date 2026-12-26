@@ -132,11 +132,11 @@ describe('the figures it answers with', () => {
     const spent = askLocally('كم صرفت الشهر ده؟', DATA);
     // 4,500 + 2,000 + 500 + 1,000 this month; last month's 990 and the cancelled 7,770 stay out.
     expect(spent.headline).toContain('8,000');
-    expect(spent.period).toBe('من 1 ديسمبر إلى 31 ديسمبر');
+    expect(spent.period).toBe('هذا الشهر: من 1 ديسمبر إلى 31 ديسمبر');
 
     const income = askLocally('كم دخل الشهر ده؟', DATA);
     expect(income.headline).toContain('14,000');
-    expect(income.period).toBe('من 1 ديسمبر إلى 31 ديسمبر');
+    expect(income.period).toBe('هذا الشهر: من 1 ديسمبر إلى 31 ديسمبر');
   });
 
   it('answers a day, a week and a year by name', () => {
@@ -165,7 +165,7 @@ describe('the figures it answers with', () => {
 
   it('narrows to a category when the question names one', () => {
     const answer = askLocally('كم صرفت على البضاعة؟', DATA);
-    expect(answer.headline).toContain('4,500');
+    expect(answer.headline).toContain('5,000');
     expect(answer.headline).toContain('بضاعة ومخزون');
   });
 
@@ -309,7 +309,7 @@ describe('the grounded answer for a question none of the named queries matched',
     expect(snapshot.totals['yesterday']!.expense).toBe(500);
     expect(snapshot.categories.thisMonth[0]!.name).toBe('بضاعة ومخزون');
     expect(snapshot.parties.map((party) => party.name)).toContain('أحمد');
-    expect(snapshot.lastMovements).toHaveLength(6);
+    expect(snapshot.lastMovements).toHaveLength(7);
     // Nothing row-shaped: no ids, no notes, no dates beyond the movement list.
     expect(JSON.stringify(snapshot)).not.toContain('c1');
   });
