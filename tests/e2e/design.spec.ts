@@ -143,8 +143,8 @@ test.describe('the shell', () => {
     await expect(page).toHaveURL(/#\/settings\/backup/);
     await expect(page.getByTestId('backup-screen')).toBeVisible();
 
-    // The bottom bar is the way out of a sub-screen on a phone.
-    await page.getByRole('link', { name: 'المزيد', exact: true }).click();
+    // Settings left the bottom bar in the redesign; the way out of a sub-screen is the header's back control.
+    await page.getByTestId('topbar-back').click();
     await expect(page).toHaveURL(/#\/settings$/);
     await expect(page.getByTestId('settings-screen')).toBeVisible();
   });

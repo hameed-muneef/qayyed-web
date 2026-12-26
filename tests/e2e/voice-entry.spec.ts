@@ -48,17 +48,19 @@ test.describe('voice entry on the web build', () => {
 test.describe('the microphone on the home screen', () => {
   test.use({ viewport: { width: 360, height: 800 } });
 
-  test('sits under the quick buttons and listens when pressed', async ({ page }) => {
+  test('sits in the shell dock and listens when pressed', async ({ page }) => {
     await seedBook(page);
     await page.goto('/#/');
 
     const mic = page.getByTestId('quick-btn-voice');
     await expect(mic).toBeVisible();
     await expect(mic).toHaveAttribute('aria-label', 'إدخال بالصوت');
-    // It is on screen when the dashboard opens, not at the end of the page: no scrolling to reach it.
+    // The mic is the shell's dock button at the foot of the screen now, not a row under the quick buttons: the rule
+    // it still has to hold is that it is on screen without scrolling.
     const box = await mic.boundingBox();
     expect(box).not.toBeNull();
-    expect(box!.y).toBeLessThan(200);
+    expect(box!.y).toBeGreaterThan(0);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(800);
     // It does not fight with «+ دين»: both are on the screen and neither is hidden behind the other.
     await expect(page.getByTestId('quick-btn-debt')).toBeVisible();
 

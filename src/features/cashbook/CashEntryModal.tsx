@@ -73,6 +73,15 @@ import { cashStrings as S } from './strings';
 import type { CashbookApi } from './useCashbook';
 import './cashbook.css';
 
+/**
+ * One shared empty list for the two voice props.
+ *
+ * They are dependencies of the effect that fills the form when the sheet opens, so a fresh `[]` default made that
+ * effect see new arrays on every render: it re-ran, reset the form, and wiped whatever the merchant had typed before
+ * he could save it. A single frozen array keeps the effect still until a real transcript arrives.
+ */
+const NO_STRINGS: readonly string[] = Object.freeze([]);
+
 const REASONS: Record<
   'amountEmpty' | 'amountInvalid' | 'amountZero' | 'method' | 'category' | 'reserved' | 'date' | 'future',
   string
@@ -160,8 +169,8 @@ export function CashEntryModal({
   initialParty = '',
   initialNote = '',
   voiceTranscript = null,
-  voiceWarnings = [],
-  voiceDetectedAmounts = [],
+  voiceWarnings = NO_STRINGS,
+  voiceDetectedAmounts = NO_STRINGS,
   voiceInfoNote = null,
   initialSplitProposal = null,
   askKind = false,

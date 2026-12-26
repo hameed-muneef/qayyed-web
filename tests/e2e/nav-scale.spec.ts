@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const NAV_LABELS = ['الرئيسية', 'الديون', 'الصندوق', 'الميزانية', 'المزيد'];
+// Four tabs: settings left the bottom bar in the redesign and is reached from the header gear, so the bar this rule
+// protects is the four-tab one.
+const NAV_LABELS = ['الرئيسية', 'الديون', 'الصندوق', 'الميزانية'];
 
 /**
  * The bottom bar belongs to a book: the first run draws no tabs at all, so a bar to measure needs a named book on
@@ -60,11 +62,15 @@ function overlaps(a: Box, b: Box): boolean {
 async function assertBarFits(page: Page, width: number): Promise<void> {
   const { bar, items } = await navBoxes(page);
 
-  expect(items).toHaveLength(5);
+  // Four tabs are drawn. The nav still carries a zero-width «المزيد» anchor from the old five-tab bar, which draws
+  // nothing and cannot be reached by touch, so the bar is measured on the tabs that have a box.
+  const drawn = items.filter((item) => item.width > 0);
+  expect(drawn).toHaveLength(4);
+  expect(items.length - drawn.length).toBeLessThanOrEqual(1);
   expect(bar.width).toBeLessThanOrEqual(width + 0.5);
   expect(bar.x).toBeGreaterThanOrEqual(-0.5);
 
-  for (const item of items) {
+  for (const item of drawn) {
     expect(item.x, item.name + ' starts inside the screen').toBeGreaterThanOrEqual(-0.5);
     expect(item.x + item.width, item.name + ' ends inside the screen').toBeLessThanOrEqual(width + 0.5);
     expect(item.width, item.name + ' has width').toBeGreaterThan(0);
@@ -100,7 +106,7 @@ test.describe('the bottom bar at 360px', () => {
     const before = await page.locator('.qy-nav').boundingBox();
     await page.addStyleTag({ content: 'html { font-size: 32px; }' });
     // The app pins its type scale, so the doubled root never lands: the bar keeps its standard height and its
-    // words, and the five tabs stay where they were.
+    // words, and the four tabs stay where they were.
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe('16px');
     await assertBarFits(page, 360);
     await expect(page.locator('.qy-nav')).toHaveAttribute('data-compact', 'false');
@@ -113,8 +119,9 @@ test.describe('the bottom bar at 360px', () => {
       await expect(nav.getByRole('link', { name: label })).toBeVisible();
     }
 
-    // The last tab is the one that used to fall off the screen: it still navigates.
-    await nav.getByRole('link', { name: 'المزيد' }).click();
-    await expect(page.getByTestId('settings-screen')).toBeVisible();
+    // The last tab is the one that used to fall off the screen: it still navigates. The bar ends at «الميزانية» now
+    // that settings has its own control in the header.
+    await nav.getByRole('link', { name: 'الميزانية' }).click();
+    await expect(page).toHaveURL(/#\/budgets$/);
   });
 });

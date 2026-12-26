@@ -853,26 +853,32 @@ export function resolveQuestionWithContext(
   if (context.partyId !== null && context.partyName !== null && wordCount <= 6) {
     const contextParty = data.parties.find((p) => p.id === context.partyId) ?? null;
     if (contextParty !== null) {
-      if (/(له عندي|لها عندي|كم له|باقي له|له علي)/.test(n)) {
-        return {
-          resolved: `كم له عندي ${contextParty.name}؟`,
-          matchedParty: contextParty,
-          usedContext: true,
-        };
-      }
-      if (/(تفاصيله|كشفه|ملخصه|اخر حركه|اخر دفعه|اخر عمليه|متي دفع)/.test(n)) {
-        return {
-          resolved: `تفاصيل حساب ${contextParty.name}`,
-          matchedParty: contextParty,
-          usedContext: true,
-        };
-      }
-      if (/(عنده|عليه|حسابه|رصيده|باقي عليه|دينه|ديونه)/.test(n)) {
-        return {
-          resolved: `كم باقي عند ${contextParty.name}؟`,
-          matchedParty: contextParty,
-          usedContext: true,
-        };
+      // A spend word in the question means the pronoun belongs to the sentence, not to the party in context:
+      // «أيش أكثر شيء صرفت عليه؟» asks what the money went on, and answering it with that customer's balance is a
+      // figure the merchant did not ask for.
+      const speaksOfSpending = /(صرفت|دفعت|انفقت|اشتريت|مصروف|مصاريف|اكثر|اكبر|اعلي|بند|تصنيف)/.test(n);
+      if (!speaksOfSpending) {
+        if (/(له عندي|لها عندي|كم له|باقي له|له علي)/.test(n)) {
+          return {
+            resolved: `كم له عندي ${contextParty.name}؟`,
+            matchedParty: contextParty,
+            usedContext: true,
+          };
+        }
+        if (/(تفاصيله|كشفه|ملخصه|اخر حركه|اخر دفعه|اخر عمليه|متي دفع)/.test(n)) {
+          return {
+            resolved: `تفاصيل حساب ${contextParty.name}`,
+            matchedParty: contextParty,
+            usedContext: true,
+          };
+        }
+        if (/(عنده|عليه|حسابه|رصيده|باقي عليه|دينه|ديونه)/.test(n)) {
+          return {
+            resolved: `كم باقي عند ${contextParty.name}؟`,
+            matchedParty: contextParty,
+            usedContext: true,
+          };
+        }
       }
     }
   }
