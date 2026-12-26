@@ -23,7 +23,6 @@ import {
   Check,
   Image as ImageIcon,
   Plus,
-  ScanLine,
   Sparkles,
   Split,
   Trash2,
@@ -202,8 +201,6 @@ export function CashEntryModal({
   const [activeVoiceAmounts, setActiveVoiceAmounts] = useState<readonly string[]>(voiceDetectedAmounts);
   const [activeVoiceInfo, setActiveVoiceInfo] = useState<string | null>(voiceInfoNote);
   const [receiptDraft, setReceiptDraft] = useState<string | null>(null);
-  const [ocrBusy, setOcrBusy] = useState(false);
-  const [ocrNotice, setOcrNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [presetMsg, setPresetMsg] = useState<string | null>(null);
 
@@ -255,8 +252,6 @@ export function CashEntryModal({
     setActiveVoiceAmounts(voiceDetectedAmounts);
     setActiveVoiceInfo(initialSplitProposal?.summaryAr ?? voiceInfoNote);
     setReceiptDraft(null);
-    setOcrBusy(false);
-    setOcrNotice(null);
     setError(null);
     setPresetMsg(null);
     if (initialSplitProposal !== null) {
@@ -570,79 +565,11 @@ export function CashEntryModal({
   const onReceiptFile = async (event: ChangeEvent<HTMLInputElement>): Promise<void> => {
     const file = event.target.files?.[0];
     if (file === undefined) return;
-    setOcrNotice(null);
     try {
       const compressed = await compressImageFile(file);
       setReceiptDraft(compressed);
     } catch {
       setError('تعذّرت قراءة صورة الإيصال. اختر صورة صالحة.');
-    }
-  };
-
-  const scanReceiptWithOcr = async (): Promise<void> => {
-    if (receiptDraft === null || ocrBusy) return;
-    const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(receiptDraft);
-    if (!match) {
-      setOcrNotice('صيغة الصورة غير مدعومة للمسح التلقائي.');
-      return;
-    }
-    setOcrBusy(true);
-    setOcrNotice(null);
-    try {
-      const res = await fetch('/api/ocr/receipt', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          imageBase64: match[2],
-          mimeType: match[1],
-          defaultCurrency: currency,
-          categories: presetChips,
-        }),
-      });
-      const json = (await res.json()) as {
-        ok?: boolean;
-        error?: string;
-        data?: {
-          amount?: string | number | null;
-          dateIso?: string | null;
-          category?: string | null;
-          merchant?: string | null;
-          note?: string | null;
-          kind?: 'INCOME' | 'EXPENSE' | null;
-        };
-      };
-      if (!res.ok || !json.ok || !json.data) {
-        setOcrNotice(json.error ?? 'تعذّرت قراءة بيانات الفاتورة. تأكد من الاتصال بالإنترنت.');
-        return;
-      }
-      const d = json.data;
-      const rawAmount =
-        typeof d.amount === 'number'
-          ? d.amount > 0
-            ? String(d.amount)
-            : ''
-          : typeof d.amount === 'string'
-            ? d.amount.replace(/[^\d.]/g, '').trim()
-            : '';
-      const validAmount = /^\d+(\.\d+)?$/.test(rawAmount) && Number(rawAmount) > 0 ? rawAmount : '';
-      setForm((cur) => ({
-        ...cur,
-        kind: d.kind === 'INCOME' || d.kind === 'EXPENSE' ? d.kind : cur.kind,
-        amountText: validAmount !== '' ? validAmount : cur.amountText,
-        dateIso:
-          typeof d.dateIso === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.dateIso) && d.dateIso <= today
-            ? d.dateIso
-            : cur.dateIso,
-        category:
-          typeof d.category === 'string' && d.category.trim() !== '' ? d.category.trim() : cur.category,
-        party: typeof d.merchant === 'string' && d.merchant.trim() !== '' ? d.merchant.trim() : cur.party,
-        note: typeof d.note === 'string' && d.note.trim() !== '' ? d.note.trim() : cur.note,
-      }));
-      setOcrNotice('تم استخراج بيانات الفاتورة تلقائياً — راجعها ثم اضغط حفظ.');
-    } catch {
-      setOcrNotice('تعذّر الاتصال بخدمة قراءة الفواتير (يعمل القيد اليدوي أوفلاين بالكامل).');
-    } finally {
-      setOcrBusy(false);
     }
   };
 
@@ -1462,20 +1389,9 @@ export function CashEntryModal({
                         />
                         <button
                           type="button"
-                          className="qy-btn qy-btn--primary qy-btn--sm"
-                          disabled={ocrBusy}
-                          data-testid="cashbook-ocr-scan"
-                          onClick={() => void scanReceiptWithOcr()}
-                        >
-                          <ScanLine size={14} aria-hidden="true" />
-                          <span>{ocrBusy ? 'جارٍ القراءة…' : 'قراءة الفاتورة'}</span>
-                        </button>
-                        <button
-                          type="button"
                           className="qy-btn qy-btn--ghost qy-btn--sm"
                           onClick={() => {
                             setReceiptDraft(null);
-                            setOcrNotice(null);
                           }}
                         >
                           إزالة
@@ -1483,11 +1399,6 @@ export function CashEntryModal({
                       </>
                     ) : null}
                   </div>
-                  {ocrNotice !== null ? (
-                    <span style={{ fontSize: '0.76rem', color: '#6d28d9', fontWeight: 700 }} role="status">
-                      {ocrNotice}
-                    </span>
-                  ) : null}
                 </div>
               </details>
 
