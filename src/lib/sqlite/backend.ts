@@ -52,11 +52,13 @@ export function createSqliteBackend(driver: SqlDriver, options: SqliteBackendOpt
   let queue: Promise<void> = Promise.resolve();
   // A failure belongs to the key that failed. A later write of a different key landing does not make the failed one
   // safe, so it must not clear it: that is exactly how a screen ends up showing a saved-looking row that is not there.
-  let failure: { readonly key: string; readonly error: Error } | null = null;
+  const failures = new Map<string, Error>();
+  let lastFailedKey: string | null = null;
 
   const write = async (key: string, sql: string, params: readonly SqlValue[]): Promise<void> => {
     const landed = (): void => {
-      if (failure !== null && failure.key === key) failure = null;
+      failures.delete(key);
+      if (lastFailedKey === key) lastFailedKey = null;
     };
     try {
       await driver.run(sql, params);
@@ -67,7 +69,8 @@ export function createSqliteBackend(driver: SqlDriver, options: SqliteBackendOpt
         await driver.run(sql, params);
         landed();
       } catch (error) {
-        failure = { key, error: asError(error) };
+        failures.set(key, asError(error));
+        lastFailedKey = key;
       }
     }
   };
@@ -108,11 +111,17 @@ export function createSqliteBackend(driver: SqlDriver, options: SqliteBackendOpt
     },
 
     lastError(): Error | null {
-      return failure?.error ?? null;
+      return lastFailedKey === null ? null : (failures.get(lastFailedKey) ?? null);
     },
 
     lastFailure(): { readonly key: string; readonly error: Error } | null {
-      return failure;
+      if (lastFailedKey === null) return null;
+      const error = failures.get(lastFailedKey);
+      return error === undefined ? null : { key: lastFailedKey, error };
+    },
+
+    failureFor(key: string): Error | null {
+      return failures.get(key) ?? null;
     },
 
     async close(): Promise<void> {

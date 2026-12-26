@@ -93,6 +93,19 @@ export const cashbookStore = defineStore<CashRow[]>('qy.cashbook.entries', {
  * A stored row as the feed's CashItem: same figures, the party in the field the app reads, and the method in the
  * item's transaction type, which is where the closing reads it from (closing.ts, `reflectedMethodOf`).
  */
+/**
+ * Puts a row into the book by id: a row that is already there is replaced, never added twice. A save that is
+ * retried after a refused write goes through here with the id it minted the first time, which is what keeps a
+ * merchant from ending up with two of the same entry.
+ */
+export function upsertCashRow(current: readonly CashRow[], row: CashRow): CashRow[] {
+  const at = current.findIndex((existing) => existing.id === row.id);
+  if (at === -1) return [...current, row];
+  const next = current.slice();
+  next[at] = row;
+  return next;
+}
+
 export function toCashItem(row: CashRow): CashItem {
   return {
     id: row.id,

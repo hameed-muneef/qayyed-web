@@ -34,6 +34,7 @@ import { fullCurrencyName } from '../features/cashbook/flags';
 import { categoriesOf } from '../features/cashbook/selectors';
 import { CASH_METHODS, cashbookStore, type CashMethod } from '../features/cashbook/store';
 import { newId } from '../lib/ids';
+import { planBatchIds, saveVoiceBatch } from '../features/cashbook/batchSave';
 import { settleWrites, writeFailureFor } from '../lib/storage';
 import { useCashbook } from '../features/cashbook/useCashbook';
 import { budgetAlertsStore } from '../features/budgets/helpers';
@@ -598,7 +599,7 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
     });
   };
 
-  const submitBatch = (event: React.FormEvent): void => {
+  const submitBatch = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault();
     setBatchError(null);
     if (batchItems.length === 0) return;
@@ -618,46 +619,53 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
     }
 
     // Ids minted once per batch: a retry after a refused write replaces the rows instead of duplicating them.
-    if (batchRowIds.current.length !== batchItems.length) {
-      batchRowIds.current = batchItems.map(() => newId());
-    }
+    batchRowIds.current = [...planBatchIds(batchRowIds.current, batchItems.length, () => newId())];
 
-    let savedCount = 0;
-    for (const [index, item] of batchItems.entries()) {
-      const result = cashbook.add(
-        {
-          kind: item.kind,
-          amountText: item.amountText,
-          category: item.category.trim(),
-          currency: item.currency,
-          method: item.method,
-          dateIso: resolveSpokenDate(item.dateOffsetDays),
-          party: item.partyName,
-          note: item.note,
-          rowId: batchRowIds.current[index],
-        },
-        null,
-      );
-      if (!result.ok) {
-        setBatchError('تعذّر حفظ إحدى الحركات — راجع القيم ثم أعد المحاولة.');
-        return;
-      }
-      recordVoiceLearning({
-        transcript: item.rawClause,
+    const outcome = await saveVoiceBatch(
+      batchItems.map((item) => ({
         kind: item.kind,
+        amountText: item.amountText,
         category: item.category.trim(),
+        currency: item.currency,
         method: item.method,
-      });
-      savedCount += 1;
-    }
+        dateIso: resolveSpokenDate(item.dateOffsetDays),
+        partyName: item.partyName,
+        note: item.note,
+      })),
+      batchRowIds.current,
+      {
+        add: (item, rowId) => {
+          const result = cashbook.add(
+            {
+              kind: item.kind,
+              amountText: item.amountText,
+              category: item.category,
+              currency: item.currency,
+              method: item.method as CashMethod,
+              dateIso: item.dateIso,
+              party: item.partyName,
+              note: item.note,
+              rowId,
+            },
+            null,
+          );
+          return result.ok;
+        },
+        settle: settleWrites,
+        failure: () => writeFailureFor(cashbookStore.key),
+      },
+    );
 
-    // The rows are in memory; the merchant hears about it only once the device has them.
-    await settleWrites();
-    if (writeFailureFor(cashbookStore.key) !== null) {
+    if (outcome.status === 'rejected') {
+      setBatchError('تعذّر حفظ إحدى الحركات — راجع القيم ثم أعد المحاولة.');
+      return;
+    }
+    if (outcome.status === 'refused') {
       setBatchError('ما اتحفظتش الحركات على الجهاز. البيانات لسه هنا — جرّب تحفظ تاني.');
       return;
     }
 
+    const savedCount = outcome.count;
     batchRowIds.current = [];
     setBatchModalOpen(false);
     setBatchItems([]);

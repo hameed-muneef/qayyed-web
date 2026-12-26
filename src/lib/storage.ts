@@ -71,6 +71,8 @@ export interface StorageBackend {
   lastError?(): Error | null;
   /** Which key that failure belongs to. A screen that saved one row asks about that row, not the whole book. */
   lastFailure?(): { readonly key: string; readonly error: Error } | null;
+  /** The failure for one key, if that key's last write did not reach the disk. */
+  failureFor?(key: string): Error | null;
   /** Resolves when every write queued so far has reached the disk. Optional, like lastError. */
   flush?(): Promise<void>;
 }
@@ -117,11 +119,19 @@ function localKeys(): string[] {
 }
 
 /** localStorage when the browser allows it, memory otherwise, so a refused write never throws at a screen. */
-let localWriteError: { readonly key: string; readonly error: Error } | null = null;
+// One entry per key that is currently unwritten. A save can fail on the row and on its photo, and a screen that
+// wrote both needs to hear about either one, so the record is a map rather than a single last failure.
+const localWriteErrors = new Map<string, Error>();
+let lastFailedKey: string | null = null;
 
 const defaultBackend: StorageBackend = {
-  lastError: () => localWriteError?.error ?? null,
-  lastFailure: () => localWriteError,
+  lastError: () => (lastFailedKey === null ? null : (localWriteErrors.get(lastFailedKey) ?? null)),
+  lastFailure: () => {
+    if (lastFailedKey === null) return null;
+    const error = localWriteErrors.get(lastFailedKey);
+    return error === undefined ? null : { key: lastFailedKey, error };
+  },
+  failureFor: (key) => localWriteErrors.get(key) ?? null,
   getItem: (key) => {
     const local = browserBackend();
     if (local) {
@@ -141,12 +151,14 @@ const defaultBackend: StorageBackend = {
         local.setItem(key, value);
         fallbackBackend.removeItem(key);
         // Only a later write of the same key makes that key safe again.
-        if (localWriteError !== null && localWriteError.key === key) localWriteError = null;
+        localWriteErrors.delete(key);
+        if (lastFailedKey === key) lastFailedKey = null;
         return;
       } catch (error) {
         // Quota or a refused write: the value stays in memory for this session, and the failure is recorded so a
         // screen can say the row is not on the device instead of showing it as saved.
-        localWriteError = { key, error: error instanceof Error ? error : new Error(String(error)) };
+        localWriteErrors.set(key, error instanceof Error ? error : new Error(String(error)));
+        lastFailedKey = key;
       }
     }
     fallbackBackend.setItem(key, value);
@@ -251,6 +263,7 @@ const lateBackend: StorageBackend = {
   // write land" has to reach the backend that actually took it.
   lastError: () => activeBackend.lastError?.() ?? null,
   lastFailure: () => activeBackend.lastFailure?.() ?? null,
+  failureFor: (key) => activeBackend.failureFor?.(key) ?? null,
   flush: async () => {
     const flush = activeBackend.flush;
     if (typeof flush === 'function') await flush.call(activeBackend);
@@ -306,6 +319,15 @@ export function bookStorage(): BookStorageView {
 /**
  * Resolves when every write handed to the backend so far has reached the device. A screen that is about to tell a
  * merchant "saved" waits for this first, and then asks writeFailureFor() about the row it wrote.
+ *
+ * The durable-save invariant, for every path that records money (the entry sheet, the voice batch, and anything
+ * added later):
+ *   1. the row is written with an id the caller minted once, so a retry replaces it instead of adding a second one;
+ *   2. nothing is shown or spoken as saved until settleWrites() has resolved;
+ *   3. the confirmation is conditional on writeFailureFor(that row's key) being null;
+ *   4. on a failure the input stays where it is, the id is kept, and the retry is the same write again.
+ * A test for one of those four is not a test of the others: the E2E covers 1-4 for the sheet, and the unit tests
+ * cover the primitives each path shares.
  */
 export async function settleWrites(): Promise<void> {
   const flush = activeBackend.flush;
@@ -314,10 +336,8 @@ export async function settleWrites(): Promise<void> {
 
 /** The error for this key, if its last write did not reach the device. Null when it did, or when nothing is known. */
 export function writeFailureFor(key: string): Error | null {
-  const failure = activeBackend.lastFailure?.() ?? null;
-  if (failure === null) return null;
   const physical = storageKeyForBook(currentBookId, key);
-  return failure.key === key || failure.key === physical ? failure.error : null;
+  return activeBackend.failureFor?.(physical) ?? activeBackend.failureFor?.(key) ?? null;
 }
 
 function isEnvelope(value: unknown): value is Envelope {

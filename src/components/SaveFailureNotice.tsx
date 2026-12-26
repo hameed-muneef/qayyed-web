@@ -6,14 +6,29 @@
  * clears itself is a failure the merchant never learns about.
  */
 import { AlertTriangle, X } from 'lucide-react';
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { saveHealth, subscribeSaveHealth } from '../lib/saveHealth';
 
 export function SaveFailureNotice() {
   const health = useSyncExternalStore(subscribeSaveHealth, saveHealth, saveHealth);
   const [dismissedAt, setDismissedAt] = useState<number | null>(null);
+  // A sheet over the screen carries its own error where the merchant is looking, and this notice would sit on its
+  // title and close control. It steps aside while a dialog is up and comes back when the dialog goes.
+  const [dialogOpen, setDialogOpen] = useState(false);
 
-  if (!health.failed) return null;
+  useEffect(() => {
+    const check = (): void => {
+      setDialogOpen(document.querySelector('[role="dialog"][aria-modal="true"]') !== null);
+    };
+    check();
+    const observer = new MutationObserver(check);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+
+  if (!health.failed || dialogOpen) return null;
   if (dismissedAt !== null && health.at !== null && dismissedAt >= health.at) return null;
 
   return (
@@ -23,7 +38,9 @@ export function SaveFailureNotice() {
       data-testid="save-failure-notice"
       style={{
         position: 'fixed',
-        insetBlockEnd: 'calc(var(--qy-nav-h, 72px) + 12px)',
+        // At the top, not above the bar: an entry sheet keeps its save button at the bottom, and a notice there
+        // would sit on the very control the merchant has to press to retry.
+        insetBlockStart: 'calc(env(safe-area-inset-top, 0px) + 10px)',
         insetInlineStart: 12,
         insetInlineEnd: 12,
         maxWidth: 520,

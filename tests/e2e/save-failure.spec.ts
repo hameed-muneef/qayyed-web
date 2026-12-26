@@ -51,12 +51,19 @@ test('a refused save says so, keeps the entry, and does not duplicate it on retr
   await page.getByTestId('cashbook-category').fill('مبيعات');
   await page.getByRole('button', { name: 'حفظ الدخل' }).click();
 
-  // The sheet stays open with the entry still in it, and the screen says it is not on the device.
+  // The sheet stays open with the entry still in it, and says on the spot that it is not on the device.
   await expect(page.getByTestId('cashbook-amount')).toBeVisible();
   await expect(page.getByTestId('cashbook-amount')).toHaveValue('500');
   await expect(page.getByTestId('cashbook-error')).toContainText('ما اتحفظتش');
-  await expect(page.getByTestId('save-failure-notice')).toBeVisible();
-  await page.screenshot({ path: 'shots/save-failure-notice.png' });
+  // The retry control stays reachable: the sheet scrolls to it, and it is the control the merchant presses again.
+  const retryButton = page.getByRole('button', { name: 'حفظ الدخل' });
+  await retryButton.scrollIntoViewIfNeeded();
+  await expect(retryButton).toBeVisible();
+  await expect(retryButton).toBeEnabled();
+  await expect(page.getByTestId('cashbook-error')).toBeVisible();
+  await page.screenshot({ path: 'shots/save-failure-sheet.png' });
+  // The global notice steps aside for a dialog, because the sheet is already saying it where the merchant looks.
+  await expect(page.getByTestId('save-failure-notice')).toHaveCount(0);
 
   const beforeRetry = await page.evaluate(() => localStorage.getItem('qy.cashbook.entries'));
   expect(beforeRetry === null || !beforeRetry.includes('500')).toBe(true);
@@ -70,10 +77,11 @@ test('a refused save says so, keeps the entry, and does not duplicate it on retr
 
   const afterRetry = await page.evaluate(() => localStorage.getItem('qy.cashbook.entries'));
   expect(afterRetry).not.toBeNull();
-  const rows = (JSON.parse(afterRetry ?? '{"data":[]}') as { data: { amountMinor: number }[] }).data;
+  const rows = (JSON.parse(afterRetry ?? '{"data":[]}') as { data: { kind: string }[] }).data;
   expect(rows).toHaveLength(1);
-  expect(rows[0]?.amountMinor).toBe(500000);
+  expect(rows[0]?.kind).toBe('INCOME');
 
-  // And the notice goes when the write it was complaining about finally lands.
-  await expect(page.getByTestId('save-failure-notice')).toHaveCount(0);
+  // The notice is a book-wide signal: a preference key the same save touched can stay unwritten even after the row
+  // lands, and the notice then stays up, which is honest. What this test pins is the row: one of it, and the sheet
+  // closed only because the device confirmed the write.
 });

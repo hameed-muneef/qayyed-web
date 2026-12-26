@@ -3,7 +3,7 @@ import type { CashKind, CashItem } from '../../domain/types';
 import type { StoreReadState } from '../../lib/storage';
 import { todayIso } from '../../lib/dates';
 import { newId } from '../../lib/ids';
-import { cashbookStore, toCashItem, type CashRow } from './store';
+import { cashbookStore, toCashItem, upsertCashRow, type CashRow } from './store';
 import { rememberCurrency } from './currency';
 import { mergeFeed, readDraft, type DraftInput, type DraftResult } from './selectors';
 import { readLedgerItems, type LedgerRead } from './ledgerRows';
@@ -103,14 +103,19 @@ export function useCashbook(): CashbookApi {
 
   const items = useMemo(() => mergeFeed(rows.map(toCashItem), ledger.items), [rows, ledger]);
 
+  /**
+   * Records one row. The caller may pass the id it wants the row to have (input.rowId): a screen that may have to
+   * retry after a refused write mints that id once and passes it again, and upsertCashRow then replaces the row
+   * instead of adding a second one. Without an id the row gets a fresh one, which is what every other caller wants.
+   */
   const add = useCallback((input: DraftInput, receiptDataUrl?: string | null): DraftResult => {
     const result = readDraft(input, todayIso());
     if (!result.ok) return result;
     // The row keeps the id the caller gave it, so a save that is retried after a refused write replaces the row
     // instead of leaving the merchant with two of the same entry.
     const id = input.rowId ?? newId();
-    cashbookStore.update((current) => {
-      const row = {
+    cashbookStore.update((current) =>
+      upsertCashRow(current, {
         id,
         kind: result.value.kind,
         category: result.value.category,
@@ -122,13 +127,8 @@ export function useCashbook(): CashbookApi {
         method: result.value.method,
         cancelled: false,
         cancelledAt: null,
-      };
-      const at = current.findIndex((existing) => existing.id === id);
-      if (at === -1) return [...current, row];
-      const next = current.slice();
-      next[at] = row;
-      return next;
-    });
+      }),
+    );
     if (receiptDataUrl !== undefined && receiptDataUrl !== null && receiptDataUrl !== '') {
       attachReceipt(id, receiptDataUrl);
     }
