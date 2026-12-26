@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { minor, type Minor } from '../domain/money';
 import type { LedgerEntry, Party } from '../domain/types';
-import { answerAsk, askLocally, matchAskQuery, type AskCashRow, type AskData } from './ask';
+import { answerAsk, askLocally, buildAskSnapshot, matchAskQuery, type AskCashRow, type AskData } from './ask';
+import { validateGroundedAnswer } from './askModel';
 
 const TODAY = '2026-12-26';
 
@@ -58,11 +59,16 @@ const DATA: AskData = {
     entry({ id: 'd3', partyId: 'p3', side: 'PAYABLE', amountMinor: minor(500_000) }),
   ],
   cashRows: [
-    row({ kind: 'EXPENSE', category: 'بضاعة ومخزون', amountMinor: minor(450_000) }),
-    row({ kind: 'EXPENSE', category: 'إيجار ومرافق', amountMinor: minor(200_000) }),
-    row({ kind: 'INCOME', category: 'مبيعات', amountMinor: minor(900_000) }),
+    row({ kind: 'EXPENSE', category: 'بضاعة ومخزون', amountMinor: minor(450_000), dateIso: '2026-12-24' }),
+    row({ kind: 'EXPENSE', category: 'إيجار ومرافق', amountMinor: minor(200_000), dateIso: '2026-12-24' }),
+    row({ kind: 'INCOME', category: 'مبيعات', amountMinor: minor(900_000), dateIso: '2026-12-25' }),
+    // Yesterday, in the goods category, so a day and a category both have something to show.
+    row({ kind: 'EXPENSE', category: 'بضاعة ومخزون', amountMinor: minor(50_000), dateIso: '2026-12-25' }),
+    // Today: a little spending and the day's takings.
+    row({ kind: 'EXPENSE', category: 'مواصلات', amountMinor: minor(100_000), dateIso: '2026-12-26' }),
+    row({ kind: 'INCOME', category: 'مبيعات', amountMinor: minor(500_000), dateIso: '2026-12-26' }),
     // Last month, so it must not land in this month's answer.
-    row({ kind: 'EXPENSE', category: 'بضاعة ومخزون', amountMinor: minor(999_000), dateIso: '2026-11-30' }),
+    row({ kind: 'EXPENSE', category: 'بضاعة ومخزون', amountMinor: minor(99_000), dateIso: '2026-11-30' }),
     // Cancelled, so it counts nowhere.
     row({ kind: 'EXPENSE', category: 'بضاعة ومخزون', amountMinor: minor(777_000), cancelled: true }),
   ],
@@ -124,13 +130,37 @@ describe('the figures it answers with', () => {
 
   it('sums this month only, and names the month and its days', () => {
     const spent = askLocally('كم صرفت الشهر ده؟', DATA);
-    // 4,500 + 2,000 this month; last month's 9,990 and the cancelled 7,770 stay out.
-    expect(spent.headline).toContain('6,500');
+    // 4,500 + 2,000 + 500 + 1,000 this month; last month's 990 and the cancelled 7,770 stay out.
+    expect(spent.headline).toContain('8,000');
     expect(spent.period).toBe('من 1 ديسمبر إلى 31 ديسمبر');
 
     const income = askLocally('كم دخل الشهر ده؟', DATA);
-    expect(income.headline).toContain('9,000');
+    expect(income.headline).toContain('14,000');
     expect(income.period).toBe('من 1 ديسمبر إلى 31 ديسمبر');
+  });
+
+  it('answers a day, a week and a year by name', () => {
+    expect(askLocally('كم صرفت أمس؟', DATA).headline).toContain('500');
+    expect(askLocally('كم صرفت أمس؟', DATA).period).toBe('أمس 25 ديسمبر');
+    expect(askLocally('كم دخل اليوم؟', DATA).headline).toContain('5,000');
+    expect(askLocally('كم دخل اليوم؟', DATA).period).toBe('اليوم 26 ديسمبر');
+    // 26 December 2026 is a Saturday, so the week starts today.
+    expect(askLocally('كم صرفت هذا الأسبوع؟', DATA).period).toBe('هذا الأسبوع: من 26 ديسمبر إلى 26 ديسمبر');
+    expect(askLocally('كم صرفت الشهر اللي فات؟', DATA).headline).toContain('990');
+    expect(askLocally('كم دخل هذه السنة؟', DATA).headline).toContain('14,000');
+  });
+
+  it('names the category he spent the most on, with its figure', () => {
+    const answer = askLocally('أيش أكثر شيء صرفت عليه؟', DATA);
+    expect(answer.kind).toBe('answer');
+    // Goods: 4,500 + 500 this month, more than rent 2,000 and transport 1,000.
+    expect(answer.headline).toContain('بضاعة ومخزون');
+    expect(answer.headline).toContain('5,000');
+    expect(answer.period).toContain('هذا الشهر');
+
+    const today = askLocally('أيش أكثر شيء صرفت عليه اليوم؟', DATA);
+    expect(today.headline).toContain('مواصلات');
+    expect(today.period).toBe('اليوم 26 ديسمبر');
   });
 
   it('narrows to a category when the question names one', () => {
@@ -141,8 +171,8 @@ describe('the figures it answers with', () => {
 
   it('adds the cashbox as income minus expenses, all of it', () => {
     const answer = askLocally('كم في الصندوق؟', DATA);
-    // 9,000 in, 6,500 out this month, 9,990 out last month.
-    expect(answer.headline).toContain('7,490');
+    // 14,000 in, 8,000 out this month, 990 out last month.
+    expect(answer.headline).toContain('5,010');
     expect(answer.period).toBe('من البداية حتى اليوم');
   });
 
@@ -221,6 +251,29 @@ const ASK_CORPUS: readonly string[] = [
   'كم صرفت على البضاعة',
   'كم صرفت على الرواتب',
   'كم صرفت على الإيجار',
+  'كم صرفت أمس',
+  'كم صرفت اليوم',
+  'كم صرفت هذا الأسبوع',
+  'كم صرفت الأسبوع ده',
+  'كم صرفت الشهر اللي فات',
+  'كم صرفت الشهر الماضي',
+  'كم صرفت هذه السنة',
+  'كم صرفت السنة دي',
+  'كم دخل أمس',
+  'كم دخل اليوم',
+  'كم دخل هذا الأسبوع',
+  'كم دخل الشهر اللي فات',
+  'كم دخل هذه السنة',
+  'كم قبضت أمس',
+  'كم قبضت اليوم',
+  'أيش أكثر شيء صرفت عليه',
+  'ايش اكثر شي صرفت عليه',
+  'على إيش صرفت أكثر',
+  'وين راح أكثر الصرف',
+  'أكثر بند صرفت عليه',
+  'أكثر مصروف هذا الشهر',
+  'أكثر شيء صرفت عليه أمس',
+  'اكثر شي صرفت عليه اليوم',
 ];
 
 describe('the ask corpus', () => {
@@ -245,3 +298,59 @@ describe('the ask corpus', () => {
 /** Keeps the compiler honest about the money type the answers are built from. */
 const _moneyCheck: Minor = minor(1);
 void _moneyCheck;
+
+describe('the grounded answer for a question none of the named queries matched', () => {
+  const snapshot = buildAskSnapshot(DATA);
+
+  it('holds aggregates and names, never a raw row', () => {
+    expect(snapshot.currency).toBe('YER');
+    expect(snapshot.cashbox).toBe(5_010);
+    expect(snapshot.totals['today']!.income).toBe(5_000);
+    expect(snapshot.totals['yesterday']!.expense).toBe(500);
+    expect(snapshot.categories.thisMonth[0]!.name).toBe('بضاعة ومخزون');
+    expect(snapshot.parties.map((party) => party.name)).toContain('أحمد');
+    expect(snapshot.lastMovements).toHaveLength(6);
+    // Nothing row-shaped: no ids, no notes, no dates beyond the movement list.
+    expect(JSON.stringify(snapshot)).not.toContain('c1');
+  });
+
+  it('accepts an answer whose figures and names are all in the snapshot', () => {
+    const answer = validateGroundedAnswer(
+      { answer: 'صرفت على البضاعة 5,000 ريال يمني هذا الشهر.', period: 'THIS_MONTH' },
+      snapshot,
+      ['أحمد', 'سالم', 'أبو أحمد'],
+      ['بضاعة ومخزون', 'إيجار ومرافق', 'مواصلات'],
+    );
+    expect(answer).not.toBeNull();
+    expect(answer!.period).toContain('هذا الشهر');
+  });
+
+  it('refuses a figure the snapshot does not hold', () => {
+    expect(
+      validateGroundedAnswer(
+        { answer: 'صرفت 77,777 ريال يمني هذا الشهر.', period: 'THIS_MONTH' },
+        snapshot,
+        ['أحمد'],
+        ['بضاعة ومخزون'],
+      ),
+    ).toBeNull();
+  });
+
+  it('refuses a name the snapshot does not hold', () => {
+    expect(
+      validateGroundedAnswer(
+        { answer: 'على خالد 3,000 ريال يمني.', period: 'TODAY' },
+        snapshot,
+        ['أحمد', 'خالد'],
+        ['بضاعة ومخزون'],
+      ),
+    ).toBeNull();
+  });
+
+  it('refuses an answer with no period, or no answer at all', () => {
+    expect(validateGroundedAnswer({ answer: 'ما في شيء.' }, snapshot, ['أحمد'], ['بضاعة ومخزون'])).toBeNull();
+    expect(
+      validateGroundedAnswer({ answer: null, period: 'TODAY' }, snapshot, ['أحمد'], ['بضاعة ومخزون']),
+    ).toBeNull();
+  });
+});

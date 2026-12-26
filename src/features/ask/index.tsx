@@ -10,8 +10,15 @@ import { useEffect, useState } from 'react';
 import { Mic, Send, Square } from 'lucide-react';
 import { useVoiceCapture } from '../../components/useVoiceCapture';
 import { todayIso } from '../../lib/dates';
-import { ASK_EXAMPLES, answerAsk, askLocally, type AskAnswer, type AskData } from '../../lib/ask';
-import { chooseAskQuery } from '../../lib/askModel';
+import {
+  ASK_EXAMPLES,
+  answerAsk,
+  askLocally,
+  buildAskSnapshot,
+  type AskAnswer,
+  type AskData,
+} from '../../lib/ask';
+import { askQuestion } from '../../lib/askModel';
 import { cashbookStore } from '../cashbook/store';
 import { entriesStore, partiesStore } from '../debts/store';
 import { businessStore } from '../settings/store';
@@ -62,9 +69,27 @@ export default function AskScreen(): React.ReactElement {
         setAnswer(local);
         return;
       }
-      // Only an unrecognised question may cost a request, and even then it may only pick one of the six.
-      const chosen = await chooseAskQuery(trimmed, data.parties);
-      setAnswer(chosen === null ? local : answerAsk(chosen, data));
+      // Only an unrecognised question may cost a request, and it is one request: the model either names one of the
+      // fixed queries, which is then computed here, or answers from a snapshot of aggregates whose every figure is
+      // checked before it is shown.
+      const snapshot = buildAskSnapshot(data);
+      const knownCategories = [...new Set(data.cashRows.map((row) => row.category))];
+      const outcome = await askQuestion(trimmed, snapshot, data.parties, knownCategories);
+      if (outcome === null) {
+        setAnswer(local);
+        return;
+      }
+      setAnswer(
+        outcome.kind === 'query'
+          ? answerAsk(outcome.query, data)
+          : {
+              kind: 'answer',
+              headline: outcome.headline,
+              period: outcome.period,
+              lines: [],
+              understoodAs: 'سؤالك',
+            },
+      );
     } finally {
       setAsking(false);
     }
