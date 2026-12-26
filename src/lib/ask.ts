@@ -767,7 +767,27 @@ export const ASK_EXAMPLES: readonly string[] = ['كم باقي عند أحمد؟
 export const ASK_UNKNOWN_HEADLINE = 'ما فهمت السؤال. جرّب واحداً من هذه:';
 
 /** The whole path for a typed question: match locally, answer locally, and never guess. */
+/**
+ * A question that asks the book to predict.
+ *
+ * The book records what happened; it has nothing to say about next month. Answering a forecast with this month's
+ * figure is the worst kind of wrong answer, because it looks like an answer: a merchant reading «صرفت هذا الشهر» to
+ * «توقع لي صرف الشهر الجاي» would plan on last month's number believing it was a projection.
+ */
+const ASK_FORECAST = /(توقع|توقعات|بتوقع|توقّع|متوقع|تنبؤ|predict|forecast)/;
+
+const ASK_FORECAST_HEADLINE = 'ما أقدر أتوقع. دفترك فيه اللي صار، وأنا أحسب منه.';
+
 export function askLocally(raw: string, data: AskData): AskAnswer {
+  if (ASK_FORECAST.test(normalizeSpeech(raw))) {
+    return {
+      kind: 'unknown',
+      headline: ASK_FORECAST_HEADLINE,
+      period: '',
+      lines: [],
+      understoodAs: null,
+    };
+  }
   const query = matchAskQuery(raw, data.parties);
   if (query === null) {
     return {

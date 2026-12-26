@@ -918,6 +918,10 @@ export function answerBotLocally(
   const normalizedRaw = normArabic(trimmed);
   const dialectNorm = normalizeDialect(trimmed);
 
+  // A request to predict is not a question the book can answer, and the lexicon below refuses it in words. Answering
+  // it here would print this month's figure to a merchant asking about next month.
+  if (/(توقع|توقعات|بتوقع|توقّع|متوقع|تنبؤ|predict|forecast)/.test(normalizedRaw)) return null;
+
   // 1. Conversational intents (pure greeting / thanks / help)
   const social = matchConversationalIntent(normalizedRaw);
   if (social === 'greeting') {
@@ -971,6 +975,40 @@ export function answerBotLocally(
 
   const partySearch = isAliPrepositionHijack ? { exact: null, partial: [] } : rawPartySearch;
   const resolvedParty = isAliPrepositionHijack ? null : rawResolvedParty;
+
+  // A question shaped like «كم باقي عند فلان» names a person. If the book holds nobody by that name, the answer is
+  // that there is no such account - not another customer's balance, which is what a fuzzy match prints and what a
+  // merchant would read as the balance of the person he asked about.
+  const namesAPerson = /(باقي عند|كم عند)\s+(?!ي\b|نا\b|ك\b|ه\b|ها\b|هم\b|هي\b|هو\b)\S/.test(n);
+  // «كم عندي ديون» and «كم علي ديون» name no person: they ask about the book, and the debt branches below answer them.
+  const bookWideDebt = /(دين|ديون|ذمم|مستحقات|موردين|مورد|عملاء|سلف|اقساط)/.test(n);
+  if (resolvedParty === null && partySearch.partial.length === 0 && namesAPerson && !bookWideDebt) {
+    // A misspelt name his semantic layer can still recognise is answered by that layer, not refused here.
+    const semantic = runSemanticNlu(resolved, data);
+    // A typo of the name he typed is the same person; a different name is a different person. Two edits apart is a
+    // typo («احمذ» for «أحمد»); «أبو أحمد» for «محمد صالح» is not, and answering it would print the wrong man's money.
+    const named = /(?:باقي عند|كم عند)\s+(\S+)/.exec(n)?.[1] ?? '';
+    const closeEnough =
+      named !== '' &&
+      semantic !== null &&
+      semantic.matchedParty !== null &&
+      Math.min(
+        editsApart(normalizeSpeech(named), normalizeSpeech(semantic.matchedParty.name.split(' ')[0] ?? '')),
+        editsApart(normalizeSpeech(named), normalizeSpeech(semantic.matchedParty.name)),
+      ) <= 2;
+    if (semantic !== null && semantic.matchedParty !== null && closeEnough) {
+      return {
+        answer: semantic.answer,
+        topic: semantic.topic,
+        matchedParty: semantic.matchedParty,
+        resolvedQuestion: resolved,
+        period: semantic.period,
+      };
+    }
+    // Otherwise silence: the lexicon below says «ما لقيت حساباً باسم …» in words, and one refusal path is enough.
+    // What must not happen is the fuzzy match answering with somebody else's balance.
+    return null;
+  }
 
   if (resolvedParty !== null && /(تفاصيل|ملخص|كشف|تقرير|حساب)/.test(n)) {
     return {
@@ -1478,4 +1516,21 @@ export function clearBotSession(bookKey: string): void {
   } catch {
     // Ignore
   }
+}
+
+/** Levenshtein distance, for telling a typo of a name from a different name. */
+function editsApart(a: string, b: string): number {
+  if (a === b) return 0;
+  const rows = a.length + 1;
+  const cols = b.length + 1;
+  let previous = Array.from({ length: cols }, (_, index) => index);
+  for (let i = 1; i < rows; i += 1) {
+    const current = [i];
+    for (let j = 1; j < cols; j += 1) {
+      const substitution = (previous[j - 1] ?? 0) + (a[i - 1] === b[j - 1] ? 0 : 1);
+      current[j] = Math.min((previous[j] ?? 0) + 1, (current[j - 1] ?? 0) + 1, substitution);
+    }
+    previous = current;
+  }
+  return previous[cols - 1] ?? Math.max(a.length, b.length);
 }

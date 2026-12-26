@@ -32,7 +32,6 @@ import { todayIso } from '../../lib/dates';
 import {
   ASK_EXAMPLES,
   answerAsk,
-  askLocally,
   buildAskSnapshot,
   partyInQuestion,
   type AskAnswer,
@@ -47,7 +46,6 @@ import { entriesStore, partiesStore } from '../debts/store';
 import { businessStore } from '../settings/store';
 import {
   EMPTY_BOT_CONTEXT,
-  answerBotLocally,
   buildFollowupSuggestions,
   buildReplyActions,
   buildStarterPrompts,
@@ -55,7 +53,6 @@ import {
   detectBotTopic,
   loadBotSession,
   nextBotContext,
-  resolveQuestionWithContext,
   saveBotSession,
   type BotChatMessage,
   type BotContext,
@@ -63,6 +60,7 @@ import {
   type StoredAssistantMessage,
   type StoredUserMessage,
 } from './botIntelligence';
+import { resolveAskTurn } from './askTurn';
 import { learnPhraseMapping } from './phraseMemory';
 import './ask.css';
 
@@ -233,32 +231,25 @@ export default function AskScreen(): React.ReactElement {
           setMessages((prev) => [...prev, assistantMsg]);
         };
 
-        // 1. Smart offline-first chatbot engine (learned memory, dialects, comparisons, greetings, net profit,
-        //    payables, overdue, partial/ambiguous party matching, custom categories, context follow-ups, core math)
-        const smartLocal = answerBotLocally(trimmed, contextRef.current, data);
-        if (smartLocal !== null) {
+        // The turn's order of layers lives in askTurn.resolveAskTurn, which is what the conversation corpus drives: one
+        // code path, so a fixture that passes here is a conversation that works on the screen.
+        const turn = resolveAskTurn({ question: trimmed, context: contextRef.current, data });
+        if (turn.outcome !== 'needsModel') {
           pushReply(
-            smartLocal.answer,
-            smartLocal.resolvedQuestion,
-            smartLocal.matchedParty,
-            smartLocal.topic,
-            smartLocal.customFollowups,
-            smartLocal.period,
-            smartLocal.learnedNote,
+            turn.reply,
+            turn.resolvedQuestion,
+            turn.matchedParty,
+            turn.topic,
+            turn.customFollowups,
+            turn.context.period ?? undefined,
+            turn.learnedNote,
           );
           return;
         }
 
-        const { resolved, matchedParty: ctxParty } = resolveQuestionWithContext(
-          trimmed,
-          contextRef.current,
-          data,
-        );
-        const local = askLocally(resolved, data);
-        if (local.kind === 'answer') {
-          pushReply(local, resolved, ctxParty);
-          return;
-        }
+        const resolved = turn.resolvedQuestion;
+        const ctxParty = turn.matchedParty;
+        const local = turn.reply;
 
         // 2. Optional closed-vocabulary planner when the local engine didn't match
         const snapshot = buildAskSnapshot(data);
