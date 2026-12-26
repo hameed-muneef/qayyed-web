@@ -198,15 +198,17 @@ export function matchAskQuery(raw: string, parties: readonly Party[] = []): AskQ
 
   if (says(normalized, LAST_MOVEMENT_PHRASES)) return { intent: 'LAST_MOVEMENT' };
 
-  // «كم له عندي» asks what he is owed by me; «كم باقي عند أحمد» asks what Ahmed still owes me.
-  if (says(normalized, BALANCE_OWED_BY_ME) && (party !== null || words(trimmed).length > 1)) {
-    return { intent: 'PARTY_BALANCE', direction: 'OWED_BY_ME', partyName: party?.name };
-  }
-  if (says(normalized, BALANCE_OWED_TO_ME) || (party !== null && says(normalized, ['باقي', 'عند', 'كم']))) {
-    return { intent: 'PARTY_BALANCE', direction: 'OWED_TO_ME', partyName: party?.name };
-  }
-
+  // «مين عليه دين» is asked about the book, not about one person, so it is read before the balance phrases.
   if (says(normalized, WHO_OWES_PHRASES)) return { intent: 'WHO_OWES' };
+
+  // «كم له عندي» asks what he is owed by me; «كم باقي عند أحمد» asks what Ahmed still owes me. Without a name
+  // neither can be answered, and the screen says so instead of guessing who he meant.
+  if (party !== null && says(normalized, BALANCE_OWED_BY_ME)) {
+    return { intent: 'PARTY_BALANCE', direction: 'OWED_BY_ME', partyName: party.name };
+  }
+  if (party !== null && says(normalized, BALANCE_OWED_TO_ME)) {
+    return { intent: 'PARTY_BALANCE', direction: 'OWED_TO_ME', partyName: party.name };
+  }
 
   if (says(normalized, SPENT_PHRASES)) {
     return category === null ? { intent: 'MONTH_SPENT' } : { intent: 'MONTH_SPENT', category };
@@ -310,10 +312,15 @@ function partyBalance(query: AskQuery, data: AskData): AskAnswer {
   }
   const side: Side = query.direction === 'OWED_BY_ME' ? 'PAYABLE' : 'RECEIVABLE';
   const totals = new Map<string, Minor>();
+  // One balance per account: a party with a debt and a payment on it has one account, not two.
+  const seen = new Set<string>();
   for (const entry of data.entries) {
     if (entry.partyId !== party.id) continue;
     const account = accountKeyOf(entry);
     if (account.side !== side) continue;
+    const key = account.side + '|' + account.currency;
+    if (seen.has(key)) continue;
+    seen.add(key);
     addInto(totals, account.currency, balanceOf(data.entries, account));
   }
   const lines = byCurrency(totals, data.displayCurrency);
@@ -400,9 +407,13 @@ function cashbox(data: AskData): AskAnswer {
 
 function whoOwes(data: AskData): AskAnswer {
   const owed = new Map<string, Map<string, Minor>>();
+  const counted = new Set<string>();
   for (const entry of data.entries) {
     const account = accountKeyOf(entry);
     if (account.side !== 'RECEIVABLE') continue;
+    const key = account.partyId + '|' + account.currency;
+    if (counted.has(key)) continue;
+    counted.add(key);
     const balance = balanceOf(data.entries, account);
     if (balance <= 0) continue;
     const perParty = owed.get(entry.partyId) ?? new Map<string, Minor>();

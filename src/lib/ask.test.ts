@@ -76,10 +76,10 @@ describe('what the screen understands without a network', () => {
       direction: 'OWED_TO_ME',
       partyName: 'أحمد',
     });
-    expect(matchAskQuery('كم له عندي؟', PARTIES)).toEqual({
+    expect(matchAskQuery('كم له عندي أحمد؟', PARTIES)).toEqual({
       intent: 'PARTY_BALANCE',
       direction: 'OWED_BY_ME',
-      partyName: undefined,
+      partyName: 'أحمد',
     });
     expect(matchAskQuery('كم صرفت الشهر ده؟', PARTIES)).toEqual({ intent: 'MONTH_SPENT' });
     expect(matchAskQuery('كم دخل الشهر ده؟', PARTIES)).toEqual({ intent: 'MONTH_INCOME' });
@@ -112,8 +112,12 @@ describe('the figures it answers with', () => {
     expect(answer.period).toBe('حتى اليوم');
   });
 
-  it('reads the other direction for «كم له عندي»', () => {
-    const answer = askLocally('كم له عندي؟', DATA);
+  it('asks who he means rather than guessing when no name is given', () => {
+    expect(askLocally('كم له عندي؟', DATA).kind).toBe('unknown');
+  });
+
+  it('reads the other direction when the name is there', () => {
+    const answer = askLocally('كم له عندي أحمد؟', DATA);
     expect(answer.kind).toBe('answer');
     expect(answer.headline).toContain('ما لك عنده شيء');
   });
@@ -122,11 +126,11 @@ describe('the figures it answers with', () => {
     const spent = askLocally('كم صرفت الشهر ده؟', DATA);
     // 4,500 + 2,000 this month; last month's 9,990 and the cancelled 7,770 stay out.
     expect(spent.headline).toContain('6,500');
-    expect(spent.period).toBe('من 1 ديسمبر إلى 26 ديسمبر');
+    expect(spent.period).toBe('من 1 ديسمبر إلى 31 ديسمبر');
 
     const income = askLocally('كم دخل الشهر ده؟', DATA);
     expect(income.headline).toContain('9,000');
-    expect(income.period).toBe('من 1 ديسمبر إلى 26 ديسمبر');
+    expect(income.period).toBe('من 1 ديسمبر إلى 31 ديسمبر');
   });
 
   it('narrows to a category when the question names one', () => {
@@ -187,8 +191,8 @@ const ASK_CORPUS: readonly string[] = [
   'باقي عند أحمد كم',
   'كم لي عند أحمد',
   'كم باقي عند سالم',
-  'كم له عندي',
-  'كم لها عندي',
+  'كم له عندي أحمد',
+  'كم لها عندي أحمد',
   'كم أنا عليه',
   'كم صرفت الشهر ده',
   'كم صرفت هذا الشهر',
