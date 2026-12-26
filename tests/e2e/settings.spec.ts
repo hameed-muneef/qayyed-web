@@ -78,6 +78,23 @@ test('the PIN locks the settings screen, refuses a wrong PIN and opens with the 
 });
 
 test('the lock covers the whole app, not only the settings screen', async ({ page }) => {
+  // A book on the device: without one the app is still in the first run, and there is no bottom bar to cover.
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'qy.settings.business',
+      JSON.stringify({
+        v: 1,
+        data: {
+          name: 'بقالة النور',
+          country: 'EG',
+          createdAt: 1,
+          defaultCurrency: 'EGP',
+          fxBase: '',
+          registry: '',
+        },
+      }),
+    );
+  });
   await page.goto('/#/settings');
   await page.getByTestId('settings-pin-start').click();
   await page.getByTestId('settings-pin-new').fill('4827');

@@ -2,6 +2,29 @@ import { expect, test, type Page } from '@playwright/test';
 
 const NAV_LABELS = ['الرئيسية', 'الديون', 'الصندوق', 'الميزانية', 'المزيد'];
 
+/**
+ * The bottom bar belongs to a book: the first run draws no tabs at all, so a bar to measure needs a named book on
+ * the device before the app opens.
+ */
+async function setUpShop(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'qy.settings.business',
+      JSON.stringify({
+        v: 1,
+        data: {
+          name: 'بقالة النور',
+          country: 'EG',
+          createdAt: 1,
+          defaultCurrency: 'EGP',
+          fxBase: '',
+          registry: '',
+        },
+      }),
+    );
+  });
+}
+
 interface Box {
   readonly name: string;
   readonly x: number;
@@ -61,6 +84,7 @@ test.describe('the bottom bar at 360px', () => {
   test.use({ viewport: { width: 360, height: 800 } });
 
   test('holds at the normal root font size', async ({ page }) => {
+    await setUpShop(page);
     await page.goto('/');
     for (const label of NAV_LABELS) {
       await expect(page.getByRole('navigation').getByRole('link', { name: label })).toBeVisible();
@@ -71,6 +95,7 @@ test.describe('the bottom bar at 360px', () => {
   });
 
   test('is unchanged when the root font size is doubled, because the app pins it', async ({ page }) => {
+    await setUpShop(page);
     await page.goto('/');
     const before = await page.locator('.qy-nav').boundingBox();
     await page.addStyleTag({ content: 'html { font-size: 32px; }' });
