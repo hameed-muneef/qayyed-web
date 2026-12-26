@@ -34,7 +34,6 @@ import {
   User,
   Wallet,
   X,
-  Zap,
 } from 'lucide-react';
 import { useRouter } from '../../app/router';
 import { takeBookOpenedLine } from '../onboarding/public';
@@ -95,9 +94,7 @@ import { SmartSearchModal } from './SmartSearchModal';
 import {
   computeCashflowForecast,
   computeConsolidatedNetWorth,
-  computeFrequentOps,
   computeSmartNotifications,
-  type FrequentOpShortcut,
 } from './insightsEngines';
 import './home.css';
 
@@ -252,11 +249,6 @@ export default function HomeScreen() {
   );
   const baseCurShort = currencyOf(consolidatedNet.baseCurrency)?.short ?? consolidatedNet.baseCurrency;
 
-  const frequentOps = useMemo(
-    () => computeFrequentOps(cashbook.items, viewCurrency, 4),
-    [cashbook.items, viewCurrency],
-  );
-
   const dueInstallments = useMemo(
     () => upcomingInstallments(installments, today, reminderConfig.leadDays),
     [installments, today, reminderConfig.leadDays],
@@ -365,18 +357,6 @@ export default function HomeScreen() {
   const openCashModal = (kind: CashKind): void => {
     setCashModalKind(kind);
     setCashModalPrefill({ category: '', amountText: '', method: 'cash', party: '', note: '' });
-    setCashModalOpen(true);
-  };
-
-  const openFrequentOp = (op: FrequentOpShortcut): void => {
-    setCashModalKind(op.kind);
-    setCashModalPrefill({
-      category: op.category,
-      amountText: amountTextPlain(op.amountMinor, exponentOf(op.currency)),
-      method: op.method,
-      party: '',
-      note: '',
-    });
     setCashModalOpen(true);
   };
 
@@ -742,40 +722,6 @@ export default function HomeScreen() {
         <p className="qy-dash__notice" role="status">
           {toast}
         </p>
-      ) : null}
-
-      {/* Frequent Operations 1-Tap Strip (right under quick actions when available) */}
-      {!bookUnreadable && frequentOps.length > 0 ? (
-        <section className="qy-dash__section" data-testid="dashboard-frequent-ops">
-          <h2 className="qy-dash__section-title qy-dash__section-title--ico">
-            <Zap size={14} aria-hidden="true" />
-            <span>اختصارات سريعة</span>
-          </h2>
-          <div className="qy-dash__freq-strip">
-            {frequentOps.map((op) => (
-              <button
-                key={op.key}
-                type="button"
-                className="qy-dash__freq-chip"
-                data-testid={`frequent-op-${op.category}`}
-                onClick={() => openFrequentOp(op)}
-              >
-                <span
-                  className={
-                    op.kind === 'INCOME'
-                      ? 'qy-dash__dot qy-dash__dot--ok'
-                      : 'qy-dash__dot qy-dash__dot--danger'
-                  }
-                  aria-hidden="true"
-                />
-                <span>{op.category}</span>
-                <bdi className="qy-dash__num qy-dash__freq-amt">
-                  {hidden ? MASK : formatDisplayIn(op.currency, op.amountMinor)}
-                </bdi>
-              </button>
-            ))}
-          </div>
-        </section>
       ) : null}
 
       {bookUnreadable ? null : (

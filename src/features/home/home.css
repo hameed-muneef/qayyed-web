@@ -1242,48 +1242,6 @@ body:has(.qy-dash) .qy-nav {
   border-radius: 999px;
 }
 
-.qy-dash__freq-strip {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 2px;
-  scrollbar-width: none;
-}
-
-.qy-dash__freq-strip::-webkit-scrollbar {
-  display: none;
-}
-
-.qy-dash__freq-chip {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 12px;
-  border-radius: 999px;
-  border: 1px solid #e2e8f0;
-  background: #ffffff;
-  color: #1e3a5f;
-  font: inherit;
-  font-size: 0.8rem;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-  transition:
-    border-color 140ms ease,
-    background-color 140ms ease;
-}
-
-.qy-dash__freq-chip:hover {
-  border-color: #6d28d9;
-  background: #f5f3ff;
-}
-
-.qy-dash__freq-amt {
-  color: #64748b;
-  font-size: 0.74rem;
-}
-
 .qy-dash__voice-live {
   padding-top: 0;
 }
