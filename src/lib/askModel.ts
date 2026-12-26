@@ -125,8 +125,8 @@ export function validateAskChoice(
   const intent = typeof r.intent === 'string' ? (r.intent.trim().toUpperCase() as AskIntent) : null;
   if (intent === null || !INTENTS.includes(intent)) return null;
 
-  const said = typeof r.period === 'string' ? (r.period.trim().toUpperCase() as AskPeriod) : null;
-  const period = said !== null && PERIODS.includes(said) ? said : undefined;
+  const saidPeriod = typeof r.period === 'string' ? (r.period.trim().toUpperCase() as AskPeriod) : null;
+  const period = saidPeriod !== null && PERIODS.includes(saidPeriod) ? saidPeriod : undefined;
 
   if (intent !== 'PARTY_BALANCE') {
     return period === undefined ? { intent } : { intent, period };
