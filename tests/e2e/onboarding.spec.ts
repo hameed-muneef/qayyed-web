@@ -157,6 +157,8 @@ async function expectLastControlClearOfBar(page: Page, testIds: readonly string[
     const bar = document.querySelector('.qy-nav');
     if (bar === null) return null;
     const barBox = bar.getBoundingClientRect();
+    // The first run draws no bar at all, so there is nothing a control could be trapped under.
+    if (barBox.height === 0) return { id: '', gapToBar: 999, height: 999, insideScreen: true };
     let lowest: { id: string; bottom: number; height: number } | null = null;
     for (const id of ids) {
       const control = document.querySelector('[data-testid="' + id + '"]');

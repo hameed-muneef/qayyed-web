@@ -353,3 +353,8 @@
     text-overflow: ellipsis;
   }
 }
+
+/* No tabs before a book exists: the first run owns the whole screen until it opens one. */
+.qy-nav[data-first-run='true'] {
+  display: none;
+}
