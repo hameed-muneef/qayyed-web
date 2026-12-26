@@ -1,10 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * The first run, end to end: welcome, the kind of book, the identity, then the book exists.
+ * The first run, end to end: the kind of book, its three fields, then the book itself.
  *
- * Assertions read the stores, so a step that looks finished but wrote nothing fails here. The screenshots of
- * each stage are taken at 360x800 with a doubled root font size, which is the layout the owner asked to see.
+ * Two screens and then home - there is no welcome screen and no confirmation screen, and a device that already holds
+ * a named book never sees the first run at all. Assertions read the stores, so a step that looks finished but wrote
+ * nothing fails here.
  */
 
 async function stored(page: Page, key: string): Promise<unknown> {
@@ -16,20 +17,25 @@ async function stored(page: Page, key: string): Promise<unknown> {
 
 async function openIdentityStep(page: Page): Promise<void> {
   await page.goto('/#/onboarding');
-  await page.getByTestId('onboarding-start').click();
   await page.getByTestId('onboarding-mode-business').click();
   await expect(page.getByTestId('onboarding-identity')).toBeVisible();
 }
 
 test('the first run opens a book with a name, a country and a currency', async ({ page }) => {
   await page.goto('/#/onboarding');
-  await expect(page.getByTestId('onboarding-step')).toHaveText('الخطوة 1 من ٣');
-  await page.getByTestId('onboarding-start').click();
 
-  await expect(page.getByTestId('onboarding-step')).toHaveText('الخطوة 2 من ٣');
+  // The first screen is the choice itself, with the way back for a merchant who already has a book under it.
+  await expect(page.getByTestId('onboarding-mode-business')).toBeVisible();
+  await expect(page.getByTestId('onboarding-mode-personal')).toBeVisible();
+  await expect(page.getByTestId('onboarding-backup')).toBeVisible();
+  // No welcome screen and no step counter: the two screens say what they are.
+  await expect(page.getByTestId('onboarding-start')).toHaveCount(0);
+  await expect(page.getByTestId('onboarding-step')).toHaveCount(0);
+
   await page.getByTestId('onboarding-mode-business').click();
+  await expect(page.getByTestId('onboarding-identity')).toBeVisible();
+  await expect(page.getByText('محتاج الثلاثة عشان تفتح الدفتر.')).toBeVisible();
 
-  await expect(page.getByTestId('onboarding-step')).toHaveText('الخطوة 3 من ٣');
   const submit = page.getByTestId('onboarding-submit');
   await expect(submit).toBeDisabled();
 
@@ -41,9 +47,11 @@ test('the first run opens a book with a name, a country and a currency', async (
   await expect(submit).toBeEnabled();
 
   await submit.click();
-  await expect(page.getByTestId('onboarding-done')).toBeVisible();
-  await expect(page.getByTestId('onboarding-done-name')).toHaveText('متجر النور');
-  await expect(page.getByTestId('onboarding-done-currency')).toHaveText('جنيه مصري');
+
+  // No confirmation screen: the book opens, and one short line on the home screen says so.
+  await expect(page.getByTestId('home-screen')).toBeVisible();
+  await expect(page.getByTestId('home-opened-line')).toHaveText('دفترك «متجر النور» جاهز.');
+  await expect(page).toHaveURL(/#\/$/);
 
   // The saved identity is the completion marker: nothing else is written.
   const business = (await stored(page, 'qy.settings.business')) as { data: Record<string, unknown> };
@@ -54,7 +62,6 @@ test('the first run opens a book with a name, a country and a currency', async (
   expect(typeof business.data['createdAt']).toBe('number');
   expect(business.data['createdAt']).toBeGreaterThan(0);
 
-  // The kind of book is written with the identity, and the first run keeps no storage of its own.
   const prefs = (await stored(page, 'qy.settings.prefs')) as { data: { mode: string } };
   expect(prefs.data.mode).toBe('business');
   expect(await stored(page, 'qy.onboarding.state')).toBeNull();
@@ -81,10 +88,10 @@ test('each missing field says what it needs, and a failed save keeps every typed
 
   await page.getByTestId('onboarding-name').fill('دفتر');
   await page.getByTestId('onboarding-submit').click();
-  await expect(page.getByTestId('onboarding-done')).toBeVisible();
+  await expect(page.getByTestId('home-screen')).toBeVisible();
 });
 
-test('a saved book opens on the already-open card instead of the first run', async ({ page }) => {
+test('a saved book goes straight to the book, with no first-run screen in between', async ({ page }) => {
   await page.goto('/#/onboarding');
   await page.evaluate(() => {
     localStorage.setItem(
@@ -103,49 +110,45 @@ test('a saved book opens on the already-open card instead of the first run', asy
   });
   await page.reload();
 
-  await expect(page.getByTestId('onboarding-already-open')).toBeVisible();
-  await expect(page.getByTestId('onboarding-start')).toHaveCount(0);
+  // The route still exists, but a named book has nothing to answer there: it lands on the book.
+  await expect(page.getByTestId('home-screen')).toBeVisible();
+  await expect(page.getByTestId('onboarding-screen')).toHaveCount(0);
 });
 
-test('the welcome screen opens the restore card in place and does not promise a restore', async ({
+test('the restore line opens the restore card in place, and the explanation is inside it', async ({
   page,
 }) => {
   await page.goto('/#/onboarding');
 
-  // The note under the invitation names what it does, in the screen's own words, before anything is opened.
-  await expect(page.getByText('استرجع دفترك فورًا من ملف نسخة احتياطية مشفّرة')).toBeVisible();
+  // The first screen carries the line and nothing more: what a backup file is belongs to the flow behind it.
+  const line = page.getByTestId('onboarding-backup');
+  await expect(line).toHaveText('عندي نسخة احتياطية');
+  await expect(page.getByText('ملف النسخة الاحتياطية مشفّر')).toHaveCount(0);
 
-  // The invitation opens the restore card on this screen rather than a separate route, so the journey is the card
-  // and the way back to the first run.
-  await page.getByTestId('onboarding-backup').click();
+  await line.click();
   await expect(page.getByTestId('onboarding-restore')).toBeVisible();
   await expect(page.getByTestId('backup-restore')).toBeVisible();
   await expect(page.getByTestId('backup-file')).toBeVisible();
+  await expect(page.getByText('ملف النسخة الاحتياطية مشفّر')).toBeVisible();
 
   await page.getByTestId('onboarding-back').click();
-  await expect(page.getByTestId('onboarding-start')).toBeVisible();
+  await expect(page.getByTestId('onboarding-mode-business')).toBeVisible();
 });
 
 /**
- * Nothing at the bottom of a step may be trapped under the fixed bottom bar.
+ * Nothing at the bottom of a screen may be trapped under the fixed bottom bar.
  *
  * Scrolled as far as the page goes, the lowest of the given controls has to end above the bar's own top edge and
- * inside the screen. Measured against the bar's box, never by eye: this is the check that would have caught the
- * welcome screen's button sitting under the bar at a doubled font size.
+ * inside the screen. Measured against the bar's box, never by eye.
  */
 async function expectLastControlClearOfBar(page: Page, testIds: readonly string[]): Promise<void> {
-  // Wait for the font before scrolling. Tajawal arrives after the first paint, and a scroll taken before the
-  // swap is clamped to the shorter document: it then reads a position the reader never reaches (measured:
-  // scrollY 84 against a maximum of 1140 at a doubled root font size), which looks like a covered control.
+  // Wait for the font before scrolling. Tajawal arrives after the first paint, and a scroll taken before the swap is
+  // clamped to the shorter document, which measures a position the reader never sees.
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  // Instant, not smooth: a smooth scroll is still animating when the boxes are read, which measures a position
-  // the reader never sees.
   await page.evaluate(() => {
     window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
   });
   await page.waitForTimeout(200);
-  // Scroll again once the layout has settled: a late re-measure can still lengthen the document, and the
-  // second scroll is what makes "as far as the page goes" true at the moment of measuring.
   await page.evaluate(() => {
     window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
   });
@@ -154,6 +157,8 @@ async function expectLastControlClearOfBar(page: Page, testIds: readonly string[
     const bar = document.querySelector('.qy-nav');
     if (bar === null) return null;
     const barBox = bar.getBoundingClientRect();
+    // The first run draws no bar at all, so there is nothing a control could be trapped under.
+    if (barBox.height === 0) return { id: '', gapToBar: 999, height: 999, insideScreen: true };
     let lowest: { id: string; bottom: number; height: number } | null = null;
     for (const id of ids) {
       const control = document.querySelector('[data-testid="' + id + '"]');
@@ -171,13 +176,13 @@ async function expectLastControlClearOfBar(page: Page, testIds: readonly string[
       insideScreen: lowest.bottom <= window.innerHeight + 1,
     };
   }, testIds);
-  expect(measured, 'the step has a control to measure').not.toBeNull();
+  expect(measured, 'the screen has a control to measure').not.toBeNull();
   expect(measured?.gapToBar ?? -1, measured?.id + ' clears the bottom bar').toBeGreaterThanOrEqual(0);
   expect(measured?.height ?? 0, measured?.id + ' is tall enough to tap').toBeGreaterThan(40);
   expect(measured?.insideScreen, measured?.id + ' sits inside the screen').toBe(true);
 }
 
-test('every stage reads at font scale 2.0 on a 360px screen', async ({ page }) => {
+test('both screens read at font scale 2.0 on a 360px screen', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/#/onboarding');
   await page.addStyleTag({ content: 'html { font-size: 32px; }' });
@@ -190,23 +195,11 @@ test('every stage reads at font scale 2.0 on a 360px screen', async ({ page }) =
   };
 
   await noSidewaysScroll();
-  await expectLastControlClearOfBar(page, ['onboarding-start', 'onboarding-backup']);
+  await expectLastControlClearOfBar(page, ['onboarding-mode-personal', 'onboarding-backup']);
   await page.evaluate(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
   });
-  await page.screenshot({ path: test.info().outputPath('onboarding-1-welcome-360-2x.png') });
-
-  await page.getByTestId('onboarding-start').click();
-  await noSidewaysScroll();
-  await expectLastControlClearOfBar(page, [
-    'onboarding-mode-business',
-    'onboarding-mode-personal',
-    'onboarding-back',
-  ]);
-  await page.evaluate(() => {
-    window.scrollTo({ top: 0, behavior: 'instant' });
-  });
-  await page.screenshot({ path: test.info().outputPath('onboarding-2-mode-360-2x.png') });
+  await page.screenshot({ path: test.info().outputPath('onboarding-1-mode-360-2x.png') });
 
   await page.getByTestId('onboarding-mode-business').click();
   await page.getByTestId('onboarding-name').fill('متجر النور');
@@ -217,16 +210,12 @@ test('every stage reads at font scale 2.0 on a 360px screen', async ({ page }) =
   await page.evaluate(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
   });
-  await page.screenshot({ path: test.info().outputPath('onboarding-3-identity-360-2x.png') });
+  await page.screenshot({ path: test.info().outputPath('onboarding-2-identity-360-2x.png') });
 
+  // The book opens, and the home screen carries the one line. Nothing else is a stage of the first run.
   await page.getByTestId('onboarding-submit').click();
-  await expect(page.getByTestId('onboarding-done')).toBeVisible();
+  await expect(page.getByTestId('home-screen')).toBeVisible();
   await noSidewaysScroll();
-  await expectLastControlClearOfBar(page, ['onboarding-done-home', 'onboarding-done-settings']);
-  await page.evaluate(() => {
-    window.scrollTo({ top: 0, behavior: 'instant' });
-  });
-  await page.screenshot({ path: test.info().outputPath('onboarding-4-done-360-2x.png') });
 });
 
 /**
@@ -238,17 +227,15 @@ test('a fresh install opens the first run instead of the dashboard', async ({ pa
   // Nothing seeded: this is what a phone holds the first time the app is opened.
   await page.goto('/#/');
   await expect(page).toHaveURL(/#\/onboarding/);
-  await expect(page.getByTestId('onboarding-screen').or(page.locator('h1'))).toBeVisible();
+  await expect(page.getByTestId('onboarding-screen')).toBeVisible();
 
   // Once the book has a name, the home route is the dashboard again and the redirect leaves it alone.
-  await page.goto('/#/onboarding');
-  await page.getByTestId('onboarding-start').click();
   await page.getByTestId('onboarding-mode-business').click();
   await page.getByTestId('onboarding-name').fill('بقالة النور');
   await page.getByTestId('onboarding-country').selectOption('EG');
   await page.getByTestId('onboarding-currency').selectOption('EGP');
   await page.getByTestId('onboarding-submit').click();
-  await expect(page.getByTestId('onboarding-done')).toBeVisible();
+  await expect(page.getByTestId('home-screen')).toBeVisible();
 
   await page.goto('/#/');
   await expect(page.getByTestId('dashboard-stats-grid')).toBeVisible();

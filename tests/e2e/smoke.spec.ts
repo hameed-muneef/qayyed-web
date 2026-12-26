@@ -60,6 +60,7 @@ test('every bottom-nav destination opens its screen', async ({ page }) => {
 });
 
 test('an unknown hash falls back to home instead of a blank screen', async ({ page }) => {
+  await setUpShop(page);
   await page.goto('/#/not-a-route');
   // The bar names the app, and the home route is the dashboard itself.
   await expect(page.getByRole('heading', { name: 'قيّد' }).first()).toBeVisible();

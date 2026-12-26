@@ -35,6 +35,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useRouter } from '../../app/router';
+import { takeBookOpenedLine } from '../onboarding/public';
 import { AmountInput } from '../../components/AmountInput';
 import { UnifiedExportSheet } from '../../components/report/UnifiedExportSheet';
 import type { UnifiedReportKind } from '../../components/report/unifiedReportData';
@@ -107,11 +108,20 @@ const MASK = '•••••';
 
 export default function HomeScreen() {
   const { navigate } = useRouter();
+  // The first run's one line: read once when the screen mounts, then gone. It never comes back on a reload.
+  const [openedLine, setOpenedLine] = useState<string | null>(() => takeBookOpenedLine());
   const prefs = useStored(prefsStore);
   const business = useStored(businessStore);
   const mode = prefs.mode;
   const hidden = useStored(privacyStore);
   const today = todayIso();
+
+  // The line says the book opened and then fades; it is not a banner and it does not stay.
+  useEffect(() => {
+    if (openedLine === null) return;
+    const timer = setTimeout(() => setOpenedLine(null), 6000);
+    return () => clearTimeout(timer);
+  }, [openedLine]);
 
   // Single Source of Truth stores
   const cashbook = useCashbook();
@@ -558,6 +568,11 @@ export default function HomeScreen() {
 
   return (
     <div className="qy-dash" data-testid="home-screen">
+      {openedLine !== null ? (
+        <p className="qy-dash__opened" data-testid="home-opened-line">
+          {openedLine}
+        </p>
+      ) : null}
       {/* 1. Minimal Top Bar */}
       <header className="qy-dash__topbar">
         <div className="qy-dash__brand">

@@ -185,10 +185,12 @@ export function AppShell() {
         </LockGate>
       </main>
 
+      {/* The first run has no tabs: none of them can do anything before a book exists, so the bar is not drawn. */}
       <nav
         className="qy-nav"
         aria-label={t('nav.label')}
         data-compact={compact ? 'true' : 'false'}
+        data-first-run={path === '/onboarding' ? 'true' : 'false'}
         ref={navRef}
       >
         <div className="qy-rail-head">

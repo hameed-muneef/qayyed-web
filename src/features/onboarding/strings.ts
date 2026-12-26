@@ -10,23 +10,25 @@ import type { SettingsRefusal } from '../settings/public';
 
 export const s = {
   title: 'البداية',
-  stepOf: (step: number): string => 'الخطوة ' + String(step) + ' من ٣',
 
-  welcomeTitle: 'أهلًا بك في قيّد',
-  welcomeBody: 'دفتر حسابات لمتجرك ولحياتك اليومية: ديون، صندوق، وميزانيات — كلها على جهازك بأمان تام.',
-  welcomeStart: 'ابدأ',
+  /**
+   * The restore line sits under the two choices, quiet, because it is the way back for a merchant who already has a
+   * book. What a backup file is and what it needs belongs inside the restore flow, not on the first screen.
+   */
   welcomeBackup: 'عندي نسخة احتياطية',
-  welcomeBackupNote: 'استرجع دفترك فورًا من ملف نسخة احتياطية مشفّرة (.qyb) بكلمة المرور أو مفتاح الاسترداد.',
+  /** Inside the restore flow, where a merchant who is looking for it will read it. */
+  restoreNote: 'ملف النسخة الاحتياطية مشفّر وينتهي بـ .qyb، ويفتح بكلمة المرور أو بمفتاح الاسترداد.',
+  restoreHome: 'إلى الرئيسية',
 
-  modeTitle: 'أي دفتر تريد أن تفتح؟',
-  modeBody: 'تختار مرة واحدة الآن، ويمكنك تغييرها من الإعدادات قبل أن تسمّي الدفتر.',
+  modeTitle: 'أي دفتر تفتح؟',
+  modeBody: 'تقدر تغيّرها من الإعدادات.',
   modeBusiness: 'دفتر تجاري',
   modeBusinessBody: 'لمحل أو نشاط: عملاء وموردون، صندوق، وميزانية المحل.',
   modePersonal: 'دفتر شخصي',
   modePersonalBody: 'لبيتك ومصروفك: ديونك مع الناس، وميزانية البيت.',
 
   identityTitle: 'بيانات الدفتر',
-  identityBody: 'ثلاثة حقول: الاسم، والبلد، وعملة الدفتر. لا شيء يُحفظ حتى تكتمل الثلاثة.',
+  identityBody: 'محتاج الثلاثة عشان تفتح الدفتر.',
   nameBusiness: 'اسم المتجر',
   namePersonal: 'اسم الدفتر',
   nameMissing: 'اكتب الاسم.',
@@ -40,21 +42,8 @@ export const s = {
   submit: 'افتح الدفتر',
   back: 'رجوع',
 
-  doneTitle: 'الدفتر جاهز',
-  doneBody: 'حُفظت بيانات الدفتر. من هنا تبدأ: الرئيسية للحركات، والإعدادات لما تريد تغييره.',
-  doneName: 'الاسم',
-  doneMode: 'نوع الدفتر',
-  doneCountry: 'البلد',
-  doneCurrency: 'العملة',
-  doneHome: 'إلى الرئيسية',
-  doneSettings: 'الإعدادات',
-  doneBackupNote: 'النسخة الاحتياطية والاستعادة في الإعدادات ← النسخ الاحتياطي.',
-
-  alreadyTitle: 'الدفتر مفتوح بالفعل',
-  alreadyBody:
-    'هذا الجهاز عليه دفتر مسمّى، فلا تعرض هذه الشاشة البداية مرة أخرى. لتغيير البيانات افتح الإعدادات.',
-  alreadyHome: 'إلى الرئيسية',
-  alreadySettings: 'افتح الإعدادات',
+  /** The line the merchant sees once, on the home screen, after his book opens. It fades; it is not a screen. */
+  openedFlash: (name: string): string => 'دفترك «' + name + '» جاهز.',
 
   saved: 'حُفظت بيانات الدفتر.',
   modeBusinessShort: 'تجاري',

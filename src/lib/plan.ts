@@ -320,14 +320,13 @@ function answerSpentOrIncome(
             .slice(0, plan.limit)
             .map((row) => ({ label: row.label, text: moneyText(row.amountMinor, display) }));
     if (named.length === 0) {
-      return {
-        kind: 'plan',
-        headline: 'ما في حركة مسجّلة' + word + '.',
-        period: label,
-        lines: [],
-        understoodAs,
-        compare: [],
-      };
+      // A grouping by person that matches nothing is not the same as a month with no movement: the book has rows, they
+      // simply do not name anyone, and saying «ما في حركة» would hide the takings that are there.
+      const empty =
+        plan.group_by === 'PARTY'
+          ? 'ما في حركة مسجّلة باسم شخص' + word + '.'
+          : 'ما في حركة مسجّلة' + word + '.';
+      return { kind: 'plan', headline: empty, period: label, lines: [], understoodAs, compare: [] };
     }
     return {
       kind: 'plan',

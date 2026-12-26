@@ -15,17 +15,15 @@ const complete: Draft = { mode: 'business', name: 'متجر النور', country
 
 describe('the first run steps', () => {
   it('walks welcome, then the kind of book, then the identity', () => {
-    expect(stepNumber('welcome')).toBe(1);
-    expect(stepNumber('mode')).toBe(2);
-    expect(stepNumber('identity')).toBe(3);
-    expect(nextStep('welcome')).toBe('mode');
+    expect(stepNumber('mode')).toBe(1);
+    expect(stepNumber('identity')).toBe(2);
     expect(nextStep('mode')).toBe('identity');
-    expect(nextStep('identity')).toBe('done');
+    // The second screen is the last one: the book opens from it, there is no result screen to walk to.
+    expect(nextStep('identity')).toBeNull();
   });
 
   it('goes back one step, and nowhere from the first', () => {
-    expect(previousStep('welcome')).toBeNull();
-    expect(previousStep('mode')).toBe('welcome');
+    expect(previousStep('mode')).toBeNull();
     expect(previousStep('identity')).toBe('mode');
   });
 });
