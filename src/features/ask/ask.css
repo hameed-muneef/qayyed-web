@@ -7,32 +7,6 @@
   padding: 4px 0 24px;
 }
 
-.qy-ask__bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.qy-ask__back {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 12px;
-  border: 1px solid var(--qy-border);
-  background: var(--qy-surface);
-  color: var(--qy-text);
-  cursor: pointer;
-}
-
-.qy-ask__title {
-  margin: 0;
-  font-size: 1.15rem;
-  font-weight: 800;
-  color: var(--qy-text);
-}
-
 .qy-ask__hint {
   margin: 0;
   font-size: 0.82rem;

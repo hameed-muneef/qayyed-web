@@ -7,8 +7,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { ArrowRight, Mic, Send, Square } from 'lucide-react';
-import { useRouter } from '../../app/router';
+import { Mic, Send, Square } from 'lucide-react';
 import { useVoiceCapture } from '../../components/useVoiceCapture';
 import { todayIso } from '../../lib/dates';
 import { ASK_EXAMPLES, answerAsk, askLocally, type AskAnswer, type AskData } from '../../lib/ask';
@@ -41,7 +40,6 @@ function readData(): AskData {
 }
 
 export default function AskScreen(): React.ReactElement {
-  const { navigate } = useRouter();
   const [text, setText] = useState('');
   const [answer, setAnswer] = useState<AskAnswer | null>(null);
   const [asking, setAsking] = useState(false);
@@ -74,19 +72,6 @@ export default function AskScreen(): React.ReactElement {
 
   return (
     <div className="qy-ask" data-testid="ask-screen">
-      <div className="qy-ask__bar">
-        <button
-          type="button"
-          className="qy-ask__back"
-          aria-label="رجوع"
-          data-testid="ask-back"
-          onClick={() => navigate('/')}
-        >
-          <ArrowRight size={20} aria-hidden="true" />
-        </button>
-        <h1 className="qy-ask__title">اسأل</h1>
-      </div>
-
       <p className="qy-ask__hint">
         الأرقام تُحسب هنا من دفترك. وإذا سألت بالصوت، يتولّى خدمة التعرّف الصوتي في هاتفك تحويل الكلام.
       </p>
