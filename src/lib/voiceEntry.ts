@@ -23,6 +23,8 @@ import {
   SMALL_NUMBERS,
   THING_WORDS,
   PARTY_STOP_WORDS,
+  PARTIAL_WORDS,
+  EXPENSE_VERBS,
   PAYMENT_WITH_PARTY,
   THOUSAND_WORDS,
   VOICE_CATEGORIES,
@@ -477,6 +479,20 @@ export interface ParsedVoiceEntry {
   readonly note: string;
 }
 
+/**
+ * The figure the sentence states, if it states one. A percentage and a half are not figures to record, and a sentence
+ * that only says «جزء» or «نص» leaves the amount for the merchant to type.
+ */
+function amountOf(normalized: string, raw: string): string | null {
+  if (/[%٪]/.test(raw) || isPhraseIn(normalized, 'بالميه') || isPhraseIn(normalized, 'في الميه')) {
+    return null;
+  }
+  const partial = PARTIAL_WORDS.some((word) => isPhraseIn(normalized, word));
+  const amount = extractSpokenAmount(normalized);
+  if (partial && amount === null) return null;
+  return amount;
+}
+
 /** The longest matching currency phrase wins, so «ريال يمني» is YER while «ريال سعودي» is not. */
 function findCurrency(normalized: string): string | null {
   let best: { code: string; weight: number } | null = null;
@@ -639,10 +655,28 @@ export function isVoiceQuestion(rawText: string): boolean {
   return isQuestion(normalizeSpeech(rawText.trim().replace(/\s+/g, ' ')));
 }
 
+/** Words a sentence opens with that carry no meaning of their own: the question comes after them. */
+const FILLER_WORDS: readonly string[] = [
+  'يعني',
+  'والله',
+  'خلاص',
+  'بقى',
+  'طيب',
+  'عاد',
+  'كذا',
+  'اللي',
+  'عشان',
+  'منشان',
+  'وش',
+];
+
 function isQuestion(normalized: string): boolean {
   // «له عندي 2000» states a debt, but «كم له عندي» asks about one: only the opening decides.
   if (QUESTION_LOOKALIKE_STATEMENTS.some((phrase) => normalized.startsWith(phrase + ' '))) return false;
-  const first = normalized.split(' ')[0] ?? '';
+  const spoken = normalized.split(' ');
+  let at = 0;
+  while (at < spoken.length && FILLER_WORDS.includes(spoken[at]!)) at += 1;
+  const first = spoken[at] ?? '';
   return QUESTION_WORDS.includes(first);
 }
 
@@ -717,13 +751,36 @@ export function parseArabicVoiceEntry(rawText: string): ParsedVoiceEntry {
   const normalized = normalizeSpeech(normalizeAmountDigits(cleaned));
 
   const partyName = findParty(cleaned);
-  const { kind, debtSide } = decideIntent(normalized, partyName !== null);
+  const decided = decideIntent(normalized, partyName !== null);
+  const amountText = amountOf(normalized, cleaned);
+
+  // A verb with no figure and no one named records nothing, and a thing with no verb and no figure is not a purchase.
+  const movement = decided.kind === 'EXPENSE' || decided.kind === 'PAYMENT';
+  // A verb with nothing after it is a sentence that stopped early; a noun on its own («فاتورة») still says what it is.
+  const saidVerb =
+    EXPENSE_VERBS.some((verb) => isPhraseIn(normalized, verb)) ||
+    isPhraseIn(normalized, 'سددت') ||
+    isPhraseIn(normalized, 'سددنا');
+  const bare = movement && saidVerb && amountText === null && partyName === null;
+  // Goods that belong to someone else are not this merchant's purchase: «أحمد عنده بضاعة» records nothing.
+  // Goods that belong to someone else are not this merchant's purchase: «أحمد عنده بضاعة» records nothing, while a
+  // bare «فاتورة» still says which category it is.
+  const saysSomeone =
+    partyName !== null ||
+    ['عنده', 'عندها', 'معاه', 'معاها', 'حق'].some((word) => isPhraseIn(normalized, word));
+  const thingOnly =
+    decided.kind === 'EXPENSE' &&
+    amountText === null &&
+    saysSomeone &&
+    !EXPENSE_VERBS.some((verb) => isPhraseIn(normalized, verb));
+  const kind = bare || thingOnly ? null : decided.kind;
+  const debtSide = kind === null ? null : decided.debtSide;
 
   return {
     rawText: cleaned,
     kind,
     debtSide,
-    amountText: extractSpokenAmount(normalized),
+    amountText,
     currency: findCurrency(normalized),
     category: findCategory(normalized),
     partyName,
