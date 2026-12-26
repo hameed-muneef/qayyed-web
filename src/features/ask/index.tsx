@@ -18,12 +18,6 @@ import { entriesStore, partiesStore } from '../debts/store';
 import { businessStore } from '../settings/store';
 import './ask.css';
 
-function useStored<T>(store: { get(): T; subscribe(listener: (value: T) => void): () => void }): T {
-  const [value, setValue] = useState<T>(() => store.get());
-  useEffect(() => store.subscribe(setValue), [store]);
-  return value;
-}
-
 /** The books, as the pure answerer wants them. */
 function readData(): AskData {
   const business = businessStore.get();
