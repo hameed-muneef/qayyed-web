@@ -11,6 +11,10 @@ export interface BusinessBranding {
   readonly logoDataUrl: string | null;
   readonly ownerName?: string;
   readonly activity?: string;
+  readonly stampDataUrl?: string | null;
+  readonly signatureDataUrl?: string | null;
+  readonly paymentDetails?: string;
+  readonly defaultFooterNote?: string;
 }
 
 const DEFAULT_BRANDING: BusinessBranding = {
@@ -19,7 +23,16 @@ const DEFAULT_BRANDING: BusinessBranding = {
   logoDataUrl: null,
   ownerName: '',
   activity: '',
+  stampDataUrl: null,
+  signatureDataUrl: null,
+  paymentDetails: '',
+  defaultFooterNote: '',
 };
+
+function isOptionalDataImage(value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+  return typeof value === 'string' && value.startsWith('data:image/');
+}
 
 function isBranding(raw: unknown): raw is BusinessBranding {
   if (typeof raw !== 'object' || raw === null) return false;
@@ -33,11 +46,25 @@ function isBranding(raw: unknown): raw is BusinessBranding {
     return false;
   }
   if (
+    b['paymentDetails'] !== undefined &&
+    (typeof b['paymentDetails'] !== 'string' || b['paymentDetails'].length > 180)
+  ) {
+    return false;
+  }
+  if (
+    b['defaultFooterNote'] !== undefined &&
+    (typeof b['defaultFooterNote'] !== 'string' || b['defaultFooterNote'].length > 200)
+  ) {
+    return false;
+  }
+  if (
     b['logoDataUrl'] !== null &&
     (typeof b['logoDataUrl'] !== 'string' || !b['logoDataUrl'].startsWith('data:image/'))
   ) {
     return false;
   }
+  if (!isOptionalDataImage(b['stampDataUrl'])) return false;
+  if (!isOptionalDataImage(b['signatureDataUrl'])) return false;
   return true;
 }
 

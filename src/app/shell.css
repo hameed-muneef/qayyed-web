@@ -59,19 +59,13 @@
   width: 2.75rem;
   height: 2.75rem;
   flex: none;
-  border-radius: 13px;
-  background: linear-gradient(135deg, var(--qy-hero-start) 0%, var(--qy-hero-end) 100%);
-  border: 1px solid color-mix(in srgb, var(--qy-primary) 24%, transparent);
-  color: var(--qy-hero-text);
-  font-size: var(--qy-fs-body-sm);
-  font-weight: var(--qy-fw-heavy);
-  line-height: 1;
-  padding-block-end: 2px;
+  border-radius: 11px;
+  background: transparent;
   overflow: hidden;
-  box-shadow: 0 4px 12px color-mix(in srgb, var(--qy-primary) 28%, transparent);
+  box-shadow: 0 4px 12px rgba(18, 14, 40, 0.28);
 }
 
-/* The brand mark is the app's own Kotlin icon, drawn inside the tile and never stretched by its aspect ratio. */
+/* The Qayyed brand mark, framed at 1:1 with transparent rounded corners. */
 .qy-topbar__mark-img {
   inline-size: 100%;
   block-size: 100%;
@@ -119,6 +113,33 @@
   color: var(--qy-on-bar-muted);
 }
 
+.qy-topbar__end {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.qy-topbar__settings-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  border: 0;
+  background: transparent;
+  color: var(--qy-on-bar);
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.qy-topbar__settings-btn:hover {
+  background: var(--qy-bar-surface);
+  color: var(--qy-bar-accent);
+}
+
 /* ---- Screen ---------------------------------------------------------------------------------- */
 
 .qy-main {
@@ -127,7 +148,7 @@
   max-width: 760px;
   margin: 0 auto;
   padding-block: var(--qy-s-4);
-  padding-block-end: calc(var(--qy-nav-h, 72px) + env(safe-area-inset-bottom) + var(--qy-s-6));
+  padding-block-end: calc(var(--qy-nav-h, 80px) + env(safe-area-inset-bottom) + var(--qy-s-6));
   padding-inline: clamp(var(--qy-s-3), 4vw, var(--qy-s-6));
 }
 
@@ -152,14 +173,13 @@
   bottom: 0;
   z-index: var(--qy-z-nav);
   display: grid;
-  grid-auto-flow: column;
-  /* minmax(0, 1fr), not 1fr: a grid column's automatic minimum is its content, so a long Arabic label at
-     a large font scale pushed the bar wider than the screen and shoved the last tab out of view. */
-  grid-auto-columns: minmax(0, 1fr);
-  background: #ffffff;
-  border-top: 1px solid #e2e8f0;
-  box-shadow: 0 -2px 12px rgba(15, 23, 42, 0.04);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: end;
+  background: var(--qy-nav-bg, #ffffff);
+  border-top: 1px solid var(--qy-nav-border, #e2e8f0);
+  box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.06);
   padding-bottom: env(safe-area-inset-bottom);
+  overflow: visible;
   --qy-nav-active: #6d28d9;
   --qy-nav-inactive: #64748b;
   --qy-nav-indicator: #f3e8ff;
@@ -182,6 +202,10 @@
   transition:
     color var(--qy-dur) var(--qy-ease),
     background-color var(--qy-dur) var(--qy-ease);
+}
+
+.qy-nav__item--desktop-only {
+  display: none;
 }
 
 .qy-nav__item[aria-current='page'] {
@@ -243,6 +267,339 @@
   line-height: 1.15;
 }
 
+/* Elevated Center Voice Orb (Mobile Fintech Signature) */
+.qy-nav__voice {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  min-height: 62px;
+  padding: 0 2px 9px;
+  border: 0;
+  background: transparent;
+  color: var(--qy-nav-active);
+  font: inherit;
+  cursor: pointer;
+  letter-spacing: 0 !important;
+  font-variant-ligatures: normal;
+}
+
+.qy-nav__voice-orb {
+  display: inline-grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  margin-top: -24px;
+  border-radius: 999px;
+  background: linear-gradient(140deg, #1e3a5f 0%, #6d28d9 100%);
+  color: #ffffff;
+  border: 4px solid var(--qy-nav-bg, #ffffff);
+  box-shadow:
+    0 8px 20px rgba(109, 40, 217, 0.34),
+    0 2px 6px rgba(30, 58, 95, 0.2);
+  transition:
+    transform 140ms ease,
+    box-shadow 140ms ease,
+    background 140ms ease;
+}
+
+.qy-nav__voice:hover .qy-nav__voice-orb {
+  transform: translateY(-2px);
+  box-shadow:
+    0 10px 24px rgba(109, 40, 217, 0.42),
+    0 3px 8px rgba(30, 58, 95, 0.24);
+}
+
+.qy-nav__voice:active .qy-nav__voice-orb {
+  transform: scale(0.95);
+}
+
+.qy-nav__voice.is-live {
+  color: #dc2626;
+}
+
+.qy-nav__voice.is-live .qy-nav__voice-orb {
+  background: linear-gradient(140deg, #dc2626 0%, #ef4444 100%);
+  box-shadow:
+    0 0 0 5px rgba(220, 38, 38, 0.18),
+    0 8px 20px rgba(220, 38, 38, 0.35);
+  animation: qy-nav-voice-pulse 1.3s ease-in-out infinite;
+}
+
+@keyframes qy-nav-voice-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 4px rgba(220, 38, 38, 0.2),
+      0 8px 20px rgba(220, 38, 38, 0.34);
+  }
+  50% {
+    box-shadow:
+      0 0 0 9px rgba(220, 38, 38, 0.08),
+      0 10px 24px rgba(220, 38, 38, 0.42);
+  }
+}
+
+.qy-nav__voice-label {
+  font-size: 0.7rem;
+  font-weight: 800;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+/* Floating Smart Bot Launcher (reachable from every screen) */
+.qy-bot-fab {
+  position: fixed;
+  inset-inline-end: 16px;
+  bottom: calc(84px + env(safe-area-inset-bottom));
+  z-index: 42;
+  display: inline-grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 999px;
+  background: linear-gradient(140deg, #1e3a5f 0%, #6d28d9 100%);
+  color: #ffffff;
+  box-shadow:
+    0 10px 26px rgba(109, 40, 217, 0.36),
+    0 3px 10px rgba(30, 58, 95, 0.22);
+  cursor: pointer;
+  transition:
+    transform 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 150ms ease;
+}
+
+.qy-bot-fab:hover {
+  transform: translateY(-2px) scale(1.03);
+  box-shadow:
+    0 14px 30px rgba(109, 40, 217, 0.44),
+    0 4px 12px rgba(30, 58, 95, 0.26);
+}
+
+.qy-bot-fab:active {
+  transform: scale(0.94);
+}
+
+.qy-bot-fab__dot {
+  position: absolute;
+  top: 2px;
+  inset-inline-end: 2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  background: #22c55e;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.24);
+}
+
+/* Global Floating Voice Studio Card & Save Toast */
+.qy-global-voice-toast {
+  position: fixed;
+  inset-inline: 12px;
+  bottom: calc(88px + env(safe-area-inset-bottom));
+  max-width: 520px;
+  margin: 0 auto;
+  z-index: 45;
+}
+
+.qy-global-toast {
+  position: fixed;
+  inset-inline: 16px;
+  bottom: calc(88px + env(safe-area-inset-bottom));
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 11px 16px;
+  border-radius: 14px;
+  background: #1e3a5f;
+  color: #ffffff;
+  font-size: 0.86rem;
+  font-weight: 700;
+  text-align: center;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.24);
+  z-index: 55;
+  direction: rtl;
+}
+
+.qy-global-limit-warn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--qy-surface-2, #f8fafc);
+  border: 1px solid var(--qy-border, #e2e8f0);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--qy-text, #1e3a5f);
+}
+
+.qy-global-question-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: var(--qy-surface, #ffffff);
+  border: 1px solid color-mix(in srgb, var(--qy-primary, #6d28d9) 28%, var(--qy-border, #e2e8f0));
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.16);
+  direction: rtl;
+}
+
+.qy-global-question-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.qy-global-question-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--qy-primary, #6d28d9);
+}
+
+.qy-global-question-quote {
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--qy-surface-2, #f8fafc);
+  color: var(--qy-text, #1e3a5f);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.qy-global-question-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.qy-global-quick-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--qy-surface, #ffffff);
+  border: 1px solid var(--qy-border, #e2e8f0);
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.16);
+  direction: rtl;
+}
+
+.qy-global-quick-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.qy-global-quick-kind {
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+
+.qy-global-quick-kind--expense {
+  color: var(--qy-danger-text, #9f1239);
+}
+
+.qy-global-quick-kind--income {
+  color: var(--qy-success-text, #065f46);
+}
+
+.qy-global-quick-summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.qy-global-quick-amount {
+  font-size: 1.2rem;
+  font-weight: 900;
+  color: var(--qy-text, #0f172a);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.qy-global-quick-meta {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--qy-text-2, #475569);
+}
+
+.qy-global-quick-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.qy-global-quick-save {
+  flex: 1;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: none;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #ffffff;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    transform 0.14s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.14s ease;
+}
+
+.qy-global-quick-save:active {
+  transform: scale(0.98);
+}
+
+.qy-global-quick-save--expense {
+  background: var(--qy-primary, #6d28d9);
+}
+
+.qy-global-quick-save--income {
+  background: var(--qy-success, #059669);
+}
+
+.qy-global-quick-edit {
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--qy-border, #e2e8f0);
+  background: var(--qy-surface-2, #f8fafc);
+  color: var(--qy-text, #0f172a);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease;
+}
+
+.qy-global-quick-edit:hover {
+  background: var(--qy-border, #e2e8f0);
+}
+
 /* ---- Responsive Tablet & Desktop Workspace (>= 960px) --------------------------------------- */
 
 @media (min-width: 960px) {
@@ -279,6 +636,7 @@
   }
 
   .qy-rail-head {
+    order: -2;
     display: flex;
     align-items: center;
     gap: var(--qy-s-3);
@@ -302,6 +660,10 @@
     margin-block-start: auto;
     padding-block-start: var(--qy-s-4);
     border-top: 1px solid var(--qy-bar-border);
+  }
+
+  .qy-nav__item--desktop-only {
+    display: flex;
   }
 
   .qy-nav__item {
@@ -351,6 +713,68 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  /* Desktop Sidebar Voice CTA */
+  .qy-nav__voice {
+    order: -1;
+    flex-direction: row;
+    justify-content: center;
+    gap: 9px;
+    min-height: 46px;
+    padding: 0 14px;
+    margin: 4px 0 8px;
+    border-radius: 14px;
+    background: linear-gradient(140deg, #1e3a5f 0%, #6d28d9 100%);
+    color: #ffffff;
+    box-shadow: 0 6px 16px rgba(109, 40, 217, 0.24);
+  }
+
+  .qy-nav__voice:hover {
+    opacity: 0.94;
+  }
+
+  .qy-nav__voice.is-live {
+    background: linear-gradient(140deg, #dc2626 0%, #ef4444 100%);
+    color: #ffffff;
+  }
+
+  .qy-nav__voice-orb {
+    width: auto;
+    height: auto;
+    margin-top: 0;
+    border: 0;
+    background: transparent !important;
+    box-shadow: none !important;
+    animation: none !important;
+  }
+
+  .qy-nav__voice:hover .qy-nav__voice-orb {
+    transform: none;
+  }
+
+  .qy-nav__voice-label {
+    font-size: 0.88rem;
+  }
+
+  .qy-bot-fab {
+    bottom: 24px;
+    inset-inline-end: 24px;
+    width: 56px;
+    height: 56px;
+  }
+
+  .qy-global-voice-toast,
+  .qy-global-toast {
+    bottom: 24px;
+    inset-inline-start: 280px;
+    inset-inline-end: 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qy-nav__voice.is-live .qy-nav__voice-orb {
+    animation: none;
   }
 }
 

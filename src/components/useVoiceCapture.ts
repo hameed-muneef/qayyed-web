@@ -16,6 +16,18 @@ import {
   type SystemSpeechHandle,
 } from '../lib/voiceEntry';
 import { understandVoiceEntry } from '../lib/voiceUnderstand';
+import { partiesStore } from '../features/debts/store';
+
+function activePartyNames(): readonly string[] {
+  try {
+    return partiesStore
+      .get()
+      .filter((p) => p.archivedAt === null)
+      .map((p) => p.name);
+  } catch {
+    return [];
+  }
+}
 
 export type VoicePhase =
   'idle' | 'recording-groq' | 'transcribing-groq' | 'listening-system' | 'done' | 'fallback';
@@ -28,6 +40,7 @@ export interface VoiceCapture {
   readonly active: boolean;
   start(): Promise<void>;
   stop(): void;
+  dismiss(): void;
 }
 
 /**
@@ -46,6 +59,7 @@ export function useVoiceCapture(onParsed: (parsed: ParsedVoiceEntry) => void): V
   const speechHandleRef = useRef<SystemSpeechHandle | null>(null);
   const nativeListeningRef = useRef<boolean>(false);
   const autoStopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dismissedRef = useRef<boolean>(false);
 
   const cleanupMedia = (): void => {
     if (autoStopTimerRef.current !== null) {
@@ -61,6 +75,7 @@ export function useVoiceCapture(onParsed: (parsed: ParsedVoiceEntry) => void): V
 
   useEffect(() => {
     return () => {
+      dismissedRef.current = true;
       cleanupMedia();
       speechHandleRef.current?.stop();
     };
@@ -69,14 +84,20 @@ export function useVoiceCapture(onParsed: (parsed: ParsedVoiceEntry) => void): V
   const runNativeLayer = async (fallbackNotice?: string): Promise<void> => {
     setPhase('listening-system');
     setEngineLabel('النظام (الهاتف)');
-    setMessage(fallbackNotice ?? 'تحدث الآن (مثلاً: صرفت 500 ريال بنزين)…');
+    setMessage(fallbackNotice ?? 'تحدث الآن — مثلاً: صرفت 500 ريال بنزين…');
     nativeListeningRef.current = true;
     const result = await startNativeSpeechRecognition();
     nativeListeningRef.current = false;
+    if (dismissedRef.current) return;
     if (result.ok && result.text !== undefined) {
-      const parsed = await understandVoiceEntry(result.text);
+      const parsed = await understandVoiceEntry(result.text, { knownParties: activePartyNames() });
+      if (dismissedRef.current) return;
       setTranscript(result.text);
-      setMessage('تم تعبئة الحقول تلقائياً — راجعها ثم احفظ.');
+      setMessage(
+        parsed.confidence === 'high'
+          ? 'تم تعبئة الحقول تلقائياً — راجعها ثم احفظ.'
+          : 'يوجد تفاصيل تحتاج تأكيدك قبل الحفظ.',
+      );
       setPhase('done');
       onParsed(parsed);
       return;
@@ -86,26 +107,137 @@ export function useVoiceCapture(onParsed: (parsed: ParsedVoiceEntry) => void): V
     setMessage(result.reason ?? VOICE_NO_ENGINE_MESSAGE);
   };
 
-  const runSystemLayer = async (preferOffline: boolean, fallbackNotice?: string): Promise<void> => {
+  const runGroqLayer = async (
+    preferOffline: boolean,
+    fallbackNotice?: string,
+    allowSystemFallback = true,
+  ): Promise<boolean> => {
+    const online = typeof navigator === 'undefined' ? true : navigator.onLine;
+    if (
+      preferOffline ||
+      !online ||
+      typeof navigator === 'undefined' ||
+      typeof navigator.mediaDevices?.getUserMedia !== 'function' ||
+      typeof MediaRecorder === 'undefined'
+    ) {
+      return false;
+    }
+    const apiKey = await loadGroqApiKey();
+    if (apiKey === null || dismissedRef.current) return false;
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (dismissedRef.current) {
+        for (const track of stream.getTracks()) track.stop();
+        return true;
+      }
+      mediaStreamRef.current = stream;
+      chunksRef.current = [];
+      const recorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) chunksRef.current.push(ev.data);
+      };
+
+      recorder.onstop = () => {
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+        cleanupMedia();
+        if (dismissedRef.current) return;
+        if (blob.size === 0) {
+          if (allowSystemFallback && (isNativeVoicePlatform() || isSystemSpeechSupported())) {
+            void (isNativeVoicePlatform()
+              ? runNativeLayer()
+              : runSystemLayer(preferOffline, undefined, false));
+          } else {
+            setPhase('fallback');
+            setEngineLabel('Groq');
+            setMessage('لم يُلتقط صوت. جرّب التحدث بوضوح أو استخدم الإدخال اليدوي.');
+          }
+          return;
+        }
+        setPhase('transcribing-groq');
+        setEngineLabel('Groq');
+        setMessage('جارٍ تحويل الصوت بدقة عالية…');
+
+        void transcribeWithGroq(blob, apiKey).then(async (text) => {
+          if (dismissedRef.current) return;
+          if (text !== null) {
+            const parsed = await understandVoiceEntry(text, { knownParties: activePartyNames() });
+            if (dismissedRef.current) return;
+            setTranscript(text);
+            setMessage(
+              parsed.confidence === 'high'
+                ? 'تم تعبئة الحقول تلقائياً — راجعها ثم احفظ.'
+                : 'يوجد تفاصيل تحتاج تأكيدك قبل الحفظ.',
+            );
+            setPhase('done');
+            onParsed(parsed);
+          } else if (allowSystemFallback && (isNativeVoicePlatform() || isSystemSpeechSupported())) {
+            void (isNativeVoicePlatform()
+              ? runNativeLayer('تم التحويل إلى التعرّف الصوتي للنظام… تحدث الآن')
+              : runSystemLayer(preferOffline, 'تم التحويل إلى التعرّف الصوتي للنظام… تحدث الآن', false));
+          } else {
+            setPhase('fallback');
+            setEngineLabel('Groq');
+            setMessage('تعذّر تحويل الصوت عبر Groq حالياً. تأكد من المفتاح والاتصال أو أدخل الحركة يدوياً.');
+          }
+        });
+      };
+
+      setPhase('recording-groq');
+      setEngineLabel('Groq');
+      setMessage(fallbackNotice ?? 'تحدث الآن… واضغط إيقاف وإرسال عند الانتهاء');
+      recorder.start();
+      autoStopTimerRef.current = setTimeout(() => {
+        if (recorder.state === 'recording') recorder.stop();
+      }, 8_000);
+      return true;
+    } catch {
+      cleanupMedia();
+      return false;
+    }
+  };
+
+  const runSystemLayer = async (
+    preferOffline: boolean,
+    fallbackNotice?: string,
+    allowGroqFallback = true,
+  ): Promise<void> => {
     setPhase('listening-system');
     setEngineLabel(
       preferOffline || (typeof navigator !== 'undefined' && !navigator.onLine) ? 'أوفلاين' : 'النظام أونلاين',
     );
-    setMessage(fallbackNotice ?? 'تحدث الآن (مثلاً: صرفت 500 ريال بنزين)…');
+    setMessage(fallbackNotice ?? 'تحدث الآن — مثلاً: صرفت 500 ريال بنزين…');
 
     const handle = startSystemSpeechRecognition(preferOffline);
     speechHandleRef.current = handle;
     const result = await handle.promise;
     speechHandleRef.current = null;
+    if (dismissedRef.current) return;
 
     if (result.ok) {
-      const parsed = await understandVoiceEntry(result.text);
+      const parsed = await understandVoiceEntry(result.text, { knownParties: activePartyNames() });
+      if (dismissedRef.current) return;
       setEngineLabel(result.engine === 'system-offline' ? 'أوفلاين' : 'النظام أونلاين');
       setTranscript(result.text);
-      setMessage('تم تعبئة الحقول تلقائياً — راجعها ثم احفظ.');
+      setMessage(
+        parsed.confidence === 'high'
+          ? 'تم تعبئة الحقول تلقائياً — راجعها ثم احفظ.'
+          : 'يوجد تفاصيل تحتاج تأكيدك قبل الحفظ.',
+      );
       setPhase('done');
       onParsed(parsed);
       return;
+    }
+
+    if (allowGroqFallback && hasGroqApiKey() && !preferOffline) {
+      const startedGroq = await runGroqLayer(
+        preferOffline,
+        'تم التحويل إلى Groq Whisper… تحدث الآن ثم اضغط إيقاف',
+        false,
+      );
+      if (startedGroq) return;
     }
 
     setPhase('fallback');
@@ -134,12 +266,34 @@ export function useVoiceCapture(onParsed: (parsed: ParsedVoiceEntry) => void): V
     setMessage(null);
   };
 
+  const dismissVoice = (): void => {
+    dismissedRef.current = true;
+    if (mediaRecorderRef.current !== null && mediaRecorderRef.current.state === 'recording') {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch {
+        // Ignore already-stopped recorder
+      }
+    }
+    cleanupMedia();
+    if (nativeListeningRef.current) {
+      void stopNativeSpeechRecognition();
+      nativeListeningRef.current = false;
+    }
+    speechHandleRef.current?.stop();
+    speechHandleRef.current = null;
+    setPhase('idle');
+    setMessage(null);
+    setTranscript(null);
+  };
+
   const startVoice = async (): Promise<void> => {
     if (phase === 'recording-groq' || phase === 'listening-system') {
       stopActive();
       return;
     }
 
+    dismissedRef.current = false;
     setTranscript(null);
     setMessage(null);
     const cfg = voiceConfigStore.get();
@@ -157,76 +311,19 @@ export function useVoiceCapture(onParsed: (parsed: ParsedVoiceEntry) => void): V
       setMessage(VOICE_NO_ENGINE_MESSAGE);
       return;
     }
-    const canTryGroq =
-      engine === 'groq' &&
-      !cfg.preferOffline &&
-      online &&
-      typeof navigator !== 'undefined' &&
-      typeof navigator.mediaDevices?.getUserMedia === 'function' &&
-      typeof MediaRecorder !== 'undefined';
 
-    if (canTryGroq) {
-      const apiKey = await loadGroqApiKey();
-      if (apiKey !== null) {
-        try {
-          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          mediaStreamRef.current = stream;
-          chunksRef.current = [];
-          const recorder = new MediaRecorder(stream);
-          mediaRecorderRef.current = recorder;
-
-          recorder.ondataavailable = (ev) => {
-            if (ev.data.size > 0) chunksRef.current.push(ev.data);
-          };
-
-          recorder.onstop = () => {
-            const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
-            cleanupMedia();
-            if (blob.size === 0) {
-              void (isNativeVoicePlatform() ? runNativeLayer() : runSystemLayer(cfg.preferOffline));
-              return;
-            }
-            setPhase('transcribing-groq');
-            setEngineLabel('Groq');
-            setMessage('جارٍ تحويل الصوت عبر Groq…');
-
-            void transcribeWithGroq(blob, apiKey).then(async (text) => {
-              if (text !== null) {
-                const parsed = await understandVoiceEntry(text);
-                setTranscript(text);
-                setMessage('تم تعبئة الحقول تلقائياً — راجعها ثم احفظ.');
-                setPhase('done');
-                onParsed(parsed);
-              } else {
-                // Automatic silent fallback to the next engine if Groq failed or timed out (>3s)
-                void (isNativeVoicePlatform()
-                  ? runNativeLayer('تم التحويل إلى التعرّف الصوتي للنظام… تحدث الآن')
-                  : runSystemLayer(cfg.preferOffline, 'تم التحويل إلى التعرّف الصوتي للنظام… تحدث الآن'));
-              }
-            });
-          };
-
-          setPhase('recording-groq');
-          setEngineLabel('Groq');
-          setMessage('جارٍ التسجيل… اضغط إيقاف عند الانتهاء');
-          recorder.start();
-          autoStopTimerRef.current = setTimeout(() => {
-            if (recorder.state === 'recording') recorder.stop();
-          }, 8_000);
-          return;
-        } catch {
-          cleanupMedia();
-          // Microphone or recorder error -> fall back cleanly to Layer 2
-        }
-      }
+    if (engine === 'groq') {
+      const started = await runGroqLayer(cfg.preferOffline);
+      if (started || dismissedRef.current) return;
     }
 
+    if (dismissedRef.current) return;
     if (engine === 'native') {
       await runNativeLayer();
       return;
     }
     if (engine === 'browser') {
-      await runSystemLayer(cfg.preferOffline);
+      await runSystemLayer(cfg.preferOffline, undefined, true);
       return;
     }
     setPhase('fallback');
@@ -236,5 +333,14 @@ export function useVoiceCapture(onParsed: (parsed: ParsedVoiceEntry) => void): V
 
   const active = phase === 'recording-groq' || phase === 'listening-system' || phase === 'transcribing-groq';
 
-  return { phase, engineLabel, message, transcript, active, start: startVoice, stop: stopActive };
+  return {
+    phase,
+    engineLabel,
+    message,
+    transcript,
+    active,
+    start: startVoice,
+    stop: stopActive,
+    dismiss: dismissVoice,
+  };
 }

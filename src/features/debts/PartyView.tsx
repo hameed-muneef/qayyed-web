@@ -2,6 +2,9 @@ import { useMemo, useState } from 'react';
 import { FileOutput, MessageCircle, ShieldAlert } from 'lucide-react';
 import { AmountInput } from '../../components/AmountInput';
 import { UnifiedExportSheet } from '../../components/report/UnifiedExportSheet';
+import { amountInArabicWords } from '../../components/report/arabicTafqeet';
+import { generateStatementCardPng } from '../../components/report/statementCardPng';
+import { buildStatementXlsxBytes } from '../../components/report/xlsxBuilder';
 import { CURRENCIES, exponentOf } from '../../domain/currencies';
 import { amountTextPlain, parseAmount, type Minor, formatDisplayIn } from '../../domain/money';
 import { entriesStore, partiesStore } from './store';
@@ -11,6 +14,7 @@ import { setPartyArchived } from './write';
 import { REFUSALS, S, type RefusalCode } from './strings';
 import { currencyLabel, currencyName, defaultCurrencyFor, formatDay, statementReference } from './format';
 import { EntryForm } from './EntryForm';
+import { installmentsStore } from './installments';
 import { InstallmentsPanel } from './InstallmentsPanel';
 import { StatementTable, type StatementPeriod } from './StatementTable';
 import {
@@ -20,6 +24,7 @@ import {
   type StatementFile,
   type StatementTotal,
 } from './statementFiles';
+import { brandingStore } from '../settings/branding';
 import { bookIdentity } from '../settings/public';
 import { prefsStore } from '../settings/store';
 import { saveBytes } from '../../lib/download';
@@ -47,6 +52,8 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
   const parties = useStored(partiesStore);
   const entries = useStored(entriesStore);
   const prefs = useStored(prefsStore);
+  const branding = useStored(brandingStore);
+  const allInstallments = useStored(installmentsStore);
   const limits = useStored(creditLimitsStore);
   const limitPolicy = useStored(creditLimitPolicyStore);
   const [form, setForm] = useState<FormState>(null);
@@ -343,14 +350,49 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       reversalWord: S.stmt.rowReversal,
       footerLine: S.footerLine,
       signature: S.signature,
+      balanceInWords: amountInArabicWords(Math.abs(headBalance) as Minor, headCurrency),
+      installments: allInstallments
+        .filter((inst) => inst.partyId === partyId && inst.currency === headCurrency)
+        .slice()
+        .sort((a, b) => (a.dueDateIso < b.dueDateIso ? -1 : a.dueDateIso > b.dueDateIso ? 1 : 0))
+        .map((inst, idx) => ({
+          label: inst.note && inst.note.trim() !== '' ? inst.note.trim() : `قسط رقم ${String(idx + 1)}`,
+          dueDateIso: inst.dueDateIso,
+          amountText: money(inst.currency, inst.amountMinor) + ' ' + currencyName(inst.currency),
+          statusLabel:
+            inst.paidAtIso !== null ? 'مدفوع' : inst.dueDateIso < today ? 'متأخر' : 'مستحق قريباً',
+        })),
+      footerNote: [branding.paymentDetails ?? '', branding.defaultFooterNote ?? '']
+        .map((s) => s.trim())
+        .filter((s) => s !== '')
+        .join('\n'),
+      customLogoDataUrl: prefs.mode === 'business' ? branding.logoDataUrl : null,
+      stampDataUrl: prefs.mode === 'business' ? (branding.stampDataUrl ?? null) : null,
+      signatureDataUrl: branding.signatureDataUrl ?? null,
+      showBalanceConfirmation: prefs.mode === 'business',
     };
   };
 
-  const exportStatement = (format: 'csv' | 'txt' | 'pdf'): void => {
+  const exportStatement = (format: 'csv' | 'txt' | 'pdf' | 'xlsx' | 'png'): void => {
     const file = statementFile();
     const name = 'qayyed-statement-' + party.name.replace(/\s+/g, '-');
     if (format === 'pdf') {
       void statementPdf(file).then((bytes) => saveBytes(bytes, name + '.pdf', 'application/pdf'));
+      return;
+    }
+    if (format === 'xlsx') {
+      const bytes = buildStatementXlsxBytes(file);
+      saveBytes(
+        bytes,
+        name + '.xlsx',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
+      return;
+    }
+    if (format === 'png') {
+      void generateStatementCardPng(file).then((blob) =>
+        blob.arrayBuffer().then((buf) => saveBytes(new Uint8Array(buf), name + '.png', 'image/png')),
+      );
       return;
     }
     const body = format === 'csv' ? statementCsv(file) : statementText(file);
@@ -721,6 +763,22 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
                 onClick={() => exportStatement('pdf')}
               >
                 {S.exportPdf}
+              </button>
+              <button
+                type="button"
+                className="qy-btn qy-btn--tonal"
+                data-testid="party-export-xlsx"
+                onClick={() => exportStatement('xlsx')}
+              >
+                Excel (.xlsx)
+              </button>
+              <button
+                type="button"
+                className="qy-btn qy-btn--tonal"
+                data-testid="party-export-png"
+                onClick={() => exportStatement('png')}
+              >
+                بطاقة واتساب (PNG)
               </button>
               <button
                 type="button"

@@ -1498,19 +1498,31 @@ body:has(.qy-cash) .qy-nav {
 /* «النوع؟»: the one question a spoken sentence can leave open, asked with the sheet's own buttons. */
 .qy-cash__kind-prompt {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
   gap: 8px;
-  padding: 8px 10px;
+  padding: 10px 12px;
   border-radius: 14px;
   border: 1px solid #ddd6fe;
   background: #faf5ff;
 }
 
+.qy-cash__kind-prompt-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+
 .qy-cash__kind-question {
-  font-size: 0.8rem;
+  font-size: 0.84rem;
   font-weight: 800;
   color: #6d28d9;
+}
+
+.qy-cash__kind-sub {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #5b21b6;
 }
 
 .qy-cash__kind-prompt-row {
@@ -1518,4 +1530,183 @@ body:has(.qy-cash) .qy-nav {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+
+/* Mistake-prevention safety banner when voice speech has ambiguity, conflict, or multiple amounts. */
+.qy-cash__voice-guard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid #fcd34d;
+  background: #fffbeb;
+  color: #78350f;
+}
+
+.qy-cash__voice-guard-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #92400e;
+}
+
+.qy-cash__voice-guard-quote {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #451a03;
+}
+
+.qy-cash__voice-guard-list {
+  margin: 0;
+  padding-inline-start: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.qy-cash__voice-amounts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.qy-cash__voice-amounts-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #92400e;
+}
+
+[data-theme='dark'] .qy-cash__kind-prompt {
+  border-color: rgba(167, 139, 250, 0.35);
+  background: rgba(109, 40, 217, 0.14);
+}
+
+[data-theme='dark'] .qy-cash__kind-question,
+[data-theme='dark'] .qy-cash__kind-sub {
+  color: #e9d5ff;
+}
+
+[data-theme='dark'] .qy-cash__voice-guard {
+  border-color: rgba(251, 191, 36, 0.35);
+  background: rgba(180, 83, 9, 0.16);
+  color: #fef3c7;
+}
+
+[data-theme='dark'] .qy-cash__voice-guard-head,
+[data-theme='dark'] .qy-cash__voice-amounts-label {
+  color: #fde68a;
+}
+
+[data-theme='dark'] .qy-cash__voice-guard-quote {
+  color: #fffbeb;
+}
+
+/* Smart contextual info banner (auto-split, learned habit, ledger balance context, due-date fill). */
+.qy-cash__voice-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid #ddd6fe;
+  background: #f5f3ff;
+  color: #5b21b6;
+  font-size: 0.79rem;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+/* Multi-entry Batch Voice review cards */
+.qy-cash__batch-quote {
+  margin: 0;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: var(--qy-surface-2, #f8fafc);
+  color: var(--qy-text-muted, #475569);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.qy-cash__batch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 52dvh;
+  overflow-y: auto;
+  padding-inline-end: 2px;
+}
+
+.qy-cash__batch-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--qy-border, #e2e8f0);
+  background: var(--qy-surface-2, #f8fafc);
+}
+
+.qy-cash__batch-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.qy-cash__batch-kind-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.qy-cash__batch-remove {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+}
+
+.qy-cash__batch-remove:hover {
+  background: rgba(239, 68, 68, 0.1);
+  color: #dc2626;
+}
+
+.qy-cash__batch-anomaly {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  border-radius: 9px;
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  color: #92400e;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+[data-theme='dark'] .qy-cash__voice-info {
+  border-color: rgba(167, 139, 250, 0.35);
+  background: rgba(109, 40, 217, 0.16);
+  color: #e9d5ff;
+}
+
+[data-theme='dark'] .qy-cash__batch-anomaly {
+  border-color: rgba(251, 191, 36, 0.35);
+  background: rgba(180, 83, 9, 0.18);
+  color: #fde68a;
 }

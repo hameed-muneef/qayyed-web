@@ -146,7 +146,7 @@ export function validateAskChoice(
 
 async function askModel(question: string, apiKey: string, fetchImpl: typeof fetch): Promise<unknown> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4_000);
+  const timer = setTimeout(() => controller.abort(), 8_000);
   try {
     const res = await fetchImpl('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
@@ -312,7 +312,7 @@ export async function answerFromSnapshot(
   if (fetchImpl === null) return null;
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 6_000);
+  const timer = setTimeout(() => controller.abort(), 8_000);
   try {
     const res = await fetchImpl('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
@@ -382,6 +382,8 @@ const PLAN_PROMPT = [
   '«أكثر بند صرفت عليه هذا الشهر» → {"metric":"SPENT","entity":"BOOK","name":null,"period":"THIS_MONTH","group_by":"CATEGORY","order":"DESC","limit":5,"compare":"NONE"}',
   '«كم باقي عند أحمد؟» → {"metric":"OWED_TO_ME","entity":"PARTY","name":"أحمد","period":"ALL_TIME","group_by":"NONE","order":"DESC","limit":5,"compare":"NONE"}',
   '«كم صرفت على البضاعة هذا الشهر مقارنة بالشهر الماضي» → {"metric":"SPENT","entity":"CATEGORY","name":"البضاعة","period":"THIS_MONTH","group_by":"NONE","order":"DESC","limit":5,"compare":"PREVIOUS_PERIOD"}',
+  'ملاحظة مهمة: مع CASHBOX و OWED_TO_ME و OWED_BY_ME يجب أن تكون period="ALL_TIME" دائماً.',
+  'عند اختيار entity="CATEGORY" أو "PARTY" استخدم الاسم المطابق من snapshot إن وُجد.',
   'إن لم تفهم السؤال أرجع {"metric": null}.',
 ].join('\n');
 
@@ -393,7 +395,7 @@ async function postModel(
   maxTokens: number,
 ): Promise<unknown | 'quota'> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 6_000);
+  const timer = setTimeout(() => controller.abort(), 8_000);
   try {
     const res = await fetchImpl('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',

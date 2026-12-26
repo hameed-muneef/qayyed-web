@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createMemoryBackend, defineStore, type StorageBackend } from './storage';
+import {
+  canonicalKeyForBook,
+  createMemoryBackend,
+  defineStore,
+  isBookScopedKey,
+  storageKeyForBook,
+  type StorageBackend,
+} from './storage';
 
 interface Note {
   readonly text: string;
@@ -178,5 +185,26 @@ describe('readState', () => {
     expect(store.readState()).toBe('ok');
     store.clear();
     expect(store.readState()).toBe('absent');
+  });
+});
+
+describe('multi-book key scoping', () => {
+  it('keeps device-wide keys including voice config shared across secondary books', () => {
+    expect(isBookScopedKey('qy.voice.config')).toBe(false);
+    expect(isBookScopedKey('qy.prefs.main')).toBe(false);
+    expect(isBookScopedKey('qy.backup.meta')).toBe(false);
+    expect(isBookScopedKey('qy.books.list')).toBe(false);
+
+    expect(storageKeyForBook('shop2', 'qy.voice.config')).toBe('qy.voice.config');
+    expect(canonicalKeyForBook('shop2', 'qy.voice.config')).toBe('qy.voice.config');
+  });
+
+  it('scopes financial book keys under the active secondary book prefix', () => {
+    expect(isBookScopedKey('qy.cashbook.items')).toBe(true);
+    expect(isBookScopedKey('qy.debts.entries')).toBe(true);
+
+    expect(storageKeyForBook('shop2', 'qy.cashbook.items')).toBe('qy.b.shop2.cashbook.items');
+    expect(canonicalKeyForBook('shop2', 'qy.b.shop2.cashbook.items')).toBe('qy.cashbook.items');
+    expect(canonicalKeyForBook('shop2', 'qy.cashbook.items')).toBeNull();
   });
 });

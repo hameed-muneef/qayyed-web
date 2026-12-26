@@ -125,9 +125,15 @@ test('the three entry buttons open the sheet that writes that row', async ({ pag
   await expect(page.getByRole('dialog')).toHaveAttribute('aria-label', 'إضافة دخل');
 });
 
-test('the export pills are all on the dashboard', async ({ page }) => {
+test('the export hub starts collapsed and reveals all pills on tap', async ({ page }) => {
   await seedBook(page);
   await expect(page.getByTestId('dashboard-export-hub')).toBeVisible();
+  const toggle = page.getByTestId('export-hub-toggle');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId('export-pill-comprehensive')).toHaveCount(0);
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   for (const pill of [
     'export-pill-statement',
     'export-pill-cashbook',
@@ -140,6 +146,10 @@ test('the export pills are all on the dashboard', async ({ page }) => {
   ]) {
     await expect(page.getByTestId(pill)).toBeVisible();
   }
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId('export-pill-comprehensive')).toHaveCount(0);
 });
 
 test('an unreadable book is named instead of shown as a zero', async ({ page }) => {

@@ -17,6 +17,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  Settings,
   Trash2,
   Wallet,
   X,
@@ -469,6 +470,15 @@ export default function CashbookScreen() {
           >
             <Bell size={21} strokeWidth={2} aria-hidden="true" />
             {notifications.length > 0 ? <span className="qy-cash__bell-dot" aria-hidden="true" /> : null}
+          </button>
+          <button
+            type="button"
+            className="qy-cash__icon-btn"
+            aria-label="الإعدادات"
+            data-testid="cashbook-top-settings"
+            onClick={() => navigate('/settings')}
+          >
+            <Settings size={20} strokeWidth={2} aria-hidden="true" />
           </button>
         </div>
       </header>

@@ -20,6 +20,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { useRouter } from '../../app/router';
 import { AmountInput } from '../../components/AmountInput';
 import { UnifiedExportSheet } from '../../components/report/UnifiedExportSheet';
 import { CURRENCIES, exponentOf } from '../../domain/currencies';
@@ -94,6 +95,7 @@ function useSpending(): SpendingSource {
 }
 
 export default function BudgetsScreen() {
+  const { navigate } = useRouter();
   const books = useStored(budgetsStore);
   const prefs = useStored(prefsStore);
   const alertPrefs = useStored(budgetAlertsStore);
@@ -367,6 +369,15 @@ export default function BudgetsScreen() {
           >
             <Bell size={21} strokeWidth={2} aria-hidden="true" />
             {alerts.length > 0 ? <span className="qy-budgets__bell-dot" aria-hidden="true" /> : null}
+          </button>
+          <button
+            type="button"
+            className="qy-budgets__icon-btn"
+            aria-label="الإعدادات"
+            data-testid="budgets-top-settings"
+            onClick={() => navigate('/settings')}
+          >
+            <Settings size={20} strokeWidth={2} aria-hidden="true" />
           </button>
         </div>
       </header>

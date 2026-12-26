@@ -15,25 +15,31 @@ import { Capacitor } from '@capacitor/core';
 import { SpeechRecognition as NativeSpeechRecognition } from '@capacitor-community/speech-recognition';
 import { defineStore } from './storage';
 import {
+  BILL_EXPENSE_WORDS,
   DEBT_CONTEXT,
+  EXPENSE_VERBS,
   HALF_WORDS,
   HANDOVER_OUT,
   HANDOVER_TO_ME,
+  MILLION_WORDS,
+  PARTIAL_WORDS,
+  PARTY_STOP_WORDS,
+  PAYMENT_WITH_PARTY,
+  QUARTER_WORDS,
   SETTLEMENT_CONTEXT,
   SMALL_NUMBERS,
   THING_WORDS,
-  PARTY_STOP_WORDS,
-  PARTIAL_WORDS,
-  EXPENSE_VERBS,
-  PAYMENT_WITH_PARTY,
   THOUSAND_WORDS,
   VOICE_CATEGORIES,
   VOICE_CURRENCIES,
+  VOICE_DATE_OFFSETS,
   VOICE_INTENTS,
+  VOICE_METHODS,
   VOICE_SCALES,
   isPhraseIn,
   normalizeSpeech,
   phraseWeight,
+  type VoiceMethod,
 } from './voiceLexicon';
 
 export type VoiceEngineLayer = 'groq' | 'native' | 'system-online' | 'system-offline' | 'manual';
@@ -114,6 +120,27 @@ async function deriveLocalAesKey(salt: Uint8Array<ArrayBuffer>): Promise<CryptoK
   );
 }
 
+function clearGroqQuotaCaches(): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  for (const storageKey of ['qy.voice.assist', 'qy.ask.assist']) {
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      if (raw === null) continue;
+      const parsed = JSON.parse(raw) as { v?: unknown; data?: Record<string, unknown> };
+      if (parsed.v === 1 && typeof parsed.data === 'object' && parsed.data !== null) {
+        if (parsed.data.quotaDay !== null) {
+          window.localStorage.setItem(
+            storageKey,
+            JSON.stringify({ v: 1, data: { ...parsed.data, quotaDay: null } }),
+          );
+        }
+      }
+    } catch {
+      // Ignore malformed cache entries
+    }
+  }
+}
+
 /** Encrypts and stores the user's BYOK Groq API key locally on this device only. */
 export async function saveGroqApiKey(rawKey: string): Promise<boolean> {
   const trimmed = rawKey.trim();
@@ -139,6 +166,7 @@ export async function saveGroqApiKey(rawKey: string): Promise<boolean> {
     salt: toBase64(salt),
     updatedAt: Date.now(),
   });
+  clearGroqQuotaCaches();
   return true;
 }
 
@@ -174,6 +202,7 @@ export function clearGroqApiKey(): void {
     salt: null,
     updatedAt: Date.now(),
   });
+  clearGroqQuotaCaches();
 }
 
 export function setVoicePreferOffline(preferOffline: boolean): void {
@@ -186,7 +215,7 @@ export interface KeyTestResult {
   readonly message: string;
 }
 
-/** Validates a Groq API key directly against Groq's /models endpoint with a 3-second timeout. */
+/** Validates a Groq API key directly against Groq's /models endpoint with an 8-second timeout. */
 export async function testGroqApiKey(rawKey: string): Promise<KeyTestResult> {
   const key = rawKey.trim();
   if (key === '') return { ok: false, message: 'أدخل مفتاح Groq API أولاً.' };
@@ -194,7 +223,7 @@ export async function testGroqApiKey(rawKey: string): Promise<KeyTestResult> {
     return { ok: false, message: 'لا يوجد اتصال بالإنترنت حالياً لاختبار المفتاح.' };
   }
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 3_000);
+  const timer = setTimeout(() => controller.abort(), 8_000);
   try {
     const res = await fetch('https://api.groq.com/openai/v1/models', {
       method: 'GET',
@@ -202,7 +231,10 @@ export async function testGroqApiKey(rawKey: string): Promise<KeyTestResult> {
       signal: controller.signal,
     });
     if (res.ok) {
-      return { ok: true, message: 'المفتاح جاهز: يُستخدم لفهم الجمل التي لا يفهمها القاموس.' };
+      return {
+        ok: true,
+        message: 'المفتاح شغّال ومتصل بـ Groq بنجاح (فهم الجمل + الصوت + المساعد).',
+      };
     }
     if (res.status === 401 || res.status === 403) {
       return { ok: false, message: 'المفتاح غير صحيح أو منتهي الصلاحية. التطبيق يعمل بلا مفتاح.' };
@@ -210,24 +242,33 @@ export async function testGroqApiKey(rawKey: string): Promise<KeyTestResult> {
     if (res.status === 429) {
       return {
         ok: false,
-        message: 'حصة Groq المجانية انتهت لهذا اليوم (100 طلب). التطبيق يعمل بلا مفتاح.',
+        message: 'حصة Groq المجانية انتهت مؤقتاً. التطبيق يعمل بلا مفتاح.',
       };
     }
     return { ok: false, message: 'تعذّر التحقق من المفتاح حالياً (رمز ' + String(res.status) + ').' };
   } catch {
-    return { ok: false, message: 'انتهت مهلة الاتصال (3 ثوانٍ) أو تعذّر الوصول إلى Groq.' };
+    return { ok: false, message: 'انتهت مهلة الاتصال أو تعذّر الوصول إلى Groq.' };
   } finally {
     clearTimeout(timer);
   }
 }
 
-/** Layer 1: Sends audio directly from browser/device to Groq Whisper Turbo with strict 3s timeout. */
+/** Layer 1: Sends audio directly from browser/device to Groq Whisper Turbo with a 12s timeout. */
 export async function transcribeWithGroq(audioBlob: Blob, apiKey: string): Promise<string | null> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 3_000);
+  const timer = setTimeout(() => controller.abort(), 12_000);
   try {
-    const ext = audioBlob.type.includes('mp4') ? 'm4a' : audioBlob.type.includes('ogg') ? 'ogg' : 'webm';
+    const mime = audioBlob.type.toLowerCase();
+    const ext = mime.includes('mp4')
+      ? 'm4a'
+      : mime.includes('ogg')
+        ? 'ogg'
+        : mime.includes('wav')
+          ? 'wav'
+          : mime.includes('mpeg') || mime.includes('mp3')
+            ? 'mp3'
+            : 'webm';
     const form = new FormData();
     form.append('file', audioBlob, 'voice.' + ext);
     form.append('model', 'whisper-large-v3-turbo');
@@ -468,6 +509,22 @@ export function activeVoiceEngineLabel(): { readonly layer: VoiceEngineLayer; re
   return { layer: 'system-online', label: 'النظام أونلاين' };
 }
 
+export type VoiceAmbiguityReason =
+  | 'missing-kind'
+  | 'missing-amount'
+  | 'conflicting-intents'
+  | 'multiple-amounts'
+  | 'ambiguous-debt-side'
+  | 'is-question'
+  | 'partial-amount';
+
+export type VoiceConfidence = 'high' | 'medium' | 'low';
+
+export interface ParseVoiceOptions {
+  /** Existing customer/supplier names from the merchant's ledger so names without prepositions still match. */
+  readonly knownParties?: readonly string[];
+}
+
 export interface ParsedVoiceEntry {
   readonly rawText: string;
   readonly kind: 'INCOME' | 'EXPENSE' | 'DEBT' | 'PAYMENT' | null;
@@ -477,20 +534,34 @@ export interface ParsedVoiceEntry {
   readonly category: string | null;
   readonly partyName: string | null;
   readonly note: string;
+  readonly method: VoiceMethod | null;
+  readonly dateOffsetDays: number;
+  readonly isQuestion: boolean;
+  readonly detectedAmounts: readonly string[];
+  readonly confidence: VoiceConfidence;
+  readonly ambiguityReasons: readonly VoiceAmbiguityReason[];
+}
+
+interface AmountScanResult {
+  readonly primary: string | null;
+  readonly all: readonly string[];
+  readonly isPartial: boolean;
 }
 
 /**
- * The figure the sentence states, if it states one. A percentage and a half are not figures to record, and a sentence
- * that only says «جزء» or «نص» leaves the amount for the merchant to type.
+ * The figure(s) the sentence states, if it states any. A percentage and a bare half («نص المبلغ», «جزء من الدين»)
+ * are not figures to record and leave the amount for the merchant to type.
  */
-function amountOf(normalized: string, raw: string): string | null {
+function scanAmounts(normalized: string, raw: string): AmountScanResult {
   if (/[%٪]/.test(raw) || isPhraseIn(normalized, 'بالميه') || isPhraseIn(normalized, 'في الميه')) {
-    return null;
+    return { primary: null, all: [], isPartial: true };
   }
+  const all = extractAllSpokenAmounts(normalized);
   const partial = PARTIAL_WORDS.some((word) => isPhraseIn(normalized, word));
-  const amount = extractSpokenAmount(normalized);
-  if (partial && amount === null) return null;
-  return amount;
+  if (partial && all.length === 0) {
+    return { primary: null, all: [], isPartial: true };
+  }
+  return { primary: all[0] ?? null, all, isPartial: false };
 }
 
 /** The longest matching currency phrase wins, so «ريال يمني» is YER while «ريال سعودي» is not. */
@@ -516,22 +587,198 @@ function findCategory(normalized: string): string | null {
   return null;
 }
 
+/** Payment channel detection (cash, bank/transfer, wallet, card, cheque) using longest-phrase match. */
+function findMethod(normalized: string): VoiceMethod | null {
+  let best: { method: VoiceMethod; weight: number } | null = null;
+  for (const entry of VOICE_METHODS) {
+    for (const phrase of entry.phrases) {
+      if (!isPhraseIn(normalized, phrase)) continue;
+      const weight = phraseWeight(phrase);
+      if (best === null || weight > best.weight) best = { method: entry.method, weight };
+    }
+  }
+  return best === null ? null : best.method;
+}
+
+/** Relative day cue detection: «الشهر الماضي» (-30), «الأسبوع الماضي» (-7), «قبل 3 أيام» (-3), «قبل أمس» (-2), «أمس» (-1), or today (0). */
+function findDateOffset(normalized: string): number {
+  let best: { offsetDays: number; weight: number } | null = null;
+  for (const entry of VOICE_DATE_OFFSETS) {
+    for (const phrase of entry.phrases) {
+      if (!isPhraseIn(normalized, phrase)) continue;
+      const weight = phraseWeight(phrase);
+      if (best === null || weight > best.weight) best = { offsetDays: entry.offsetDays, weight };
+    }
+  }
+  if (best !== null) return best.offsetDays;
+
+  // Dynamic past days with digits: «قبل 3 أيام» / «من 5 أيام»
+  const digitPastDays = normalized.match(/(?:^|\s)(?:قبل|من)\s+(\d{1,2})\s*(?:ايام|يوم)(?=\s|$)/);
+  if (digitPastDays?.[1] !== undefined) {
+    const n = Number(digitPastDays[1]);
+    if (Number.isInteger(n) && n >= 1 && n <= 60) return -n;
+  }
+
+  // Dynamic past days with Arabic words: «قبل ثلاثة أيام» / «من خمسة أيام»
+  const spokenPastDays = normalized.match(/(?:^|\s)(?:قبل|من)\s+([\u0621-\u064A]+)\s+(?:ايام|يوم)(?=\s|$)/);
+  if (spokenPastDays?.[1] !== undefined) {
+    const n = SMALL_SINGLE_LOOKUP.get(spokenPastDays[1]);
+    if (n !== undefined && n >= 1 && n <= 30) return -n;
+  }
+
+  // Dynamic past weeks with digits: «قبل 3 أسابيع» / «من 2 أسابيع»
+  const digitPastWeeks = normalized.match(/(?:^|\s)(?:قبل|من)\s+(\d{1,2})\s*(?:اسابيع|اسبوع)(?=\s|$)/);
+  if (digitPastWeeks?.[1] !== undefined) {
+    const n = Number(digitPastWeeks[1]);
+    if (Number.isInteger(n) && n >= 1 && n <= 8) return -(n * 7);
+  }
+
+  return 0;
+}
+
+/** Matches a real known party from the user's ledger anywhere in the sentence (including with a leading «لـ»). */
+function findKnownParty(normalized: string, knownParties: readonly string[] | undefined): string | null {
+  if (knownParties === undefined || knownParties.length === 0) return null;
+  const tokens = normalized.split(' ').filter((w) => w !== '');
+  if (tokens.length === 0) return null;
+
+  const sorted = [...knownParties]
+    .map((original) => ({ original: original.trim(), norm: normalizeSpeech(original).trim() }))
+    .filter((p) => p.original !== '' && p.norm.length >= 2)
+    .sort((a, b) => b.norm.length - a.norm.length);
+
+  for (const candidate of sorted) {
+    const wanted = candidate.norm.split(' ').filter((w) => w !== '');
+    if (wanted.length === 0) continue;
+    for (let at = 0; at + wanted.length <= tokens.length; at += 1) {
+      let ok = true;
+      for (let i = 0; i < wanted.length; i += 1) {
+        const tok = tokens[at + i]!;
+        const target = wanted[i]!;
+        if (tok === target) continue;
+        // Allow attached Arabic preposition «لـ» on the first word: «لأحمد» -> «لاحمد» matches «احمد».
+        if (i === 0 && tok.length > 2 && tok.startsWith('ل') && tok.slice(1) === target) continue;
+        ok = false;
+        break;
+      }
+      if (ok) return candidate.original;
+    }
+  }
+  return null;
+}
+
 /**
- * A name after «من»، «على»، «عند»، «للعميل» or «للمورد», two words at most, never a currency or a stop word.
- * Read from the sentence as it was said, so the name keeps its spelling when it lands in the form.
+ * Extracts a person's name from:
+ * 1) Known ledger parties (anywhere in the sentence, including attached «لـ»),
+ * 2) Marker prepositions («عند», «عندي/عندى», «عنده», «على/علي», «من», «مع», «للعميل», «للمورد», «ذمة», «لحساب»),
+ * 3) Attached «لـ» after verbs/cues («سددت لأحمد», «عندي لأحمد», «باقي لأحمد»),
+ * 4) Direct object after person-taking verbs («سلفت أحمد», «سدد أحمد», «دفع أحمد», «أعطاني أحمد»),
+ * 5) Subject before possessive/action cue («أحمد عنده 20 ألف», «أحمد عليه 20 ألف», «أحمد سدد 20 ألف»),
+ * 6) Sentence-initial «لـ<Name>» before an amount or «عندي» («لأحمد 20 ألف جنيه»).
  */
-function findParty(cleaned: string): string | null {
-  const match = cleaned.match(
-    /(?:للعميل|للمورد|العميل|المورد|على|عند|من)\s+([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)/,
+function findParty(cleaned: string, normalized: string, knownParties?: readonly string[]): string | null {
+  const known = findKnownParty(normalized, knownParties);
+  if (known !== null) return known;
+
+  // 1) Preposition / role markers (with word-boundary guard so we never match inside another word).
+  const markerMatch = cleaned.match(
+    /(?:^|\s)(?:للعميل|للمورد|العميل|المورد|على|علي|عند|عندي|عندى|عنده|عندها|من|مع|بذمه|بذمة|ذمه|ذمة|لحساب|باسم)\s+([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)/,
   );
-  if (match?.[1] === undefined) return null;
+  if (markerMatch?.[1] !== undefined) {
+    const rawWords = markerMatch[1].split(' ');
+    const first = rawWords[0] ?? '';
+    // Handle «عندي لأحمد 20 ألف» where «لـ» is attached to the name right after «عندي».
+    if (/(?:^|\s)(?:عندي|عندى)\s+ل/.test(markerMatch[0]) && first.startsWith('ل') && first.length >= 3) {
+      const stripped = first.slice(1);
+      const candidate = stripped.startsWith('ل')
+        ? ['ال' + stripped.slice(1), ...rawWords.slice(1)]
+        : [stripped, ...rawWords.slice(1)];
+      const extracted = filterPartyWords(candidate);
+      if (extracted !== null) return extracted;
+    }
+    const extracted = filterPartyWords(rawWords);
+    if (extracted !== null) return extracted;
+  }
+
+  // 2) Attached «لـ» after an explicit payment/transfer/lending/balance cue: «سددت لأحمد 1500», «باقي لأحمد 5000».
+  const attachedMatch = cleaned.match(
+    /(?:^|\s)(?:سددت|سددنا|حولت|حولنا|دفعت|دفعنا|سلفت|سلفنا|أقرضت|اقرضت|أديت|اديت|عطيت|أعطيت|اعطيت|باقي|فاضل|عندي|عندى)\s+ل([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)/,
+  );
+  if (attachedMatch?.[1] !== undefined) {
+    const rawWords = attachedMatch[1].split(' ');
+    const first = rawWords[0] ?? '';
+    // «للبائع» -> captured «لبائع» (from لل + بائع); restore «ال» so stop-word check catches «البائع»/«السوق».
+    const candidateWords =
+      first.startsWith('ل') && first.length >= 3 ? ['ال' + first.slice(1), ...rawWords.slice(1)] : rawWords;
+    const extracted = filterPartyWords(candidateWords);
+    if (extracted !== null) return extracted;
+  }
+
+  // 3) Direct object after person-taking verbs without «لـ»: «سلفت أحمد 20 ألف», «سدد أحمد 5000», «دفع أحمد 20 ألف».
+  const verbObjMatch = cleaned.match(
+    /(?:^|\s)(?:سلفت|سلفنا|أقرضت|اقرضت|استلف|سدد|دفع|حول|أخذ|اخذ|خد|أعطاني|اعطاني|أداني|اداني|عطاني|سلمني)\s+([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)/,
+  );
+  if (verbObjMatch?.[1] !== undefined) {
+    const extracted = filterPartyWords(verbObjMatch[1].split(' '));
+    if (extracted !== null) return extracted;
+  }
+
+  // 4) Subject before a possessive / debt / payment cue: «أحمد عنده 20 ألف», «أحمد عليه 20 ألف», «أحمد سدد 5000».
+  const subjectMatch = cleaned.match(
+    /(?:^|\s)([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)\s+(?:عنده|عندها|عندهم|عليه|عليها|عليهم|له|لها|معاه|معاها|معه|سدد|دفع|استلف|أخذ|اخذ|خد|أعطاني|اعطاني|أداني|اداني|عطاني|سلمني)(?=\s|$)/,
+  );
+  if (subjectMatch?.[1] !== undefined) {
+    const extracted = filterTrailingPartyWords(subjectMatch[1].split(' '));
+    if (extracted !== null) return extracted;
+  }
+
+  // 5) Sentence-initial attached «لـ<Name>» followed by «عندي» or an amount: «لأحمد 20 ألف جنيه», «لأحمد عندي 5000».
+  const leadingLiMatch = cleaned.match(
+    /^\s*ل([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)\s+(?:عندي|عندى|\d|[\u0660-\u0669]|ألف|الف|ألفين|الفين|مليون|عشرين|ثلاثين|أربعين|اربعين|خمسين|ستين|سبعين|ثمانين|تسعين|مئة|مائة|مية|مئتين|ثلاث|أربع|اربع|خمس|ست|سبع|ثمان|تسع|عشر)/,
+  );
+  if (leadingLiMatch?.[1] !== undefined) {
+    const rawWords = leadingLiMatch[1].split(' ');
+    const first = rawWords[0] ?? '';
+    const candidateWords =
+      first.startsWith('ل') && first.length >= 3 ? ['ال' + first.slice(1), ...rawWords.slice(1)] : rawWords;
+    const extracted = filterPartyWords(candidateWords);
+    if (extracted !== null) return extracted;
+  }
+
+  // 6) Shorthand «<Name> <Amount>» (often happens when mic clips «عند» in «عند علي 20 ألف» -> «علي 20000 جنيه»).
+  // Skip if raw text explicitly wrote «عليّ» with shadda (which means «on me», not the name Ali).
+  const leadingNameAmountMatch = cleaned.match(
+    /^\s*([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)\s+(?:\d|[\u0660-\u0669]|ألف|الف|ألفين|الفين|مليون|عشرين|ثلاثين|أربعين|اربعين|خمسين|ستين|سبعين|ثمانين|تسعين|مئة|مائة|مية|مئتين|ثلاث|أربع|اربع|خمس|ست|سبع|ثمان|تسع|عشر)/,
+  );
+  if (leadingNameAmountMatch?.[1] !== undefined && !/^\s*علي\u0651/.test(cleaned)) {
+    const rawWords = leadingNameAmountMatch[1].split(' ');
+    // Every leading word must be a valid name word (not a verb, category, currency, or stop word).
+    if (rawWords.every((w) => !isNotAName(w) && !NAME_MARKER_WORDS.includes(normalizeSpeech(w)))) {
+      return rawWords.join(' ');
+    }
+  }
+
+  return null;
+}
+
+function filterPartyWords(rawWords: readonly string[]): string | null {
   const words: string[] = [];
-  for (const word of match[1].split(' ')) {
-    // A currency, an amount word or a stop word ends the name: «دين على أحمد ألفين ريال» names أحمد, not «أحمد ألفين».
+  for (const word of rawWords) {
     if (isNotAName(word)) break;
-    // «من العميل سالم» names سالم; the marker word in front of it is not part of the name.
     if (words.length === 0 && NAME_MARKER_WORDS.includes(normalizeSpeech(word))) continue;
     words.push(word);
+    if (words.length === 2) break;
+  }
+  return words.length === 0 ? null : words.join(' ');
+}
+
+/** Keeps the trailing 1-2 valid name tokens right before a verb/possessive («والله أحمد عنده» -> «أحمد»). */
+function filterTrailingPartyWords(rawWords: readonly string[]): string | null {
+  const words: string[] = [];
+  for (let i = rawWords.length - 1; i >= 0; i -= 1) {
+    const word = rawWords[i]!;
+    if (isNotAName(word) || NAME_MARKER_WORDS.includes(normalizeSpeech(word))) break;
+    words.unshift(word);
     if (words.length === 2) break;
   }
   return words.length === 0 ? null : words.join(' ');
@@ -547,50 +794,383 @@ const NAME_MARKER_WORDS: readonly string[] = [
   'زبون',
   'الشخص',
   'شخص',
+  'البائع',
+  'بائع',
 ];
 
 /** Words that can follow a marker without being part of a name. */
 function isNotAName(word: string): boolean {
   const normalized = normalizeSpeech(word);
-  if (PARTY_STOP_WORDS.includes(normalized)) return true;
-  if (THOUSAND_WORDS.includes(normalized)) return true;
-  if (HALF_WORDS.includes(normalized)) return true;
+  const withoutAl = normalized.length > 3 && normalized.startsWith('ال') ? normalized.slice(2) : normalized;
+  if (PARTY_STOP_WORDS.includes(normalized) || PARTY_STOP_WORDS.includes(withoutAl)) return true;
+  if (THOUSAND_WORDS.includes(normalized) || MILLION_WORDS.includes(normalized)) return true;
+  if (HALF_WORDS.includes(normalized) || QUARTER_WORDS.includes(normalized)) return true;
   if (VOICE_SCALES.some((scale) => scale.phrases.includes(normalized))) return true;
+  if (SMALL_NUMBERS.some((small) => small.phrases.includes(normalized))) return true;
   return VOICE_CURRENCIES.some((entry) => entry.phrases.includes(normalized));
 }
 
-function extractSpokenAmount(normalized: string): string | null {
-  // 1) Digits with a multiplier: «50 ألف», «2.5 الف».
-  const withThousand = normalized.match(/(\d+(?:\.\d+)?)\s*(?:الف|الاف)/);
-  if (withThousand?.[1] !== undefined) {
-    const base = Number(withThousand[1]);
-    if (Number.isFinite(base) && base > 0) return String(Math.round(base * 1000));
-  }
-  // 2) Plain digits, including a grouped «15,000».
-  const numeric = normalized.match(/\b(\d{1,3}(?:,\d{3})+|\d+(?:\.\d{1,3})?)\b/);
-  if (numeric?.[1] !== undefined) return numeric[1].replace(/,/g, '');
-  // 3) A spoken tens or hundreds word before ألف multiplies it: «خمسين ألف» is fifty thousand, not one.
-  for (const scale of VOICE_SCALES) {
-    for (const phrase of scale.phrases) {
-      if (new RegExp(phrase + '\\s*(?:الف|الاف)').test(normalized)) return String(scale.value * 1000);
+const CURRENCY_SINGLE_WORDS: ReadonlySet<string> = new Set(
+  VOICE_CURRENCIES.flatMap((c) => c.phrases.flatMap((p) => p.split(' '))),
+);
+
+const SCALE_LOOKUP: ReadonlyMap<string, number> = new Map(
+  VOICE_SCALES.flatMap((s) => s.phrases.map((p) => [p, s.value] as const)),
+);
+
+const SMALL_SINGLE_LOOKUP: ReadonlyMap<string, number> = new Map(
+  SMALL_NUMBERS.flatMap((s) => s.phrases.filter((p) => !p.includes(' ')).map((p) => [p, s.value] as const)),
+);
+
+const SMALL_TWO_WORD_LOOKUP: ReadonlyMap<string, number> = new Map(
+  SMALL_NUMBERS.flatMap((s) => s.phrases.filter((p) => p.includes(' ')).map((p) => [p, s.value] as const)),
+);
+
+function parsePlainDigitToken(token: string): number | null {
+  if (!/^(?:\d{1,3}(?:,\d{3})+|\d+(?:\.\d{1,3})?)$/.test(token)) return null;
+  const num = Number(token.replace(/,/g, ''));
+  return Number.isFinite(num) && num > 0 ? num : null;
+}
+
+function isThousandToken(tok: string): boolean {
+  return tok === 'الف' || tok === 'الاف';
+}
+
+function isTwoThousandToken(tok: string): boolean {
+  return tok === 'الفين';
+}
+
+function isMillionToken(tok: string): boolean {
+  return tok === 'مليون' || tok === 'ملايين';
+}
+
+function isTwoMillionToken(tok: string): boolean {
+  return tok === 'مليونين';
+}
+
+function isHalfToken(tok: string): boolean {
+  return HALF_WORDS.includes(tok);
+}
+
+function isQuarterToken(tok: string): boolean {
+  return QUARTER_WORDS.includes(tok);
+}
+
+/** Strips a leading Arabic «و» conjunction when attached to a number word: «وخمسمائة» -> «خمسمائة». */
+function stripLeadingWaw(tok: string): { readonly hadWaw: boolean; readonly word: string } {
+  if (tok.startsWith('و') && tok.length > 1) {
+    const rest = tok.slice(1);
+    if (
+      parsePlainDigitToken(rest) !== null ||
+      SCALE_LOOKUP.has(rest) ||
+      SMALL_SINGLE_LOOKUP.has(rest) ||
+      isHalfToken(rest) ||
+      isQuarterToken(rest) ||
+      isThousandToken(rest) ||
+      isTwoThousandToken(rest) ||
+      isMillionToken(rest) ||
+      isTwoMillionToken(rest)
+    ) {
+      return { hadWaw: true, word: rest };
     }
   }
-  // 3b) A small number word before آلاف multiplies it: «خمسة آلاف» is five thousand.
-  for (const small of SMALL_NUMBERS) {
-    for (const phrase of small.phrases) {
-      if (new RegExp(phrase + '\\s*(?:الف|الاف)').test(normalized)) return String(small.value * 1000);
+  return { hadWaw: false, word: tok };
+}
+
+interface SubNumberMatch {
+  readonly value: number;
+  readonly consumed: number;
+  readonly isStandaloneSmall: boolean;
+}
+
+/** Reads a 1-to-999 Arabic spoken or numeric sub-value starting at `index` (e.g., «خمسة وعشرين», «ثلاثمائة وخمسين», «500»). */
+function readSubValue(tokens: readonly string[], startIndex: number): SubNumberMatch | null {
+  const tok = tokens[startIndex];
+  if (tok === undefined) return null;
+
+  const digit = parsePlainDigitToken(tok);
+  if (digit !== null) {
+    return { value: digit, consumed: 1, isStandaloneSmall: false };
+  }
+
+  // Two-word teens: «خمسة عشر»
+  if (startIndex + 1 < tokens.length) {
+    const pair = tok + ' ' + tokens[startIndex + 1]!;
+    const teen = SMALL_TWO_WORD_LOOKUP.get(pair);
+    if (teen !== undefined) {
+      return { value: teen, consumed: 2, isStandaloneSmall: true };
     }
   }
-  // 4) «نص ألف» is five hundred, and «ألفين» is two thousand.
-  for (const half of HALF_WORDS) {
-    if (new RegExp(half + '\\s*(?:الف|الاف)').test(normalized)) return '500';
+
+  const scaleVal = SCALE_LOOKUP.get(tok);
+  if (scaleVal !== undefined) {
+    let total = scaleVal;
+    let consumed = 1;
+    // Hundreds + «و» + tens/units: «ثلاثمائة وخمسين», «مئة و 50», «مئتين وخمسة وعشرين»
+    if (scaleVal >= 100 && startIndex + consumed < tokens.length) {
+      const next = readJoinedSub(tokens, startIndex + consumed);
+      if (next !== null && next.value < 100) {
+        total += next.value;
+        consumed += next.consumed;
+      }
+    }
+    return { value: total, consumed, isStandaloneSmall: false };
   }
-  if (THOUSAND_WORDS.some((word) => word === 'الفين') && /(?:الفين)/.test(normalized)) return '2000';
-  // 5) The remaining spoken quantities, largest first so «مئتين» is not read as «مئه».
-  for (const scale of VOICE_SCALES) {
-    if (scale.phrases.some((phrase) => isPhraseIn(normalized, phrase))) return String(scale.value);
+
+  const smallVal = SMALL_SINGLE_LOOKUP.get(tok);
+  if (smallVal !== undefined) {
+    // Units + «و» + tens: «خمسة وعشرين» -> 25
+    if (smallVal <= 9 && startIndex + 1 < tokens.length) {
+      const joined = peekJoinedWord(tokens, startIndex + 1);
+      if (joined !== null) {
+        const tensVal = SCALE_LOOKUP.get(joined.word);
+        if (tensVal !== undefined && tensVal >= 20 && tensVal <= 90) {
+          return { value: smallVal + tensVal, consumed: 1 + joined.consumed, isStandaloneSmall: false };
+        }
+      }
+    }
+    return { value: smallVal, consumed: 1, isStandaloneSmall: true };
+  }
+
+  return null;
+}
+
+/** Reads an optional «و» + word pair, handling both «و خمسين» and attached «وخمسين». */
+function peekJoinedWord(
+  tokens: readonly string[],
+  index: number,
+): { readonly word: string; readonly consumed: number } | null {
+  const tok = tokens[index];
+  if (tok === undefined) return null;
+  if (tok === 'و' && index + 1 < tokens.length) {
+    return { word: tokens[index + 1]!, consumed: 2 };
+  }
+  const stripped = stripLeadingWaw(tok);
+  if (stripped.hadWaw) {
+    return { word: stripped.word, consumed: 1 };
   }
   return null;
+}
+
+/** Reads a sub-number preceded by «و» (detached or attached): «وخمسمائة», «و خمسين», «وخمسة وعشرين», «و500». */
+function readJoinedSub(
+  tokens: readonly string[],
+  index: number,
+): { readonly value: number; readonly consumed: number } | null {
+  const joined = peekJoinedWord(tokens, index);
+  if (joined === null) return null;
+  // Build a tiny synthetic slice where the leading «و» is stripped so readSubValue can parse compounds like «وخمسة وعشرين».
+  const virtualTokens = [joined.word, ...tokens.slice(index + joined.consumed)];
+  const sub = readSubValue(virtualTokens, 0);
+  if (sub === null) return null;
+  return { value: sub.value, consumed: joined.consumed + (sub.consumed - 1) };
+}
+
+function formatParsedNumber(num: number): string {
+  const rounded = Math.round(num * 1000) / 1000;
+  return Number.isInteger(rounded) ? String(rounded) : String(rounded);
+}
+
+/** Strips a leading Arabic «بـ» preposition when attached to a spoken number («بمليون» -> «مليون», «بألف» -> «ألف», «بنص» -> «نص»). */
+function stripLeadingBa(tok: string): string {
+  if (tok.startsWith('ب') && tok.length > 2) {
+    const rest = tok.slice(1);
+    if (
+      parsePlainDigitToken(rest) !== null ||
+      SCALE_LOOKUP.has(rest) ||
+      SMALL_SINGLE_LOOKUP.has(rest) ||
+      isHalfToken(rest) ||
+      isQuarterToken(rest) ||
+      isThousandToken(rest) ||
+      isTwoThousandToken(rest) ||
+      isMillionToken(rest) ||
+      isTwoMillionToken(rest)
+    ) {
+      return rest;
+    }
+  }
+  return tok;
+}
+
+/**
+ * Scans the normalised Arabic sentence left-to-right and extracts EVERY distinct spoken or digit amount,
+ * handling compound phrases like «ألف ونص» (1500), «ثلاثة آلاف وخمسمائة» (3500), «نص مليون» (500000),
+ * «بمليون» (1000000), «خمسة وعشرين ألف» (25000), «ألف» (1000), and detecting multiple separate figures.
+ */
+function extractAllSpokenAmounts(normalized: string): string[] {
+  const tokens = normalized
+    .split(' ')
+    .filter((t) => t !== '')
+    .map(stripLeadingBa);
+  const results: string[] = [];
+  let i = 0;
+
+  while (i < tokens.length) {
+    const tok = tokens[i]!;
+
+    // Pattern 1: «نص ألف» (500), «ربع ألف» (250), «نص مليون» (500000), «ربع مليون» (250000)
+    if ((isHalfToken(tok) || isQuarterToken(tok)) && i + 1 < tokens.length) {
+      const next = tokens[i + 1]!;
+      const frac = isHalfToken(tok) ? 0.5 : 0.25;
+      if (isThousandToken(next)) {
+        results.push(formatParsedNumber(frac * 1000));
+        i += 2;
+        continue;
+      }
+      if (isMillionToken(next)) {
+        results.push(formatParsedNumber(frac * 1_000_000));
+        i += 2;
+        continue;
+      }
+    }
+
+    // Pattern 2: Standalone «مليون» / «مليونين» + optional «ونص» / «وربع» / «وخمسمائة ألف»
+    if (isMillionToken(tok) || isTwoMillionToken(tok)) {
+      let total = isTwoMillionToken(tok) ? 2_000_000 : 1_000_000;
+      let consumed = 1;
+      const tail = readMultiplierTail(tokens, i + consumed, 1_000_000);
+      total += tail.added;
+      consumed += tail.consumed;
+      results.push(formatParsedNumber(total));
+      i += consumed;
+      continue;
+    }
+
+    // Pattern 3: Standalone «ألف» / «ألفين» + optional «ونص» (1500 / 2500) / «وربع» / «وخمسمائة»
+    if (isThousandToken(tok) || isTwoThousandToken(tok)) {
+      let total = isTwoThousandToken(tok) ? 2000 : 1000;
+      let consumed = 1;
+      const tail = readMultiplierTail(tokens, i + consumed, 1000);
+      total += tail.added;
+      consumed += tail.consumed;
+      results.push(formatParsedNumber(total));
+      i += consumed;
+      continue;
+    }
+
+    // Pattern 4: Digit or spoken sub-value, optionally followed by «ألف» / «مليون» and a «و...» tail.
+    // Also recognise an attached «و» directly before a digit after a non-number word («بنزين و3000»).
+    const wawDigit =
+      tok.startsWith('و') && tok.length > 1 && parsePlainDigitToken(tok.slice(1)) !== null
+        ? tok.slice(1)
+        : null;
+    const sub =
+      wawDigit !== null
+        ? { value: parsePlainDigitToken(wawDigit)!, consumed: 1, isStandaloneSmall: false }
+        : readSubValue(tokens, i);
+    if (sub !== null) {
+      let total = sub.value;
+      let consumed = sub.consumed;
+      const after = tokens[i + consumed];
+
+      if (after !== undefined && isMillionToken(after)) {
+        total = sub.value * 1_000_000;
+        consumed += 1;
+        const tail = readMultiplierTail(tokens, i + consumed, 1_000_000);
+        total += tail.added;
+        consumed += tail.consumed;
+        results.push(formatParsedNumber(total));
+        i += consumed;
+        continue;
+      }
+
+      if (after !== undefined && isThousandToken(after)) {
+        total = sub.value * 1000;
+        consumed += 1;
+        const tail = readMultiplierTail(tokens, i + consumed, 1000);
+        total += tail.added;
+        consumed += tail.consumed;
+        results.push(formatParsedNumber(total));
+        i += consumed;
+        continue;
+      }
+
+      // Skip time-duration numbers («بعد 10 أيام», «قبل 3 أيام», «خلال 2 أسابيع», «بعد 3 شهور») so they are
+      // never mistaken for money amounts or trigger false multiple-amount warnings.
+      const afterSubTok = tokens[i + consumed] ?? '';
+      const bareAfterSub =
+        afterSubTok.length > 3 && afterSubTok.startsWith('ال') ? afterSubTok.slice(2) : afterSubTok;
+      if (TIME_UNIT_WORDS.has(afterSubTok) || TIME_UNIT_WORDS.has(bareAfterSub)) {
+        i += consumed + 1;
+        continue;
+      }
+
+      // Guard against colloquial standalone «واحد» («someone») or bare small words without a currency:
+      // allow standalone small numbers 1..19 ONLY when immediately followed by a currency word («عشرة ريال»).
+      if (sub.isStandaloneSmall) {
+        const nextTok = tokens[i + consumed] ?? '';
+        const bareNext = nextTok.length > 3 && nextTok.startsWith('ال') ? nextTok.slice(2) : nextTok;
+        if (CURRENCY_SINGLE_WORDS.has(nextTok) || CURRENCY_SINGLE_WORDS.has(bareNext)) {
+          results.push(formatParsedNumber(total));
+        }
+        i += consumed;
+        continue;
+      }
+
+      results.push(formatParsedNumber(total));
+      i += consumed;
+      continue;
+    }
+
+    i += 1;
+  }
+
+  return results;
+}
+
+/** Time-unit nouns that mark a preceding number as a duration («قبل 3 أيام», «بعد 10 أيام») rather than money. */
+const TIME_UNIT_WORDS: ReadonlySet<string> = new Set([
+  'يوم',
+  'ايام',
+  'اسبوع',
+  'اسابيع',
+  'شهر',
+  'شهور',
+  'اشهر',
+  'سنه',
+  'سنين',
+  'سنوات',
+  'ساعه',
+  'ساعات',
+  'دقيقه',
+  'دقائق',
+]);
+
+/** Reads «ونص», «وربع», or «و <smaller number>» immediately following an «ألف» or «مليون» phrase. */
+function readMultiplierTail(
+  tokens: readonly string[],
+  index: number,
+  unitScale: 1000 | 1_000_000,
+): { readonly added: number; readonly consumed: number } {
+  const joined = peekJoinedWord(tokens, index);
+  if (joined === null) return { added: 0, consumed: 0 };
+
+  if (isHalfToken(joined.word)) {
+    return { added: unitScale * 0.5, consumed: joined.consumed };
+  }
+  if (isQuarterToken(joined.word)) {
+    return { added: unitScale * 0.25, consumed: joined.consumed };
+  }
+
+  const sub = readJoinedSub(tokens, index);
+  if (sub === null) return { added: 0, consumed: 0 };
+
+  if (unitScale === 1_000_000) {
+    const afterSub = tokens[index + sub.consumed];
+    if (afterSub !== undefined && isThousandToken(afterSub)) {
+      return { added: sub.value * 1000, consumed: sub.consumed + 1 };
+    }
+    if (sub.value < 1_000_000) {
+      return { added: sub.value, consumed: sub.consumed };
+    }
+    return { added: 0, consumed: 0 };
+  }
+
+  // After «ألف»: add a remainder strictly smaller than 1000 (e.g., «ثلاثة آلاف وخمسمائة» -> +500).
+  if (sub.value < 1000) {
+    return { added: sub.value, consumed: sub.consumed };
+  }
+  return { added: 0, consumed: 0 };
 }
 
 /**
@@ -623,11 +1203,6 @@ function decideHandover(
   return null;
 }
 
-/**
- * Reads the kind and the direction from the lexicon. A payment or a debt always beats an income or an expense,
- * even when the other phrase is longer, because «اديت له دين» is a debt and not a hand-out; within the same tier
- * the longer phrase wins, so «له عند» beats «عند».
- */
 /** A sentence that opens with one of these is a question, and a question is not a movement. */
 const QUESTION_WORDS: readonly string[] = [
   'كم',
@@ -680,19 +1255,97 @@ function isQuestion(normalized: string): boolean {
   return QUESTION_WORDS.includes(first);
 }
 
+/** Explicit direction words for debts; a debt phrase with none of these is flagged as needing side confirmation. */
+const EXPLICIT_DEBT_DIRECTION_WORDS: readonly string[] = [
+  'على',
+  'علي',
+  'عليه',
+  'عليها',
+  'عليهم',
+  'عليا',
+  'علينا',
+  'لي',
+  'له',
+  'لها',
+  'لهم',
+  'عنده',
+  'عندي',
+  'عند',
+  'للمورد',
+  'للعميل',
+  'سلفت',
+  'سلفنا',
+  'سلفته',
+  'سلفتها',
+  'اقرضت',
+  'اقرضته',
+  'اقترضت',
+  'استلفت من',
+  'تسلفت من',
+];
+
+/** Clear income verbs (distinct from passive nouns) used to detect conflicting income+expense sentences. */
+const STRONG_INCOME_VERBS: readonly string[] = [
+  'قبضت',
+  'قبضنا',
+  'استلمت',
+  'استلمنا',
+  'حصلت',
+  'حصلنا',
+  'بعت',
+  'بعنا',
+  'وصلني',
+  'حول لي',
+  'حولوا لي',
+  'كسبت',
+  'ربحت',
+];
+
+/** Clear expense verbs used to detect conflicting income+expense sentences. */
+const STRONG_EXPENSE_VERBS: readonly string[] = [
+  'صرفت',
+  'صرفنا',
+  'شريت',
+  'اشتريت',
+  'اشترينا',
+  'دفعت',
+  'دفعنا',
+];
+
+interface IntentDecision {
+  readonly kind: ParsedVoiceEntry['kind'];
+  readonly debtSide: ParsedVoiceEntry['debtSide'];
+  readonly conflicting: boolean;
+  readonly ambiguousDebtSide: boolean;
+}
+
+/** Matches a verb phrase even when prefixed with an attached Arabic «و» conjunction («وصرفت», «ودفعت»). */
+function hasVerbPhrase(normalized: string, phrase: string): boolean {
+  if (isPhraseIn(normalized, phrase)) return true;
+  if (!phrase.includes(' ')) {
+    return normalized.split(' ').some((tok) => tok === 'و' + phrase);
+  }
+  return false;
+}
+
 function decideIntent(
   normalized: string,
   hasParty: boolean,
-): { readonly kind: ParsedVoiceEntry['kind']; readonly debtSide: ParsedVoiceEntry['debtSide'] } {
+  hasAmount: boolean,
+  rawCleaned: string,
+): IntentDecision {
   interface Candidate {
     readonly kind: ParsedVoiceEntry['kind'];
     readonly debtSide: ParsedVoiceEntry['debtSide'];
     readonly tier: number;
     readonly weight: number;
     readonly order: number;
+    readonly phrase: string;
   }
   // «كم باقي عند أحمد» is a question he would ask the app, not a movement to record.
-  if (isQuestion(normalized)) return { kind: null, debtSide: null };
+  if (isQuestion(normalized)) {
+    return { kind: null, debtSide: null, conflicting: false, ambiguousDebtSide: false };
+  }
 
   const candidates: Candidate[] = [];
 
@@ -707,6 +1360,7 @@ function decideIntent(
         tier,
         weight: phraseWeight(phrase.text),
         order,
+        phrase: phrase.text,
       });
     }
   });
@@ -720,39 +1374,173 @@ function decideIntent(
         tier: 0,
         weight: phraseWeight(phrase.text),
         order: -1,
+        phrase: phrase.text,
       });
     }
   }
 
+  // Detect conflicting income + expense verbs in the same sentence (e.g., «بعت بضاعة 5000 وصرفت 500 بنزين»).
+  const hasStrongIncome = STRONG_INCOME_VERBS.some((v) => hasVerbPhrase(normalized, v));
+  const hasStrongExpense = STRONG_EXPENSE_VERBS.some((v) => hasVerbPhrase(normalized, v));
+  const conflictingCash = hasStrongIncome && hasStrongExpense;
+
+  // Detect conflicting debt sides (e.g., both «لي عنده» and «دين علي»).
+  const hasReceivableCue = candidates.some(
+    (c) => c.kind === 'DEBT' && c.debtSide === 'RECEIVABLE' && c.weight >= 2,
+  );
+  const hasPayableCue = candidates.some(
+    (c) => c.kind === 'DEBT' && c.debtSide === 'PAYABLE' && c.weight >= 2,
+  );
+  const conflictingDebt = hasReceivableCue && hasPayableCue;
+
   const handover = decideHandover(normalized);
   // A hand-over verb with no other kind around it is the whole answer, and a bare one is no answer at all.
-  if (handover !== null) return handover;
-  if (candidates.length === 0) return { kind: null, debtSide: null };
+  if (handover !== null) {
+    return {
+      kind: handover.kind,
+      debtSide: handover.debtSide,
+      conflicting: conflictingCash || conflictingDebt,
+      ambiguousDebtSide: false,
+    };
+  }
+  if (candidates.length === 0) {
+    // Natural colloquial debt & payment patterns when BOTH a person and an amount are present
+    // (requiring an amount ensures casual remarks like «أحمد عنده بضاعة» or «خالد عنده فلوس» stay undecided).
+    if (hasParty && hasAmount) {
+      // «عندي لأحمد 20 ألف» / «لأحمد عندي 20 ألف» -> merchant owes the named party (PAYABLE).
+      const owedByMerchantWithLi =
+        /(?:^|\s)(?:عندي|عندى)\s+ل[\u0621-\u064A]{2,}/.test(normalized) ||
+        /^\s*ل[\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?\s+(?:عندي|عندى|\d|الف|الفين|مليون|عشرين|ثلاثين|اربعين|خمسين|ستين|سبعين|ثمانين|تسعين|مئه|مائه|ميه|مئتين|ثلاث|اربع|خمس|ست|سبع|ثمان|تسع|عشر)/.test(
+          normalized,
+        );
+      if (owedByMerchantWithLi) {
+        return { kind: 'DEBT', debtSide: 'PAYABLE', conflicting: false, ambiguousDebtSide: false };
+      }
+
+      // «أحمد له 20 ألف جنيه» (without «عندي» which has its own corpus entry) -> merchant owes Ahmad (PAYABLE).
+      if (/(?:^|\s)[\u0621-\u064A]{2,}\s+(?:له|لها)(?=\s|$)/.test(normalized)) {
+        return { kind: 'DEBT', debtSide: 'PAYABLE', conflicting: false, ambiguousDebtSide: false };
+      }
+
+      // Third-person customer payment: «أحمد دفع 20 ألف» / «دفع أحمد 20 ألف» / «حول أحمد 20 ألف».
+      if (isPhraseIn(normalized, 'دفع') || isPhraseIn(normalized, 'حول')) {
+        return { kind: 'PAYMENT', debtSide: 'RECEIVABLE', conflicting: false, ambiguousDebtSide: false };
+      }
+
+      // Debt held by / owed by the named person:
+      // «عندي أحمد 20 ألف» (common ASR for «عند أحمد»), «أحمد عنده 20 ألف», «عنده أحمد 20 ألف»,
+      // «على أحمد 20 ألف», «علي أحمد 20 ألف», «مع أحمد 20 ألف», «أحمد معاه 20 ألف», «أخذ أحمد 20 ألف».
+      // «على أحمد 20 ألف» / «علي أحمد 20 ألف» — only treat على/علي as the preposition when followed by
+      // an Arabic name word (not digits, spoken numbers, or currencies), so «علي 20000 جنيه» is handled
+      // as shorthand «<Name> <Amount>» with ambiguousDebtSide confirmation.
+      const prepositionAlaBeforeName =
+        /(?:^|\s)(?:على|علي)\s+(?!(?:ريال|ريالات|جنيه|جنيهات|جنية|دولار|دولارات|درهم|دراهم|دينار|دنانير|يورو|الف|الفين|الاف|مليون|مليونين|ملايين|مئه|مائه|ميه|مئتين|ميتين|عشر|عشرة|عشره|عشرين|ثلاثين|اربعين|خمسين|ستين|سبعين|ثمانين|تسعين|نص|نصف|ربع|ثلاث|ثلاثة|ثلاثه|اربع|اربعة|اربعه|خمس|خمسة|خمسه|ست|ستة|سته|سبع|سبعة|سبعه|ثمان|ثمانية|ثمانيه|تسع|تسعة|تسعه)(?=\s|$))[\u0621-\u064A]{2,}/.test(
+          normalized,
+        );
+      const receivablePossessive =
+        isPhraseIn(normalized, 'عندي') ||
+        isPhraseIn(normalized, 'عندى') ||
+        isPhraseIn(normalized, 'عنده') ||
+        isPhraseIn(normalized, 'عندها') ||
+        prepositionAlaBeforeName ||
+        isPhraseIn(normalized, 'مع') ||
+        isPhraseIn(normalized, 'معاه') ||
+        isPhraseIn(normalized, 'معاها') ||
+        isPhraseIn(normalized, 'معه') ||
+        isPhraseIn(normalized, 'اخذ') ||
+        isPhraseIn(normalized, 'خد');
+      if (receivablePossessive) {
+        return { kind: 'DEBT', debtSide: 'RECEIVABLE', conflicting: false, ambiguousDebtSide: false };
+      }
+
+      // Shorthand «<Name> <Amount> [currency]» with no verb at all (e.g. «علي 20000 جنيه» or «أحمد 20000 جنيه»
+      // when the microphone clipped «عند»): ALWAYS open the Debt sheet (never Expense!) and prompt to verify side.
+      const hasAnyHandover =
+        HANDOVER_OUT.some((p) => isPhraseIn(normalized, p)) ||
+        HANDOVER_TO_ME.some((p) => isPhraseIn(normalized, p));
+      if (!hasAnyHandover) {
+        return { kind: 'DEBT', debtSide: 'RECEIVABLE', conflicting: false, ambiguousDebtSide: true };
+      }
+    }
+
+    // Explicit «عليّ 20000 جنيه» with shadda (meaning «I owe 20,000», no person named) -> DEBT PAYABLE.
+    if (hasAmount && /^\s*علي\u0651/.test(rawCleaned)) {
+      return { kind: 'DEBT', debtSide: 'PAYABLE', conflicting: false, ambiguousDebtSide: false };
+    }
+
+    return { kind: null, debtSide: null, conflicting: false, ambiguousDebtSide: false };
+  }
 
   candidates.sort((a, b) => a.tier - b.tier || b.weight - a.weight || a.order - b.order);
   const winner = candidates[0]!;
+
+  // Paying a utility/rent bill («سددت فاتورة الكهرباء 5000», «سددت الإيجار 50000») with no person and no «دين»
+  // is a regular cashbook EXPENSE rather than a debt settlement.
+  const isBillPayment =
+    winner.kind === 'PAYMENT' &&
+    !hasParty &&
+    !DEBT_CONTEXT.some((w) => isPhraseIn(normalized, w)) &&
+    BILL_EXPENSE_WORDS.some((w) => isPhraseIn(normalized, w));
+  if (isBillPayment) {
+    return {
+      kind: 'EXPENSE',
+      debtSide: null,
+      conflicting: conflictingCash,
+      ambiguousDebtSide: false,
+    };
+  }
+
   // A payment keeps the direction the sentence gives it, and a plain payment is money received.
-  const debtSide =
-    winner.kind === 'PAYMENT'
-      ? isPhraseIn(normalized, 'للمورد') || isPhraseIn(normalized, 'عليه لي')
-        ? 'PAYABLE'
-        : 'RECEIVABLE'
-      : winner.debtSide;
-  return { kind: winner.kind, debtSide };
+  let debtSide: ParsedVoiceEntry['debtSide'] = winner.debtSide;
+  if (winner.kind === 'PAYMENT') {
+    const outgoingToSomeone =
+      isPhraseIn(normalized, 'للمورد') ||
+      isPhraseIn(normalized, 'عليه لي') ||
+      (/(?:^|\s)(?:سددت|سددنا|صفيت|وفيت)\s+(?:له|لها|لهم|ل[\u0621-\u064A]{2,})/.test(normalized) &&
+        !isPhraseIn(normalized, 'من'));
+    debtSide = outgoingToSomeone ? 'PAYABLE' : 'RECEIVABLE';
+  }
+
+  // «أحمد عليه 20 ألف جنيه» names the debtor directly before «عليه» (unlike bare «عليه 900» = «عليّ»), so it is RECEIVABLE.
+  if (
+    winner.kind === 'DEBT' &&
+    debtSide === 'PAYABLE' &&
+    hasParty &&
+    hasAmount &&
+    !isPhraseIn(normalized, 'للمورد') &&
+    !isPhraseIn(normalized, 'علينا') &&
+    !isPhraseIn(normalized, 'عليا') &&
+    /(?:^|\s)[\u0621-\u064A]{2,}\s+(?:عليه|عليها)(?=\s|$)/.test(normalized) &&
+    !/(?:^|\s)(?:دين|باقي|فاضل|مبلغ)\s+(?:عليه|عليها)(?=\s|$)/.test(normalized)
+  ) {
+    debtSide = 'RECEIVABLE';
+  }
+
+  const ambiguousDebtSide =
+    winner.kind === 'DEBT' && !EXPLICIT_DEBT_DIRECTION_WORDS.some((w) => isPhraseIn(normalized, w));
+
+  return {
+    kind: winner.kind,
+    debtSide,
+    conflicting: conflictingCash || conflictingDebt,
+    ambiguousDebtSide,
+  };
 }
 
 /**
  * Local deterministic Arabic parser that extracts structured fields from spoken text.
  * Never auto-saves: callers populate form fields so the user verifies and confirms.
  */
-export function parseArabicVoiceEntry(rawText: string): ParsedVoiceEntry {
+export function parseArabicVoiceEntry(rawText: string, options?: ParseVoiceOptions): ParsedVoiceEntry {
   const cleaned = rawText.trim().replace(/\s+/g, ' ');
   // The digits are read first: «٥٠٠» is five hundred, and the lexicon only speaks ASCII digits.
   const normalized = normalizeSpeech(normalizeAmountDigits(cleaned));
+  const question = isQuestion(normalized);
 
-  const partyName = findParty(cleaned);
-  const decided = decideIntent(normalized, partyName !== null);
-  const amountText = amountOf(normalized, cleaned);
+  const partyName = findParty(cleaned, normalized, options?.knownParties);
+  const amounts = scanAmounts(normalized, cleaned);
+  const amountText = amounts.primary;
+  const decided = decideIntent(normalized, partyName !== null, amountText !== null, cleaned);
 
   // A verb with no figure and no one named records nothing, and a thing with no verb and no figure is not a purchase.
   const movement = decided.kind === 'EXPENSE' || decided.kind === 'PAYMENT';
@@ -761,8 +1549,7 @@ export function parseArabicVoiceEntry(rawText: string): ParsedVoiceEntry {
     EXPENSE_VERBS.some((verb) => isPhraseIn(normalized, verb)) ||
     isPhraseIn(normalized, 'سددت') ||
     isPhraseIn(normalized, 'سددنا');
-  const bare = movement && saidVerb && amountText === null && partyName === null;
-  // Goods that belong to someone else are not this merchant's purchase: «أحمد عنده بضاعة» records nothing.
+  const bare = movement && saidVerb && amountText === null && (partyName === null || amounts.isPartial);
   // Goods that belong to someone else are not this merchant's purchase: «أحمد عنده بضاعة» records nothing, while a
   // bare «فاتورة» still says which category it is.
   const saysSomeone =
@@ -773,8 +1560,26 @@ export function parseArabicVoiceEntry(rawText: string): ParsedVoiceEntry {
     amountText === null &&
     saysSomeone &&
     !EXPENSE_VERBS.some((verb) => isPhraseIn(normalized, verb));
-  const kind = bare || thingOnly ? null : decided.kind;
+
+  // A partial/percentage sentence («دفعت نص المبلغ لأحمد», «دفعت 50% من الفاتورة») never silently commits a kind.
+  const kind = bare || thingOnly || amounts.isPartial ? null : decided.kind;
   const debtSide = kind === null ? null : decided.debtSide;
+
+  const ambiguityReasons: VoiceAmbiguityReason[] = [];
+  if (question) ambiguityReasons.push('is-question');
+  if (amounts.isPartial) ambiguityReasons.push('partial-amount');
+  if (!question && kind === null) ambiguityReasons.push('missing-kind');
+  if (!question && amountText === null) ambiguityReasons.push('missing-amount');
+  if (amounts.all.length > 1) ambiguityReasons.push('multiple-amounts');
+  if (decided.conflicting) ambiguityReasons.push('conflicting-intents');
+  if (kind === 'DEBT' && decided.ambiguousDebtSide) ambiguityReasons.push('ambiguous-debt-side');
+
+  const confidence: VoiceConfidence =
+    question || kind === null || decided.conflicting || amounts.all.length > 1 || amounts.isPartial
+      ? 'low'
+      : amountText === null || (kind === 'DEBT' && decided.ambiguousDebtSide)
+        ? 'medium'
+        : 'high';
 
   return {
     rawText: cleaned,
@@ -785,5 +1590,11 @@ export function parseArabicVoiceEntry(rawText: string): ParsedVoiceEntry {
     category: findCategory(normalized),
     partyName,
     note: cleaned,
+    method: findMethod(normalized),
+    dateOffsetDays: findDateOffset(normalized),
+    isQuestion: question,
+    detectedAmounts: amounts.all,
+    confidence,
+    ambiguityReasons,
   };
 }

@@ -83,9 +83,6 @@ export function createMemoryBackend(): StorageBackend {
 function browserBackend(): Storage | null {
   try {
     if (typeof localStorage === 'undefined') return null;
-    const probe = '__qy_probe__';
-    localStorage.setItem(probe, '1');
-    localStorage.removeItem(probe);
     return localStorage;
   } catch {
     return null;
@@ -98,26 +95,38 @@ const fallbackBackend = createMemoryBackend();
 function localKeys(): string[] {
   const local = browserBackend();
   if (!local) return [];
-  const out: string[] = [];
-  for (let index = 0; index < local.length; index += 1) {
-    const key = local.key(index);
-    if (key !== null) out.push(key);
+  try {
+    const out: string[] = [];
+    for (let index = 0; index < local.length; index += 1) {
+      const key = local.key(index);
+      if (key !== null) out.push(key);
+    }
+    return out;
+  } catch {
+    return [];
   }
-  return out;
 }
 
 /** localStorage when the browser allows it, memory otherwise, so a refused write never throws at a screen. */
 const defaultBackend: StorageBackend = {
   getItem: (key) => {
     const local = browserBackend();
-    const value = local?.getItem(key) ?? null;
-    return value ?? fallbackBackend.getItem(key);
+    if (local) {
+      try {
+        const value = local.getItem(key);
+        if (value !== null) return value;
+      } catch {
+        /* storage read refused: fall back to memory */
+      }
+    }
+    return fallbackBackend.getItem(key);
   },
   setItem: (key, value) => {
     const local = browserBackend();
     if (local) {
       try {
         local.setItem(key, value);
+        fallbackBackend.removeItem(key);
         return;
       } catch {
         /* quota or refused: keep it in memory for this session */
@@ -126,7 +135,14 @@ const defaultBackend: StorageBackend = {
     fallbackBackend.setItem(key, value);
   },
   removeItem: (key) => {
-    browserBackend()?.removeItem(key);
+    const local = browserBackend();
+    if (local) {
+      try {
+        local.removeItem(key);
+      } catch {
+        /* ignore refusal */
+      }
+    }
     fallbackBackend.removeItem(key);
   },
   keys: () => Array.from(new Set([...localKeys(), ...(fallbackBackend.keys?.() ?? [])])),
@@ -134,7 +150,7 @@ const defaultBackend: StorageBackend = {
 
 export const DEFAULT_BOOK_ID = 'default';
 const BOOK_ID_PATTERN = /^[a-z0-9]{1,24}$/;
-const DEVICE_KEY_PREFIXES = ['qy.prefs.', 'qy.backup.', 'qy.books.'] as const;
+const DEVICE_KEY_PREFIXES = ['qy.prefs.', 'qy.backup.', 'qy.books.', 'qy.voice.'] as const;
 const ACTIVE_BOOK_KEY = 'qy.books.active';
 
 /** True for keys that belong to a single book rather than to the whole device. */

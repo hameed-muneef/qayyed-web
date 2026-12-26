@@ -78,6 +78,8 @@
 .qy-report__mark {
   inline-size: 40px;
   block-size: 40px;
+  object-fit: contain;
+  border-radius: 9px;
 }
 
 .qy-report__shop {

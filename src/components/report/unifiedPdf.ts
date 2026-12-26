@@ -23,11 +23,18 @@ import type {
   AgingSectionData,
   BudgetSectionData,
   ClosingTableRow,
+  ExpenseCategoryRow,
   IndicatorTone,
+  InstallmentReportRow,
   MovementTableRow,
+  PartySummaryRow,
   UnifiedCurrencySection,
   UnifiedReportDocument,
 } from './unifiedReportData';
+
+function detectImageFormat(dataUrl: string): 'PNG' | 'JPEG' {
+  return dataUrl.startsWith('data:image/jpeg') || dataUrl.startsWith('data:image/jpg') ? 'JPEG' : 'PNG';
+}
 
 type Rgb = readonly [number, number, number];
 
@@ -35,24 +42,56 @@ const PALETTE = {
   navy: [30, 58, 95] as Rgb,
   purple: [109, 40, 217] as Rgb,
   ink: [15, 23, 42] as Rgb,
+  slate700: [51, 65, 85] as Rgb,
   muted: [100, 116, 139] as Rgb,
   border: [226, 232, 240] as Rgb,
+  hairline: [238, 242, 246] as Rgb,
+  headRule: [203, 213, 225] as Rgb,
   slateBg: [248, 250, 252] as Rgb,
-  headBg: [241, 245, 249] as Rgb,
+  rowTint: [250, 251, 253] as Rgb,
+  headBg: [244, 246, 250] as Rgb,
   white: [255, 255, 255] as Rgb,
-  ok: [16, 185, 129] as Rgb,
-  okDark: [21, 128, 61] as Rgb,
-  okSoft: [236, 253, 245] as Rgb,
-  warn: [245, 158, 11] as Rgb,
-  warnDark: [180, 83, 9] as Rgb,
-  warnSoft: [254, 249, 195] as Rgb,
-  orange: [249, 115, 22] as Rgb,
-  orangeSoft: [255, 237, 213] as Rgb,
-  danger: [239, 68, 68] as Rgb,
-  dangerDark: [185, 28, 28] as Rgb,
-  dangerSoft: [254, 226, 226] as Rgb,
+  // Restrained semantic accents (never loud neon/traffic-light blocks)
+  ok: [15, 118, 110] as Rgb,
+  okDark: [15, 118, 110] as Rgb,
+  okSoft: [240, 253, 250] as Rgb,
+  warn: [139, 92, 246] as Rgb,
+  warnDark: [91, 33, 182] as Rgb,
+  warnSoft: [245, 243, 255] as Rgb,
+  orange: [109, 40, 217] as Rgb,
+  orangeSoft: [237, 233, 254] as Rgb,
+  danger: [159, 18, 57] as Rgb,
+  dangerDark: [159, 18, 57] as Rgb,
+  dangerSoft: [255, 241, 242] as Rgb,
   faded: [148, 163, 184] as Rgb,
 } as const;
+
+const AGING_STEP_RGB: Readonly<Record<'d0' | 'd30' | 'd60' | 'd90', Rgb>> = {
+  d0: [196, 181, 253], // #C4B5FD
+  d30: [139, 92, 246], // #8B5CF6
+  d60: [109, 40, 217], // #6D28D9
+  d90: [30, 58, 95], // #1E3A5F
+};
+
+const AGING_CELL_BG: Readonly<Record<'d0' | 'd30' | 'd60' | 'd90', Rgb>> = {
+  d0: [250, 248, 255],
+  d30: [245, 243, 255],
+  d60: [237, 233, 254],
+  d90: [239, 244, 250],
+};
+
+function agingToneRgb(tone: IndicatorTone): Rgb {
+  switch (tone) {
+    case 'ok':
+      return AGING_STEP_RGB.d0;
+    case 'warn':
+      return AGING_STEP_RGB.d30;
+    case 'orange':
+      return AGING_STEP_RGB.d60;
+    case 'danger':
+      return AGING_STEP_RGB.d90;
+  }
+}
 
 export interface CachedAssets {
   notoArabicB64: string | null;
@@ -163,19 +202,6 @@ function toneTextRgb(tone: IndicatorTone): Rgb {
       return PALETTE.warnDark;
     case 'danger':
       return PALETTE.dangerDark;
-  }
-}
-
-function toneSoftRgb(tone: IndicatorTone): Rgb {
-  switch (tone) {
-    case 'ok':
-      return PALETTE.okSoft;
-    case 'warn':
-      return PALETTE.warnSoft;
-    case 'orange':
-      return PALETTE.orangeSoft;
-    case 'danger':
-      return PALETTE.dangerSoft;
   }
 }
 
@@ -325,43 +351,70 @@ class UnifiedPdfWriter {
     this.drawRtl(text, rightX, baselineY, size, colour, weight, minLeft);
   }
 
-  /** Draw the horizontal Navy -> Purple gradient banner at the top of the page. */
+  /** Draw the horizontal Navy -> Purple gradient banner (or ink-saving white header in print-friendly mode). */
   private drawHeaderBanner(report: UnifiedReportDocument, currencyLabel: string): void {
     const bannerH = 88;
-    const steps = 48;
-    const sliceW = this.pageW / steps;
-    for (let i = 0; i < steps; i += 1) {
-      const t = i / (steps - 1);
-      // Left = Purple (#6D28D9) -> Right = Deep Navy (#1E3A5F) matching the reference screenshot
-      const r = Math.round(PALETTE.purple[0] + (PALETTE.navy[0] - PALETTE.purple[0]) * t);
-      const g = Math.round(PALETTE.purple[1] + (PALETTE.navy[1] - PALETTE.purple[1]) * t);
-      const b = Math.round(PALETTE.purple[2] + (PALETTE.navy[2] - PALETTE.purple[2]) * t);
-      this.doc.setFillColor(r, g, b);
-      this.doc.rect(i * sliceW, 0, sliceW + 0.6, bannerH, 'F');
+    const printFriendly = report.options.printFriendly === true;
+
+    if (printFriendly) {
+      this.fill(PALETTE.white);
+      this.doc.rect(0, 0, this.pageW, bannerH, 'F');
+      this.stroke(PALETTE.navy);
+      this.doc.setLineWidth(1.8);
+      this.doc.line(this.margin, bannerH, this.rightEdge, bannerH);
+    } else {
+      const steps = 48;
+      const sliceW = this.pageW / steps;
+      for (let i = 0; i < steps; i += 1) {
+        const t = i / (steps - 1);
+        // Left = Purple (#6D28D9) -> Right = Deep Navy (#1E3A5F) matching the reference screenshot
+        const r = Math.round(PALETTE.purple[0] + (PALETTE.navy[0] - PALETTE.purple[0]) * t);
+        const g = Math.round(PALETTE.purple[1] + (PALETTE.navy[1] - PALETTE.purple[1]) * t);
+        const b = Math.round(PALETTE.purple[2] + (PALETTE.navy[2] - PALETTE.purple[2]) * t);
+        this.doc.setFillColor(r, g, b);
+        this.doc.rect(i * sliceW, 0, sliceW + 0.6, bannerH, 'F');
+      }
+
+      // Subtle light accent strip at the bottom of the banner
+      this.fill([139, 92, 246]);
+      this.doc.rect(0, bannerH, this.pageW, 2.5, 'F');
     }
 
-    // Subtle light accent strip at the bottom of the banner
-    this.fill([139, 92, 246]);
-    this.doc.rect(0, bannerH, this.pageW, 2.5, 'F');
+    const titleColour: Rgb = printFriendly ? PALETTE.navy : PALETTE.white;
+    const subColour: Rgb = printFriendly ? PALETTE.muted : [226, 232, 240];
+    const metaPrimary: Rgb = printFriendly ? PALETTE.ink : PALETTE.white;
+    const metaSecondary: Rgb = printFriendly ? PALETTE.slate700 : [226, 232, 240];
 
-    // Right side: Qayyed icon + Brand title + Subtitle
+    // Right side: Custom business logo (if uploaded) or Qayyed mark + Brand title + Subtitle
     let brandRight = this.rightEdge;
-    if (this.logo !== null) {
+    const activeLogo = report.options.customLogoDataUrl ?? this.logo;
+    if (activeLogo !== null) {
       const box = 46;
       const lx = this.rightEdge - box;
       const ly = 21;
-      this.fill([91, 33, 182]);
-      this.doc.roundedRect(lx, ly, box, box, 10, 10, 'F');
       try {
-        this.doc.addImage(this.logo, 'PNG', lx + 3, ly + 3, box - 6, box - 6);
+        this.doc.addImage(activeLogo, detectImageFormat(activeLogo), lx, ly, box, box);
       } catch {
         // Ignore image decoding failure in headless/test contexts
       }
       brandRight = lx - 12;
     }
 
-    this.drawRtl('قيّد • Qayyed', brandRight, 43, 19, PALETTE.white, 'bold');
-    this.drawRtl('تطبيق الإدارة المالية والمحاسبية', brandRight, 62, 9.5, [226, 232, 240], 'normal');
+    const brandTitle =
+      report.options.customLogoDataUrl !== null &&
+      report.options.customLogoDataUrl !== undefined &&
+      report.mode === 'business'
+        ? report.beneficiary.entityName
+        : 'قيّد • Qayyed';
+    const brandSub =
+      report.options.customLogoDataUrl !== null &&
+      report.options.customLogoDataUrl !== undefined &&
+      report.mode === 'business'
+        ? 'صادر عبر تطبيق قيّد للإدارة المالية'
+        : 'تطبيق الإدارة المالية والمحاسبية';
+
+    this.drawRtl(brandTitle, brandRight, 43, 18, titleColour, 'bold', this.margin + 205);
+    this.drawRtl(brandSub, brandRight, 62, 9.2, subColour, 'normal', this.margin + 205);
 
     // Left side metadata lines (right-aligned inside left block)
     const metaRight = this.margin + 195;
@@ -378,7 +431,7 @@ class UnifiedPdfWriter {
         metaRight,
         my,
         8.5,
-        i === 0 ? PALETTE.white : [226, 232, 240],
+        i === 0 ? metaPrimary : metaSecondary,
         i === 0 ? 'bold' : 'normal',
         this.margin,
       );
@@ -388,178 +441,288 @@ class UnifiedPdfWriter {
     this.y = bannerH + 14;
   }
 
-  /** Beneficiary / Organization card adapting cleanly to Business vs Personal mode. */
+  /** Clean unboxed Executive Report Title Strip with crisp bottom divider. */
+  private drawTitleBanner(report: UnifiedReportDocument): void {
+    this.drawRtl(report.title, this.rightEdge, this.y + 13, 13.5, PALETTE.navy, 'bold', this.margin);
+    this.drawRtl(report.subtitle, this.rightEdge, this.y + 27, 8.5, PALETTE.muted, 'normal', this.margin);
+    this.stroke(PALETTE.border);
+    this.doc.setLineWidth(1);
+    this.doc.line(this.margin, this.y + 35, this.rightEdge, this.y + 35);
+    this.y += 45;
+  }
+
+  /** Streamlined 2-column Beneficiary metadata strip. */
   private drawBeneficiaryCard(report: UnifiedReportDocument): void {
     const ben = report.beneficiary;
     const isBiz = ben.mode === 'business';
-    const cardH = isBiz ? 74 : 58;
-    const headH = 20;
+    const cardH = isBiz ? 54 : 38;
 
     this.fill(PALETTE.slateBg);
     this.stroke(PALETTE.border);
-    this.doc.setLineWidth(0.75);
+    this.doc.setLineWidth(0.65);
     this.doc.roundedRect(this.margin, this.y, this.usableW, cardH, 7, 7, 'FD');
 
-    // Card top header separator
-    this.fill(PALETTE.headBg);
-    this.doc.roundedRect(this.margin, this.y, this.usableW, headH, 7, 7, 'F');
-    this.doc.rect(this.margin, this.y + headH - 5, this.usableW, 5, 'F');
-    this.stroke(PALETTE.border);
-    this.doc.line(this.margin, this.y + headH, this.rightEdge, this.y + headH);
-
-    this.drawRtl(ben.heading, this.rightEdge - 10, this.y + 13.5, 9, PALETTE.navy, 'bold');
-
-    // Vertical divider between right & left halves
     const midX = this.margin + this.usableW / 2;
-    this.stroke(PALETTE.border);
+    this.stroke(PALETTE.hairline);
     this.doc.setLineWidth(0.5);
-    this.doc.line(midX, this.y + headH + 6, midX, this.y + cardH - 6);
+    this.doc.line(midX, this.y + 8, midX, this.y + cardH - 8);
 
     const rightColX = this.rightEdge - 12;
     const leftColX = midX - 12;
-    let ry = this.y + headH + 15;
+    let ry = this.y + 15;
 
     if (isBiz) {
-      this.drawRtl(`الجهة / المحل: ${ben.entityName}`, rightColX, ry, 8.5, PALETTE.ink, 'bold', midX + 8);
+      this.drawRtl(`الجهة / المحل: ${ben.entityName}`, rightColX, ry, 8.4, PALETTE.ink, 'bold', midX + 8);
       this.drawRtl(
         `نوع الحساب: ${ben.accountTypeLabel}`,
         leftColX,
         ry,
-        8.5,
+        8.4,
         PALETTE.ink,
         'normal',
         this.margin + 8,
       );
       ry += 15;
-      this.drawRtl(`المالك / المسؤول: ${ben.ownerName}`, rightColX, ry, 8.5, PALETTE.ink, 'normal', midX + 8);
-      this.drawRtl(`الحالة: ${ben.statusLabel}`, leftColX, ry, 8.5, PALETTE.muted, 'normal', this.margin + 8);
+      this.drawRtl(
+        `المالك / المسؤول: ${ben.ownerName}`,
+        rightColX,
+        ry,
+        8.2,
+        PALETTE.slate700,
+        'normal',
+        midX + 8,
+      );
+      this.drawRtl(`الحالة: ${ben.statusLabel}`, leftColX, ry, 8.2, PALETTE.muted, 'normal', this.margin + 8);
       ry += 15;
-      this.drawRtl(`نوع النشاط: ${ben.activity}`, rightColX, ry, 8.5, PALETTE.muted, 'normal', midX + 8);
+      this.drawRtl(`النشاط: ${ben.activity}`, rightColX, ry, 8.2, PALETTE.muted, 'normal', midX + 8);
       if (ben.phone !== '') {
-        this.drawRtl(`الهاتف: ${ben.phone}`, leftColX, ry, 8.5, PALETTE.ink, 'normal', this.margin + 8);
+        this.drawRtl(`الهاتف: ${ben.phone}`, leftColX, ry, 8.2, PALETTE.ink, 'normal', this.margin + 8);
       } else if (ben.registry !== '') {
         this.drawRtl(
           `السجل التجاري: ${ben.registry}`,
           leftColX,
           ry,
-          8.5,
+          8.2,
           PALETTE.ink,
           'normal',
           this.margin + 8,
         );
       }
     } else {
-      this.drawRtl(`اسم المستخدم: ${ben.entityName}`, rightColX, ry, 9, PALETTE.ink, 'bold', midX + 8);
+      this.drawRtl(`المستخدم: ${ben.entityName}`, rightColX, ry, 8.6, PALETTE.ink, 'bold', midX + 8);
       this.drawRtl(
         `نوع الحساب: ${ben.accountTypeLabel}`,
         leftColX,
         ry,
-        8.5,
+        8.4,
         PALETTE.ink,
         'normal',
         this.margin + 8,
       );
-      ry += 16;
+      ry += 15;
       if (ben.phone !== '') {
-        this.drawRtl(`الهاتف: ${ben.phone}`, rightColX, ry, 8.5, PALETTE.muted, 'normal', midX + 8);
+        this.drawRtl(`الهاتف: ${ben.phone}`, rightColX, ry, 8.2, PALETTE.muted, 'normal', midX + 8);
       }
-      this.drawRtl(`الحالة: ${ben.statusLabel}`, leftColX, ry, 8.5, PALETTE.muted, 'normal', this.margin + 8);
+      this.drawRtl(`الحالة: ${ben.statusLabel}`, leftColX, ry, 8.2, PALETTE.muted, 'normal', this.margin + 8);
     }
 
-    this.y += cardH + 10;
-  }
-
-  /** Centered soft-bordered Report Title frame. */
-  private drawTitleBanner(report: UnifiedReportDocument): void {
-    const h = 42;
-    this.fill(PALETTE.slateBg);
-    this.stroke(PALETTE.border);
-    this.doc.setLineWidth(0.75);
-    this.doc.roundedRect(this.margin, this.y, this.usableW, h, 7, 7, 'FD');
-
-    const centerX = this.pageW / 2;
-    this.drawRtlCentered(report.title, centerX, this.y + 18, 12.5, PALETTE.navy, 'bold', this.usableW - 24);
-    this.drawRtlCentered(
-      report.subtitle,
-      centerX,
-      this.y + 33,
-      8.2,
-      PALETTE.muted,
-      'normal',
-      this.usableW - 24,
-    );
-
-    this.y += h + 12;
+    this.y += cardH + 14;
   }
 
   private drawSectionHeading(title: string): void {
-    // Purple marker dot on the right, then bold navy title
+    // Sleek vertical purple accent bar on right + bold navy title + delicate hairline divider
     this.fill(PALETTE.purple);
-    this.doc.circle(this.rightEdge - 3, this.y + 5.5, 2.5, 'F');
-    this.drawRtl(title, this.rightEdge - 10, this.y + 8.5, 10, PALETTE.navy, 'bold');
-    this.y += 16;
+    this.doc.roundedRect(this.rightEdge - 3, this.y, 3, 12, 1.2, 1.2, 'F');
+    this.drawRtl(title, this.rightEdge - 9, this.y + 9.5, 10, PALETTE.navy, 'bold');
+    this.stroke(PALETTE.hairline);
+    this.doc.setLineWidth(0.7);
+    this.doc.line(this.margin, this.y + 15.5, this.rightEdge, this.y + 15.5);
+    this.y += 22;
   }
 
-  /** 4 Executive Financial KPI cards side-by-side. */
+  /** 4 Executive / Debt Summary KPI cards side-by-side (separated number & currency, quiet status text). */
   private drawExecutiveKpis(section: UnifiedCurrencySection): void {
-    this.ensureSpace(78);
-    this.drawSectionHeading('الملخص المالي التنفيذي');
+    this.ensureSpace(90);
+    this.drawSectionHeading(section.kpisHeading);
     const gap = 8;
     const count = section.kpis.length;
     const cardW = (this.usableW - gap * (count - 1)) / count;
-    const cardH = 58;
+    const cardH = 64;
 
     section.kpis.forEach((kpi, idx) => {
       // Right-to-left card ordering: index 0 on the far right
       const x = this.rightEdge - cardW - idx * (cardW + gap);
-      this.fill(PALETTE.slateBg);
+      this.fill(PALETTE.white);
       this.stroke(PALETTE.border);
-      this.doc.setLineWidth(0.75);
+      this.doc.setLineWidth(0.7);
       this.doc.roundedRect(x, this.y, cardW, cardH, 7, 7, 'FD');
 
-      const centerX = x + cardW / 2;
-      this.drawRtlCentered(kpi.label, centerX, this.y + 15, 8, PALETTE.muted, 'normal', cardW - 10);
+      const rightInner = x + cardW - 10;
+      const minLeft = x + 6;
+      this.drawRtl(kpi.label, rightInner, this.y + 14, 7.6, PALETTE.muted, 'normal', minLeft);
 
       const valColour: Rgb =
-        kpi.id === 'balance'
-          ? PALETTE.navy
-          : kpi.id === 'expense'
-            ? PALETTE.dangerDark
-            : kpi.sign === 'plus'
-              ? PALETTE.okDark
-              : PALETTE.navy;
+        kpi.sign === 'minus' ? PALETTE.dangerDark : kpi.sign === 'plus' ? PALETTE.okDark : PALETTE.navy;
 
-      this.drawRtlCentered(
-        `${kpi.amountText} ${kpi.currencyName}`,
-        centerX,
-        this.y + 34,
-        10.5,
-        valColour,
-        'bold',
-        cardW - 8,
-      );
+      const amtSize = this.measureRtl(kpi.amountText, 12, 'bold') > cardW - 16 ? 10.2 : 12;
+      this.drawRtl(kpi.amountText, rightInner, this.y + 32, amtSize, valColour, 'bold', minLeft);
+      this.drawRtl(kpi.currencyName, rightInner, this.y + 43, 7.2, PALETTE.muted, 'normal', minLeft);
 
       if (kpi.badge !== undefined) {
-        const badgeW = Math.min(cardW - 16, this.measureRtl(kpi.badge.label, 7.2, 'bold') + 18);
-        const bx = centerX - badgeW / 2;
-        const by = this.y + 41;
-        this.fill(toneSoftRgb(kpi.badge.tone));
-        this.doc.roundedRect(bx, by, badgeW, 12, 6, 6, 'F');
+        const by = this.y + 55;
         this.fill(toneRgb(kpi.badge.tone));
-        this.doc.circle(bx + badgeW - 6, by + 6, 2, 'F');
-        this.drawRtl(
-          kpi.badge.label,
-          bx + badgeW - 11,
-          by + 8.5,
-          7.2,
-          toneTextRgb(kpi.badge.tone),
-          'bold',
-          bx + 3,
-        );
+        this.doc.circle(rightInner - 2.5, by - 2.4, 2, 'F');
+        this.drawRtl(kpi.badge.label, rightInner - 8, by, 7.2, toneTextRgb(kpi.badge.tone), 'bold', minLeft);
       }
     });
 
-    this.y += cardH + 12;
+    this.y += cardH + 10;
+  }
+
+  /** Draw formal Arabic Tafqeet bar right below KPIs when enabled. */
+  private drawTafqeetStrip(tafqeet: string, printFriendly: boolean): void {
+    this.ensureSpace(32);
+    const h = 24;
+    this.fill(printFriendly ? PALETTE.white : PALETTE.warnSoft);
+    this.stroke(printFriendly ? PALETTE.border : [221, 214, 254]);
+    this.doc.setLineWidth(0.65);
+    this.doc.roundedRect(this.margin, this.y, this.usableW, h, 5, 5, 'FD');
+    this.drawRtlCentered(
+      `فقط: ${tafqeet}`,
+      this.pageW / 2,
+      this.y + 15.2,
+      8.2,
+      printFriendly ? PALETTE.ink : PALETTE.warnDark,
+      'bold',
+      this.usableW - 20,
+    );
+    this.y += h + 12;
+  }
+
+  /** Scheduled installments table for party statements. */
+  private drawInstallmentsTable(rows: readonly InstallmentReportRow[], currencyName: string): void {
+    this.ensureSpace(78);
+    this.drawSectionHeading(`جدول الأقساط ومواعيد السداد (${currencyName})`);
+
+    const colWidths = [96, 86, 108, 86, 163];
+    const headers = ['القسط', 'الاستحقاق', `المبلغ (${currencyName})`, 'الحالة', 'ملاحظة'];
+    const boxes = this.columnBoxes(colWidths);
+
+    const drawHead = (): void => {
+      const h = 23;
+      this.fill(PALETTE.headBg);
+      this.doc.rect(this.margin, this.y, this.usableW, h, 'F');
+      this.stroke(PALETTE.headRule);
+      this.doc.setLineWidth(0.9);
+      this.doc.line(this.margin, this.y + h, this.rightEdge, this.y + h);
+      boxes.forEach((box, idx) => {
+        this.drawRtlCentered(headers[idx]!, box.center, this.y + 14.5, 8, PALETTE.navy, 'bold', box.width - 6);
+      });
+      this.y += h;
+    };
+
+    drawHead();
+    const rowH = 21;
+    rows.forEach((row, idx) => {
+      if (this.y + rowH > this.pageH - 72) {
+        this.doc.addPage();
+        this.y = this.margin;
+        drawHead();
+      }
+      if (idx % 2 === 1) {
+        this.fill(PALETTE.rowTint);
+        this.doc.rect(this.margin, this.y, this.usableW, rowH, 'F');
+      }
+      this.stroke(PALETTE.hairline);
+      this.doc.setLineWidth(0.45);
+      this.doc.line(this.margin, this.y + rowH, this.rightEdge, this.y + rowH);
+
+      const base = this.y + 13.5;
+      this.drawRtlCentered(row.label, boxes[0]!.center, base, 8, PALETTE.ink, 'bold', boxes[0]!.width - 6);
+      this.drawRtlCentered(row.dueDateIso, boxes[1]!.center, base, 8, PALETTE.slate700, 'normal');
+      this.drawRtlCentered(row.amountText, boxes[2]!.center, base, 8, PALETTE.navy, 'bold', boxes[2]!.width - 6);
+      this.drawRtlCentered(
+        row.statusLabel,
+        boxes[3]!.center,
+        base,
+        7.8,
+        toneTextRgb(row.tone),
+        'bold',
+        boxes[3]!.width - 6,
+      );
+      this.drawRtl(
+        row.note !== '' ? row.note : '—',
+        boxes[4]!.right - 6,
+        base,
+        7.8,
+        PALETTE.muted,
+        'normal',
+        boxes[4]!.left + 4,
+      );
+      this.y += rowH;
+    });
+    this.y += 12;
+  }
+
+  /** Expense category breakdown table for comprehensive reports (horizontal hairlines only). */
+  private drawExpenseBreakdownTable(rows: readonly ExpenseCategoryRow[], currencyName: string): void {
+    this.ensureSpace(78);
+    this.drawSectionHeading('توزيع المصروفات حسب التصنيف');
+
+    const colWidths = [220, 85, 145, 89];
+    const headers = ['التصنيف', 'العمليات', `الإجمالي (${currencyName})`, 'النسبة'];
+    const boxes = this.columnBoxes(colWidths);
+
+    const drawHead = (): void => {
+      const h = 24;
+      this.fill(PALETTE.headBg);
+      this.doc.rect(this.margin, this.y, this.usableW, h, 'F');
+      this.stroke(PALETTE.headRule);
+      this.doc.setLineWidth(0.9);
+      this.doc.line(this.margin, this.y + h, this.rightEdge, this.y + h);
+      boxes.forEach((box, idx) => {
+        if (idx === 0) {
+          this.drawRtl(headers[idx]!, box.right - 8, this.y + 15, 8.2, PALETTE.navy, 'bold', box.left + 4);
+        } else {
+          this.drawRtlCentered(
+            headers[idx]!,
+            box.center,
+            this.y + 15,
+            8.2,
+            PALETTE.navy,
+            'bold',
+            box.width - 6,
+          );
+        }
+      });
+      this.y += h;
+    };
+
+    drawHead();
+    const rowH = 22;
+    rows.forEach((row, idx) => {
+      if (this.y + rowH > this.pageH - 72) {
+        this.doc.addPage();
+        this.y = this.margin;
+        drawHead();
+      }
+      if (idx % 2 === 1) {
+        this.fill(PALETTE.rowTint);
+        this.doc.rect(this.margin, this.y, this.usableW, rowH, 'F');
+      }
+      this.stroke(PALETTE.hairline);
+      this.doc.setLineWidth(0.45);
+      this.doc.line(this.margin, this.y + rowH, this.rightEdge, this.y + rowH);
+
+      const base = this.y + 14;
+      this.drawRtl(row.category, boxes[0]!.right - 8, base, 8.2, PALETTE.ink, 'bold', boxes[0]!.left + 4);
+      this.drawRtlCentered(String(row.count), boxes[1]!.center, base, 8.2, PALETTE.muted);
+      this.drawRtlCentered(row.amountText, boxes[2]!.center, base, 8.2, PALETTE.dangerDark, 'bold');
+      this.drawRtlCentered(row.percentText, boxes[3]!.center, base, 8.2, PALETTE.slate700, 'bold');
+      this.y += rowH;
+    });
+
+    this.y += 12;
   }
 
   /** Budget & Spending Review table (6 columns + bold totals row). */
@@ -591,28 +754,32 @@ class UnifiedPdfWriter {
     const boxes = this.columnBoxes(colWidths);
 
     const drawHead = (): void => {
-      const h = 23;
+      const h = 24;
       this.fill(PALETTE.headBg);
-      this.stroke(PALETTE.border);
-      this.doc.setLineWidth(0.6);
-      this.doc.rect(this.margin, this.y, this.usableW, h, 'FD');
+      this.doc.rect(this.margin, this.y, this.usableW, h, 'F');
+      this.stroke(PALETTE.headRule);
+      this.doc.setLineWidth(0.9);
+      this.doc.line(this.margin, this.y + h, this.rightEdge, this.y + h);
       boxes.forEach((box, idx) => {
-        if (idx > 0) this.doc.line(box.right, this.y, box.right, this.y + h);
-        this.drawRtlCentered(
-          headers[idx]!,
-          box.center,
-          this.y + 14.5,
-          8.2,
-          PALETTE.navy,
-          'bold',
-          box.width - 6,
-        );
+        if (idx === 0) {
+          this.drawRtl(headers[idx]!, box.right - 8, this.y + 15, 8.2, PALETTE.navy, 'bold', box.left + 4);
+        } else {
+          this.drawRtlCentered(
+            headers[idx]!,
+            box.center,
+            this.y + 15,
+            8.2,
+            PALETTE.navy,
+            'bold',
+            box.width - 6,
+          );
+        }
       });
       this.y += h;
     };
 
     drawHead();
-    const rowH = 21;
+    const rowH = 22;
 
     budget.rows.forEach((row, idx) => {
       if (this.y + rowH > this.pageH - 72) {
@@ -621,19 +788,15 @@ class UnifiedPdfWriter {
         drawHead();
       }
       if (idx % 2 === 1) {
-        this.fill(PALETTE.slateBg);
+        this.fill(PALETTE.rowTint);
         this.doc.rect(this.margin, this.y, this.usableW, rowH, 'F');
       }
-      this.stroke(PALETTE.border);
+      this.stroke(PALETTE.hairline);
       this.doc.setLineWidth(0.45);
-      this.doc.rect(this.margin, this.y, this.usableW, rowH, 'S');
+      this.doc.line(this.margin, this.y + rowH, this.rightEdge, this.y + rowH);
 
-      const base = this.y + 13.5;
-      boxes.forEach((box, colIdx) => {
-        if (colIdx > 0) this.doc.line(box.right, this.y, box.right, this.y + rowH);
-      });
-
-      this.drawRtl(row.category, boxes[0]!.right - 7, base, 8.2, PALETTE.ink, 'normal', boxes[0]!.left + 4);
+      const base = this.y + 14;
+      this.drawRtl(row.category, boxes[0]!.right - 8, base, 8.2, PALETTE.ink, 'bold', boxes[0]!.left + 4);
       this.drawRtlCentered(
         row.budgetedText,
         boxes[1]!.center,
@@ -666,7 +829,7 @@ class UnifiedPdfWriter {
         boxes[4]!.center,
         base,
         8.2,
-        PALETTE.ink,
+        PALETTE.muted,
         'normal',
         boxes[4]!.width - 6,
       );
@@ -692,20 +855,18 @@ class UnifiedPdfWriter {
     });
 
     // Totals row ("المجموع الكلي")
-    if (this.y + 23 > this.pageH - 72) {
+    if (this.y + 24 > this.pageH - 72) {
       this.doc.addPage();
       this.y = this.margin;
     }
-    const totH = 23;
+    const totH = 24;
     this.fill(PALETTE.headBg);
-    this.stroke(PALETTE.border);
-    this.doc.setLineWidth(0.7);
-    this.doc.rect(this.margin, this.y, this.usableW, totH, 'FD');
-    const tBase = this.y + 15;
-    boxes.forEach((box, idx) => {
-      if (idx > 0) this.doc.line(box.right, this.y, box.right, this.y + totH);
-    });
-    this.drawRtl('المجموع الكلي', boxes[0]!.right - 7, tBase, 8.5, PALETTE.navy, 'bold', boxes[0]!.left + 4);
+    this.doc.rect(this.margin, this.y, this.usableW, totH, 'F');
+    this.stroke(PALETTE.headRule);
+    this.doc.setLineWidth(0.9);
+    this.doc.line(this.margin, this.y, this.rightEdge, this.y);
+    const tBase = this.y + 15.5;
+    this.drawRtl('المجموع الكلي', boxes[0]!.right - 8, tBase, 8.5, PALETTE.navy, 'bold', boxes[0]!.left + 4);
     this.drawRtlCentered(budget.totalBudgetedText, boxes[1]!.center, tBase, 8.5, PALETTE.navy, 'bold');
     this.drawRtlCentered(budget.totalSpentText, boxes[2]!.center, tBase, 8.5, PALETTE.navy, 'bold');
     this.drawRtlCentered(budget.totalRemainingText, boxes[3]!.center, tBase, 8.5, PALETTE.navy, 'bold');
@@ -719,80 +880,112 @@ class UnifiedPdfWriter {
       'bold',
     );
 
-    this.y += totH + 12;
+    this.y += totH + 14;
   }
 
-  /** Debt Aging 4-segment horizontal bar + Receivable/Payable summary line (+ optional aging table). */
+  /** Calm Monochromatic Debt Aging Card: Proportional Bar + 4 Tonal Buckets + 2-Column Summary. */
   private drawAgingSection(aging: AgingSectionData, currencyName: string, showPartyTable: boolean): void {
-    this.ensureSpace(74);
-    this.drawSectionHeading('تحليل أعمار الديون والذمم المستحقة');
+    this.ensureSpace(130);
+    this.drawSectionHeading('أعمار الديون والذمم المستحقة');
 
-    const barH = 22;
-    const segW = this.usableW / aging.segments.length;
+    const cardTop = this.y;
+    const cardH = 104;
+    this.fill(PALETTE.white);
+    this.stroke(PALETTE.border);
+    this.doc.setLineWidth(0.7);
+    this.doc.roundedRect(this.margin, cardTop, this.usableW, cardH, 8, 8, 'FD');
+
+    // 1. Proportional horizontal bar (8pt)
+    const padX = 12;
+    const innerW = this.usableW - padX * 2;
+    const barX = this.margin + padX;
+    const barY = cardTop + 11;
+    const barH = 7.5;
+    this.fill(PALETTE.headBg);
+    this.doc.roundedRect(barX, barY, innerW, barH, 3.5, 3.5, 'F');
+
+    const totalAging = aging.segments.reduce((acc, s) => acc + Math.max(0, Number(s.totalMinor)), 0);
+    if (totalAging > 0) {
+      let curRight = barX + innerW;
+      for (const seg of aging.segments) {
+        const val = Math.max(0, Number(seg.totalMinor));
+        if (val <= 0) continue;
+        const w = Math.min(Math.max(4, (innerW * val) / totalAging), curRight - barX);
+        if (w <= 0) continue;
+        this.fill(AGING_STEP_RGB[seg.id]);
+        this.doc.rect(curRight - w, barY, w, barH, 'F');
+        curRight -= w;
+      }
+    }
+
+    // 2. 4 Clean Tonal Buckets
+    const cellGap = 7;
+    const cellW = (innerW - cellGap * 3) / 4;
+    const cellY = barY + barH + 9;
+    const cellH = 42;
 
     aging.segments.forEach((seg, idx) => {
-      // Right-to-left: d0 on far right, d90 on far left
-      const x = this.rightEdge - segW - idx * segW;
-      this.fill(toneSoftRgb(seg.tone));
-      this.stroke(PALETTE.border);
+      const cx = this.rightEdge - padX - cellW - idx * (cellW + cellGap);
+      this.fill(AGING_CELL_BG[seg.id]);
+      this.stroke(PALETTE.hairline);
       this.doc.setLineWidth(0.55);
-      this.doc.rect(x, this.y, segW, barH, 'FD');
-      const label = `${seg.label} (${seg.tag}): ${seg.totalText}`;
-      this.drawRtlCentered(label, x + segW / 2, this.y + 14, 7.4, PALETTE.ink, 'bold', segW - 8);
+      this.doc.roundedRect(cx, cellY, cellW, cellH, 6, 6, 'FD');
+
+      const rx = cx + cellW - 8;
+      // Swatch + range label
+      this.fill(AGING_STEP_RGB[seg.id]);
+      this.doc.roundedRect(rx - 6, cellY + 7.5, 6, 6, 1.2, 1.2, 'F');
+      this.drawRtl(seg.label, rx - 10, cellY + 13, 7.4, PALETTE.slate700, 'bold', cx + 4);
+      // Prominent tabular amount
+      this.drawRtl(seg.totalText, rx, cellY + 26.5, 9.5, PALETTE.navy, 'bold', cx + 4);
+      // Quiet tag
+      this.drawRtl(seg.tag, rx, cellY + 36.5, 6.8, PALETTE.muted, 'normal', cx + 4);
     });
 
-    this.y += barH + 5;
-
-    // Summary bar below
-    const sumH = 24;
-    this.fill(PALETTE.slateBg);
-    this.stroke(PALETTE.border);
+    // 3. Clean 2-column hairline summary below
+    const sumY = cellY + cellH + 8;
+    this.stroke(PALETTE.hairline);
     this.doc.setLineWidth(0.6);
-    this.doc.roundedRect(this.margin, this.y, this.usableW, sumH, 5, 5, 'FD');
+    this.doc.line(barX, sumY, barX + innerW, sumY);
 
     const midX = this.margin + this.usableW / 2;
-    this.doc.line(midX, this.y + 5, midX, this.y + sumH - 5);
+    const recText = `ديون لك (مستحقات): ${aging.receivableTotalText} ${currencyName} (${String(aging.receivableCount)} ${aging.receivableUnitLabel})`;
+    const payText = `ديون عليك (التزامات): ${aging.payableTotalText} ${currencyName} (${String(aging.payableCount)} ${aging.payableUnitLabel})`;
+    this.drawRtl(recText, this.rightEdge - padX, sumY + 15, 7.9, PALETTE.okDark, 'bold', midX + 6);
+    this.drawRtl(payText, midX - 8, sumY + 15, 7.9, PALETTE.dangerDark, 'bold', barX);
 
-    const recText = `إجمالي ديون لك (مستحقات): ${aging.receivableTotalText} ${currencyName} (${String(aging.receivableCount)} ${aging.receivableUnitLabel})`;
-    const payText = `إجمالي ديون عليك (التزامات): ${aging.payableTotalText} ${currencyName} (${String(aging.payableCount)} ${aging.payableUnitLabel})`;
-    this.drawRtlCentered(
-      recText,
-      midX + this.usableW / 4,
-      this.y + 15,
-      7.8,
-      PALETTE.ink,
-      'bold',
-      this.usableW / 2 - 12,
-    );
-    this.drawRtlCentered(
-      payText,
-      this.margin + this.usableW / 4,
-      this.y + 15,
-      7.8,
-      PALETTE.ink,
-      'bold',
-      this.usableW / 2 - 12,
-    );
-
-    this.y += sumH + 12;
+    this.y = cardTop + cardH + 14;
 
     if (showPartyTable && aging.partyRows.length > 0) {
       const colWidths = [110, 154, 105, 65, 105];
       const headers = ['الفئة الزمنية', 'الاسم', 'الهاتف', 'الديون', `المتبقي (${currencyName})`];
       const boxes = this.columnBoxes(colWidths);
       const drawHead = (): void => {
-        const h = 22;
+        const h = 23;
         this.fill(PALETTE.headBg);
-        this.stroke(PALETTE.border);
-        this.doc.rect(this.margin, this.y, this.usableW, h, 'FD');
+        this.doc.rect(this.margin, this.y, this.usableW, h, 'F');
+        this.stroke(PALETTE.headRule);
+        this.doc.setLineWidth(0.9);
+        this.doc.line(this.margin, this.y + h, this.rightEdge, this.y + h);
         boxes.forEach((box, i) => {
-          if (i > 0) this.doc.line(box.right, this.y, box.right, this.y + h);
-          this.drawRtlCentered(headers[i]!, box.center, this.y + 14, 8, PALETTE.navy, 'bold', box.width - 6);
+          if (i === 0) {
+            this.drawRtl(headers[i]!, box.right - 8, this.y + 14.5, 8, PALETTE.navy, 'bold', box.left + 4);
+          } else {
+            this.drawRtlCentered(
+              headers[i]!,
+              box.center,
+              this.y + 14.5,
+              8,
+              PALETTE.navy,
+              'bold',
+              box.width - 6,
+            );
+          }
         });
         this.y += h;
       };
       drawHead();
-      const rowH = 20;
+      const rowH = 22;
       aging.partyRows.forEach((p, idx) => {
         if (this.y + rowH > this.pageH - 72) {
           this.doc.addPage();
@@ -800,26 +993,26 @@ class UnifiedPdfWriter {
           drawHead();
         }
         if (idx % 2 === 1) {
-          this.fill(PALETTE.slateBg);
+          this.fill(PALETTE.rowTint);
           this.doc.rect(this.margin, this.y, this.usableW, rowH, 'F');
         }
-        this.stroke(PALETTE.border);
+        this.stroke(PALETTE.hairline);
         this.doc.setLineWidth(0.45);
-        this.doc.rect(this.margin, this.y, this.usableW, rowH, 'S');
-        boxes.forEach((box, i) => {
-          if (i > 0) this.doc.line(box.right, this.y, box.right, this.y + rowH);
-        });
-        const base = this.y + 13;
-        this.drawRtlCentered(
+        this.doc.line(this.margin, this.y + rowH, this.rightEdge, this.y + rowH);
+
+        const base = this.y + 14;
+        this.fill(agingToneRgb(p.tone));
+        this.doc.circle(boxes[0]!.right - 10, base - 2.5, 2.5, 'F');
+        this.drawRtl(
           p.bucketLabel,
-          boxes[0]!.center,
+          boxes[0]!.right - 16,
           base,
           7.8,
-          toneTextRgb(p.tone),
+          PALETTE.slate700,
           'bold',
-          boxes[0]!.width - 6,
+          boxes[0]!.left + 4,
         );
-        this.drawRtl(p.partyName, boxes[1]!.right - 7, base, 8.2, PALETTE.ink, 'normal', boxes[1]!.left + 4);
+        this.drawRtl(p.partyName, boxes[1]!.right - 8, base, 8.2, PALETTE.ink, 'bold', boxes[1]!.left + 4);
         this.drawRtlCentered(
           p.phone,
           boxes[2]!.center,
@@ -833,12 +1026,123 @@ class UnifiedPdfWriter {
         this.drawRtlCentered(p.remainingText, boxes[4]!.center, base, 8.2, PALETTE.navy, 'bold');
         this.y += rowH;
       });
-      this.y += 10;
+      this.y += 12;
     }
   }
 
-  /** Detailed Statement / Movements table (6 columns matching reference design). */
-  private drawMovementsTable(heading: string, rows: readonly MovementTableRow[], currencyName: string): void {
+  /** Per-Party Balance Summary table for general debt statements (horizontal hairlines only). */
+  private drawPartySummariesTable(
+    heading: string,
+    rows: readonly PartySummaryRow[],
+    currencyName: string,
+    mode: UnifiedReportDocument['mode'],
+  ): void {
+    this.ensureSpace(78);
+    this.drawSectionHeading(heading);
+
+    if (rows.length === 0) {
+      this.fill(PALETTE.slateBg);
+      this.stroke(PALETTE.border);
+      this.doc.roundedRect(this.margin, this.y, this.usableW, 28, 6, 6, 'FD');
+      this.drawRtlCentered(
+        'لا توجد ديون مسجلة لهذه العملة حالياً.',
+        this.pageW / 2,
+        this.y + 17,
+        8.5,
+        PALETTE.muted,
+      );
+      this.y += 36;
+      return;
+    }
+
+    const colWidths = [165, 95, 95, 110, 74];
+    const headers = [
+      mode === 'business' ? 'العميل / المورد' : 'الشخص',
+      'إجمالي الديون',
+      'المدفوعات',
+      `الرصيد الصافي (${currencyName})`,
+      'الحالة',
+    ];
+    const boxes = this.columnBoxes(colWidths);
+
+    const drawHead = (): void => {
+      const h = 24;
+      this.fill(PALETTE.headBg);
+      this.doc.rect(this.margin, this.y, this.usableW, h, 'F');
+      this.stroke(PALETTE.headRule);
+      this.doc.setLineWidth(0.9);
+      this.doc.line(this.margin, this.y + h, this.rightEdge, this.y + h);
+      boxes.forEach((box, idx) => {
+        if (idx === 0) {
+          this.drawRtl(headers[idx]!, box.right - 8, this.y + 15, 8, PALETTE.navy, 'bold', box.left + 4);
+        } else {
+          this.drawRtlCentered(
+            headers[idx]!,
+            box.center,
+            this.y + 15,
+            8,
+            PALETTE.navy,
+            'bold',
+            box.width - 6,
+          );
+        }
+      });
+      this.y += h;
+    };
+
+    drawHead();
+    const rowH = 22;
+    rows.forEach((p, idx) => {
+      if (this.y + rowH > this.pageH - 96) {
+        this.doc.addPage();
+        this.y = this.margin;
+        drawHead();
+      }
+      if (idx % 2 === 1) {
+        this.fill(PALETTE.rowTint);
+        this.doc.rect(this.margin, this.y, this.usableW, rowH, 'F');
+      }
+      this.stroke(PALETTE.hairline);
+      this.doc.setLineWidth(0.45);
+      this.doc.line(this.margin, this.y + rowH, this.rightEdge, this.y + rowH);
+
+      const base = this.y + 14;
+      const netColor: Rgb =
+        p.tone === 'ok' ? PALETTE.okDark : p.tone === 'danger' ? PALETTE.dangerDark : PALETTE.ink;
+
+      this.drawRtl(p.partyName, boxes[0]!.right - 8, base, 8.2, PALETTE.ink, 'bold', boxes[0]!.left + 4);
+      this.drawRtlCentered(p.totalDebtsText, boxes[1]!.center, base, 8.2, PALETTE.ink);
+      this.drawRtlCentered(p.totalPaidText, boxes[2]!.center, base, 8.2, PALETTE.muted);
+      this.drawRtlCentered(p.netBalanceText, boxes[3]!.center, base, 8.4, netColor, 'bold');
+
+      const statusBox = boxes[4]!;
+      const labelW = this.measureRtl(p.directionLabel, 8, 'bold');
+      const totalW = labelW + 9;
+      const rightStart = statusBox.center + totalW / 2;
+      this.fill(toneRgb(p.tone));
+      this.doc.circle(rightStart - 2.5, base - 2.5, 2.2, 'F');
+      this.drawRtl(
+        p.directionLabel,
+        rightStart - 8,
+        base,
+        8,
+        toneTextRgb(p.tone),
+        'bold',
+        statusBox.left + 3,
+      );
+
+      this.y += rowH;
+    });
+    this.y += 12;
+  }
+
+  /** Detailed Statement / Movements table (horizontal hairlines only). */
+  private drawMovementsTable(
+    heading: string,
+    rows: readonly MovementTableRow[],
+    currencyName: string,
+    balanceColumnHeader: string,
+  ): void {
     this.ensureSpace(78);
     this.drawSectionHeading(heading);
 
@@ -864,33 +1168,37 @@ class UnifiedPdfWriter {
       'البيان / الوصف',
       'الحساب / الفئة',
       `المبلغ (${currencyName})`,
-      'الرصيد التراكمي',
+      balanceColumnHeader,
     ];
     const boxes = this.columnBoxes(colWidths);
 
     const drawHead = (): void => {
-      const h = 23;
+      const h = 24;
       this.fill(PALETTE.headBg);
-      this.stroke(PALETTE.border);
-      this.doc.setLineWidth(0.6);
-      this.doc.rect(this.margin, this.y, this.usableW, h, 'FD');
+      this.doc.rect(this.margin, this.y, this.usableW, h, 'F');
+      this.stroke(PALETTE.headRule);
+      this.doc.setLineWidth(0.9);
+      this.doc.line(this.margin, this.y + h, this.rightEdge, this.y + h);
       boxes.forEach((box, idx) => {
-        if (idx > 0) this.doc.line(box.right, this.y, box.right, this.y + h);
-        this.drawRtlCentered(
-          headers[idx]!,
-          box.center,
-          this.y + 14.5,
-          8,
-          PALETTE.navy,
-          'bold',
-          box.width - 6,
-        );
+        if (idx === 2) {
+          this.drawRtl(headers[idx]!, box.right - 6, this.y + 15, 8, PALETTE.navy, 'bold', box.left + 4);
+        } else {
+          this.drawRtlCentered(
+            headers[idx]!,
+            box.center,
+            this.y + 15,
+            8,
+            PALETTE.navy,
+            'bold',
+            box.width - 6,
+          );
+        }
       });
       this.y += h;
     };
 
     drawHead();
-    const rowH = 21;
+    const rowH = 22;
 
     rows.forEach((row, idx) => {
       if (this.y + rowH > this.pageH - 96) {
@@ -899,17 +1207,14 @@ class UnifiedPdfWriter {
         drawHead();
       }
       if (idx % 2 === 1) {
-        this.fill(PALETTE.slateBg);
+        this.fill(PALETTE.rowTint);
         this.doc.rect(this.margin, this.y, this.usableW, rowH, 'F');
       }
-      this.stroke(PALETTE.border);
+      this.stroke(PALETTE.hairline);
       this.doc.setLineWidth(0.45);
-      this.doc.rect(this.margin, this.y, this.usableW, rowH, 'S');
-      boxes.forEach((box, i) => {
-        if (i > 0) this.doc.line(box.right, this.y, box.right, this.y + rowH);
-      });
+      this.doc.line(this.margin, this.y + rowH, this.rightEdge, this.y + rowH);
 
-      const base = this.y + 13.5;
+      const base = this.y + 14;
       const textColour = row.cancelled ? PALETTE.faded : PALETTE.ink;
       const amountColour = row.cancelled
         ? PALETTE.faded
@@ -953,10 +1258,10 @@ class UnifiedPdfWriter {
       this.y += rowH;
     });
 
-    this.y += 10;
+    this.y += 12;
   }
 
-  /** Business Daily Closing table. */
+  /** Business Daily Closing table (horizontal hairlines only). */
   private drawClosingTable(rows: readonly ClosingTableRow[], currencyName: string): void {
     this.ensureSpace(78);
     this.drawSectionHeading(`سجل الجرد والإغلاق اليومي (${currencyName})`);
@@ -980,26 +1285,19 @@ class UnifiedPdfWriter {
     const headers = ['التاريخ', 'المتوقع', 'المعدود', 'الفرق', 'الحالة', 'ملاحظة'];
     const boxes = this.columnBoxes(colWidths);
     const drawHead = (): void => {
-      const h = 23;
+      const h = 24;
       this.fill(PALETTE.headBg);
-      this.stroke(PALETTE.border);
-      this.doc.rect(this.margin, this.y, this.usableW, h, 'FD');
+      this.doc.rect(this.margin, this.y, this.usableW, h, 'F');
+      this.stroke(PALETTE.headRule);
+      this.doc.setLineWidth(0.9);
+      this.doc.line(this.margin, this.y + h, this.rightEdge, this.y + h);
       boxes.forEach((box, idx) => {
-        if (idx > 0) this.doc.line(box.right, this.y, box.right, this.y + h);
-        this.drawRtlCentered(
-          headers[idx]!,
-          box.center,
-          this.y + 14.5,
-          8,
-          PALETTE.navy,
-          'bold',
-          box.width - 6,
-        );
+        this.drawRtlCentered(headers[idx]!, box.center, this.y + 15, 8, PALETTE.navy, 'bold', box.width - 6);
       });
       this.y += h;
     };
     drawHead();
-    const rowH = 21;
+    const rowH = 22;
     rows.forEach((row, idx) => {
       if (this.y + rowH > this.pageH - 96) {
         this.doc.addPage();
@@ -1007,16 +1305,14 @@ class UnifiedPdfWriter {
         drawHead();
       }
       if (idx % 2 === 1) {
-        this.fill(PALETTE.slateBg);
+        this.fill(PALETTE.rowTint);
         this.doc.rect(this.margin, this.y, this.usableW, rowH, 'F');
       }
-      this.stroke(PALETTE.border);
+      this.stroke(PALETTE.hairline);
       this.doc.setLineWidth(0.45);
-      this.doc.rect(this.margin, this.y, this.usableW, rowH, 'S');
-      boxes.forEach((box, i) => {
-        if (i > 0) this.doc.line(box.right, this.y, box.right, this.y + rowH);
-      });
-      const base = this.y + 13.5;
+      this.doc.line(this.margin, this.y + rowH, this.rightEdge, this.y + rowH);
+
+      const base = this.y + 14;
       this.drawRtlCentered(row.dateIso, boxes[0]!.center, base, 8, PALETTE.ink);
       this.drawRtlCentered(row.expectedText, boxes[1]!.center, base, 8, PALETTE.ink);
       this.drawRtlCentered(row.countedText, boxes[2]!.center, base, 8, PALETTE.ink);
@@ -1032,16 +1328,67 @@ class UnifiedPdfWriter {
       this.drawRtl(row.note, boxes[5]!.right - 6, base, 8, PALETTE.muted, 'normal', boxes[5]!.left + 4);
       this.y += rowH;
     });
-    this.y += 10;
+    this.y += 12;
+  }
+
+  /** Optional footer note (transfer details / payment terms) and customer balance confirmation strip. */
+  private drawNotesAndConfirmation(report: UnifiedReportDocument): void {
+    const note = (report.options.footerNote ?? '').trim();
+    const confirm = report.options.showBalanceConfirmation === true;
+    if (note === '' && !confirm) return;
+
+    if (note !== '') {
+      this.ensureSpace(36);
+      const h = 28;
+      this.fill(PALETTE.slateBg);
+      this.stroke(PALETTE.border);
+      this.doc.setLineWidth(0.6);
+      this.doc.roundedRect(this.margin, this.y, this.usableW, h, 6, 6, 'FD');
+      this.drawRtl(
+        `ملاحظات وبيانات السداد: ${note}`,
+        this.rightEdge - 10,
+        this.y + 17,
+        8,
+        PALETTE.slate700,
+        'normal',
+        this.margin + 10,
+      );
+      this.y += h + 8;
+    }
+
+    if (confirm) {
+      this.ensureSpace(54);
+      const h = 44;
+      this.fill(PALETTE.white);
+      this.stroke(PALETTE.border);
+      this.doc.setLineWidth(0.7);
+      this.doc.roundedRect(this.margin, this.y, this.usableW, h, 6, 6, 'FD');
+      this.drawRtl(
+        'إقرار مطابقة الرصيد: أقرّ بصحة الرصيد والحركات الموضحة أعلاه حتى تاريخ الإصدار.',
+        this.rightEdge - 10,
+        this.y + 16,
+        8,
+        PALETTE.navy,
+        'bold',
+        this.margin + 10,
+      );
+      this.drawRtl('توقيع العميل / المستلم:', this.rightEdge - 10, this.y + 34, 8, PALETTE.muted, 'normal');
+      this.stroke(PALETTE.headRule);
+      this.doc.setLineWidth(0.6);
+      this.doc.line(this.rightEdge - 250, this.y + 35, this.rightEdge - 102, this.y + 35);
+      this.drawRtl('التاريخ:', this.margin + 150, this.y + 34, 8, PALETTE.muted, 'normal');
+      this.doc.line(this.margin + 18, this.y + 35, this.margin + 115, this.y + 35);
+      this.y += h + 10;
+    }
   }
 
   /** Draw QR verification block + Signature + Business-only Stamp box above the bottom footer strip. */
   private drawAuthenticationBlock(report: UnifiedReportDocument): void {
-    const { showQr, showSignature, showStamp } = report.options;
+    const { showQr, showSignature, showStamp, stampDataUrl, signatureDataUrl } = report.options;
     const includeStamp = report.mode === 'business' && showStamp;
     if (!showQr && !showSignature && !includeStamp) return;
 
-    const blockH = 66;
+    const blockH = 68;
     const bottomReserve = 30;
     if (this.y + blockH > this.pageH - bottomReserve) {
       this.doc.addPage();
@@ -1072,29 +1419,52 @@ class UnifiedPdfWriter {
       this.drawRtlCentered(
         'توقيع المالك / المسؤول:',
         leftCursor + sigW / 2,
-        targetY + 20,
+        targetY + 18,
         8.2,
         PALETTE.navy,
         'bold',
       );
-      this.drawRtlCentered(
-        report.beneficiary.ownerName,
-        leftCursor + sigW / 2,
-        targetY + 34,
-        8.2,
-        PALETTE.muted,
-        'normal',
-        sigW,
-      );
+      if (signatureDataUrl !== null && signatureDataUrl !== undefined) {
+        try {
+          this.doc.addImage(
+            signatureDataUrl,
+            detectImageFormat(signatureDataUrl),
+            leftCursor + 22,
+            targetY + 22,
+            sigW - 44,
+            28,
+          );
+        } catch {
+          this.drawRtlCentered(
+            report.beneficiary.ownerName,
+            leftCursor + sigW / 2,
+            targetY + 34,
+            8.2,
+            PALETTE.muted,
+            'normal',
+            sigW,
+          );
+        }
+      } else {
+        this.drawRtlCentered(
+          report.beneficiary.ownerName,
+          leftCursor + sigW / 2,
+          targetY + 34,
+          8.2,
+          PALETTE.muted,
+          'normal',
+          sigW,
+        );
+      }
       this.stroke(PALETTE.border);
       this.doc.setLineWidth(0.7);
-      this.doc.line(leftCursor + 12, targetY + 52, leftCursor + sigW - 12, targetY + 52);
+      this.doc.line(leftCursor + 12, targetY + 54, leftCursor + sigW - 12, targetY + 54);
       leftCursor += sigW + 14;
     }
 
     if (includeStamp) {
       const stampW = 92;
-      const stampH = 44;
+      const stampH = 48;
       const stampY = targetY + (blockH - stampH) / 2;
       this.fill(PALETTE.white);
       this.stroke([148, 163, 184]);
@@ -1106,7 +1476,22 @@ class UnifiedPdfWriter {
       if (typeof this.doc.setLineDashPattern === 'function') {
         this.doc.setLineDashPattern([], 0);
       }
-      this.drawRtlCentered('ختم المنشأة', leftCursor + stampW / 2, stampY + 25, 8.5, PALETTE.muted, 'bold');
+      if (stampDataUrl !== null && stampDataUrl !== undefined) {
+        try {
+          this.doc.addImage(
+            stampDataUrl,
+            detectImageFormat(stampDataUrl),
+            leftCursor + 22,
+            stampY + 2,
+            48,
+            44,
+          );
+        } catch {
+          this.drawRtlCentered('ختم المنشأة', leftCursor + stampW / 2, stampY + 27, 8.5, PALETTE.muted, 'bold');
+        }
+      } else {
+        this.drawRtlCentered('ختم المنشأة', leftCursor + stampW / 2, stampY + 27, 8.5, PALETTE.muted, 'bold');
+      }
     }
 
     this.y = targetY + blockH;
@@ -1158,23 +1543,52 @@ class UnifiedPdfWriter {
     }
   }
 
-  /** Render the complete document across all currencies and stamp the footer on every page. */
+  /** Render the complete document across all currencies and stamp the footer (and optional watermark) on every page. */
   render(report: UnifiedReportDocument): Uint8Array {
+    const pageWatermark = new Map<number, string>();
+
     report.sections.forEach((section, sectionIdx) => {
       if (sectionIdx > 0) {
         this.doc.addPage();
       }
+      const startPage = this.doc.getNumberOfPages();
+
       this.drawHeaderBanner(report, section.currencyHeaderLabel);
-      this.drawBeneficiaryCard(report);
       this.drawTitleBanner(report);
+      this.drawBeneficiaryCard(report);
       this.drawExecutiveKpis(section);
+
+      if (
+        report.options.showTafqeet !== false &&
+        section.headlineTafqeet !== undefined &&
+        section.headlineTafqeet !== ''
+      ) {
+        this.drawTafqeetStrip(section.headlineTafqeet, report.options.printFriendly === true);
+      }
+
+      if (section.expenseBreakdown !== null && section.expenseBreakdown.length > 0) {
+        this.drawExpenseBreakdownTable(section.expenseBreakdown, section.currencyName);
+      }
 
       if (section.budgetSection !== null) {
         this.drawBudgetTable(section.budgetSection);
       }
 
+      if (section.partySummaries !== null) {
+        this.drawPartySummariesTable(
+          section.partySummariesHeading ?? 'ملخص الأرصدة حسب الشخص',
+          section.partySummaries,
+          section.currencyName,
+          report.mode,
+        );
+      }
+
       if (section.agingSection !== null) {
         this.drawAgingSection(section.agingSection, section.currencyName, report.kind === 'aging');
+      }
+
+      if (section.installments !== undefined && section.installments.length > 0) {
+        this.drawInstallmentsTable(section.installments, section.currencyName);
       }
 
       if (section.closingRows !== null) {
@@ -1184,19 +1598,38 @@ class UnifiedPdfWriter {
         report.kind === 'cashbook' ||
         report.kind === 'comprehensive'
       ) {
-        this.drawMovementsTable(section.movementsHeading, section.movements, section.currencyName);
+        this.drawMovementsTable(
+          section.movementsHeading,
+          section.movements,
+          section.currencyName,
+          section.balanceColumnHeader,
+        );
       }
 
-      // On the last section, draw QR + Signature + Stamp block
+      // On the last section, draw optional Notes + Balance Confirmation + QR/Signature/Stamp block
       if (sectionIdx === report.sections.length - 1) {
+        this.drawNotesAndConfirmation(report);
         this.drawAuthenticationBlock(report);
+      }
+
+      const endPage = this.doc.getNumberOfPages();
+      if (report.options.showWatermark === true && section.watermarkText !== undefined) {
+        for (let p = startPage; p <= endPage; p += 1) {
+          pageWatermark.set(p, section.watermarkText);
+        }
       }
     });
 
-    // Stamp the bottom footer line on EVERY page: "تم التصدير تلقائياً عبر تطبيق قيّد (Qayyed) - بدون إنترنت - مشفّر وآمن • صفحة X من Y"
+    // Stamp the bottom footer line (and optional subtle watermark) on EVERY page
     const totalPages = this.doc.getNumberOfPages();
     for (let page = 1; page <= totalPages; page += 1) {
       this.doc.setPage(page);
+
+      const wm = pageWatermark.get(page);
+      if (wm !== undefined && wm !== '') {
+        this.drawRtlCentered(wm, this.pageW / 2, this.pageH * 0.56, 36, [238, 241, 248], 'bold', this.usableW);
+      }
+
       const lineY = this.pageH - 26;
       this.stroke(PALETTE.border);
       this.doc.setLineWidth(0.6);

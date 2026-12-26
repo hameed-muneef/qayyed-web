@@ -278,10 +278,10 @@ export function ExecutivePreviewModal({ doc, busy, onClose, onDownloadPdf, onSha
             </div>
 
             <div className="qy-a4__body">
-              {/* B. 4 Executive KPI Cards — uncolored deep-navy figures + small colored-dot delta badges */}
-              <section>
+              {/* B. 4 Executive KPI Cards — uncolored deep-navy figures + subtle delta indicator */}
+              <section className="qy-a4__block">
                 <h4 className="qy-a4__sec-head">
-                  <span className="qy-a4__sec-dot" aria-hidden="true" />
+                  <span className="qy-a4__sec-bar" aria-hidden="true" />
                   <span>الملخص التنفيذي والمقارنة</span>
                 </h4>
                 <div className="qy-a4__kpis">
@@ -289,8 +289,9 @@ export function ExecutivePreviewModal({ doc, busy, onClose, onDownloadPdf, onSha
                     <div key={kpi.id} className="qy-a4__kpi">
                       <span className="qy-a4__kpi-label">{kpi.label}</span>
                       <strong className="qy-a4__kpi-val">
-                        <bdi className="qy-uexp__num">{kpi.amountText}</bdi> {kpi.currencyName}
+                        <bdi className="qy-uexp__num">{kpi.amountText}</bdi>
                       </strong>
+                      <span className="qy-a4__kpi-unit">{kpi.currencyName}</span>
                       <span className={`qy-a4__status-chip qy-a4__status-chip--${kpi.badge.tone}`}>
                         <span className={`qy-a4__dot qy-a4__dot--${kpi.badge.tone}`} aria-hidden="true" />
                         <span>
@@ -304,9 +305,9 @@ export function ExecutivePreviewModal({ doc, busy, onClose, onDownloadPdf, onSha
               </section>
 
               {/* C. Monthly Trend Analysis (Bar Chart + Summary Table, or Low-History Card) */}
-              <section>
+              <section className="qy-a4__block">
                 <h4 className="qy-a4__sec-head">
-                  <span className="qy-a4__sec-dot" aria-hidden="true" />
+                  <span className="qy-a4__sec-bar" aria-hidden="true" />
                   <span>مقارنة الأشهر الماضية والترند</span>
                 </h4>
 

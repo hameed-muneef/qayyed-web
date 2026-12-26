@@ -15,46 +15,44 @@ import type {
   LiquidityChannelSlice,
 } from './closureIntelligenceData';
 import type { DebtsIntelligenceDocument, DebtsMonthlyFlowRow } from './debtsIntelligenceData';
-import type { IndicatorTone } from './unifiedReportData';
 
-function toneColorHex(tone: IndicatorTone): string {
-  switch (tone) {
-    case 'ok':
-      return '#10B981';
-    case 'warn':
-      return '#F59E0B';
-    case 'orange':
-      return '#F97316';
-    case 'danger':
-      return '#EF4444';
+function agingBandColorHex(id: 'd0' | 'd30' | 'd60' | 'd90'): string {
+  switch (id) {
+    case 'd0':
+      return '#C4B5FD';
+    case 'd30':
+      return '#8B5CF6';
+    case 'd60':
+      return '#6D28D9';
+    case 'd90':
+      return '#1E3A5F';
   }
 }
 
-function useQrSvg(enabled: boolean, payload: string): string {
-  const [svg, setSvg] = useState('');
+function useQrDataUrl(enabled: boolean, payload: string): string {
+  const [dataUrl, setDataUrl] = useState('');
   useEffect(() => {
     let alive = true;
     if (!enabled) {
-      setSvg('');
+      setDataUrl('');
       return;
     }
-    void QRCode.toString(payload, {
-      type: 'svg',
-      width: 66,
+    void QRCode.toDataURL(payload, {
+      width: 132,
       margin: 1,
       color: { dark: '#0F172A', light: '#FFFFFF' },
     })
       .then((res) => {
-        if (alive) setSvg(res);
+        if (alive) setDataUrl(res);
       })
       .catch(() => {
-        if (alive) setSvg('');
+        if (alive) setDataUrl('');
       });
     return () => {
       alive = false;
     };
   }, [enabled, payload]);
-  return svg;
+  return dataUrl;
 }
 
 function DebtsMonthlySvgChart({ rows }: { readonly rows: readonly DebtsMonthlyFlowRow[] }) {
@@ -243,7 +241,7 @@ export function DebtsIntelligencePreviewModal({
   readonly onDownloadPdf: () => void;
   readonly onShareWhatsapp: () => void;
 }) {
-  const qrSvg = useQrSvg(doc.showQr, doc.qrPayload);
+  const qrDataUrl = useQrDataUrl(doc.showQr, doc.qrPayload);
 
   return (
     <div
@@ -295,7 +293,7 @@ export function DebtsIntelligencePreviewModal({
             <header className="qy-a4__banner">
               <div className="qy-a4__brand">
                 <div className="qy-a4__logo">
-                  <img src="/assets/qayyed-logo.png" alt="قيّد" />
+                  <img src="/icons/icon-192.png" alt="قيّد" />
                 </div>
                 <div>
                   <h1 className="qy-a4__brand-name">قيّد • Qayyed</h1>
@@ -388,7 +386,7 @@ export function DebtsIntelligencePreviewModal({
                         <div
                           key={b.id}
                           className="qy-intel__segbar-part"
-                          style={{ width: `${String(b.percent)}%`, background: toneColorHex(b.tone) }}
+                          style={{ width: `${String(b.percent)}%`, background: agingBandColorHex(b.id) }}
                         />
                       ) : null,
                     )}
@@ -407,13 +405,17 @@ export function DebtsIntelligencePreviewModal({
                         {section.agingBands.map((band) => (
                           <tr key={band.id}>
                             <td>
-                              <span className="qy-a4__status">
-                                <span className={`qy-a4__dot qy-a4__dot--${band.tone}`} aria-hidden="true" />
+                              <span className="qy-a4__status-cell">
+                                <span
+                                  className="qy-a4__aging-swatch"
+                                  style={{ background: agingBandColorHex(band.id) }}
+                                  aria-hidden="true"
+                                />
                                 <span>{band.fullLabel}</span>
                               </span>
                             </td>
                             <td>{band.count}</td>
-                            <td>
+                            <td className="qy-a4__td-strong">
                               <bdi dir="ltr">{band.amountText}</bdi> {section.currencyName}
                             </td>
                             <td>
@@ -497,9 +499,9 @@ export function DebtsIntelligencePreviewModal({
 
               {/* Footer */}
               <footer className="qy-a4__footer">
-                {doc.showQr && qrSvg !== '' ? (
+                {doc.showQr && qrDataUrl !== '' ? (
                   <div className="qy-a4__qr-box">
-                    <div className="qy-a4__qr-svg" dangerouslySetInnerHTML={{ __html: qrSvg }} />
+                    <img src={qrDataUrl} alt="رمز التحقق QR" className="qy-a4__qr-img" />
                     <div className="qy-a4__qr-caption">
                       <strong>التحقق من صحة التقرير</strong>
                       <span>عبر تطبيق قيّد</span>
@@ -536,7 +538,7 @@ export function ClosureIntelligencePreviewModal({
   readonly onDownloadPdf: () => void;
   readonly onShareWhatsapp: () => void;
 }) {
-  const qrSvg = useQrSvg(doc.showQr, doc.qrPayload);
+  const qrDataUrl = useQrDataUrl(doc.showQr, doc.qrPayload);
 
   return (
     <div
@@ -588,7 +590,7 @@ export function ClosureIntelligencePreviewModal({
             <header className="qy-a4__banner">
               <div className="qy-a4__brand">
                 <div className="qy-a4__logo">
-                  <img src="/assets/qayyed-logo.png" alt="قيّد" />
+                  <img src="/icons/icon-192.png" alt="قيّد" />
                 </div>
                 <div>
                   <h1 className="qy-a4__brand-name">قيّد • Qayyed</h1>
@@ -725,9 +727,9 @@ export function ClosureIntelligencePreviewModal({
 
               {/* Approval Footer: Signature + Business Stamp + QR */}
               <footer className="qy-intel__approval">
-                {doc.showQr && qrSvg !== '' ? (
+                {doc.showQr && qrDataUrl !== '' ? (
                   <div className="qy-a4__qr-box">
-                    <div className="qy-a4__qr-svg" dangerouslySetInnerHTML={{ __html: qrSvg }} />
+                    <img src={qrDataUrl} alt="رمز التحقق QR" className="qy-a4__qr-img" />
                     <div className="qy-a4__qr-caption">
                       <strong>التحقق من صحة التقرير</strong>
                       <span>عبر تطبيق قيّد</span>

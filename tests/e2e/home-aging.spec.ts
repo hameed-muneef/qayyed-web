@@ -48,7 +48,10 @@ test.describe('a debt entered on the home screen ages from the day it happened',
     await page.getByLabel('تاريخ الاستحقاق (اختياري)').fill(daysAgo(100));
     await page.getByRole('button', { name: 'حفظ الدين' }).click();
 
-    await expect(card.getByTestId('aging-bucket-d90')).toContainText('400');
+    await page.getByTestId('aging-dashboard-open').click();
+    const modal = page.getByTestId('aging-dashboard-modal');
+    await expect(modal.getByTestId('aging-bucket-d90')).toContainText('400');
+    await modal.getByRole('button', { name: 'إغلاق' }).click();
 
     // A second, fresh receivable for the same person must not drag the old money into the young band.
     // The second debt is for the same person, who is now in the list and already picked.
@@ -58,8 +61,9 @@ test.describe('a debt entered on the home screen ages from the day it happened',
     await page.getByLabel('تاريخ الاستحقاق (اختياري)').fill(daysAgo(1));
     await page.getByRole('button', { name: 'حفظ الدين' }).click();
 
-    await expect(card.getByTestId('aging-bucket-d90')).toContainText('400');
-    await expect(card.getByTestId('aging-bucket-d0')).toContainText('1,200.50');
-    await expect(card.getByTestId('aging-bucket-d0')).not.toContainText('1,600.50');
+    await page.getByTestId('aging-dashboard-open').click();
+    await expect(modal.getByTestId('aging-bucket-d90')).toContainText('400');
+    await expect(modal.getByTestId('aging-bucket-d0')).toContainText('1,200.50');
+    await expect(modal.getByTestId('aging-bucket-d0')).not.toContainText('1,600.50');
   });
 });

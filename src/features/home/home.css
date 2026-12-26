@@ -68,11 +68,11 @@ body:has(.qy-dash) .qy-nav {
   place-items: center;
   inline-size: 46px;
   block-size: 46px;
-  border-radius: 13px;
-  background: linear-gradient(140deg, #1e3a5f 0%, #6d28d9 100%);
+  border-radius: 11px;
+  background: transparent;
   overflow: hidden;
   flex: none;
-  box-shadow: 0 4px 14px rgba(109, 40, 217, 0.22);
+  box-shadow: 0 4px 14px rgba(18, 14, 40, 0.24);
 }
 
 .qy-dash__logo img {
@@ -367,6 +367,27 @@ body:has(.qy-dash) .qy-nav {
   flex: none;
 }
 
+.qy-dash__stat-ico-box {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: #f5f3ff;
+  color: #6d28d9;
+  flex: none;
+}
+
+.qy-dash__stat-ico-box--ok {
+  background: #ecfdf5;
+  color: #15803d;
+}
+
+.qy-dash__stat-ico-box--danger {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
 .qy-dash__stat-val {
   font-size: 1.25rem;
   font-weight: 800;
@@ -427,6 +448,12 @@ body:has(.qy-dash) .qy-nav {
   padding-inline: 2px;
 }
 
+.qy-dash__section-title--ico {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .qy-dash__card {
   padding: 12px;
   border-radius: 16px;
@@ -435,73 +462,374 @@ body:has(.qy-dash) .qy-nav {
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
 }
 
-/* ---- 6. Debt Aging 4-Bucket Bar ------------------------------------------------------------- */
-.qy-dash__aging-bar {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.qy-dash__aging-cell {
+/* ---- 6. Compact Debt Aging Trigger Card + Calm Monochromatic Aging Dashboard ---------------- */
+.qy-dash__aging-trigger {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 10px 4px;
-  border-radius: 12px;
-  border: 1px solid #f1f5f9;
-  background: #f8fafc;
-  color: #1e3a5f;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 14px;
   font: inherit;
+  color: #1e3a5f;
+  text-align: start;
   cursor: pointer;
-  min-width: 0;
   transition:
     border-color 140ms ease,
-    background-color 140ms ease;
+    background-color 140ms ease,
+    box-shadow 140ms ease;
 }
 
-.qy-dash__aging-cell:hover {
+.qy-dash__aging-trigger:hover {
   border-color: #6d28d9;
-  background: #ffffff;
+  background: #faf8ff;
+  box-shadow: 0 4px 14px rgba(109, 40, 217, 0.07);
 }
 
-.qy-dash__aging-label {
-  display: inline-flex;
+.qy-dash__aging-trigger-top {
+  display: flex;
   align-items: center;
-  gap: 4px;
-  font-size: 0.7rem;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.qy-dash__aging-chev {
+  color: #64748b;
+  flex: none;
+  transition: color 140ms ease;
+}
+
+.qy-dash__aging-trigger:hover .qy-dash__aging-chev {
+  color: #6d28d9;
+}
+
+.qy-dash__aging-mini-bar,
+.qy-dash__aging-track {
+  display: flex;
+  width: 100%;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #eef2f6;
+  gap: 2px;
+}
+
+.qy-dash__aging-mini-bar {
+  height: 5px;
+}
+
+.qy-dash__aging-track {
+  height: 8px;
+}
+
+/* Calm 4-step monochromatic tonal ramp harmonized with Qayyed's Purple & Deep Navy */
+.qy-dash__aging-seg {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  min-width: 4px;
+}
+
+.qy-dash__aging-seg--d0,
+.qy-dash__aging-swatch--d0 {
+  background: #c4b5fd;
+}
+
+.qy-dash__aging-seg--d30,
+.qy-dash__aging-swatch--d30 {
+  background: #8b5cf6;
+}
+
+.qy-dash__aging-seg--d60,
+.qy-dash__aging-swatch--d60 {
+  background: #6d28d9;
+}
+
+.qy-dash__aging-seg--d90,
+.qy-dash__aging-swatch--d90 {
+  background: #1e3a5f;
+}
+
+.qy-dash__aging-seg--empty {
+  background: #e2e8f0;
+}
+
+.qy-dash__aging-modal-sub {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #64748b;
+  margin-top: 1px;
+}
+
+.qy-dash__aging-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 16px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  margin-bottom: 12px;
+}
+
+.qy-dash__aging-hero-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.qy-dash__aging-hero-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.qy-dash__aging-hero-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #64748b;
+}
+
+.qy-dash__aging-hero-val {
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: #1e3a5f;
+  line-height: 1.15;
+}
+
+.qy-dash__aging-hero-cur {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #64748b;
+}
+
+.qy-dash__aging-hero-count {
+  font-size: 0.78rem;
   font-weight: 700;
   color: #64748b;
   white-space: nowrap;
 }
 
-.qy-dash__aging-val {
-  font-size: 0.88rem;
+.qy-dash__aging-dash-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.qy-dash__aging-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1.5px solid #e2e8f0;
+  background: #ffffff;
+  color: #1e3a5f;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  min-width: 0;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.qy-dash__aging-tile:hover {
+  border-color: #c4b5fd;
+  background: #faf8ff;
+}
+
+.qy-dash__aging-tile[aria-pressed='true'] {
+  border-color: #6d28d9;
+  background: #f5f3ff;
+  box-shadow: 0 2px 10px rgba(109, 40, 217, 0.1);
+}
+
+.qy-dash__aging-tile-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.qy-dash__aging-swatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  flex: none;
+}
+
+.qy-dash__aging-tile-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #475569;
+}
+
+.qy-dash__aging-tile-val {
+  font-size: 1.1rem;
   font-weight: 800;
   color: #1e3a5f;
   line-height: 1.2;
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
-/* ---- 7. Unified Export Hub (5 Clean Pills) -------------------------------------------------- */
-.qy-dash__export-pills {
+.qy-dash__aging-tile-meta {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.qy-dash__aging-list-head {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.qy-dash__aging-list-title {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #1e3a5f;
+}
+
+.qy-dash__aging-reset {
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: #f5f3ff;
+  color: #6d28d9;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.qy-dash__aging-reset:hover {
+  background: #ede9fe;
+}
+
+/* ---- 7. Collapsible Export Hub (Collapsed by default, expands on tap) ----------------------- */
+.qy-dash__export-card {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  transition: border-color 140ms ease;
+}
+
+.qy-dash__export-card[data-open='true'] {
+  border-color: #ddd6fe;
+}
+
+.qy-dash__export-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  background: transparent;
+  color: #1e3a5f;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.qy-dash__export-toggle:hover {
+  background: #faf8ff;
+}
+
+.qy-dash__export-toggle-lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.qy-dash__export-toggle-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.qy-dash__export-toggle-title {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: #1e3a5f;
+  line-height: 1.25;
+}
+
+.qy-dash__export-toggle-sub {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #64748b;
+  line-height: 1.25;
+}
+
+.qy-dash__export-chev {
+  color: #64748b;
+  flex: none;
+  transition:
+    transform 180ms ease,
+    color 140ms ease;
+}
+
+.qy-dash__export-chev.is-open {
+  transform: rotate(180deg);
+  color: #6d28d9;
+}
+
+.qy-dash__export-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-top: 1px solid #f1f5f9;
+  animation: qy-export-reveal 160ms ease-out;
+}
+
+@keyframes qy-export-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.qy-dash__export-featured {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
+.qy-dash__export-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid #f1f5f9;
+}
+
 .qy-dash__export-pill {
-  flex: 1 1 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  min-height: 38px;
-  padding: 6px 12px;
-  border-radius: 999px;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 10px;
+  border-radius: 12px;
   border: 1px solid #e2e8f0;
   background: #f8fafc;
   color: #1e3a5f;
@@ -510,6 +838,8 @@ body:has(.qy-dash) .qy-nav {
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   transition:
     border-color 140ms ease,
     background-color 140ms ease,
@@ -528,9 +858,11 @@ body:has(.qy-dash) .qy-nav {
 }
 
 .qy-dash__export-pill--primary {
+  min-height: 44px;
   background: #f5f3ff;
   border-color: #ddd6fe;
   color: #5b21b6;
+  font-weight: 800;
 }
 
 .qy-dash__export-pill--primary:hover {
@@ -543,34 +875,45 @@ body:has(.qy-dash) .qy-nav {
   color: #ffffff;
 }
 
-/* ---- 8. Quick Actions Row (+ دخل / − مصروف / + دين) ----------------------------------------- */
+/* ---- 8. Zero-Scroll 3-Button Quick Actions Dock (+ دخل / − مصروف / + دين) ------------------- */
 .qy-dash__quick-row {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  padding-top: 2px;
+  gap: 9px;
 }
 
 .qy-dash__qbtn {
-  display: inline-flex;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  min-height: 48px;
-  padding: 0 10px;
-  border-radius: 14px;
+  gap: 6px;
+  min-height: 76px;
+  padding: 10px 6px;
+  border-radius: 16px;
   font: inherit;
-  font-size: 0.9rem;
+  font-size: 0.82rem;
   font-weight: 800;
   cursor: pointer;
+  min-width: 0;
   transition:
     transform 120ms ease,
     background-color 140ms ease,
-    border-color 140ms ease;
+    border-color 140ms ease,
+    box-shadow 140ms ease;
 }
 
 .qy-dash__qbtn:active {
   transform: translateY(1px);
+}
+
+.qy-dash__qbtn-ico {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  flex: none;
 }
 
 .qy-dash__qbtn--income {
@@ -578,6 +921,11 @@ body:has(.qy-dash) .qy-nav {
   background: #6d28d9;
   color: #ffffff;
   box-shadow: 0 6px 16px rgba(109, 40, 217, 0.22);
+}
+
+.qy-dash__qbtn--income .qy-dash__qbtn-ico {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
 }
 
 .qy-dash__qbtn--income:hover {
@@ -591,6 +939,11 @@ body:has(.qy-dash) .qy-nav {
   box-shadow: 0 6px 16px rgba(30, 58, 95, 0.18);
 }
 
+.qy-dash__qbtn--expense .qy-dash__qbtn-ico {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
 .qy-dash__qbtn--expense:hover {
   background: #162c49;
 }
@@ -599,12 +952,46 @@ body:has(.qy-dash) .qy-nav {
   border: 1px solid #e2e8f0;
   background: #ffffff;
   color: #1e3a5f;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+.qy-dash__qbtn--debt .qy-dash__qbtn-ico {
+  background: #f1f5f9;
+  color: #1e3a5f;
 }
 
 .qy-dash__qbtn--debt:hover {
   border-color: #6d28d9;
   color: #6d28d9;
+}
+
+.qy-dash__qbtn--voice {
+  border: 1px solid #ddd6fe;
+  background: #ffffff;
+  color: #5b21b6;
+  box-shadow: 0 2px 6px rgba(109, 40, 217, 0.06);
+}
+
+.qy-dash__qbtn--voice .qy-dash__qbtn-ico {
+  background: #f3e8ff;
+  color: #6d28d9;
+}
+
+.qy-dash__qbtn--voice:hover {
+  border-color: #6d28d9;
+  background: #faf5ff;
+}
+
+.qy-dash__qbtn--voice.is-live {
+  border-color: #fca5a5;
+  background: #fef2f2;
+  color: #dc2626;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14);
+}
+
+.qy-dash__qbtn--voice.is-live .qy-dash__qbtn-ico {
+  background: #dc2626;
+  color: #ffffff;
 }
 
 /* ---- Sheets Helpers (Aging Parties, Search, Export, Notifications, Quick Debt) -------------- */
@@ -623,6 +1010,10 @@ body:has(.qy-dash) .qy-nav {
   border-radius: 14px;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
+}
+
+.qy-dash__sheet-row--compact {
+  padding: 9px 11px;
 }
 
 .qy-dash__sheet-row--btn {
@@ -649,6 +1040,12 @@ body:has(.qy-dash) .qy-nav {
   font-size: 0.92rem;
   font-weight: 800;
   color: #1e3a5f;
+}
+
+.qy-dash__row-title--ico {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .qy-dash__row-sub {
@@ -734,24 +1131,115 @@ body:has(.qy-dash) .qy-nav {
   line-height: 1;
 }
 
-.qy-dash__insights-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+/* Unified Single Insights Card (Forecast + Consolidated Net + Cashflow Ratio) */
+.qy-dash__unified-insights {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
 }
 
-.qy-dash__insight-card {
+.qy-dash__ui-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
+}
+
+.qy-dash__ui-divider {
+  background: #eef2f6;
+  width: 1px;
+}
+
+.qy-dash__ui-cell {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
-  padding: 12px 14px;
-  border-radius: 16px;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  color: #1e3a5f;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+  gap: 5px;
   min-width: 0;
+}
+
+.qy-dash__ui-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #64748b;
+}
+
+.qy-dash__ui-ico {
+  color: #6d28d9;
+  flex: none;
+}
+
+.qy-dash__ui-ico--navy {
+  color: #1e3a5f;
+}
+
+.qy-dash__ui-val {
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: #1e3a5f;
+  line-height: 1.2;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.qy-dash__ui-meta {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.qy-dash__ui-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.qy-dash__ui-foot-nums {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.qy-dash__ui-foot-nums strong {
+  color: #1e3a5f;
+  font-weight: 800;
+  margin-inline-start: 4px;
+}
+
+.qy-dash__ui-bar {
+  display: flex;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #eef2f6;
+  gap: 2px;
+}
+
+.qy-dash__ui-bar-in {
+  display: block;
+  height: 100%;
+  background: #6d28d9;
+  border-radius: 999px;
+}
+
+.qy-dash__ui-bar-out {
+  display: block;
+  height: 100%;
+  background: #1e3a5f;
+  border-radius: 999px;
 }
 
 .qy-dash__freq-strip {
@@ -760,6 +1248,10 @@ body:has(.qy-dash) .qy-nav {
   overflow-x: auto;
   padding-bottom: 2px;
   scrollbar-width: none;
+}
+
+.qy-dash__freq-strip::-webkit-scrollbar {
+  display: none;
 }
 
 .qy-dash__freq-chip {
@@ -787,37 +1279,83 @@ body:has(.qy-dash) .qy-nav {
   background: #f5f3ff;
 }
 
-/* The microphone lives in the top bar, where it is on screen the moment the dashboard opens: the quick buttons
-   are at the end of the page, and a control he reaches for first cannot be below the fold. */
-.qy-dash__icon-btn--voice {
-  color: #6d28d9;
-}
-
-.qy-dash__icon-btn--voice.is-live {
-  background: #fef2f2;
-  color: #b91c1c;
+.qy-dash__freq-amt {
+  color: #64748b;
+  font-size: 0.74rem;
 }
 
 .qy-dash__voice-live {
   padding-top: 0;
 }
 
-/* «اسأل عن أرقامك»: one line under the top bar, the way into the ask screen. */
+/* Executive «مساعد قيّد» launcher card */
 .qy-dash__ask {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
+  gap: 12px;
   width: 100%;
-  margin: 0 0 10px;
-  padding: 10px 14px;
-  border-radius: 14px;
-  border: 1px solid var(--qy-border);
-  background: var(--qy-surface);
-  color: var(--qy-text);
-  font-size: 0.86rem;
-  font-weight: 700;
+  margin: 0;
+  padding: 13px 14px;
+  border-radius: 18px;
+  border: 1px solid #ddd6fe;
+  background: linear-gradient(135deg, #ffffff 0%, #f5f3ff 100%);
+  color: #1e3a5f;
+  font: inherit;
+  text-align: start;
   cursor: pointer;
+  box-shadow: 0 3px 12px rgba(109, 40, 217, 0.07);
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease,
+    transform 120ms ease;
+}
+
+.qy-dash__ask:hover {
+  border-color: #6d28d9;
+  box-shadow: 0 6px 18px rgba(109, 40, 217, 0.13);
+}
+
+.qy-dash__ask:active {
+  transform: translateY(1px);
+}
+
+.qy-dash__ask-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  background: linear-gradient(140deg, #1e3a5f 0%, #6d28d9 100%);
+  color: #ffffff;
+  flex: none;
+  box-shadow: 0 4px 12px rgba(109, 40, 217, 0.22);
+}
+
+.qy-dash__ask-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.qy-dash__ask-title {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #1e3a5f;
+  line-height: 1.3;
+}
+
+.qy-dash__ask-sub {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #64748b;
+  line-height: 1.35;
+}
+
+.qy-dash__ask-chev {
+  color: #6d28d9;
+  flex: none;
 }
 
 /* The first run's one line on the dashboard: it says the book opened, then fades out on its own. */

@@ -320,6 +320,7 @@ test('a party statement carries that party, never the shop', async ({ page }) =>
 
   // The statement as the dashboard's export hub builds it, which is the path a merchant takes.
   await page.goto('/#/');
+  await page.getByTestId('export-hub-toggle').click();
   await page.getByTestId('export-pill-statement').click();
   await expect(page.getByTestId('unified-export-sheet')).toBeVisible();
   await page.getByTestId('unified-export-party').selectOption({ label: 'بقانة البركة' });

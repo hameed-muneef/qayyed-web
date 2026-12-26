@@ -12,9 +12,11 @@ import {
   MessageCircle,
   Plus,
   Search,
+  Settings,
   ShieldCheck,
   X,
 } from 'lucide-react';
+import { useRouter } from '../../app/router';
 import { UnifiedExportSheet } from '../../components/report/UnifiedExportSheet';
 import { addAmounts, minor, subtractAmounts, type Minor, formatDisplayIn } from '../../domain/money';
 import type { Mode, Party } from '../../domain/types';
@@ -123,6 +125,7 @@ function DebtsList({
   readonly parties: readonly Party[];
   readonly onOpenParty: (partyId: string) => void;
 }) {
+  const { navigate } = useRouter();
   const prefs = useStored(prefsStore);
   const business = useStored(businessStore);
   const hidden = useStored(privacyStore);
@@ -319,6 +322,16 @@ function DebtsList({
             }}
           >
             <FileOutput size={18} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="qy-debts__icon-btn"
+            data-testid="debts-top-settings"
+            aria-label="الإعدادات"
+            title="الإعدادات"
+            onClick={() => navigate('/settings')}
+          >
+            <Settings size={18} aria-hidden="true" />
           </button>
         </div>
       </header>

@@ -103,13 +103,19 @@ test.describe('a spoken sentence with no kind', () => {
     await expect(page.getByTestId('quick-debt-party')).toHaveValue('سالم');
   });
 
-  test('a sentence that decided its kind opens the sheet without the question', async ({ page }) => {
+  test('a sentence that decided its kind shows the compact quick-confirm card and opens full sheet on edit', async ({
+    page,
+  }) => {
     await speak(page, 'صرفت 500 ريال يمني بنزين');
     await seedBook(page);
     await page.goto('/#/');
     await page.getByTestId('quick-btn-voice').click();
 
     await expect(page.getByTestId('voice-kind-prompt')).toHaveCount(0);
+    await expect(page.getByTestId('voice-quick-confirm')).toBeVisible();
+    await expect(page.getByTestId('voice-quick-amount')).toContainText('500');
+
+    await page.getByTestId('voice-quick-edit').click();
     await expect(page.getByLabel(/المبلغ/)).toHaveValue('500');
   });
 });

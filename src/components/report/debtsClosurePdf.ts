@@ -24,23 +24,31 @@ const PALETTE = {
   slate700: [51, 65, 85] as Rgb,
   muted: [100, 116, 139] as Rgb,
   border: [226, 232, 240] as Rgb,
-  gridLine: [236, 241, 248] as Rgb,
+  gridLine: [238, 242, 246] as Rgb,
   slateBg: [248, 250, 252] as Rgb,
-  headBg: [241, 245, 249] as Rgb,
+  headBg: [244, 246, 250] as Rgb,
   white: [255, 255, 255] as Rgb,
-  ok: [16, 185, 129] as Rgb,
-  okDark: [21, 128, 61] as Rgb,
-  okSoft: [236, 253, 245] as Rgb,
-  warn: [245, 158, 11] as Rgb,
-  warnDark: [180, 83, 9] as Rgb,
-  warnSoft: [254, 249, 195] as Rgb,
-  orange: [249, 115, 22] as Rgb,
-  orangeDark: [194, 65, 12] as Rgb,
-  orangeSoft: [255, 237, 213] as Rgb,
-  danger: [239, 68, 68] as Rgb,
-  dangerDark: [185, 28, 28] as Rgb,
-  dangerSoft: [254, 226, 226] as Rgb,
+  // Calm restrained semantic palette (harmonized with Qayyed Navy & Purple)
+  ok: [15, 118, 110] as Rgb,
+  okDark: [15, 118, 110] as Rgb,
+  okSoft: [240, 253, 250] as Rgb,
+  warn: [139, 92, 246] as Rgb,
+  warnDark: [91, 33, 182] as Rgb,
+  warnSoft: [245, 243, 255] as Rgb,
+  orange: [109, 40, 217] as Rgb,
+  orangeDark: [76, 29, 149] as Rgb,
+  orangeSoft: [237, 233, 254] as Rgb,
+  danger: [159, 18, 57] as Rgb,
+  dangerDark: [159, 18, 57] as Rgb,
+  dangerSoft: [255, 241, 242] as Rgb,
 } as const;
+
+const AGING_BAND_RGB: Readonly<Record<'d0' | 'd30' | 'd60' | 'd90', Rgb>> = {
+  d0: [196, 181, 253], // #C4B5FD
+  d30: [139, 92, 246], // #8B5CF6
+  d60: [109, 40, 217], // #6D28D9
+  d90: [30, 58, 95], // #1E3A5F
+};
 
 function toneDotRgb(tone: IndicatorTone): Rgb {
   switch (tone) {
@@ -274,11 +282,15 @@ class IntelligencePdfBase {
     }
   }
 
-  protected drawSectionHeading(title: string, dotColor: Rgb = PALETTE.purple): void {
-    this.y += 5;
-    this.drawDot(this.rightEdge - 4, this.y - 3, 2.8, dotColor);
-    this.drawRtl(title, this.rightEdge - 12, this.y, 10.5, PALETTE.navy, 'bold');
-    this.y += 10;
+  protected drawSectionHeading(title: string, barColor: Rgb = PALETTE.purple): void {
+    this.y += 4;
+    this.fill(barColor);
+    this.doc.roundedRect(this.rightEdge - 3, this.y - 9, 3, 12, 1.2, 1.2, 'F');
+    this.drawRtl(title, this.rightEdge - 10, this.y, 10.2, PALETTE.navy, 'bold');
+    this.stroke(PALETTE.gridLine);
+    this.doc.setLineWidth(0.65);
+    this.doc.line(this.margin, this.y + 5.5, this.rightEdge, this.y + 5.5);
+    this.y += 12;
   }
 
   protected drawHeaderBanner(reportTitle: string, entityName: string, metaLines: readonly string[]): void {
@@ -299,14 +311,16 @@ class IntelligencePdfBase {
     const logoBox = 42;
     const logoX = this.rightEdge - logoBox;
     const logoY = 19;
-    this.fill([72, 65, 138]);
-    this.doc.roundedRect(logoX, logoY, logoBox, logoBox, 9, 9, 'F');
     if (this.logo !== null) {
       try {
-        this.doc.addImage(this.logo, 'PNG', logoX + 4, logoY + 4, logoBox - 8, logoBox - 8);
+        this.doc.addImage(this.logo, 'PNG', logoX, logoY, logoBox, logoBox);
       } catch {
-        // Fallback badge
+        this.fill([72, 65, 138]);
+        this.doc.roundedRect(logoX, logoY, logoBox, logoBox, 9, 9, 'F');
       }
+    } else {
+      this.fill([72, 65, 138]);
+      this.doc.roundedRect(logoX, logoY, logoBox, logoBox, 9, 9, 'F');
     }
 
     const brandRight = logoX - 11;
@@ -651,7 +665,7 @@ class DebtsIntelligencePdfWriter extends IntelligencePdfBase {
       const segW = Math.max(4, (barW * band.percent) / 100);
       const drawW = Math.min(segW, curRight - barX);
       if (drawW <= 0) continue;
-      this.fill(toneDotRgb(band.tone));
+      this.fill(AGING_BAND_RGB[band.id]);
       this.doc.rect(curRight - drawW, barY, drawW, barH, 'F');
       curRight -= drawW;
     }
@@ -729,8 +743,9 @@ class DebtsIntelligencePdfWriter extends IntelligencePdfBase {
         'normal',
       );
 
-      this.drawDot(colSplits[4]! - 8, midY - 2.6, 2.5, toneDotRgb(band.tone));
-      this.drawRtl(band.fullLabel, colSplits[4]! - 15, midY, 7.8, PALETTE.ink, 'bold');
+      this.fill(AGING_BAND_RGB[band.id]);
+      this.doc.roundedRect(colSplits[4]! - 11, midY - 6, 6, 6, 1.2, 1.2, 'F');
+      this.drawRtl(band.fullLabel, colSplits[4]! - 16, midY, 7.8, PALETTE.ink, 'bold');
     });
 
     this.y = cardTop + cardH + 12;

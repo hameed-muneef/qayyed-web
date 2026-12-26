@@ -79,6 +79,23 @@ export interface StatementFile {
   readonly previousPeriod: { readonly label: string; readonly value: string } | null;
   readonly footerLine: string;
   readonly signature: string;
+  /** Formal Arabic Tafqeet string for the closing balance. */
+  readonly balanceInWords?: string;
+  /** Optional scheduled installments for this customer in the primary currency. */
+  readonly installments?: readonly {
+    readonly label: string;
+    readonly dueDateIso: string;
+    readonly amountText: string;
+    readonly statusLabel: string;
+  }[];
+  /** Optional payment details / custom footer note. */
+  readonly footerNote?: string;
+  /** Optional business branding assets. */
+  readonly customLogoDataUrl?: string | null;
+  readonly stampDataUrl?: string | null;
+  readonly signatureDataUrl?: string | null;
+  /** Optional customer balance confirmation signature box. */
+  readonly showBalanceConfirmation?: boolean;
 }
 
 /** The statement as a spreadsheet: the columns, then one closing row per currency. */
@@ -161,6 +178,7 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
       },
       headings: { summary: S.stmt.summaryHeading, table: S.stmt.movementsHeading },
       qr: { payload: 'QAYYED|STATEMENT|' + file.reference + '|' + file.issued, caption: file.qrCaption },
+      customLogoDataUrl: file.customLogoDataUrl ?? null,
     },
     { line: file.footerLine, pageLabel: file.pageLabel, signature: file.signature, issue: file.issued },
   );
@@ -184,6 +202,9 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
     },
   ];
   sheet.start(cards);
+  if (file.balanceInWords !== undefined && file.balanceInWords.trim() !== '') {
+    sheet.tafqeetBar(file.balanceInWords);
+  }
 
   // The currency's whole name is long: it is written once, in the money columns' headings, and the cells keep
   // their figures alone.
@@ -241,5 +262,21 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
       { label: 1, value: 2 },
     );
   }
+  if (file.installments !== undefined && file.installments.length > 0) {
+    sheet.sectionHead('جدول الأقساط المجدولة');
+    sheet.block(
+      '',
+      file.installments.map((inst) => ({
+        label: `${inst.label} (${formatDay(inst.dueDateIso)})`,
+        value: `${inst.amountText} · ${inst.statusLabel}`,
+      })),
+    );
+  }
+  sheet.confirmationBlock({
+    footerNote: file.footerNote,
+    showConfirmation: file.showBalanceConfirmation,
+    stampDataUrl: file.stampDataUrl,
+    signatureDataUrl: file.signatureDataUrl,
+  });
   return sheet.finish();
 }

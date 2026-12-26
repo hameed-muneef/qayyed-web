@@ -1,13 +1,32 @@
 /**
- * «اسأل» — six questions answered from his own books.
+ * «بوت قيّد» — Sleek, clutter-free RTL financial chatbot backed 100% by the user's own local books.
  *
- * Every figure on this screen is summed from the cashbook and the ledger on this device; nothing is sent anywhere to
- * be computed. A question the dictionary does not recognise is refused plainly with three examples he can tap, and
- * the only thing a saved key may do is say which of the six a free phrasing meant.
+ * Designed like a modern AI chat interface:
+ *  - Single compact chat header with Bot icon + live online status + reset button (no double header).
+ *  - Zero marketing paragraphs or giant instructional cards — opens straight into conversation.
+ *  - Remembers conversation context across turns (party, category, period follow-ups).
+ *  - Generates real-data starter chips and smart contextual follow-ups above the composer.
+ *  - Embeds one-tap interactive actions right inside bot replies (export customer PDF, open cashbook, WhatsApp).
  */
 
-import { useEffect, useState } from 'react';
-import { Mic, Send, Square } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowUpLeft,
+  Bot,
+  Calendar,
+  Check,
+  ChevronRight,
+  Copy,
+  FileOutput,
+  MessageCircle,
+  Mic,
+  RotateCcw,
+  Send,
+  Square,
+} from 'lucide-react';
+import { useRouter } from '../../app/router';
+import { UnifiedExportSheet } from '../../components/report/UnifiedExportSheet';
+import { VoiceStatus } from '../../components/VoiceStatus';
 import { useVoiceCapture } from '../../components/useVoiceCapture';
 import { todayIso } from '../../lib/dates';
 import {
@@ -21,12 +40,46 @@ import {
 } from '../../lib/ask';
 import { computePlan } from '../../lib/plan';
 import { askQuestion } from '../../lib/askModel';
+import { whatsappPhoneLink } from '../../lib/share';
+import { consumePendingAskQuestion } from '../../lib/voiceGuidance';
 import { cashbookStore } from '../cashbook/store';
 import { entriesStore, partiesStore } from '../debts/store';
 import { businessStore } from '../settings/store';
+import {
+  EMPTY_BOT_CONTEXT,
+  answerBotLocally,
+  buildFollowupSuggestions,
+  buildReplyActions,
+  buildStarterPrompts,
+  clearBotSession,
+  detectBotTopic,
+  loadBotSession,
+  nextBotContext,
+  resolveQuestionWithContext,
+  saveBotSession,
+  type BotChatMessage,
+  type BotContext,
+  type BotReplyAction,
+  type StoredAssistantMessage,
+  type StoredUserMessage,
+} from './botIntelligence';
+import { learnPhraseMapping } from './phraseMemory';
 import './ask.css';
 
-/** The books, as the pure answerer wants them. */
+function nowTimeLabel(): string {
+  try {
+    return new Intl.DateTimeFormat('ar-SA', { hour: '2-digit', minute: '2-digit' }).format(new Date());
+  } catch {
+    const d = new Date();
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+}
+
+function nextMessageId(): string {
+  return `m-${String(Date.now())}-${String(Math.floor(Math.random() * 10_000))}`;
+}
+
+/** Reads the single source of truth stores on this device. */
 function readData(): AskData {
   const business = businessStore.get();
   const currency = business.defaultCurrency !== '' ? business.defaultCurrency : 'YER';
@@ -48,166 +101,555 @@ function readData(): AskData {
   };
 }
 
+function formatAnswerForCopy(answer: AskAnswer): string {
+  const parts: string[] = [answer.headline];
+  if (answer.period !== '') parts.push(`الفترة: ${answer.period}`);
+  for (const line of answer.lines) parts.push(`• ${line}`);
+  return parts.join('\n');
+}
+
 export default function AskScreen(): React.ReactElement {
+  const { navigate } = useRouter();
+  const bookKey = useMemo(() => {
+    const biz = businessStore.get();
+    return `${biz.name || 'default'}-${biz.defaultCurrency || 'YER'}`;
+  }, []);
+
+  const initialSession = useMemo(() => loadBotSession(bookKey), [bookKey]);
   const [text, setText] = useState('');
-  const [answer, setAnswer] = useState<AskAnswer | null>(null);
+  const [messages, setMessages] = useState<readonly BotChatMessage[]>(initialSession.messages);
+  const [context, setContext] = useState<BotContext>(initialSession.context);
   const [asking, setAsking] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [exportState, setExportState] = useState<{
+    readonly open: boolean;
+    readonly partyId: string;
+    readonly kind: 'statement' | 'comprehensive';
+  }>({ open: false, partyId: '', kind: 'statement' });
+
+  const threadEndRef = useRef<HTMLDivElement | null>(null);
+  const contextRef = useRef<BotContext>(context);
+  contextRef.current = context;
+  const lastVoiceTranscriptRef = useRef<string | null>(null);
+  const pendingUnknownRef = useRef<string | null>(null);
   const voice = useVoiceCapture(() => undefined);
 
-  // What the microphone heard is the question; nothing else about the entry path is used here.
-  useEffect(() => {
-    if (voice.transcript !== null && voice.transcript.trim() !== '') setText(voice.transcript.trim());
-  }, [voice.transcript]);
+  const liveData = useMemo(() => {
+    void bookKey;
+    return readData();
+  }, [bookKey]);
+  const starterPrompts = useMemo(() => buildStarterPrompts(liveData), [liveData]);
 
-  const ask = async (question: string): Promise<void> => {
-    const trimmed = question.trim();
-    if (trimmed === '') return;
-    setText(trimmed);
-    setAsking(true);
-    try {
-      const data = readData();
-      const local = askLocally(trimmed, data);
-      if (local.kind === 'answer') {
-        setAnswer(local);
-        return;
+  const latestAssistant = useMemo<StoredAssistantMessage | null>(() => {
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      const m = messages[i];
+      if (m?.role === 'assistant') return m;
+    }
+    return null;
+  }, [messages]);
+
+  const activeChips = useMemo(() => {
+    if (messages.length === 0) return starterPrompts;
+    if (latestAssistant?.customFollowups !== undefined && latestAssistant.customFollowups.length > 0) {
+      return latestAssistant.customFollowups;
+    }
+    return buildFollowupSuggestions(latestAssistant?.topic ?? null, context, liveData);
+  }, [messages.length, starterPrompts, latestAssistant, context, liveData]);
+
+  // Persist session chat history while navigating around the app
+  useEffect(() => {
+    saveBotSession(bookKey, messages, context);
+  }, [bookKey, messages, context]);
+
+  const ask = useCallback(
+    async (question: string, options?: { readonly fromChip?: boolean }): Promise<void> => {
+      const trimmed = question.trim();
+      if (trimmed === '') return;
+
+      // Level 2: If the user just tapped a suggested question right after an unrecognized phrase,
+      // learn that personal dialect mapping locally on this device so it works automatically next time.
+      let justLearnedNote: string | undefined;
+      if (options?.fromChip === true && pendingUnknownRef.current !== null) {
+        const saved = learnPhraseMapping(pendingUnknownRef.current, trimmed);
+        if (saved) {
+          justLearnedNote = 'تعلّمت عبارتك — بفهمها تلقائياً المرة الجاية';
+        }
+        pendingUnknownRef.current = null;
+      } else if (options?.fromChip !== true) {
+        pendingUnknownRef.current = null;
       }
-      // Only an unrecognised question may cost a request, and it is one request: the model fills a plan from the closed
-      // vocabulary, and the figure is computed here - never sent, never taken from the reply. A reply that is not a
-      // plan is checked as a grounded answer instead, and a reply that is neither is refused plainly.
-      const snapshot = buildAskSnapshot(data);
-      const knownCategories = [...new Set(data.cashRows.map((row) => row.category))];
-      const outcome = await askQuestion(trimmed, snapshot, data.parties, knownCategories);
-      if (outcome === null) {
-        setAnswer(local);
-        return;
-      }
-      if (outcome.kind === 'plan') {
-        // The model named a plan; the figure is computed here, from this device's book, by the same functions the named
-        // questions call. A party it named is matched against the book the way the dictionary matches one, so a name
-        // the book spells differently still finds its account - and a name it does not hold is refused in words.
-        const plan = outcome.plan;
-        const said = plan.entity === 'PARTY' ? partyInQuestion(trimmed, data.parties) : null;
-        const computed = computePlan(said === null ? plan : { ...plan, name: said.name }, data);
-        setAnswer({
-          kind: 'answer',
-          headline: computed.headline,
-          period: computed.period,
-          lines: [...computed.lines, ...computed.compare],
-          understoodAs: computed.understoodAs,
-        });
-        return;
-      }
-      setAnswer(
-        outcome.kind === 'query'
-          ? answerAsk(outcome.query, data)
-          : {
+
+      const userMsg: StoredUserMessage = {
+        id: nextMessageId(),
+        role: 'user',
+        text: trimmed,
+        time: nowTimeLabel(),
+      };
+      setMessages((prev) => [...prev, userMsg]);
+      setText('');
+      setAsking(true);
+
+      try {
+        const data = readData();
+
+        const pushReply = (
+          reply: AskAnswer,
+          resolvedQuestion: string,
+          partyOverride: ReturnType<typeof partyInQuestion> = null,
+          topicOverride?: StoredAssistantMessage['topic'],
+          customFollowups?: readonly string[],
+          periodOverride?: BotContext['period'],
+          learnedNoteOverride?: string,
+        ): void => {
+          if (reply.kind === 'unknown') {
+            pendingUnknownRef.current = trimmed;
+          }
+          const finalParty = partyOverride ?? partyInQuestion(resolvedQuestion, data.parties);
+          const topic = topicOverride ?? detectBotTopic(resolvedQuestion, reply, finalParty);
+          const actions = buildReplyActions(topic, finalParty, reply);
+          const updatedCtx = nextBotContext(
+            contextRef.current,
+            topic,
+            finalParty,
+            resolvedQuestion,
+            data,
+            periodOverride,
+          );
+          contextRef.current = updatedCtx;
+          setContext(updatedCtx);
+
+          const assistantMsg: StoredAssistantMessage = {
+            id: nextMessageId(),
+            role: 'assistant',
+            answer: reply,
+            time: nowTimeLabel(),
+            topic,
+            partyId: finalParty?.id ?? null,
+            partyName: finalParty?.name ?? null,
+            actions,
+            customFollowups,
+            learnedNote: justLearnedNote ?? learnedNoteOverride,
+          };
+          setMessages((prev) => [...prev, assistantMsg]);
+        };
+
+        // 1. Smart offline-first chatbot engine (learned memory, dialects, comparisons, greetings, net profit,
+        //    payables, overdue, partial/ambiguous party matching, custom categories, context follow-ups, core math)
+        const smartLocal = answerBotLocally(trimmed, contextRef.current, data);
+        if (smartLocal !== null) {
+          pushReply(
+            smartLocal.answer,
+            smartLocal.resolvedQuestion,
+            smartLocal.matchedParty,
+            smartLocal.topic,
+            smartLocal.customFollowups,
+            smartLocal.period,
+            smartLocal.learnedNote,
+          );
+          return;
+        }
+
+        const { resolved, matchedParty: ctxParty } = resolveQuestionWithContext(
+          trimmed,
+          contextRef.current,
+          data,
+        );
+        const local = askLocally(resolved, data);
+        if (local.kind === 'answer') {
+          pushReply(local, resolved, ctxParty);
+          return;
+        }
+
+        // 2. Optional closed-vocabulary planner when the local engine didn't match
+        const snapshot = buildAskSnapshot(data);
+        const knownCategories = [...new Set(data.cashRows.map((row) => row.category))];
+        const outcome = await askQuestion(resolved, snapshot, data.parties, knownCategories);
+        if (outcome === null) {
+          pushReply(local, resolved, ctxParty);
+          return;
+        }
+        if (outcome.kind === 'plan') {
+          const plan = outcome.plan;
+          const said = plan.entity === 'PARTY' ? partyInQuestion(resolved, data.parties) : null;
+          const computed = computePlan(said === null ? plan : { ...plan, name: said.name }, data);
+          pushReply(
+            {
               kind: 'answer',
-              headline: outcome.headline,
-              period: outcome.period,
-              lines: [],
-              understoodAs: 'سؤالك',
+              headline: computed.headline,
+              period: computed.period,
+              lines: [...computed.lines, ...computed.compare],
+              understoodAs: computed.understoodAs,
             },
-      );
-    } finally {
-      setAsking(false);
+            resolved,
+            said,
+          );
+          return;
+        }
+        pushReply(
+          outcome.kind === 'query'
+            ? answerAsk(outcome.query, data)
+            : {
+                kind: 'answer',
+                headline: outcome.headline,
+                period: outcome.period,
+                lines: [],
+                understoodAs: 'سؤالك',
+              },
+          resolved,
+        );
+      } finally {
+        setAsking(false);
+      }
+    },
+    [],
+  );
+
+  // Hands-free voice flow: send spoken question immediately once captured.
+  useEffect(() => {
+    if (voice.phase !== 'done') {
+      if (voice.phase === 'idle') lastVoiceTranscriptRef.current = null;
+      return;
+    }
+    const spoken = voice.transcript?.trim() ?? '';
+    if (spoken === '' || spoken === lastVoiceTranscriptRef.current) return;
+    lastVoiceTranscriptRef.current = spoken;
+    void ask(spoken);
+    voice.dismiss();
+  }, [voice, ask]);
+
+  // Pick up spoken questions handed off from the global bottom-bar microphone.
+  useEffect(() => {
+    const handedOff = consumePendingAskQuestion();
+    if (handedOff !== null) {
+      void ask(handedOff);
+    }
+  }, [ask]);
+
+  useEffect(() => {
+    if (messages.length === 0 && !asking) return;
+    threadEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [messages.length, asking]);
+
+  const copyTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  const handleCopy = async (id: string, answer: AskAnswer): Promise<void> => {
+    try {
+      await navigator.clipboard?.writeText(formatAnswerForCopy(answer));
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      setCopiedId(id);
+      copyTimerRef.current = window.setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopiedId((current) => (current === id ? null : current));
+      }, 1800);
+    } catch {
+      // Clipboard unavailable in restricted context
+    }
+  };
+
+  const handleResetChat = (): void => {
+    setMessages([]);
+    setContext(EMPTY_BOT_CONTEXT);
+    contextRef.current = EMPTY_BOT_CONTEXT;
+    clearBotSession(bookKey);
+    setText('');
+    voice.dismiss();
+  };
+
+  const handleAction = (action: BotReplyAction): void => {
+    if (action.kind === 'navigate' && action.path !== undefined) {
+      navigate(action.path);
+      return;
+    }
+    if (action.kind === 'export_party' && action.partyId !== undefined) {
+      setExportState({ open: true, partyId: action.partyId, kind: 'statement' });
+      return;
+    }
+    if (action.kind === 'export_report') {
+      setExportState({ open: true, partyId: '', kind: 'statement' });
     }
   };
 
   return (
-    <div className="qy-ask" data-testid="ask-screen">
-      <p className="qy-ask__hint">
-        الأرقام تُحسب هنا من دفترك. وإذا سألت بالصوت، يتولّى خدمة التعرّف الصوتي في هاتفك تحويل الكلام.
-      </p>
+    <div className="qy-bot" data-testid="ask-screen">
+      {/* 1. Single Compact Chat Top Bar */}
+      <header className="qy-bot__bar">
+        <div className="qy-bot__bar-start">
+          <button
+            type="button"
+            className="qy-bot__back"
+            aria-label="رجوع"
+            data-testid="topbar-back"
+            onClick={() => navigate('/')}
+          >
+            <ChevronRight size={20} aria-hidden="true" />
+          </button>
 
-      <form
-        className="qy-ask__form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void ask(text);
-        }}
-      >
-        <input
-          className="qy-input qy-ask__input"
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          placeholder="مثلاً: كم باقي عند أحمد؟"
-          aria-label="سؤالك"
-          data-testid="ask-input"
-        />
-        <button
-          type="button"
-          className={'qy-ask__mic' + (voice.active ? ' is-live' : '')}
-          aria-label={voice.active ? 'إيقاف الإدخال الصوتي' : 'اسأل بالصوت'}
-          data-testid="ask-mic"
-          onClick={() => void (voice.active ? voice.stop() : voice.start())}
-        >
-          {voice.active ? <Square size={18} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
-        </button>
-        <button
-          type="submit"
-          className="qy-ask__send"
-          aria-label="اسأل"
-          data-testid="ask-send"
-          disabled={asking}
-        >
-          <Send size={18} aria-hidden="true" />
-        </button>
-      </form>
-
-      {answer === null ? (
-        <div className="qy-ask__examples" data-testid="ask-examples">
-          <span className="qy-ask__examples-title">جرّب واحداً من هذه:</span>
-          {ASK_EXAMPLES.map((example) => (
-            <button
-              key={example}
-              type="button"
-              className="qy-ask__chip"
-              data-testid="ask-example"
-              onClick={() => void ask(example)}
-            >
-              {example}
-            </button>
-          ))}
-        </div>
-      ) : (
-        <div
-          className={'qy-ask__answer' + (answer.kind === 'unknown' ? ' qy-ask__answer--unknown' : '')}
-          data-testid="ask-answer"
-        >
-          <p className="qy-ask__headline" data-testid="ask-headline">
-            {answer.headline}
-          </p>
-          {answer.period !== '' ? (
-            <p className="qy-ask__period" data-testid="ask-period">
-              {answer.period}
-            </p>
-          ) : null}
-          {answer.lines.map((line) => (
-            <p key={line} className="qy-ask__line">
-              {line}
-            </p>
-          ))}
-          {answer.kind === 'unknown' ? (
-            <div className="qy-ask__examples" data-testid="ask-examples">
-              {ASK_EXAMPLES.map((example) => (
-                <button
-                  key={example}
-                  type="button"
-                  className="qy-ask__chip"
-                  data-testid="ask-example"
-                  onClick={() => void ask(example)}
-                >
-                  {example}
-                </button>
-              ))}
+          <div className="qy-bot__persona">
+            <span className="qy-bot__avatar" aria-hidden="true">
+              <Bot size={20} />
+              <span className="qy-bot__online-dot" />
+            </span>
+            <div className="qy-bot__persona-text">
+              <h1 className="qy-bot__name">بوت قيّد</h1>
+              <span className="qy-bot__status">متصل بدفترك</span>
             </div>
-          ) : (
-            <p className="qy-ask__understood" data-testid="ask-understood">
-              فهمتها: {answer.understoodAs ?? ''}
-            </p>
-          )}
+          </div>
         </div>
-      )}
+
+        {messages.length > 0 ? (
+          <button
+            type="button"
+            className="qy-bot__reset"
+            onClick={handleResetChat}
+            aria-label="محادثة جديدة"
+            data-testid="ask-clear-chat"
+          >
+            <RotateCcw size={15} aria-hidden="true" />
+            <span>جديد</span>
+          </button>
+        ) : null}
+      </header>
+
+      {/* 2. Clean Conversation Stage */}
+      <div className="qy-bot__stage">
+        {messages.length === 0 ? (
+          <div className="qy-bot__empty">
+            <div className="qy-bot__empty-icon" aria-hidden="true">
+              <Bot size={30} />
+            </div>
+            <p className="qy-bot__empty-greeting">أهلاً! اسألني عن رصيدك، مصاريفك، أو أي عميل</p>
+          </div>
+        ) : (
+          <div className="qy-bot__thread" role="log" aria-live="polite">
+            {messages.map((msg) => {
+              if (msg.role === 'user') {
+                return (
+                  <div key={msg.id} className="qy-bot__row qy-bot__row--user">
+                    <div className="qy-bot__bubble qy-bot__bubble--user">
+                      <p className="qy-bot__user-text">{msg.text}</p>
+                      <span className="qy-bot__time qy-bot__time--user">{msg.time}</span>
+                    </div>
+                  </div>
+                );
+              }
+
+              const isLatest = msg.id === latestAssistant?.id;
+              const { answer } = msg;
+              const isUnknown = answer.kind === 'unknown';
+              const actions = msg.actions ?? [];
+
+              return (
+                <div key={msg.id} className="qy-bot__row qy-bot__row--assistant">
+                  <span className="qy-bot__msg-avatar" aria-hidden="true">
+                    <Bot size={15} />
+                  </span>
+
+                  <article
+                    className={'qy-bot__bubble qy-bot__bubble--assistant' + (isUnknown ? ' is-unknown' : '')}
+                    data-testid={isLatest ? 'ask-answer' : undefined}
+                  >
+                    <p className="qy-bot__headline" data-testid={isLatest ? 'ask-headline' : undefined}>
+                      {answer.headline}
+                    </p>
+
+                    {answer.period !== '' ? (
+                      <div className="qy-bot__meta-row">
+                        <span className="qy-bot__period-chip">
+                          <Calendar size={12} aria-hidden="true" />
+                          <span data-testid={isLatest ? 'ask-period' : undefined}>{answer.period}</span>
+                        </span>
+                        <span className="qy-bot__time">{msg.time}</span>
+                      </div>
+                    ) : null}
+
+                    {answer.lines.length > 0 ? (
+                      <div className="qy-bot__lines">
+                        {answer.lines.map((line) => (
+                          <p key={line} className="qy-bot__line">
+                            {line}
+                          </p>
+                        ))}
+                      </div>
+                    ) : null}
+
+                    {msg.learnedNote !== undefined ? (
+                      <p className="qy-bot__learned-note" data-testid="ask-learned-note">
+                        {msg.learnedNote}
+                      </p>
+                    ) : null}
+
+                    {isUnknown ? (
+                      <div
+                        className="qy-bot__unknown-chips"
+                        data-testid={isLatest ? 'ask-examples' : undefined}
+                      >
+                        {ASK_EXAMPLES.map((example) => (
+                          <button
+                            key={example}
+                            type="button"
+                            className="qy-bot__inline-chip"
+                            data-testid={isLatest ? 'ask-example' : undefined}
+                            onClick={() => void ask(example, { fromChip: true })}
+                          >
+                            {example}
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <>
+                        {actions.length > 0 ? (
+                          <div className="qy-bot__actions">
+                            {actions.map((action) =>
+                              action.kind === 'whatsapp' && action.whatsappText !== undefined ? (
+                                <a
+                                  key={action.id}
+                                  href={whatsappPhoneLink(action.phone ?? null, action.whatsappText)}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="qy-bot__action-btn qy-bot__action-btn--wa"
+                                >
+                                  <MessageCircle size={13} aria-hidden="true" />
+                                  <span>{action.label}</span>
+                                </a>
+                              ) : (
+                                <button
+                                  key={action.id}
+                                  type="button"
+                                  className="qy-bot__action-btn"
+                                  onClick={() => handleAction(action)}
+                                >
+                                  {action.kind === 'export_party' || action.kind === 'export_report' ? (
+                                    <FileOutput size={13} aria-hidden="true" />
+                                  ) : (
+                                    <ArrowUpLeft size={13} aria-hidden="true" />
+                                  )}
+                                  <span>{action.label}</span>
+                                </button>
+                              ),
+                            )}
+                          </div>
+                        ) : null}
+
+                        <div className="qy-bot__foot">
+                          <span
+                            className="qy-bot__understood"
+                            data-testid={isLatest ? 'ask-understood' : undefined}
+                          >
+                            {answer.understoodAs ?? ''}
+                          </span>
+                          <button
+                            type="button"
+                            className={'qy-bot__copy' + (copiedId === msg.id ? ' is-copied' : '')}
+                            onClick={() => void handleCopy(msg.id, answer)}
+                            aria-label="نسخ الإجابة"
+                          >
+                            {copiedId === msg.id ? (
+                              <>
+                                <Check size={12} aria-hidden="true" />
+                                <span>تم</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy size={12} aria-hidden="true" />
+                                <span>نسخ</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </article>
+                </div>
+              );
+            })}
+
+            {asking ? (
+              <div className="qy-bot__row qy-bot__row--assistant">
+                <span className="qy-bot__msg-avatar" aria-hidden="true">
+                  <Bot size={15} />
+                </span>
+                <div className="qy-bot__typing" role="status" aria-label="جارٍ الحساب">
+                  <span className="qy-bot__dots" aria-hidden="true">
+                    <span />
+                    <span />
+                    <span />
+                  </span>
+                </div>
+              </div>
+            ) : null}
+
+            <div ref={threadEndRef} />
+          </div>
+        )}
+      </div>
+
+      {/* 3. Docked Suggestions + Voice + Sleek Chat Composer */}
+      <div className="qy-bot__dock">
+        {!asking && activeChips.length > 0 ? (
+          <div className="qy-bot__chips" aria-label="اقتراحات سريعة">
+            {activeChips.map((prompt) => (
+              <button
+                key={prompt}
+                type="button"
+                className="qy-bot__chip"
+                data-testid="ask-prompt-chip"
+                onClick={() => void ask(prompt, { fromChip: true })}
+              >
+                {prompt}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        <VoiceStatus voice={voice} hint="اسأل بالصوت مباشرة…" />
+
+        <form
+          className="qy-bot__composer"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void ask(text);
+          }}
+        >
+          <input
+            className="qy-bot__input"
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            placeholder="اكتب سؤالك هنا…"
+            aria-label="سؤالك"
+            data-testid="ask-input"
+          />
+          <button
+            type="button"
+            className={'qy-bot__mic' + (voice.active ? ' is-live' : '')}
+            aria-label={voice.active ? 'إيقاف الإدخال الصوتي' : 'اسأل بالصوت'}
+            data-testid="ask-mic"
+            onClick={() => void (voice.active ? voice.stop() : voice.start())}
+          >
+            {voice.active ? <Square size={16} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
+          </button>
+          <button
+            type="submit"
+            className="qy-bot__send"
+            aria-label="إرسال"
+            data-testid="ask-send"
+            disabled={asking || text.trim() === ''}
+          >
+            <Send size={16} aria-hidden="true" />
+          </button>
+        </form>
+      </div>
+
+      <UnifiedExportSheet
+        open={exportState.open}
+        onClose={() => setExportState((prev) => ({ ...prev, open: false }))}
+        initialKind={exportState.kind}
+        initialPartyId={exportState.partyId}
+      />
     </div>
   );
 }

@@ -44,6 +44,7 @@ export interface AssistDeps {
   readonly fetchImpl?: typeof fetch;
   readonly now?: () => number;
   readonly online?: boolean;
+  readonly knownParties?: readonly string[];
 }
 
 function defaultStorage(): AssistStorage | null {
@@ -130,6 +131,18 @@ function currencyFromSentence(sentence: string): string | null {
   return best === null ? null : best.code;
 }
 
+function normalizeModelAmount(raw: unknown): string | null {
+  if (typeof raw !== 'string' && typeof raw !== 'number') return null;
+  const trimmed = normalizeSpeech(String(raw))
+    .replace(/[,\u060C\s]/g, '')
+    .trim();
+  if (trimmed === '') return null;
+  if (/^\d+(?:\.0+)?$/.test(trimmed)) return trimmed.split('.')[0] ?? null;
+  if (/^\d+\.\d+$/.test(trimmed)) return trimmed;
+  const digits = digitsOnly(trimmed);
+  return digits === '' ? null : digits;
+}
+
 /**
  * The check that makes the model safe to use: a kind it is allowed to say, an amount that is written in the sentence,
  * a currency the app knows and the sentence names, and a party made of words he actually said. Anything else is
@@ -156,8 +169,7 @@ export function validateAssist(
 
   // An amount that disagrees with one the dictionary already read in the sentence means the model misread it, and a
   // model that misread the amount is not trusted with the kind either.
-  const saidAmount =
-    typeof r.amount === 'string' || typeof r.amount === 'number' ? digitsOnly(String(r.amount)) : null;
+  const saidAmount = normalizeModelAmount(r.amount);
   if (base.amountText !== null && saidAmount !== null && saidAmount !== base.amountText) return null;
 
   let amountText: string | null = base.amountText;
@@ -177,7 +189,28 @@ export function validateAssist(
     }
   }
 
-  return { ...base, kind: parsedKind, debtSide, amountText, currency, partyName };
+  const nextReasons = base.ambiguityReasons.filter(
+    (reason) => reason !== 'missing-kind' && !(reason === 'missing-amount' && amountText !== null),
+  );
+  const nextConfidence =
+    nextReasons.includes('conflicting-intents') ||
+    nextReasons.includes('multiple-amounts') ||
+    nextReasons.includes('partial-amount')
+      ? 'low'
+      : nextReasons.length > 0
+        ? 'medium'
+        : 'high';
+
+  return {
+    ...base,
+    kind: parsedKind,
+    debtSide,
+    amountText,
+    currency,
+    partyName,
+    ambiguityReasons: nextReasons,
+    confidence: nextConfidence,
+  };
 }
 
 const ASSIST_SYSTEM_PROMPT = [
@@ -192,7 +225,7 @@ const ASSIST_SYSTEM_PROMPT = [
 
 async function askModel(sentence: string, apiKey: string, fetchImpl: typeof fetch): Promise<unknown> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4_000);
+  const timer = setTimeout(() => controller.abort(), 8_000);
   try {
     const res = await fetchImpl('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
@@ -231,7 +264,7 @@ async function askModel(sentence: string, apiKey: string, fetchImpl: typeof fetc
  * sentence the dictionary understood, and never returns a field the sentence does not support.
  */
 export async function understandVoiceEntry(text: string, deps: AssistDeps = {}): Promise<ParsedVoiceEntry> {
-  const base = parseArabicVoiceEntry(text);
+  const base = parseArabicVoiceEntry(text, { knownParties: deps.knownParties });
   if (!needsVoiceAssist(base)) return base;
 
   const now = deps.now ?? Date.now;
@@ -241,6 +274,9 @@ export async function understandVoiceEntry(text: string, deps: AssistDeps = {}):
 
   const cached = store.entries[key];
   if (cached !== undefined) {
+    const nextReasons = base.ambiguityReasons.filter(
+      (reason) => reason !== 'missing-kind' && !(reason === 'missing-amount' && cached.amountText !== null),
+    );
     return {
       ...base,
       kind: cached.kind,
@@ -248,6 +284,8 @@ export async function understandVoiceEntry(text: string, deps: AssistDeps = {}):
       amountText: cached.amountText,
       currency: cached.currency,
       partyName: cached.partyName,
+      ambiguityReasons: nextReasons,
+      confidence: nextReasons.length === 0 ? 'high' : 'medium',
     };
   }
 

@@ -218,6 +218,28 @@ describe('Unified Export System', () => {
     // The net is a positive figure: no sign, and nothing to mark, because it did not go the other way.
     expect(yer.kpis[3]!.amountText).toBe('9,350');
 
+    // Expense breakdown by category: إيجار ومرافق (2,800 -> 90%), مصروفات تجارية (300 -> 10%)
+    expect(yer.expenseBreakdown).toHaveLength(2);
+    expect(yer.expenseBreakdown![0]).toMatchObject({
+      category: 'إيجار ومرافق',
+      count: 1,
+      amountText: '2,800',
+      percentText: '90%',
+    });
+
+    // Per-party debts summary is included in the comprehensive report (every debtor & creditor visible!)
+    expect(yer.partySummaries).toHaveLength(2);
+    expect(yer.partySummaries![0]).toMatchObject({
+      partyName: 'شركة الأمل',
+      netBalanceText: '3,450',
+      directionLabel: 'لك',
+    });
+    expect(yer.partySummaries![1]).toMatchObject({
+      partyName: 'مؤسسة النور',
+      netBalanceText: '1,200',
+      directionLabel: 'عليك',
+    });
+
     // Budget review table: 2,800 / 3,000 = 93% (>= 80% near) -> warn
     expect(yer.budgetSection?.rows).toHaveLength(2);
     expect(yer.budgetSection?.rows[0]!.percentText).toBe('93%');
@@ -234,6 +256,18 @@ describe('Unified Export System', () => {
     expect(yer.movements[0]!.runningBalanceText).toBe('9,350');
     expect(yer.movements[1]!.runningBalanceText).toBe('9,650');
     expect(yer.movements[2]!.runningBalanceText).toBe('12,450');
+  });
+
+  it('hides empty debt and aging sections cleanly in comprehensive report when currency has no debts', () => {
+    const doc = buildUnifiedReportDocument(
+      baseInput({
+        kind: 'comprehensive',
+        currencies: ['USD'],
+      }),
+    );
+    const usd = doc.sections[0]!;
+    expect(usd.partySummaries).toBeNull();
+    expect(usd.agingSection).toBeNull();
   });
 
   it('adapts automatically to personal mode and forces company stamp off', () => {
@@ -306,4 +340,276 @@ describe('Unified Export System', () => {
     const refTokens = tokenizeRtlPdfLine('رقم التقرير: #QYD-2026-7143');
     expect(refTokens.some((t) => t.kind === 'latin' && t.text === '#QYD-2026-7143')).toBe(true);
   });
+
+  it('keeps general debt statement strictly separated from cashbook expenses and tracks balance per party', async () => {
+    const personalParties: readonly Party[] = [
+      {
+        id: 'ahmed',
+        name: 'أحمد',
+        phone: null,
+        isCustomer: true,
+        isSupplier: false,
+        archivedAt: null,
+        createdAt: 1000,
+      },
+      {
+        id: 'ali',
+        name: 'علي',
+        phone: null,
+        isCustomer: false,
+        isSupplier: true,
+        archivedAt: null,
+        createdAt: 2000,
+      },
+    ];
+    const debtEntries: readonly LedgerEntry[] = [
+      {
+        id: 'd1',
+        reference: 'D-000001',
+        type: 'DEBT',
+        partyId: 'ahmed',
+        side: 'RECEIVABLE',
+        currency: 'EGP',
+        amountMinor: minor(2000000),
+        entryDate: '2026-12-24',
+        dueDate: null,
+        description: 'عند أحمد 20,000 جنيه',
+        createdAt: 1000,
+        reversesEntryId: null,
+        correctionOfId: null,
+        actor: 'local',
+        purpose: '',
+      },
+      {
+        id: 'd2',
+        reference: 'D-000002',
+        type: 'DEBT',
+        partyId: 'ali',
+        side: 'PAYABLE',
+        currency: 'EGP',
+        amountMinor: minor(3000000),
+        entryDate: '2026-12-24',
+        dueDate: null,
+        description: 'علي 30,000 جنيه',
+        createdAt: 2000,
+        reversesEntryId: null,
+        correctionOfId: null,
+        actor: 'local',
+        purpose: '',
+      },
+    ];
+    const open: readonly OpenDebt[] = [
+      { entry: debtEntries[0]!, allocated: minor(0), remaining: minor(2000000), overdue: false, ageDays: 0 },
+      { entry: debtEntries[1]!, allocated: minor(0), remaining: minor(3000000), overdue: false, ageDays: 0 },
+    ];
+    const cashExpenses: readonly CashItem[] = [
+      {
+        id: 'exp1',
+        kind: 'EXPENSE',
+        source: 'MANUAL',
+        category: 'أكل وشرب',
+        currency: 'EGP',
+        amountMinor: minor(2200000),
+        dateIso: '2026-12-24',
+        note: 'مصاريف',
+        partyName: null,
+        linkedEntryId: null,
+        cancelled: false,
+        reference: '#1001',
+        transactionType: 'cash',
+      },
+    ];
+
+    const doc = buildUnifiedReportDocument(
+      baseInput({
+        kind: 'statement',
+        mode: 'personal',
+        currencies: ['EGP'],
+        partyId: '',
+        parties: personalParties,
+        entries: debtEntries,
+        openDebts: open,
+        cashItems: cashExpenses,
+        budgets: [],
+      }),
+    );
+
+    const egp = doc.sections[0]!;
+    // KPIs must be 100% debt-only — NEVER cashbook expenses (22,000)!
+    expect(egp.kpisHeading).toBe('ملخص الديون والذمم');
+    expect(egp.kpis.map((k) => k.label)).toEqual([
+      'إجمالي ديون لك',
+      'إجمالي ديون عليك',
+      'صافي الديون',
+      'ديون متأخرة',
+    ]);
+    expect(egp.kpis[0]!.amountText).toBe('20,000');
+    expect(egp.kpis[1]!.amountText).toBe('30,000');
+    expect(egp.kpis[2]!.amountText).toBe('10,000');
+    expect(egp.kpis[2]!.badge?.label).toBe('عليك');
+
+    // Per-party summary table lists each person's standalone balance
+    expect(egp.partySummaries).toHaveLength(2);
+    expect(egp.partySummaries![0]).toMatchObject({
+      partyName: 'علي',
+      netBalanceText: '30,000',
+      directionLabel: 'عليك',
+    });
+    expect(egp.partySummaries![1]).toMatchObject({
+      partyName: 'أحمد',
+      netBalanceText: '20,000',
+      directionLabel: 'لك',
+    });
+
+    // Movements track each person's own balance independently (never mixing أحمد + علي into 10,000 عجز!)
+    expect(egp.balanceColumnHeader).toBe('رصيد الشخص');
+    expect(egp.movements[0]!.runningBalanceText).toBe('20,000 لك');
+    expect(egp.movements[1]!.runningBalanceText).toBe('30,000 عليك');
+
+    // CSV must omit cashbook expense figures and cash liquidity rows
+    const csv = await buildUnifiedCsvBlob(doc).text();
+    expect(csv).not.toContain('إجمالي المصروف');
+    expect(csv).not.toContain('22,000');
+    expect(csv).not.toContain('السيولة نقداً');
+    expect(csv).toContain('ملخص الأرصدة حسب الشخص');
+
+    // PDF renders cleanly with the new per-party table
+    const pdf = await generateUnifiedReportPdf(doc);
+    expect(pdf.size).toBeGreaterThan(1000);
+  });
+
+  it('computes accurate single-party payable statement without cashbook data or deficit labels', () => {
+    const doc = buildUnifiedReportDocument(
+      baseInput({
+        kind: 'statement',
+        currencies: ['YER'],
+        partyId: 'p2',
+      }),
+    );
+
+    const yer = doc.sections[0]!;
+    expect(doc.title).toBe('كشف حساب — مؤسسة النور');
+    expect(yer.kpisHeading).toBe('ملخص حساب مؤسسة النور');
+    expect(yer.partySummaries).toBeNull();
+    expect(yer.agingSection).toBeNull();
+    expect(yer.kpis.map((k) => k.label)).toEqual(['رصيد سابق', 'إجمالي الديون', 'المدفوعات', 'الصافي']);
+    expect(yer.kpis[1]!.amountText).toBe('1,200');
+    expect(yer.kpis[3]!.amountText).toBe('1,200');
+    expect(yer.kpis[3]!.badge?.label).toBe('عليك');
+    expect(yer.movements).toHaveLength(1);
+    expect(yer.movements[0]!.runningBalanceText).toBe('1,200 عليك');
+  });
+
+  it('populates Arabic Tafqeet, watermark status, installments schedule, and hides cancelled rows when requested', async () => {
+    const cancelledEntry: LedgerEntry = {
+      id: 'e3',
+      reference: 'D-000003',
+      type: 'DEBT',
+      partyId: 'p1',
+      side: 'RECEIVABLE',
+      currency: 'YER',
+      amountMinor: minor(50000),
+      entryDate: '2026-12-10',
+      dueDate: null,
+      description: 'قيد مكرر',
+      createdAt: 3000,
+      reversesEntryId: null,
+      correctionOfId: null,
+      actor: 'local',
+      purpose: '',
+    };
+    const reversalEntry: LedgerEntry = {
+      id: 'e4',
+      reference: 'R-000004',
+      type: 'REVERSAL',
+      partyId: 'p1',
+      side: 'RECEIVABLE',
+      currency: 'YER',
+      amountMinor: minor(50000),
+      entryDate: '2026-12-11',
+      dueDate: null,
+      description: 'إلغاء مكرر',
+      createdAt: 3500,
+      reversesEntryId: 'e3',
+      correctionOfId: null,
+      actor: 'local',
+      purpose: '',
+    };
+
+    const doc = buildUnifiedReportDocument(
+      baseInput({
+        kind: 'statement',
+        currencies: ['YER'],
+        partyId: 'p1',
+        entries: [...ENTRIES, cancelledEntry, reversalEntry],
+        installments: [
+          {
+            id: 'inst-1',
+            planId: 'plan-1',
+            partyId: 'p1',
+            side: 'RECEIVABLE',
+            currency: 'YER',
+            amountMinor: minor(150000),
+            dueDateIso: '2026-12-15',
+            index: 1,
+            totalCount: 2,
+            note: 'القسط الأول',
+            paidAtIso: null,
+          },
+          {
+            id: 'inst-2',
+            planId: 'plan-1',
+            partyId: 'p1',
+            side: 'RECEIVABLE',
+            currency: 'YER',
+            amountMinor: minor(195000),
+            dueDateIso: '2027-01-15',
+            index: 2,
+            totalCount: 2,
+            note: 'القسط الثاني',
+            paidAtIso: null,
+          },
+        ],
+        options: {
+          showSignature: true,
+          showStamp: true,
+          showQr: true,
+          printFriendly: true,
+          showWatermark: true,
+          showTafqeet: true,
+          includeCancelled: false,
+          showBalanceConfirmation: true,
+          footerNote: 'التحويل عبر بنك الكريمي حساب 123456',
+        },
+      }),
+    );
+
+    const yer = doc.sections[0]!;
+    expect(yer.headlineTafqeet).toContain('ريال');
+    expect(yer.headlineTafqeet).toContain('لا غير');
+    expect(yer.watermarkText).toBe('مستحق السداد');
+    // Cancelled & reversal entries are hidden when includeCancelled is false
+    expect(yer.movements.some((m) => m.cancelled)).toBe(false);
+    // Scheduled installments appear sorted by due date with overdue detection
+    expect(yer.installments).toHaveLength(2);
+    expect(yer.installments![0]).toMatchObject({
+      label: 'قسط 1 من 2',
+      note: 'القسط الأول',
+      dueDateIso: '2026-12-15',
+      statusLabel: 'متأخر',
+      tone: 'danger',
+    });
+    expect(yer.installments![1]).toMatchObject({
+      label: 'قسط 2 من 2',
+      note: 'القسط الثاني',
+      dueDateIso: '2027-01-15',
+      statusLabel: 'قادم',
+      tone: 'warn',
+    });
+
+    // Enhanced print-friendly PDF with watermark, Tafqeet, installments, and confirmation box compiles cleanly
+    const pdf = await generateUnifiedReportPdf(doc);
+    expect(pdf.size).toBeGreaterThan(1000);
+  });
 });
+

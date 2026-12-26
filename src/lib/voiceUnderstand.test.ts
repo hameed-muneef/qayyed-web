@@ -115,6 +115,19 @@ describe('the model answer, checked against the sentence', () => {
     expect(merged!.partyName).not.toBe('خالد');
   });
 
+  it('accepts empty or decimal-equivalent amount strings without discarding a valid kind', () => {
+    const base = parseArabicVoiceEntry(UNDECIDED);
+    const withEmpty = validateAssist({ kind: 'DEBT', debtSide: 'RECEIVABLE', amount: '' }, UNDECIDED, base);
+    expect(withEmpty).not.toBeNull();
+    expect(withEmpty!.kind).toBe('DEBT');
+    expect(withEmpty!.amountText).toBe('5000');
+
+    const withDecimal = validateAssist({ kind: 'EXPENSE', amount: '5000.00' }, UNDECIDED, base);
+    expect(withDecimal).not.toBeNull();
+    expect(withDecimal!.kind).toBe('EXPENSE');
+    expect(withDecimal!.amountText).toBe('5000');
+  });
+
   it('leaves the dictionary answer alone when the model is wrong', async () => {
     const { fetchImpl } = fakeFetch({ kind: 'EXPENSE', amount: '99999' });
     const parsed = await understandVoiceEntry(UNDECIDED, {

@@ -21,9 +21,11 @@ import {
   Eye,
   FileSpreadsheet,
   FileText,
+  Image as ImageIcon,
   Layers,
   MessageCircle,
   PieChart,
+  Table2,
   TrendingUp,
   UserCheck,
   Users,
@@ -38,6 +40,7 @@ import { downloadBlob, shareExportFile } from '../../features/cashbook/exportFil
 import { internalTransfersStore } from '../../features/cashbook/extras';
 import { fullCurrencyName } from '../../features/cashbook/flags';
 import { useCashbook } from '../../features/cashbook/useCashbook';
+import { installmentsStore } from '../../features/debts/installments';
 import { openDebts } from '../../features/debts/selectors';
 import { allocationsStore, entriesStore, partiesStore } from '../../features/debts/store';
 import { useStored } from '../../features/debts/useStored';
@@ -69,6 +72,7 @@ import {
 } from './executiveReportData';
 import { ClosureIntelligencePreviewModal, DebtsIntelligencePreviewModal } from './IntelligencePreviewModals';
 import { ReportPreviewModal } from './ReportPreviewModal';
+import { generateUnifiedCardPng } from './statementCardPng';
 import { generateUnifiedReportPdf } from './unifiedPdf';
 import {
   buildUnifiedCsvBlob,
@@ -80,6 +84,7 @@ import {
   type UnifiedReportDocument,
   type UnifiedReportKind,
 } from './unifiedReportData';
+import { buildUnifiedXlsxBlob } from './xlsxBuilder';
 import './unifiedExport.css';
 
 export interface UnifiedExportSheetProps {
@@ -112,6 +117,7 @@ export function UnifiedExportSheet({
   const parties = useStored(partiesStore);
   const entries = useStored(entriesStore);
   const allocations = useStored(allocationsStore);
+  const installments = useStored(installmentsStore);
   const creditLimits = useStored(creditLimitsStore);
   const budgets = useStored(budgetsStore);
   const transfers = useStored(internalTransfersStore);
@@ -132,6 +138,11 @@ export function UnifiedExportSheet({
 
   const openDebtsList = useMemo(() => openDebts(entries, allocations, today), [entries, allocations, today]);
 
+  const defaultFooterFromBranding = [branding.paymentDetails ?? '', branding.defaultFooterNote ?? '']
+    .map((s) => s.trim())
+    .filter((s) => s !== '')
+    .join('\n');
+
   // Sheet form state
   const [kind, setKind] = useState<UnifiedReportKind>(initialKind);
   const [executiveScope, setExecutiveScope] = useState<ExecutiveScope>(initialExecutiveScope);
@@ -146,16 +157,22 @@ export function UnifiedExportSheet({
   const [customEnd, setCustomEnd] = useState<string>(today);
   const [format, setFormat] = useState<ExportFileFormat>('pdf');
 
-  // Optional visual elements
+  // Optional visual & accounting elements
   const [showSignature, setShowSignature] = useState<boolean>(true);
   const [showStamp, setShowStamp] = useState<boolean>(mode === 'business');
   const [showQr, setShowQr] = useState<boolean>(true);
+  const [printFriendly, setPrintFriendly] = useState<boolean>(false);
+  const [showWatermark, setShowWatermark] = useState<boolean>(false);
+  const [showTafqeet, setShowTafqeet] = useState<boolean>(true);
+  const [includeCancelled, setIncludeCancelled] = useState<boolean>(true);
+  const [showBalanceConfirmation, setShowBalanceConfirmation] = useState<boolean>(false);
 
   // Optional beneficiary overrides (saved back to brandingStore so user never re-types)
   const [showBeneficiaryEditor, setShowBeneficiaryEditor] = useState<boolean>(false);
   const [ownerDraft, setOwnerDraft] = useState<string>(branding.ownerName ?? '');
   const [activityDraft, setActivityDraft] = useState<string>(branding.activity ?? '');
   const [phoneDraft, setPhoneDraft] = useState<string>(branding.phone);
+  const [footerNoteDraft, setFooterNoteDraft] = useState<string>(defaultFooterFromBranding);
 
   // Preview & execution state
   const [previewDoc, setPreviewDoc] = useState<UnifiedReportDocument | null>(null);
@@ -207,9 +224,15 @@ export function UnifiedExportSheet({
     setCustomEnd(today);
     setFormat('pdf');
     setShowStamp(mode === 'business');
+    setPrintFriendly(false);
+    setShowWatermark(false);
+    setShowTafqeet(true);
+    setIncludeCancelled(true);
+    setShowBalanceConfirmation(false);
     setOwnerDraft(branding.ownerName ?? '');
     setActivityDraft(branding.activity ?? '');
     setPhoneDraft(branding.phone);
+    setFooterNoteDraft(defaultFooterFromBranding);
     setPreviewDoc(null);
     setExecutivePreviewDoc(null);
     setDebtsPreviewDoc(null);
@@ -330,10 +353,20 @@ export function UnifiedExportSheet({
         showSignature,
         showStamp: mode === 'business' && showStamp,
         showQr,
+        printFriendly,
+        showWatermark,
+        showTafqeet,
+        includeCancelled,
+        showBalanceConfirmation: kind === 'statement' && showBalanceConfirmation,
+        footerNote: footerNoteDraft.trim(),
+        customLogoDataUrl: mode === 'business' ? branding.logoDataUrl : null,
+        stampDataUrl: mode === 'business' ? (branding.stampDataUrl ?? null) : null,
+        signatureDataUrl: branding.signatureDataUrl ?? null,
       },
       parties,
       entries,
       openDebts: openDebtsList,
+      installments,
       cashItems: cashbook.items,
       transfers,
       budgets,
@@ -531,9 +564,27 @@ export function UnifiedExportSheet({
       const doc = existingDoc ?? buildCurrentDoc();
       const targetFormat = overrideFormat ?? format;
       const summaryText = buildUnifiedWhatsappSummary(doc);
-      const blob = targetFormat === 'pdf' ? await generateUnifiedReportPdf(doc) : buildUnifiedCsvBlob(doc);
-      const fileName = `${doc.fileStem}.${targetFormat === 'pdf' ? 'pdf' : 'csv'}`;
-      const label = targetFormat === 'pdf' ? 'PDF' : 'Excel / CSV';
+      let blob: Blob;
+      let ext: string;
+      let label: string;
+      if (targetFormat === 'pdf') {
+        blob = await generateUnifiedReportPdf(doc);
+        ext = 'pdf';
+        label = 'PDF';
+      } else if (targetFormat === 'xlsx') {
+        blob = buildUnifiedXlsxBlob(doc);
+        ext = 'xlsx';
+        label = 'Excel (.xlsx)';
+      } else if (targetFormat === 'png') {
+        blob = await generateUnifiedCardPng(doc);
+        ext = 'png';
+        label = 'صورة واتساب (PNG)';
+      } else {
+        blob = buildUnifiedCsvBlob(doc);
+        ext = 'csv';
+        label = 'CSV';
+      }
+      const fileName = `${doc.fileStem}.${ext}`;
 
       if (delivery === 'download') {
         const ok = downloadBlob(blob, fileName);
@@ -713,7 +764,7 @@ export function UnifiedExportSheet({
             <div className="qy-uexp__settings-box">
               {kind === 'statement' && parties.length > 0 ? (
                 <label className="qy-uexp__field">
-                  <span>{mode === 'business' ? 'العميل / المورد (اختياري)' : 'الشخص (اختياري)'}</span>
+                  <span>{mode === 'business' ? 'العميل / المورد' : 'الشخص'}</span>
                   <select
                     value={partyId}
                     data-testid="unified-export-party"
@@ -722,7 +773,7 @@ export function UnifiedExportSheet({
                       setNote(null);
                     }}
                   >
-                    <option value="">جميع الأطراف</option>
+                    <option value="">كل الديون</option>
                     {parties.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
@@ -871,8 +922,48 @@ export function UnifiedExportSheet({
                       <FileText size={16} />
                     </span>
                     <span className="qy-uexp__format-text">
-                      <strong>PDF احترافي</strong>
-                      <span>A4 للطباعة والمشاركة</span>
+                      <strong>PDF</strong>
+                      <span>للطباعة والمشاركة</span>
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={format === 'xlsx'}
+                    className="qy-uexp__format-card"
+                    data-testid="unified-format-xlsx"
+                    onClick={() => {
+                      setFormat('xlsx');
+                      setNote(null);
+                    }}
+                  >
+                    <span className="qy-uexp__format-ico" aria-hidden="true">
+                      <FileSpreadsheet size={16} />
+                    </span>
+                    <span className="qy-uexp__format-text">
+                      <strong>Excel (.xlsx)</strong>
+                      <span>منسّق بمعادلات جمع</span>
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={format === 'png'}
+                    className="qy-uexp__format-card"
+                    data-testid="unified-format-png"
+                    onClick={() => {
+                      setFormat('png');
+                      setNote(null);
+                    }}
+                  >
+                    <span className="qy-uexp__format-ico" aria-hidden="true">
+                      <ImageIcon size={16} />
+                    </span>
+                    <span className="qy-uexp__format-text">
+                      <strong>بطاقة واتساب</strong>
+                      <span>صورة ملخص عالية الدقة</span>
                     </span>
                   </button>
 
@@ -888,11 +979,11 @@ export function UnifiedExportSheet({
                     }}
                   >
                     <span className="qy-uexp__format-ico" aria-hidden="true">
-                      <FileSpreadsheet size={16} />
+                      <Table2 size={16} />
                     </span>
                     <span className="qy-uexp__format-text">
-                      <strong>Excel / CSV</strong>
-                      <span>جدول بيانات منظّم</span>
+                      <strong>CSV نصي</strong>
+                      <span>جدول بيانات خفيف</span>
                     </span>
                   </button>
                 </div>
@@ -908,7 +999,7 @@ export function UnifiedExportSheet({
                   className="qy-uexp__details-toggle"
                   onClick={() => setShowBeneficiaryEditor((v) => !v)}
                 >
-                  <span>{mode === 'business' ? 'بيانات المنشأة' : 'رقم الهاتف'}</span>
+                  <span>{mode === 'business' ? 'بيانات المنشأة والملاحظات' : 'الهاتف والملاحظات'}</span>
                   {showBeneficiaryEditor ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                 </button>
               </div>
@@ -962,6 +1053,89 @@ export function UnifiedExportSheet({
                     <span className="qy-uexp__switch-thumb" />
                   </span>
                 </button>
+
+                {!isAnalyticalKind ? (
+                  <>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={showTafqeet}
+                      aria-label="كتابة الرصيد بالحروف (التفقيط)"
+                      className="qy-uexp__toggle-chip"
+                      data-testid="toggle-export-tafqeet"
+                      onClick={() => setShowTafqeet((v) => !v)}
+                    >
+                      <span>التفقيط بالحروف</span>
+                      <span className="qy-uexp__switch-track" aria-hidden="true">
+                        <span className="qy-uexp__switch-thumb" />
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={printFriendly}
+                      aria-label="وضع الطباعة الموفّر للحبر"
+                      className="qy-uexp__toggle-chip"
+                      data-testid="toggle-export-print-friendly"
+                      onClick={() => setPrintFriendly((v) => !v)}
+                    >
+                      <span>طباعة موفّرة للحبر</span>
+                      <span className="qy-uexp__switch-track" aria-hidden="true">
+                        <span className="qy-uexp__switch-thumb" />
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={showWatermark}
+                      aria-label="علامة مائية في الخلفية"
+                      className="qy-uexp__toggle-chip"
+                      data-testid="toggle-export-watermark"
+                      onClick={() => setShowWatermark((v) => !v)}
+                    >
+                      <span>علامة مائية</span>
+                      <span className="qy-uexp__switch-track" aria-hidden="true">
+                        <span className="qy-uexp__switch-thumb" />
+                      </span>
+                    </button>
+
+                    {kind === 'statement' ? (
+                      <>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={!includeCancelled}
+                          aria-label="إخفاء القيود الملغاة"
+                          className="qy-uexp__toggle-chip"
+                          data-testid="toggle-export-hide-cancelled"
+                          onClick={() => setIncludeCancelled((v) => !v)}
+                        >
+                          <span>إخفاء الملغاة</span>
+                          <span className="qy-uexp__switch-track" aria-hidden="true">
+                            <span className="qy-uexp__switch-thumb" />
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={showBalanceConfirmation}
+                          aria-label="إقرار مطابقة الرصيد وتوقيع العميل"
+                          className="qy-uexp__toggle-chip"
+                          data-testid="toggle-export-confirm-box"
+                          onClick={() => setShowBalanceConfirmation((v) => !v)}
+                        >
+                          <span>إقرار مطابقة الرصيد</span>
+                          <span className="qy-uexp__switch-track" aria-hidden="true">
+                            <span className="qy-uexp__switch-thumb" />
+                          </span>
+                        </button>
+                      </>
+                    ) : null}
+                  </>
+                ) : null}
               </div>
 
               {showBeneficiaryEditor ? (
@@ -1000,6 +1174,16 @@ export function UnifiedExportSheet({
                       />
                     </label>
                   </div>
+                  {!isAnalyticalKind ? (
+                    <label className="qy-uexp__field">
+                      <span>ملاحظة ختامية / بيانات التحويل والسداد (اختياري)</span>
+                      <textarea
+                        placeholder="مثال: التحويل عبر محفظة جوالي / الكريمي حساب رقم..."
+                        value={footerNoteDraft}
+                        onChange={(e) => setFooterNoteDraft(e.target.value)}
+                      />
+                    </label>
+                  ) : null}
                 </div>
               ) : null}
             </div>

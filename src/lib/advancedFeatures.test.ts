@@ -101,6 +101,27 @@ describe('Hybrid Voice-to-Entry (BYOK encryption + Arabic NLP parser)', () => {
     expect(hasGroqApiKey()).toBe(false);
     expect(await loadGroqApiKey()).toBeNull();
   });
+
+  it('clears stale Groq quota cache when saving a new key', async () => {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(
+      'qy.voice.assist',
+      JSON.stringify({ v: 1, data: { entries: {}, quotaDay: '2026-12-26' } }),
+    );
+    localStorage.setItem(
+      'qy.ask.assist',
+      JSON.stringify({ v: 1, data: { entries: {}, quotaDay: '2026-12-26' } }),
+    );
+    await saveGroqApiKey('gsk_fresh_key_123456');
+    const voiceAssist = JSON.parse(localStorage.getItem('qy.voice.assist') ?? '{}') as {
+      data?: { quotaDay?: unknown };
+    };
+    const askAssist = JSON.parse(localStorage.getItem('qy.ask.assist') ?? '{}') as {
+      data?: { quotaDay?: unknown };
+    };
+    expect(voiceAssist.data?.quotaDay).toBeNull();
+    expect(askAssist.data?.quotaDay).toBeNull();
+  });
 });
 
 describe('Quick Presets', () => {

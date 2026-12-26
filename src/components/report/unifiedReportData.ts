@@ -9,6 +9,7 @@
  *  - Adapts automatically to `business` vs `personal` mode (beneficiary metadata & stamp visibility).
  */
 
+import { reversedEntryIds } from '../../domain/ledger';
 import { addAmounts, minor, subtractAmounts, type Minor, formatDisplayIn } from '../../domain/money';
 import type { Budget, CashItem, LedgerEntry, Mode, Party } from '../../domain/types';
 import { budgetProgress, type SpendingRow } from '../../features/budgets/rules';
@@ -16,8 +17,10 @@ import type { DailyClosing } from '../../features/cashbook/closing';
 import { liquidityFor, type InternalTransfer } from '../../features/cashbook/extras';
 import { fullCurrencyName } from '../../features/cashbook/flags';
 import { totalsFor } from '../../features/cashbook/selectors';
+import type { DebtInstallment } from '../../features/debts/installments';
 import type { OpenDebt } from '../../features/debts/selectors';
 import { agingBucketsForCurrency } from '../../features/home/dashboardHelpers';
+import { amountInArabicWords } from './arabicTafqeet';
 import { csvCell } from './files';
 
 export type UnifiedReportKind =
@@ -32,13 +35,22 @@ export type UnifiedReportKind =
   | 'closure_intelligence';
 
 export type ExportPeriodPreset = 'today' | 'week' | 'month' | 'custom';
-export type ExportFileFormat = 'pdf' | 'csv';
+export type ExportFileFormat = 'pdf' | 'xlsx' | 'png' | 'csv';
 export type IndicatorTone = 'ok' | 'warn' | 'orange' | 'danger';
 
 export interface UnifiedExportOptions {
   readonly showSignature: boolean;
   readonly showStamp: boolean;
   readonly showQr: boolean;
+  readonly printFriendly?: boolean;
+  readonly showWatermark?: boolean;
+  readonly showTafqeet?: boolean;
+  readonly includeCancelled?: boolean;
+  readonly showBalanceConfirmation?: boolean;
+  readonly footerNote?: string;
+  readonly customLogoDataUrl?: string | null;
+  readonly stampDataUrl?: string | null;
+  readonly signatureDataUrl?: string | null;
 }
 
 export interface PeriodRange {
@@ -144,16 +156,50 @@ export interface ClosingTableRow {
   readonly note: string;
 }
 
+export interface PartySummaryRow {
+  readonly partyId: string;
+  readonly partyName: string;
+  readonly totalDebtsText: string;
+  readonly totalPaidText: string;
+  readonly netBalanceText: string;
+  readonly directionLabel: string;
+  readonly tone: IndicatorTone;
+}
+
+export interface ExpenseCategoryRow {
+  readonly category: string;
+  readonly count: number;
+  readonly amountText: string;
+  readonly percentText: string;
+}
+
+export interface InstallmentReportRow {
+  readonly label: string;
+  readonly dueDateIso: string;
+  readonly amountText: string;
+  readonly statusLabel: string;
+  readonly tone: IndicatorTone;
+  readonly note: string;
+}
+
 export interface UnifiedCurrencySection {
   readonly currency: string;
   readonly currencyName: string;
   readonly currencyHeaderLabel: string;
+  readonly kpisHeading: string;
   readonly kpis: readonly ExecutiveKpiCard[];
+  readonly headlineTafqeet?: string;
+  readonly watermarkText?: string;
   readonly cashDrawerText: string;
   readonly cashBankText: string;
+  readonly expenseBreakdown: readonly ExpenseCategoryRow[] | null;
   readonly budgetSection: BudgetSectionData | null;
   readonly agingSection: AgingSectionData | null;
+  readonly partySummariesHeading: string | null;
+  readonly partySummaries: readonly PartySummaryRow[] | null;
+  readonly installments?: readonly InstallmentReportRow[];
   readonly movementsHeading: string;
+  readonly balanceColumnHeader: string;
   readonly movements: readonly MovementTableRow[];
   readonly closingRows: readonly ClosingTableRow[] | null;
 }
@@ -198,6 +244,7 @@ export interface BuildUnifiedReportInput {
   readonly transfers: readonly InternalTransfer[];
   readonly budgets: readonly Budget[];
   readonly closings: readonly DailyClosing[];
+  readonly installments?: readonly DebtInstallment[];
 }
 
 const MONTHS_AR = [
@@ -293,7 +340,10 @@ function reportTitleAndSubtitle(
       return {
         title:
           selectedParty !== null ? `كشف حساب — ${selectedParty.name}` : 'كشف الحساب التفصيلي للذمم والديون',
-        subtitle: 'ملخص الذمم • أعمار الديون • كشف الحركات والرصيد التراكمي',
+        subtitle:
+          selectedParty !== null
+            ? `ملخص حساب ${selectedParty.name} • كشف الحركات والرصيد التراكمي`
+            : 'ملخص الديون حسب كل شخص • أعمار الديون • سجل الحركات',
       };
     case 'cashbook':
       return {
@@ -347,6 +397,24 @@ function formatSignedAmount(
 function formatBalanceAmount(currency: string, amountMinor: Minor): string {
   const magnitude = formatDisplayIn(currency, amountMinor < 0 ? minor(-amountMinor) : amountMinor);
   return amountMinor < 0 ? magnitude + ' عجز' : magnitude;
+}
+
+/** A debt balance for a party: magnitude + plain Arabic direction («لك» / «عليك»), never «عجز». */
+function formatDebtDirectionBalance(currency: string, netMinor: Minor): string {
+  if (netMinor === 0) return formatDisplayIn(currency, minor(0));
+  const magnitude = formatDisplayIn(currency, netMinor < 0 ? minor(-netMinor) : netMinor);
+  return netMinor > 0 ? `${magnitude} لك` : `${magnitude} عليك`;
+}
+
+function ledgerEntrySignedDelta(e: LedgerEntry): Minor {
+  const isReceivable = e.side === 'RECEIVABLE';
+  if (e.type === 'DEBT') {
+    return isReceivable ? e.amountMinor : minor(-e.amountMinor);
+  }
+  if (e.type === 'PAYMENT') {
+    return isReceivable ? minor(-e.amountMinor) : e.amountMinor;
+  }
+  return minor(0);
 }
 
 function buildCurrencySection(
@@ -500,12 +568,14 @@ function buildCurrencySection(
     balanceBadge = { label: 'ديون متأخرة', tone: 'warn' };
   }
 
-  // 4. Executive Financial Summary (4 KPI Cards)
+  // 4. Executive / Debt Summary (4 KPI Cards)
+  const reversedIds = reversedEntryIds(input.entries);
   const netFlowMinor = periodTotals.netMinor;
   const netFlowSign: 'plus' | 'minus' | 'neutral' =
     netFlowMinor > 0 ? 'plus' : netFlowMinor < 0 ? 'minus' : 'neutral';
   const netBalanceSign: 'plus' | 'minus' | 'neutral' = allCashTotals.netMinor < 0 ? 'minus' : 'neutral';
 
+  let kpisHeading = input.kind === 'comprehensive' ? 'ملخص الصندوق والتدفق النقدي' : 'الملخص المالي التنفيذي';
   const kpis: ExecutiveKpiCard[] = [
     {
       id: 'balance',
@@ -538,73 +608,177 @@ function buildCurrencySection(
     },
   ];
 
-  // A statement is about one party. The shop's own cash position and the shop's aging are not that party's
-  // business, so on a statement the four figures a customer reads replace them.
+  // A statement is about debts — NEVER mix the shop's/user's cash expenses or cash balance into it.
   const partyStatement = input.kind === 'statement' && selectedParty !== null;
+  const generalDebtReport = (input.kind === 'statement' && selectedParty === null) || input.kind === 'aging';
+
+  let headlineTafqeet = amountInArabicWords(allCashTotals.netMinor, currency);
+  let watermarkText = input.shopName.trim() !== '' ? input.shopName.trim() : 'قيّد • Qayyed';
+
   if (partyStatement && selectedParty !== null) {
+    kpisHeading = `ملخص حساب ${selectedParty.name}`;
     const own = input.entries.filter((e) => e.partyId === selectedParty.id && e.currency === currency);
     let opening = minor(0);
+    let periodDelta = minor(0);
     let charged = minor(0);
     let paid = minor(0);
     for (const e of own) {
-      if (e.type === 'REVERSAL') continue;
-      const receivable = e.side === 'RECEIVABLE';
-      const delta =
-        e.type === 'DEBT'
-          ? receivable
-            ? e.amountMinor
-            : minor(-e.amountMinor)
-          : receivable
-            ? minor(-e.amountMinor)
-            : e.amountMinor;
+      if (e.type === 'REVERSAL' || reversedIds.has(e.id)) continue;
+      const delta = ledgerEntrySignedDelta(e);
       if (e.entryDate < input.period.start) {
         opening = addAmounts(opening, delta);
         continue;
       }
       if (e.entryDate > input.period.end) continue;
+      periodDelta = addAmounts(periodDelta, delta);
       if (e.type === 'DEBT') charged = addAmounts(charged, e.amountMinor);
       else paid = addAmounts(paid, e.amountMinor);
     }
-    const due = addAmounts(addAmounts(opening, charged), minor(-paid));
+    const closing = addAmounts(opening, periodDelta);
+    const openingMag = opening < 0 ? minor(-opening) : opening;
+    const closingMag = closing < 0 ? minor(-closing) : closing;
+    const directionWord = closing > 0 ? ' (لك)' : closing < 0 ? ' (عليك)' : '';
+    headlineTafqeet = amountInArabicWords(closingMag, currency) + directionWord;
+    watermarkText = closing === 0 ? 'مسدّد بالكامل' : 'مستحق السداد';
     kpis.length = 0;
     kpis.push(
       {
         id: 'balance',
         label: 'رصيد سابق',
-        amountText: formatBalanceAmount(currency, opening),
+        amountText: formatDisplayIn(currency, openingMag),
         currencyName: curName,
-        sign: opening < 0 ? 'minus' : 'neutral',
+        sign: opening < 0 ? 'minus' : opening > 0 ? 'plus' : 'neutral',
+        badge:
+          opening > 0
+            ? { label: 'لك', tone: 'ok' }
+            : opening < 0
+              ? { label: 'عليك', tone: 'danger' }
+              : undefined,
       },
       {
         id: 'income',
         label: 'إجمالي الديون',
-        amountText: formatBalanceAmount(currency, charged),
+        amountText: formatDisplayIn(currency, charged),
         currencyName: curName,
         sign: 'neutral',
       },
       {
         id: 'expense',
         label: 'المدفوعات',
-        amountText: formatBalanceAmount(currency, paid),
+        amountText: formatDisplayIn(currency, paid),
         currencyName: curName,
         sign: 'neutral',
       },
       {
         id: 'netflow',
         label: 'الصافي',
-        amountText: formatBalanceAmount(currency, due),
+        amountText: formatDisplayIn(currency, closingMag),
         currencyName: curName,
-        sign: due < 0 ? 'minus' : 'neutral',
+        sign: closing < 0 ? 'minus' : closing > 0 ? 'plus' : 'neutral',
+        badge:
+          closing > 0
+            ? { label: 'لك', tone: 'ok' }
+            : closing < 0
+              ? { label: 'عليك', tone: 'danger' }
+              : { label: 'مسدّد', tone: 'ok' },
+      },
+    );
+  } else if (generalDebtReport) {
+    kpisHeading = 'ملخص الديون والذمم';
+    const receivableUnit = input.mode === 'business' ? 'عملاء' : 'أشخاص';
+    const payableUnit = input.mode === 'business' ? 'موردين' : 'أشخاص';
+    const netDebtMinor = subtractAmounts(receivableMinor, payableMinor);
+    const netDebtMag = netDebtMinor < 0 ? minor(-netDebtMinor) : netDebtMinor;
+    headlineTafqeet = amountInArabicWords(netDebtMag, currency);
+    let overdueMinor = minor(0);
+    for (const row of overdueInCurrency) {
+      overdueMinor = addAmounts(overdueMinor, row.remaining);
+    }
+
+    kpis.length = 0;
+    kpis.push(
+      {
+        id: 'income',
+        label: 'إجمالي ديون لك',
+        amountText: formatDisplayIn(currency, receivableMinor),
+        currencyName: curName,
+        sign: receivableMinor > 0 ? 'plus' : 'neutral',
+        badge: {
+          label: `${String(receivableParties.size)} ${receivableUnit}`,
+          tone: 'ok',
+        },
+      },
+      {
+        id: 'expense',
+        label: 'إجمالي ديون عليك',
+        amountText: formatDisplayIn(currency, payableMinor),
+        currencyName: curName,
+        sign: payableMinor > 0 ? 'minus' : 'neutral',
+        badge: {
+          label: `${String(payableParties.size)} ${payableUnit}`,
+          tone: payableMinor > 0 ? 'danger' : 'ok',
+        },
+      },
+      {
+        id: 'balance',
+        label: 'صافي الديون',
+        amountText: formatDisplayIn(currency, netDebtMag),
+        currencyName: curName,
+        sign: netDebtMinor > 0 ? 'plus' : netDebtMinor < 0 ? 'minus' : 'neutral',
+        badge:
+          netDebtMinor > 0
+            ? { label: 'لصالحك', tone: 'ok' }
+            : netDebtMinor < 0
+              ? { label: 'عليك', tone: 'danger' }
+              : { label: 'متوازن', tone: 'ok' },
+      },
+      {
+        id: 'netflow',
+        label: 'ديون متأخرة',
+        amountText: formatDisplayIn(currency, overdueMinor),
+        currencyName: curName,
+        sign: overdueMinor > 0 ? 'minus' : 'neutral',
+        badge:
+          overdueInCurrency.length > 0
+            ? { label: `${String(overdueInCurrency.length)} متأخر`, tone: 'danger' }
+            : { label: 'لا يوجد تأخير', tone: 'ok' },
       },
     );
   }
 
-  // 5. Aging section (included in aging, statement, comprehensive). Never on a party statement: the shop's aging
-  // is not the customer's, and the audit that found it there read it as the customer's own debt.
+  // 4b. Expense Breakdown by Category (Comprehensive report — shows where money went at a glance)
+  let expenseBreakdown: ExpenseCategoryRow[] | null = null;
+  if (input.kind === 'comprehensive') {
+    const byCat = new Map<string, { amount: Minor; count: number }>();
+    let totalExp = minor(0);
+    for (const item of periodCash) {
+      if (item.cancelled || item.kind !== 'EXPENSE') continue;
+      const cat = item.category.trim() !== '' ? item.category.trim() : 'غير مصنّف';
+      const cur = byCat.get(cat) ?? { amount: minor(0), count: 0 };
+      byCat.set(cat, { amount: addAmounts(cur.amount, item.amountMinor), count: cur.count + 1 });
+      totalExp = addAmounts(totalExp, item.amountMinor);
+    }
+    if (byCat.size > 0 && totalExp > 0) {
+      expenseBreakdown = Array.from(byCat.entries())
+        .sort((a, b) => b[1].amount - a[1].amount)
+        .map(([category, agg]) => ({
+          category,
+          count: agg.count,
+          amountText: formatDisplayIn(currency, agg.amount),
+          percentText: `${String(Math.round((agg.amount / totalExp) * 100))}%`,
+        }));
+    }
+  }
+
+  // 5. Aging section (included in aging, statement, comprehensive). Never on a party statement.
+  // In comprehensive reports, hide the aging block if there are zero open debts so the page stays clean.
+  const hasOpenDebtsInCurrency = receivableMinor > 0 || payableMinor > 0;
   let agingSection: AgingSectionData | null = null;
   if (
     !partyStatement &&
-    (input.kind === 'aging' || input.kind === 'statement' || input.kind === 'comprehensive')
+    (input.kind === 'aging' ||
+      input.kind === 'statement' ||
+      (input.kind === 'comprehensive' && hasOpenDebtsInCurrency))
   ) {
     const tagByBand: Record<'d0' | 'd30' | 'd60' | 'd90', string> = {
       d0: 'طبيعي',
@@ -648,15 +822,75 @@ function buildCurrencySection(
     };
   }
 
+  // 5b. Per-Party Balance Summary Table (for general debt statements AND comprehensive reports!)
+  let partySummariesHeading: string | null = null;
+  let partySummaries: PartySummaryRow[] | null = null;
+  if ((input.kind === 'statement' && selectedParty === null) || input.kind === 'comprehensive') {
+    const byParty = new Map<string, { debts: Minor; paid: Minor; net: Minor; partyName: string }>();
+    for (const e of input.entries) {
+      if (e.currency !== currency || e.entryDate > input.period.end) continue;
+      if (e.type === 'REVERSAL' || reversedIds.has(e.id)) continue;
+      const partyName = partyById.get(e.partyId)?.name ?? 'طرف';
+      const cur = byParty.get(e.partyId) ?? {
+        debts: minor(0),
+        paid: minor(0),
+        net: minor(0),
+        partyName,
+      };
+      const delta = ledgerEntrySignedDelta(e);
+      byParty.set(e.partyId, {
+        debts: e.type === 'DEBT' ? addAmounts(cur.debts, e.amountMinor) : cur.debts,
+        paid: e.type === 'PAYMENT' ? addAmounts(cur.paid, e.amountMinor) : cur.paid,
+        net: addAmounts(cur.net, delta),
+        partyName: cur.partyName,
+      });
+    }
+    const rows = Array.from(byParty.entries())
+      .sort((a, b) => {
+        const magA = a[1].net < 0 ? -a[1].net : a[1].net;
+        const magB = b[1].net < 0 ? -b[1].net : b[1].net;
+        if (magA !== magB) return magB - magA;
+        return a[1].partyName.localeCompare(b[1].partyName, 'ar');
+      })
+      .map(([pId, agg]) => {
+        const mag = agg.net < 0 ? minor(-agg.net) : agg.net;
+        const directionLabel = agg.net > 0 ? 'لك' : agg.net < 0 ? 'عليك' : 'مسدّد';
+        const tone: IndicatorTone = agg.net > 0 ? 'ok' : agg.net < 0 ? 'danger' : 'warn';
+        return {
+          partyId: pId,
+          partyName: agg.partyName,
+          totalDebtsText: formatDisplayIn(currency, agg.debts),
+          totalPaidText: formatDisplayIn(currency, agg.paid),
+          netBalanceText: formatDisplayIn(currency, mag),
+          directionLabel,
+          tone,
+        };
+      });
+
+    // Always include for general debt statements; for comprehensive, show only when there are debt entries
+    if (input.kind === 'statement' || rows.length > 0) {
+      partySummariesHeading =
+        input.kind === 'comprehensive'
+          ? input.mode === 'business'
+            ? 'ملخص الديون حسب العميل / المورد'
+            : 'ملخص الديون حسب الشخص'
+          : input.mode === 'business'
+            ? 'ملخص الأرصدة حسب العميل / المورد'
+            : 'ملخص الأرصدة حسب الشخص';
+      partySummaries = rows;
+    }
+  }
+
   // 6. Detailed Movements / Statement Table (running balance computed chronologically in Minor)
   let movementsHeading = 'كشف الحساب التفصيلي (أبرز الحركات)';
+  let balanceColumnHeader = 'الرصيد التراكمي';
   const movements: MovementTableRow[] = [];
 
   if (input.kind === 'statement') {
     movementsHeading =
-      selectedParty !== null
-        ? `كشف الحساب التفصيلي — ${selectedParty.name}`
-        : 'كشف الحساب التفصيلي للذمم والديون';
+      selectedParty !== null ? `كشف الحساب التفصيلي — ${selectedParty.name}` : 'سجل حركات الديون التفصيلي';
+    balanceColumnHeader =
+      selectedParty !== null ? 'الرصيد التراكمي' : input.mode === 'business' ? 'رصيد الطرف' : 'رصيد الشخص';
 
     const scopedLedger = input.entries
       .filter(
@@ -671,43 +905,48 @@ function buildCurrencySection(
         a.entryDate < b.entryDate ? -1 : a.entryDate > b.entryDate ? 1 : a.createdAt - b.createdAt,
       );
 
-    let running = minor(0);
-    // Compute opening balance prior to period start so cumulative balance is mathematically faithful
+    // Track running balance PER PARTY so two unrelated people are never merged into one running balance
+    const runningByParty = new Map<string, Minor>();
     for (const e of input.entries) {
       if (e.currency !== currency || e.entryDate >= input.period.start) continue;
       if (selectedParty !== null && e.partyId !== selectedParty.id) continue;
-      if (e.type === 'REVERSAL') continue;
-      const isReceivable = e.side === 'RECEIVABLE';
-      const delta =
-        e.type === 'DEBT'
-          ? isReceivable
-            ? e.amountMinor
-            : minor(-e.amountMinor)
-          : isReceivable
-            ? minor(-e.amountMinor)
-            : e.amountMinor;
-      running = addAmounts(running, delta);
+      if (e.type === 'REVERSAL' || reversedIds.has(e.id)) continue;
+      const prev = runningByParty.get(e.partyId) ?? minor(0);
+      runningByParty.set(e.partyId, addAmounts(prev, ledgerEntrySignedDelta(e)));
     }
 
     for (const e of scopedLedger) {
       const partyName = partyById.get(e.partyId)?.name ?? 'طرف';
       const isReceivable = e.side === 'RECEIVABLE';
+      const isCancelled = e.type === 'REVERSAL' || reversedIds.has(e.id);
       let sign: 'plus' | 'minus' | 'neutral' = 'neutral';
       let accountLabel = isReceivable ? 'ديون لك' : 'ديون عليك';
+      let partyRunning = runningByParty.get(e.partyId) ?? minor(0);
+
       if (e.type === 'REVERSAL') {
         accountLabel = 'عكس / إلغاء قيد';
       } else if (e.type === 'DEBT') {
         sign = isReceivable ? 'plus' : 'minus';
-        running = isReceivable ? addAmounts(running, e.amountMinor) : subtractAmounts(running, e.amountMinor);
+        if (!isCancelled) {
+          partyRunning = addAmounts(partyRunning, ledgerEntrySignedDelta(e));
+          runningByParty.set(e.partyId, partyRunning);
+        }
       } else {
         accountLabel = isReceivable ? 'تحصيل دفعة' : 'سداد ذمة';
         sign = isReceivable ? 'minus' : 'plus';
-        running = isReceivable ? subtractAmounts(running, e.amountMinor) : addAmounts(running, e.amountMinor);
+        if (!isCancelled) {
+          partyRunning = addAmounts(partyRunning, ledgerEntrySignedDelta(e));
+          runningByParty.set(e.partyId, partyRunning);
+        }
       }
       const desc =
         e.description !== null && e.description.trim() !== ''
-          ? `${e.description} — ${partyName}`
-          : `${accountLabel} — ${partyName}`;
+          ? selectedParty !== null
+            ? e.description
+            : `${e.description} — ${partyName}`
+          : selectedParty !== null
+            ? accountLabel
+            : `${accountLabel} — ${partyName}`;
       movements.push({
         dateIso: e.entryDate,
         refCode: e.reference,
@@ -715,13 +954,12 @@ function buildCurrencySection(
         accountOrCategory: accountLabel,
         amountText: formatSignedAmount(currency, e.amountMinor, sign),
         sign,
-        runningBalanceText: formatBalanceAmount(currency, running),
-        cancelled: e.type === 'REVERSAL',
+        runningBalanceText: formatDebtDirectionBalance(currency, partyRunning),
+        cancelled: isCancelled,
       });
     }
   } else if (input.kind === 'cashbook' || input.kind === 'comprehensive') {
-    movementsHeading =
-      input.kind === 'cashbook' ? 'سجل حركات الصندوق التفصيلي' : 'كشف الحساب التفصيلي (أبرز الحركات)';
+    movementsHeading = input.kind === 'cashbook' ? 'سجل حركات الصندوق التفصيلي' : 'سجل حركات الصندوق';
 
     // Opening balance before period.start from all active cash items
     let running = minor(0);
@@ -817,17 +1055,61 @@ function buildCurrencySection(
     });
   }
 
+  const includeCancelled = input.options.includeCancelled !== false;
+  const finalMovements = includeCancelled ? movements : movements.filter((row) => !row.cancelled);
+
+  // Scheduled installments for selected party statement
+  let installments: InstallmentReportRow[] | undefined;
+  if (partyStatement && selectedParty !== null && input.installments !== undefined) {
+    const scopedInst = input.installments
+      .filter((inst) => inst.partyId === selectedParty.id && inst.currency === currency)
+      .slice()
+      .sort((a, b) => (a.dueDateIso < b.dueDateIso ? -1 : a.dueDateIso > b.dueDateIso ? 1 : a.index - b.index));
+    if (scopedInst.length > 0) {
+      installments = scopedInst.map((inst) => {
+        let statusLabel = 'قادم';
+        let tone: IndicatorTone = 'warn';
+        if (inst.paidAtIso !== null) {
+          statusLabel = 'مسدّد';
+          tone = 'ok';
+        } else if (inst.dueDateIso < input.today) {
+          statusLabel = 'متأخر';
+          tone = 'danger';
+        } else if (inst.dueDateIso === input.today) {
+          statusLabel = 'مستحق اليوم';
+          tone = 'orange';
+        }
+        return {
+          label: `قسط ${String(inst.index)} من ${String(inst.totalCount)}`,
+          dueDateIso: inst.dueDateIso,
+          amountText: formatDisplayIn(currency, inst.amountMinor),
+          statusLabel,
+          tone,
+          note: inst.note ?? '',
+        };
+      });
+    }
+  }
+
   return {
     currency,
     currencyName: curName,
     currencyHeaderLabel,
+    kpisHeading,
     kpis,
+    headlineTafqeet,
+    watermarkText,
     cashDrawerText: formatDisplayIn(currency, liq.drawerMinor),
     cashBankText: formatDisplayIn(currency, liq.nonCashMinor),
+    expenseBreakdown,
     budgetSection,
     agingSection,
+    partySummariesHeading,
+    partySummaries,
+    installments,
     movementsHeading,
-    movements,
+    balanceColumnHeader,
+    movements: finalMovements,
     closingRows,
   };
 }
@@ -888,6 +1170,15 @@ export function buildUnifiedReportDocument(input: BuildUnifiedReportInput): Unif
     showSignature: input.options.showSignature,
     showStamp: input.mode === 'business' && input.options.showStamp,
     showQr: input.options.showQr,
+    printFriendly: input.options.printFriendly === true,
+    showWatermark: input.options.showWatermark === true,
+    showTafqeet: input.options.showTafqeet !== false,
+    includeCancelled: input.options.includeCancelled !== false,
+    showBalanceConfirmation: input.options.showBalanceConfirmation === true,
+    footerNote: (input.options.footerNote ?? '').trim(),
+    customLogoDataUrl: input.mode === 'business' ? (input.options.customLogoDataUrl ?? null) : null,
+    stampDataUrl: input.mode === 'business' ? (input.options.stampDataUrl ?? null) : null,
+    signatureDataUrl: input.options.signatureDataUrl ?? null,
   };
 
   const seed = `${input.kind}|${targetCurrencies.join(',')}|${input.period.start}|${input.period.end}|${input.today}|${input.cashItems.length}|${input.entries.length}|${input.partyId}`;
@@ -942,16 +1233,30 @@ export function buildUnifiedCsvBlob(doc: UnifiedReportDocument): Blob {
   ]);
   lines.push('');
 
+  const includeCashLiquidity =
+    doc.kind === 'cashbook' || doc.kind === 'comprehensive' || doc.kind === 'closing';
+
   for (const section of doc.sections) {
     pushRow([`=== العملة: ${section.currencyHeaderLabel} ===`]);
-    pushRow(['الملخص المالي التنفيذي']);
+    pushRow([section.kpisHeading]);
     pushRow(['البند', 'المبلغ', 'العملة']);
     for (const kpi of section.kpis) {
       pushRow([kpi.label, kpi.amountText, kpi.currencyName]);
     }
-    pushRow(['السيولة نقداً', section.cashDrawerText, section.currencyName]);
-    pushRow(['السيولة بنك / محفظة', section.cashBankText, section.currencyName]);
+    if (includeCashLiquidity) {
+      pushRow(['السيولة نقداً', section.cashDrawerText, section.currencyName]);
+      pushRow(['السيولة بنك / محفظة', section.cashBankText, section.currencyName]);
+    }
     lines.push('');
+
+    if (section.expenseBreakdown !== null && section.expenseBreakdown.length > 0) {
+      pushRow(['توزيع المصروفات حسب التصنيف']);
+      pushRow(['التصنيف', 'عدد العمليات', `المبلغ (${section.currencyName})`, 'النسبة']);
+      for (const row of section.expenseBreakdown) {
+        pushRow([row.category, String(row.count), row.amountText, row.percentText]);
+      }
+      lines.push('');
+    }
 
     if (section.budgetSection !== null && section.budgetSection.rows.length > 0) {
       pushRow([
@@ -976,6 +1281,21 @@ export function buildUnifiedCsvBlob(doc: UnifiedReportDocument): Blob {
         section.budgetSection.totalPercentText,
         section.budgetSection.totalStatusLabel,
       ]);
+      lines.push('');
+    }
+
+    if (section.partySummaries !== null && section.partySummaries.length > 0) {
+      pushRow([section.partySummariesHeading ?? 'ملخص الأرصدة حسب الشخص']);
+      pushRow([
+        doc.mode === 'business' ? 'العميل / المورد' : 'الشخص',
+        'إجمالي الديون',
+        'المدفوعات',
+        `الرصيد الصافي (${section.currencyName})`,
+        'الحالة',
+      ]);
+      for (const p of section.partySummaries) {
+        pushRow([p.partyName, p.totalDebtsText, p.totalPaidText, p.netBalanceText, p.directionLabel]);
+      }
       lines.push('');
     }
 
@@ -1030,7 +1350,7 @@ export function buildUnifiedCsvBlob(doc: UnifiedReportDocument): Blob {
         'البيان / الوصف',
         'الحساب / الفئة',
         `المبلغ (${section.currencyName})`,
-        'الرصيد التراكمي',
+        section.balanceColumnHeader,
       ]);
       for (const row of section.movements) {
         pushRow([

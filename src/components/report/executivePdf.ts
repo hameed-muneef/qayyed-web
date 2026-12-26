@@ -33,15 +33,15 @@ const PALETTE = {
   headBg: [241, 245, 249] as Rgb,
   areaWash: [238, 242, 255] as Rgb,
   white: [255, 255, 255] as Rgb,
-  ok: [16, 185, 129] as Rgb,
-  okDark: [21, 128, 61] as Rgb,
-  okSoft: [236, 253, 245] as Rgb,
-  warn: [245, 158, 11] as Rgb,
-  warnDark: [180, 83, 9] as Rgb,
-  warnSoft: [254, 249, 195] as Rgb,
-  danger: [239, 68, 68] as Rgb,
-  dangerDark: [185, 28, 28] as Rgb,
-  dangerSoft: [254, 226, 226] as Rgb,
+  ok: [15, 118, 110] as Rgb,
+  okDark: [15, 118, 110] as Rgb,
+  okSoft: [240, 253, 250] as Rgb,
+  warn: [139, 92, 246] as Rgb,
+  warnDark: [91, 33, 182] as Rgb,
+  warnSoft: [245, 243, 255] as Rgb,
+  danger: [159, 18, 57] as Rgb,
+  dangerDark: [159, 18, 57] as Rgb,
+  dangerSoft: [255, 241, 242] as Rgb,
 } as const;
 
 const BAR_SWATCHES: readonly Rgb[] = [
@@ -301,10 +301,8 @@ class ExecutivePdfWriter {
       const box = 44;
       const lx = this.rightEdge - box;
       const ly = 20;
-      this.fill([91, 33, 182]);
-      this.doc.roundedRect(lx, ly, box, box, 9, 9, 'F');
       try {
-        this.doc.addImage(this.logo, 'PNG', lx + 3, ly + 3, box - 6, box - 6);
+        this.doc.addImage(this.logo, 'PNG', lx, ly, box, box);
       } catch {
         // Ignore image decoding failure in headless/test contexts
       }

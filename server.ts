@@ -1,5 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
-import express, { type Request, type Response } from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import { createServer as createViteServer } from 'vite';
 import { resolve } from 'node:path';
 import { existsSync } from 'node:fs';
@@ -7,6 +7,35 @@ import { existsSync } from 'node:fs';
 const PORT = Number(process.env.PORT ?? 3000);
 const ALLOWED_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif']);
 const MAX_BASE64_LENGTH = 8 * 1024 * 1024; // ~6MB image
+const BASE64_PATTERN = /^[A-Za-z0-9+/=\s]+$/;
+
+// Lightweight per-IP sliding-window rate limiter for /api/ocr/receipt (20 requests per minute).
+const OCR_RATE_WINDOW_MS = 60_000;
+const OCR_RATE_LIMIT = 20;
+const ocrHitsByIp = new Map<string, number[]>();
+
+function checkOcrRateLimit(
+  ip: string,
+  now = Date.now(),
+): { readonly allowed: boolean; readonly retryAfterSec: number } {
+  const cutoff = now - OCR_RATE_WINDOW_MS;
+  const recent = (ocrHitsByIp.get(ip) ?? []).filter((ts) => ts > cutoff);
+  if (recent.length >= OCR_RATE_LIMIT) {
+    const oldest = recent[0] ?? now;
+    const retryAfterSec = Math.max(1, Math.ceil((oldest + OCR_RATE_WINDOW_MS - now) / 1000));
+    ocrHitsByIp.set(ip, recent);
+    return { allowed: false, retryAfterSec };
+  }
+  recent.push(now);
+  ocrHitsByIp.set(ip, recent);
+  // Periodically prune stale IP entries to keep memory bounded.
+  if (ocrHitsByIp.size > 500) {
+    for (const [key, timestamps] of ocrHitsByIp) {
+      if (timestamps.every((ts) => ts <= cutoff)) ocrHitsByIp.delete(key);
+    }
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
 
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -19,6 +48,15 @@ function getGeminiClient(): GoogleGenAI | null {
 
 async function startServer(): Promise<void> {
   const app = express();
+  app.disable('x-powered-by');
+
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=()');
+    next();
+  });
+
   app.use(express.json({ limit: '10mb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {
@@ -26,6 +64,21 @@ async function startServer(): Promise<void> {
   });
 
   app.post('/api/ocr/receipt', async (req: Request, res: Response) => {
+    const clientIp = req.ip ?? req.socket.remoteAddress ?? 'unknown';
+    const rate = checkOcrRateLimit(clientIp);
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSec));
+      res.status(429).json({
+        error: 'تم تجاوز الحد المسموح لطلبات قراءة الفواتير. يرجى المحاولة بعد دقيقة.',
+      });
+      return;
+    }
+
+    if (req.body === null || typeof req.body !== 'object' || Array.isArray(req.body)) {
+      res.status(400).json({ error: 'صيغة الطلب غير صالحة.' });
+      return;
+    }
+
     const body = req.body as {
       readonly imageBase64?: unknown;
       readonly mimeType?: unknown;
@@ -33,14 +86,21 @@ async function startServer(): Promise<void> {
       readonly categories?: unknown;
     };
 
-    if (typeof body.imageBase64 !== 'string' || body.imageBase64.trim().length < 32) {
+    if (typeof body.imageBase64 !== 'string') {
       res.status(400).json({ error: 'يرجى إرسال صورة فاتورة صالحة.' });
       return;
     }
-    if (body.imageBase64.length > MAX_BASE64_LENGTH) {
+
+    const rawBase64 = body.imageBase64.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/i, '').trim();
+    if (rawBase64.length < 32 || !BASE64_PATTERN.test(rawBase64)) {
+      res.status(400).json({ error: 'يرجى إرسال صورة فاتورة صالحة.' });
+      return;
+    }
+    if (rawBase64.length > MAX_BASE64_LENGTH) {
       res.status(413).json({ error: 'حجم الصورة كبير جداً. يرجى اختيار صورة أصغر.' });
       return;
     }
+    const cleanBase64 = rawBase64.replace(/\s+/g, '');
 
     const mimeType =
       typeof body.mimeType === 'string' && ALLOWED_MIMES.has(body.mimeType) ? body.mimeType : 'image/jpeg';
@@ -54,6 +114,13 @@ async function startServer(): Promise<void> {
       ? body.categories
           .filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
           .slice(0, 20)
+          .map((c) =>
+            c
+              .replace(/[\r\n]+/g, ' ')
+              .trim()
+              .slice(0, 40),
+          )
+          .filter((c) => c.length > 0)
           .join('، ')
       : '';
 
@@ -85,7 +152,7 @@ async function startServer(): Promise<void> {
           {
             type: 'image',
             mime_type: mimeType,
-            data: body.imageBase64,
+            data: cleanBase64,
           },
           {
             type: 'text',
@@ -157,6 +224,27 @@ async function startServer(): Promise<void> {
 
   app.use('/api', (_req: Request, res: Response) => {
     res.status(404).json({ error: 'المسار غير موجود.' });
+  });
+
+  app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
+    if (!req.path.startsWith('/api')) {
+      next(err);
+      return;
+    }
+    const status =
+      typeof err === 'object' && err !== null && 'status' in err && typeof err.status === 'number'
+        ? err.status
+        : 500;
+    if (status === 413) {
+      res.status(413).json({ error: 'حجم الطلب كبير جداً.' });
+      return;
+    }
+    if (status === 400) {
+      res.status(400).json({ error: 'تعذّر قراءة بيانات الطلب (صيغة JSON غير صالحة).' });
+      return;
+    }
+    console.error('API error:', err instanceof Error ? err.message : String(err));
+    res.status(500).json({ error: 'حدث خطأ غير متوقع في الخادم.' });
   });
 
   if (process.env.NODE_ENV !== 'production') {

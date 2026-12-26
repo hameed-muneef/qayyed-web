@@ -39,6 +39,10 @@ export function BusinessSection() {
   const [phone, setPhone] = useState(branding.phone);
   const [address, setAddress] = useState(branding.address);
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(branding.logoDataUrl);
+  const [stampDataUrl, setStampDataUrl] = useState<string | null>(branding.stampDataUrl ?? null);
+  const [signatureDataUrl, setSignatureDataUrl] = useState<string | null>(branding.signatureDataUrl ?? null);
+  const [paymentDetails, setPaymentDetails] = useState(branding.paymentDetails ?? '');
+  const [defaultFooterNote, setDefaultFooterNote] = useState(branding.defaultFooterNote ?? '');
   const [message, setMessage] = useState<Message | null>(null);
 
   useEffect(() => {
@@ -53,18 +57,27 @@ export function BusinessSection() {
     setPhone(branding.phone);
     setAddress(branding.address);
     setLogoDataUrl(branding.logoDataUrl);
+    setStampDataUrl(branding.stampDataUrl ?? null);
+    setSignatureDataUrl(branding.signatureDataUrl ?? null);
+    setPaymentDetails(branding.paymentDetails ?? '');
+    setDefaultFooterNote(branding.defaultFooterNote ?? '');
   }, [branding]);
 
   const isPersonal = prefs.mode === 'personal';
 
-  const onLogoFile = async (event: ChangeEvent<HTMLInputElement>): Promise<void> => {
+  const onImageUpload = async (
+    event: ChangeEvent<HTMLInputElement>,
+    setter: (value: string | null) => void,
+    maxDim: number,
+    errorText: string,
+  ): Promise<void> => {
     const file = event.target.files?.[0];
     if (file === undefined) return;
     try {
-      const compressed = await compressLogoFile(file);
-      setLogoDataUrl(compressed);
+      const compressed = await compressLogoFile(file, maxDim);
+      setter(compressed);
     } catch {
-      setMessage({ tone: 'error', text: 'تعذّر قراءة صورة الشعار. جرّب صورة أخرى.' });
+      setMessage({ tone: 'error', text: errorText });
     }
   };
 
@@ -81,9 +94,14 @@ export function BusinessSection() {
     writeProfile(result.value);
     if (!isPersonal) {
       writeBranding({
+        ...branding,
         phone: phone.trim().slice(0, 32),
         address: address.trim().slice(0, 140),
         logoDataUrl,
+        stampDataUrl,
+        signatureDataUrl,
+        paymentDetails: paymentDetails.trim().slice(0, 180),
+        defaultFooterNote: defaultFooterNote.trim().slice(0, 200),
       });
     }
     syncActiveBookMeta({
@@ -207,7 +225,9 @@ export function BusinessSection() {
                     accept="image/*"
                     style={{ display: 'none' }}
                     data-testid="settings-branding-logo"
-                    onChange={(e) => void onLogoFile(e)}
+                    onChange={(e) =>
+                      void onImageUpload(e, setLogoDataUrl, 256, 'تعذّر قراءة صورة الشعار. جرّب صورة أخرى.')
+                    }
                   />
                 </label>
                 {logoDataUrl !== null ? (
@@ -221,6 +241,86 @@ export function BusinessSection() {
                   </button>
                 ) : null}
               </div>
+
+              <div className="qy-inline">
+                {stampDataUrl !== null ? (
+                  <img className="qy-brand-logo" src={stampDataUrl} alt="ختم المنشأة" />
+                ) : null}
+                <label className="qy-btn qy-btn--tonal qy-btn--sm" style={{ cursor: 'pointer' }}>
+                  <ImagePlus size={16} aria-hidden="true" />
+                  <span>{stampDataUrl === null ? 'رفع ختم المنشأة الرقمي' : 'تغيير الختم'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    data-testid="settings-branding-stamp"
+                    onChange={(e) =>
+                      void onImageUpload(e, setStampDataUrl, 256, 'تعذّر قراءة صورة الختم. جرّب صورة أخرى.')
+                    }
+                  />
+                </label>
+                {stampDataUrl !== null ? (
+                  <button
+                    type="button"
+                    className="qy-btn qy-btn--ghost qy-btn--sm"
+                    onClick={() => setStampDataUrl(null)}
+                  >
+                    <Trash2 size={15} aria-hidden="true" />
+                    <span>إزالة</span>
+                  </button>
+                ) : null}
+              </div>
+
+              <div className="qy-inline">
+                {signatureDataUrl !== null ? (
+                  <img className="qy-brand-logo" src={signatureDataUrl} alt="توقيع المسؤول" />
+                ) : null}
+                <label className="qy-btn qy-btn--tonal qy-btn--sm" style={{ cursor: 'pointer' }}>
+                  <ImagePlus size={16} aria-hidden="true" />
+                  <span>{signatureDataUrl === null ? 'رفع توقيع المسؤول الرقمي' : 'تغيير التوقيع'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    data-testid="settings-branding-signature"
+                    onChange={(e) =>
+                      void onImageUpload(
+                        e,
+                        setSignatureDataUrl,
+                        320,
+                        'تعذّر قراءة صورة التوقيع. جرّب صورة أخرى.',
+                      )
+                    }
+                  />
+                </label>
+                {signatureDataUrl !== null ? (
+                  <button
+                    type="button"
+                    className="qy-btn qy-btn--ghost qy-btn--sm"
+                    onClick={() => setSignatureDataUrl(null)}
+                  >
+                    <Trash2 size={15} aria-hidden="true" />
+                    <span>إزالة</span>
+                  </button>
+                ) : null}
+              </div>
+
+              <TextField
+                label="بيانات التحويل البنكي / المحفظة (تظهر أسفل الكشوفات)"
+                value={paymentDetails}
+                onChange={setPaymentDetails}
+                maxLength={180}
+                placeholder="مثال: الكريمي 123456789 · جوالي 777XXXXXX"
+                testId="settings-branding-payment"
+              />
+              <TextField
+                label="ملاحظة افتراضية أسفل الكشوفات"
+                value={defaultFooterNote}
+                onChange={setDefaultFooterNote}
+                maxLength={200}
+                placeholder="مثال: يرجى مراجعة الكشف والإفادة بأي ملاحظة خلال 7 أيام"
+                testId="settings-branding-footer-note"
+              />
             </div>
           )}
 

@@ -15,6 +15,7 @@
 
 import { useEffect, useMemo, useState, type ChangeEvent } from 'react';
 import {
+  AlertTriangle,
   ArrowDownLeft,
   ArrowUpRight,
   BookmarkPlus,
@@ -23,6 +24,7 @@ import {
   Image as ImageIcon,
   Plus,
   ScanLine,
+  Sparkles,
   Split,
   Trash2,
   X,
@@ -34,8 +36,19 @@ import { VoiceEntryButton } from '../../components/VoiceEntryButton';
 import { exponentOf } from '../../domain/currencies';
 import { amountTextPlain, formatIn, parseAmount, type Minor } from '../../domain/money';
 import type { CashKind, Mode } from '../../domain/types';
+import { addDays } from '../../lib/dates';
 import type { StoreReadState } from '../../lib/storage';
 import type { ParsedVoiceEntry } from '../../lib/voiceEntry';
+import { needsKindConfirmation, voiceWarningsFor } from '../../lib/voiceGuidance';
+import { normalizeSpeech } from '../../lib/voiceLexicon';
+import {
+  applyLocalVoiceLearning,
+  checkAmountAnomaly,
+  detectSplitProposal,
+  recordVoiceLearning,
+  resolveVoiceCategoryForUI,
+  type VoiceSplitProposal,
+} from '../../lib/voiceSmart';
 import { newId } from '../../lib/ids';
 import { partyBalances } from '../debts/selectors';
 import { entriesStore, partiesStore } from '../debts/store';
@@ -55,7 +68,7 @@ import {
 } from './presets';
 import type { DraftInput } from './selectors';
 import { commitSplitPayment, type SplitLegInput } from './splitPayment';
-import { CASH_METHODS, type CashMethod } from './store';
+import { CASH_METHODS, cashbookStore, toCashItem, type CashMethod } from './store';
 import { cashStrings as S } from './strings';
 import type { CashbookApi } from './useCashbook';
 import './cashbook.css';
@@ -106,13 +119,25 @@ export interface CashEntryModalProps {
   readonly initialCategory?: string;
   readonly initialAmountText?: string;
   readonly initialMethod?: CashMethod;
+  readonly initialDateIso?: string;
   /** A name and a note the sheet opens with, for a sentence that was spoken rather than typed. */
   readonly initialParty?: string;
   readonly initialNote?: string;
+  /** Spoken transcript & safety warnings when opened from voice input. */
+  readonly voiceTranscript?: string | null;
+  readonly voiceWarnings?: readonly string[];
+  readonly voiceDetectedAmounts?: readonly string[];
+  readonly voiceInfoNote?: string | null;
+  /** Pre-computed split payment proposal when voice describes a sale/purchase with partial payment + credit. */
+  readonly initialSplitProposal?: VoiceSplitProposal | null;
   /** True when the spoken sentence decided no kind: the sheet asks «النوع؟» instead of guessing one. */
   readonly askKind?: boolean;
   /** Chosen «دين» from that prompt: the debt sheet takes over with what the sentence already gave. */
   readonly onPickKindDebt?: () => void;
+  /** Chosen «سداد دين» from that prompt: the debt payment sheet takes over. */
+  readonly onPickKindPayment?: () => void;
+  /** Optional handoff when the in-modal mic hears a clear DEBT or PAYMENT sentence. */
+  readonly onRouteToDebt?: (parsed: ParsedVoiceEntry) => void;
   readonly budgetCategories?: readonly string[];
   readonly mode: Mode;
   readonly today: string;
@@ -131,10 +156,18 @@ export function CashEntryModal({
   initialCategory = '',
   initialAmountText = '',
   initialMethod = 'cash',
+  initialDateIso,
   initialParty = '',
   initialNote = '',
+  voiceTranscript = null,
+  voiceWarnings = [],
+  voiceDetectedAmounts = [],
+  voiceInfoNote = null,
+  initialSplitProposal = null,
   askKind = false,
   onPickKindDebt,
+  onPickKindPayment,
+  onRouteToDebt,
   budgetCategories,
   mode,
   today,
@@ -152,9 +185,13 @@ export function CashEntryModal({
     method: initialMethod,
     party: initialParty,
     note: initialNote,
-    dateIso: today,
+    dateIso: initialDateIso ?? today,
   }));
   const [askingKind, setAskingKind] = useState<boolean>(askKind);
+  const [activeVoiceTranscript, setActiveVoiceTranscript] = useState<string | null>(voiceTranscript);
+  const [activeVoiceWarnings, setActiveVoiceWarnings] = useState<readonly string[]>(voiceWarnings);
+  const [activeVoiceAmounts, setActiveVoiceAmounts] = useState<readonly string[]>(voiceDetectedAmounts);
+  const [activeVoiceInfo, setActiveVoiceInfo] = useState<string | null>(voiceInfoNote);
   const [receiptDraft, setReceiptDraft] = useState<string | null>(null);
   const [ocrBusy, setOcrBusy] = useState(false);
   const [ocrNotice, setOcrNotice] = useState<string | null>(null);
@@ -173,42 +210,93 @@ export function CashEntryModal({
   const [savedPresets] = useSettingsStored(quickPresetsStore);
   const [customCategories] = useSettingsStored(customCategoriesStore);
   const [business] = useSettingsStored(businessStore);
+  const [cashRows] = useSettingsStored(cashbookStore);
   const parties = useDebtsStored(partiesStore);
   const debtEntries = useDebtsStored(entriesStore);
   const limits = useDebtsStored(creditLimitsStore);
   const limitPolicy = useDebtsStored(creditLimitPolicyStore);
 
   const activeParties = useMemo(() => parties.filter((p) => p.archivedAt === null), [parties]);
+  const historyCashItems = useMemo(() => cashRows.map(toCashItem), [cashRows]);
+
+  const matchPartyId = (spokenName: string | null): string => {
+    if (spokenName === null || spokenName.trim() === '') return activeParties[0]?.id ?? '';
+    const norm = normalizeSpeech(spokenName);
+    const found = activeParties.find((p) => {
+      const normP = normalizeSpeech(p.name);
+      return p.name.includes(spokenName) || normP.includes(norm) || norm.includes(normP);
+    });
+    return found?.id ?? activeParties[0]?.id ?? '';
+  };
 
   useEffect(() => {
     if (!open) return;
     setForm({
-      kind: initialKind,
-      amountText: initialAmountText,
-      category: initialCategory,
-      party: initialParty,
+      kind: initialSplitProposal?.kind ?? initialKind,
+      amountText: initialSplitProposal?.totalText ?? initialAmountText,
+      category: initialSplitProposal?.category ?? initialCategory,
+      party: initialSplitProposal?.partyName ?? initialParty,
       note: initialNote,
-      method: initialMethod,
-      dateIso: today,
+      method: initialSplitProposal?.paidChannel ?? initialMethod,
+      dateIso: initialDateIso ?? today,
     });
-    setAskingKind(askKind);
+    setAskingKind(initialSplitProposal !== null ? false : askKind);
+    setActiveVoiceTranscript(voiceTranscript);
+    setActiveVoiceWarnings(voiceWarnings);
+    setActiveVoiceAmounts(voiceDetectedAmounts);
+    setActiveVoiceInfo(initialSplitProposal?.summaryAr ?? voiceInfoNote);
     setReceiptDraft(null);
     setOcrBusy(false);
     setOcrNotice(null);
     setError(null);
     setPresetMsg(null);
-    setSplitEnabled(false);
-    setSplitLegs([]);
+    if (initialSplitProposal !== null) {
+      const spokenName = initialSplitProposal.partyName;
+      const norm = spokenName ? normalizeSpeech(spokenName) : '';
+      const matched =
+        norm !== ''
+          ? activeParties.find((p) => {
+              const normP = normalizeSpeech(p.name);
+              return p.name.includes(spokenName!) || normP.includes(norm) || norm.includes(normP);
+            })
+          : undefined;
+      setSplitEnabled(true);
+      setSplitLegs([
+        {
+          id: newId(),
+          channel: initialSplitProposal.paidChannel,
+          amountText: initialSplitProposal.paidNowText,
+          partyId: '',
+        },
+        {
+          id: newId(),
+          channel: 'credit',
+          amountText: initialSplitProposal.creditText,
+          partyId: matched?.id ?? activeParties[0]?.id ?? '',
+        },
+      ]);
+    } else {
+      setSplitEnabled(false);
+      setSplitLegs([]);
+    }
     setSavedReceipt(null);
     setReceiptModalOpen(false);
   }, [
     open,
+    askKind,
     initialKind,
     initialCategory,
     initialAmountText,
     initialMethod,
+    initialDateIso,
     initialParty,
     initialNote,
+    voiceTranscript,
+    voiceWarnings,
+    voiceDetectedAmounts,
+    voiceInfoNote,
+    initialSplitProposal,
+    activeParties,
     today,
   ]);
 
@@ -226,8 +314,12 @@ export function CashEntryModal({
     for (const cat of suggestions) {
       if (!merged.includes(cat) && merged.length < 14) merged.push(cat);
     }
+    const selected = form.category.trim();
+    if (selected !== '' && !merged.includes(selected)) {
+      merged.unshift(selected);
+    }
     return merged;
-  }, [mode, form.kind, budgetCategories, customCategories, suggestions]);
+  }, [mode, form.kind, form.category, budgetCategories, customCategories, suggestions]);
 
   const exponent = exponentOf(currency);
   const totalMinor = useMemo(() => {
@@ -245,6 +337,18 @@ export function CashEntryModal({
     return { sum: sum as Minor, remaining, matched: totalMinor > 0 && remaining === 0 };
   }, [splitLegs, totalMinor, exponent]);
 
+  const amountAnomaly = useMemo(
+    () =>
+      checkAmountAnomaly({
+        items: historyCashItems,
+        kind: form.kind,
+        category: form.category,
+        currency,
+        amountText: form.amountText,
+      }),
+    [historyCashItems, form.kind, form.category, currency, form.amountText],
+  );
+
   if (!open) return null;
 
   const curName = fullCurrencyName(currency);
@@ -254,15 +358,93 @@ export function CashEntryModal({
     if (error !== null) setError(null);
   };
 
-  const applyVoiceParsed = (parsed: ParsedVoiceEntry): void => {
+  const applyVoiceParsed = (rawParsed: ParsedVoiceEntry): void => {
+    const learned = applyLocalVoiceLearning(rawParsed);
+    const parsed = learned.parsed;
+    const resolvedDate = parsed.dateOffsetDays !== 0 ? addDays(today, parsed.dateOffsetDays) : null;
+    const splitProposal = detectSplitProposal(parsed, currency);
+
+    if (splitProposal !== null) {
+      setForm((current) => ({
+        ...current,
+        kind: splitProposal.kind,
+        amountText: splitProposal.totalText,
+        category: splitProposal.category,
+        method: splitProposal.paidChannel,
+        party: splitProposal.partyName ?? current.party,
+        dateIso: resolvedDate !== null && resolvedDate <= today ? resolvedDate : current.dateIso,
+        note: parsed.note,
+      }));
+      setSplitEnabled(true);
+      setSplitLegs([
+        {
+          id: newId(),
+          channel: splitProposal.paidChannel,
+          amountText: splitProposal.paidNowText,
+          partyId: '',
+        },
+        {
+          id: newId(),
+          channel: 'credit',
+          amountText: splitProposal.creditText,
+          partyId: matchPartyId(splitProposal.partyName),
+        },
+      ]);
+      setActiveVoiceTranscript(parsed.rawText);
+      setActiveVoiceWarnings([]);
+      setActiveVoiceAmounts([]);
+      setActiveVoiceInfo(splitProposal.summaryAr);
+      setAskingKind(false);
+      setError(null);
+      return;
+    }
+
+    if ((parsed.kind === 'DEBT' || parsed.kind === 'PAYMENT') && onRouteToDebt !== undefined) {
+      onRouteToDebt(parsed);
+      return;
+    }
+
+    const nextKind: CashKind =
+      parsed.kind === 'INCOME' || parsed.kind === 'EXPENSE' ? parsed.kind : form.kind;
+    const availableForKind: string[] = [];
+    if (nextKind === 'EXPENSE' && budgetCategories !== undefined) {
+      for (const c of budgetCategories) {
+        if (!availableForKind.includes(c)) availableForKind.push(c);
+      }
+    }
+    for (const c of mergedCategoriesFor(mode, nextKind, customCategories)) {
+      if (!availableForKind.includes(c)) availableForKind.push(c);
+    }
+    for (const c of suggestions) {
+      if (!availableForKind.includes(c)) availableForKind.push(c);
+    }
+    const resolvedUiCat = resolveVoiceCategoryForUI({
+      rawText: parsed.rawText,
+      parsedCategory: parsed.category,
+      kind: nextKind,
+      mode,
+      availableCategories: availableForKind,
+    });
+
     setForm((current) => ({
       ...current,
       kind: parsed.kind === 'INCOME' || parsed.kind === 'EXPENSE' ? parsed.kind : current.kind,
       amountText: parsed.amountText ?? current.amountText,
-      category: parsed.category ?? current.category,
+      category: resolvedUiCat !== '' ? resolvedUiCat : current.category,
+      method: parsed.method ?? current.method,
       party: parsed.partyName ?? current.party,
+      dateIso: resolvedDate !== null && resolvedDate <= today ? resolvedDate : current.dateIso,
       note: parsed.note,
     }));
+    setActiveVoiceTranscript(parsed.rawText);
+    setActiveVoiceWarnings(voiceWarningsFor(parsed));
+    setActiveVoiceAmounts(parsed.detectedAmounts);
+    setActiveVoiceInfo(learned.learnedNote);
+    if (needsKindConfirmation(parsed)) {
+      setAskingKind(true);
+    } else {
+      setAskingKind(false);
+    }
     setError(null);
   };
 
@@ -270,6 +452,7 @@ export function CashEntryModal({
   const pickKind = (kind: CashKind): void => {
     setForm((current) => ({ ...current, kind }));
     setAskingKind(false);
+    if (error !== null) setError(null);
   };
 
   const applyKindByVoice = (parsed: ParsedVoiceEntry): void => {
@@ -277,7 +460,15 @@ export function CashEntryModal({
       pickKind(parsed.kind);
       return;
     }
-    if (parsed.kind === 'DEBT' || parsed.kind === 'PAYMENT') {
+    if (parsed.kind === 'PAYMENT') {
+      if (onPickKindPayment !== undefined) {
+        onPickKindPayment();
+      } else {
+        onPickKindDebt?.();
+      }
+      return;
+    }
+    if (parsed.kind === 'DEBT') {
       onPickKindDebt?.();
     }
   };
@@ -451,6 +642,10 @@ export function CashEntryModal({
       setError(S.unreadable);
       return;
     }
+    if (askingKind) {
+      setError('اختر نوع الحركة أولاً (مصروف / دخل / دين) لمنع التسجيل بالخطأ.');
+      return;
+    }
 
     if (splitEnabled) {
       if (form.category.trim() === '') {
@@ -502,6 +697,14 @@ export function CashEntryModal({
         methodLabel: 'دفعة مقسّمة',
         note: form.note.trim() || form.category.trim(),
       });
+      if (activeVoiceTranscript !== null && activeVoiceTranscript !== '') {
+        recordVoiceLearning({
+          transcript: activeVoiceTranscript,
+          kind: form.kind,
+          category: form.category,
+          method: form.method,
+        });
+      }
       setError(null);
       onSaved(form.kind, currency);
       return;
@@ -511,6 +714,14 @@ export function CashEntryModal({
     if (!result.ok) {
       setError(REASONS[result.reason]);
       return;
+    }
+    if (activeVoiceTranscript !== null && activeVoiceTranscript !== '') {
+      recordVoiceLearning({
+        transcript: activeVoiceTranscript,
+        kind: form.kind,
+        category: form.category,
+        method: form.method,
+      });
     }
     setError(null);
     setReceiptDraft(null);
@@ -524,6 +735,8 @@ export function CashEntryModal({
       ? savedPresets
       : starterPresets(mode, currency).map((p, idx) => ({ ...p, id: `starter-${idx}` }));
   const usingStarters = savedPresets.length === 0;
+  const isVoiceFlow = activeVoiceTranscript !== null && activeVoiceTranscript.trim() !== '';
+  const voiceHasNonDefaultExtras = isVoiceFlow && (form.dateIso !== today || form.method !== 'cash');
 
   return (
     <>
@@ -536,7 +749,9 @@ export function CashEntryModal({
       >
         <div className="qy-cash__sheet-panel" onClick={(event) => event.stopPropagation()}>
           <div className="qy-cash__sheet-head">
-            <h2 className="qy-cash__sheet-title">{form.kind === 'INCOME' ? '+ دخل' : '− مصروف'}</h2>
+            <h2 className="qy-cash__sheet-title">
+              {askingKind ? 'اختر نوع الحركة' : form.kind === 'INCOME' ? '+ دخل' : '− مصروف'}
+            </h2>
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <VoiceEntryButton onParsed={applyVoiceParsed} />
               <button type="button" className="qy-cash__close-btn" aria-label="إغلاق" onClick={onClose}>
@@ -547,8 +762,42 @@ export function CashEntryModal({
 
           {askingKind ? (
             <div className="qy-cash__kind-prompt" data-testid="voice-kind-prompt">
-              <span className="qy-cash__kind-question">النوع؟</span>
+              <div className="qy-cash__kind-prompt-head">
+                <span className="qy-cash__kind-question">النوع؟</span>
+                <span className="qy-cash__kind-sub">اختر نوع العملية لتعبئة الشاشة المناسبة</span>
+              </div>
+              {activeVoiceTranscript !== null && activeVoiceTranscript !== '' ? (
+                <p className="qy-cash__voice-guard-quote">سمعت: «{activeVoiceTranscript}»</p>
+              ) : null}
+              {form.amountText !== '' || form.party.trim() !== '' ? (
+                <div className="qy-cash__voice-amounts">
+                  {form.amountText !== '' ? (
+                    <span className="qy-chip" aria-pressed="true">
+                      <bdi dir="ltr">{form.amountText}</bdi> {curName}
+                    </span>
+                  ) : null}
+                  {form.party.trim() !== '' ? <span className="qy-chip">{form.party.trim()}</span> : null}
+                </div>
+              ) : null}
               <div className="qy-cash__kind-prompt-row">
+                <button
+                  type="button"
+                  className="qy-btn qy-btn--tonal qy-btn--sm"
+                  data-testid="voice-kind-debt"
+                  onClick={() => onPickKindDebt?.()}
+                >
+                  دين
+                </button>
+                {onPickKindPayment !== undefined ? (
+                  <button
+                    type="button"
+                    className="qy-btn qy-btn--tonal qy-btn--sm"
+                    data-testid="voice-kind-payment"
+                    onClick={() => onPickKindPayment()}
+                  >
+                    سداد دين
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="qy-btn qy-btn--tonal qy-btn--sm"
@@ -565,17 +814,52 @@ export function CashEntryModal({
                 >
                   دخل
                 </button>
-                <button
-                  type="button"
-                  className="qy-btn qy-btn--tonal qy-btn--sm"
-                  data-testid="voice-kind-debt"
-                  onClick={() => onPickKindDebt?.()}
-                >
-                  دين
-                </button>
                 {/* It listens only when pressed: no open microphone while the question is on screen. */}
                 <VoiceEntryButton onParsed={applyKindByVoice} compact />
               </div>
+            </div>
+          ) : null}
+
+          {activeVoiceInfo !== null ? (
+            <div className="qy-cash__voice-info" role="status" data-testid="voice-smart-info">
+              <Sparkles size={14} aria-hidden="true" />
+              <span>{activeVoiceInfo}</span>
+            </div>
+          ) : null}
+
+          {activeVoiceWarnings.length > 0 || amountAnomaly !== null ? (
+            <div className="qy-cash__voice-guard" role="status" data-testid="voice-safety-banner">
+              <div className="qy-cash__voice-guard-head">
+                <AlertTriangle size={15} aria-hidden="true" />
+                <span>تأكد قبل الحفظ</span>
+              </div>
+              {activeVoiceTranscript !== null && activeVoiceTranscript !== '' ? (
+                <p className="qy-cash__voice-guard-quote">سمعت: «{activeVoiceTranscript}»</p>
+              ) : null}
+              <ul className="qy-cash__voice-guard-list">
+                {activeVoiceWarnings.map((warn) => (
+                  <li key={warn}>{warn}</li>
+                ))}
+                {amountAnomaly !== null ? (
+                  <li data-testid="voice-anomaly-warn">{amountAnomaly.message}</li>
+                ) : null}
+              </ul>
+              {activeVoiceAmounts.length > 1 ? (
+                <div className="qy-cash__voice-amounts">
+                  <span className="qy-cash__voice-amounts-label">اختر المبلغ الصحيح:</span>
+                  {activeVoiceAmounts.map((amt, idx) => (
+                    <button
+                      key={`${amt}-${idx}`}
+                      type="button"
+                      className="qy-chip"
+                      aria-pressed={form.amountText === amt}
+                      onClick={() => set('amountText', amt)}
+                    >
+                      <bdi dir="ltr">{amt}</bdi>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
             </div>
           ) : null}
 
@@ -609,7 +893,7 @@ export function CashEntryModal({
                 </button>
               </div>
             </div>
-          ) : (
+          ) : askingKind ? null : (
             <form
               className="qy-cash__form"
               onSubmit={(event) => {
@@ -617,109 +901,117 @@ export function CashEntryModal({
                 void submit();
               }}
             >
-              {/* Quick Presets Swipeable Strip */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                <div
-                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}
-                >
-                  <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b' }}>
-                    القوالب السريعة
-                  </span>
-                  <button
-                    type="button"
-                    onClick={saveCurrentAsPreset}
-                    data-testid="save-quick-preset-btn"
-                    style={{
-                      border: 'none',
-                      background: 'transparent',
-                      color: '#6d28d9',
-                      fontSize: '0.74rem',
-                      fontWeight: 700,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      cursor: 'pointer',
-                    }}
+              {isVoiceFlow && activeVoiceWarnings.length === 0 && amountAnomaly === null ? (
+                <p className="qy-cash__batch-quote">سمعت: «{activeVoiceTranscript}»</p>
+              ) : null}
+
+              {/* Quick Presets Swipeable Strip (hidden in voice flow to keep confirmation clean and focused) */}
+              {!isVoiceFlow ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                  <div
+                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}
                   >
-                    <BookmarkPlus size={13} aria-hidden="true" />
-                    <span>حفظ كقالب سريع</span>
-                  </button>
-                </div>
-                <div
-                  style={{
-                    display: 'flex',
-                    gap: 6,
-                    overflowX: 'auto',
-                    paddingBottom: 2,
-                    scrollbarWidth: 'none',
-                  }}
-                  data-testid="quick-presets-strip"
-                >
-                  {presetsToRender.map((preset) => (
-                    <span
-                      key={preset.id}
+                    <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b' }}>
+                      القوالب السريعة
+                    </span>
+                    <button
+                      type="button"
+                      onClick={saveCurrentAsPreset}
+                      data-testid="save-quick-preset-btn"
                       style={{
+                        border: 'none',
+                        background: 'transparent',
+                        color: '#6d28d9',
+                        fontSize: '0.74rem',
+                        fontWeight: 700,
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: 4,
-                        flexShrink: 0,
-                        borderRadius: 999,
-                        border: '1px solid #e2e8f0',
-                        background: '#f8fafc',
-                        padding: '4px 10px',
+                        cursor: 'pointer',
                       }}
                     >
-                      <button
-                        type="button"
-                        onClick={() => applyQuickPreset(preset)}
+                      <BookmarkPlus size={13} aria-hidden="true" />
+                      <span>حفظ كقالب سريع</span>
+                    </button>
+                  </div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      gap: 6,
+                      overflowX: 'auto',
+                      paddingBottom: 2,
+                      scrollbarWidth: 'none',
+                    }}
+                    data-testid="quick-presets-strip"
+                  >
+                    {presetsToRender.map((preset) => (
+                      <span
+                        key={preset.id}
                         style={{
-                          border: 'none',
-                          background: 'transparent',
-                          color: '#1e3a5f',
-                          fontSize: '0.77rem',
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          padding: 0,
                           display: 'inline-flex',
                           alignItems: 'center',
-                          gap: 5,
+                          gap: 4,
+                          flexShrink: 0,
+                          borderRadius: 999,
+                          border: '1px solid #e2e8f0',
+                          background: '#f8fafc',
+                          padding: '4px 10px',
                         }}
                       >
-                        <span
-                          style={{
-                            width: 6,
-                            height: 6,
-                            borderRadius: '50%',
-                            background: preset.kind === 'INCOME' ? '#10b981' : '#ef4444',
-                          }}
-                          aria-hidden="true"
-                        />
-                        <span>{preset.label}</span>
-                      </button>
-                      {!usingStarters ? (
                         <button
                           type="button"
-                          aria-label={'حذف القالب ' + preset.label}
-                          onClick={() => removeQuickPreset(preset.id)}
+                          onClick={() => applyQuickPreset(preset)}
                           style={{
                             border: 'none',
                             background: 'transparent',
-                            color: '#94a3b8',
+                            color: '#1e3a5f',
+                            fontSize: '0.77rem',
+                            fontWeight: 700,
                             cursor: 'pointer',
                             padding: 0,
                             display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 5,
                           }}
                         >
-                          <X size={12} aria-hidden="true" />
+                          <span
+                            style={{
+                              width: 6,
+                              height: 6,
+                              borderRadius: '50%',
+                              background: preset.kind === 'INCOME' ? '#10b981' : '#ef4444',
+                            }}
+                            aria-hidden="true"
+                          />
+                          <span>{preset.label}</span>
                         </button>
-                      ) : null}
+                        {!usingStarters ? (
+                          <button
+                            type="button"
+                            aria-label={'حذف القالب ' + preset.label}
+                            onClick={() => removeQuickPreset(preset.id)}
+                            style={{
+                              border: 'none',
+                              background: 'transparent',
+                              color: '#94a3b8',
+                              cursor: 'pointer',
+                              padding: 0,
+                              display: 'inline-flex',
+                            }}
+                          >
+                            <X size={12} aria-hidden="true" />
+                          </button>
+                        ) : null}
+                      </span>
+                    ))}
+                  </div>
+                  {presetMsg !== null ? (
+                    <span style={{ fontSize: '0.74rem', color: '#6d28d9', fontWeight: 600 }}>
+                      {presetMsg}
                     </span>
-                  ))}
+                  ) : null}
                 </div>
-                {presetMsg !== null ? (
-                  <span style={{ fontSize: '0.74rem', color: '#6d28d9', fontWeight: 600 }}>{presetMsg}</span>
-                ) : null}
-              </div>
+              ) : null}
 
               <div className="qy-cash__kind" role="group" aria-label="نوع الحركة">
                 <button
@@ -727,7 +1019,7 @@ export function CashEntryModal({
                   data-kind="INCOME"
                   aria-pressed={form.kind === 'INCOME'}
                   data-testid="cashbook-kind-income"
-                  onClick={() => set('kind', 'INCOME')}
+                  onClick={() => pickKind('INCOME')}
                 >
                   <ArrowDownLeft size={16} aria-hidden="true" />
                   <span>{S.income}</span>
@@ -737,7 +1029,7 @@ export function CashEntryModal({
                   data-kind="EXPENSE"
                   aria-pressed={form.kind === 'EXPENSE'}
                   data-testid="cashbook-kind-expense"
-                  onClick={() => set('kind', 'EXPENSE')}
+                  onClick={() => pickKind('EXPENSE')}
                 >
                   <ArrowUpRight size={16} aria-hidden="true" />
                   <span>{S.expense}</span>
@@ -797,253 +1089,316 @@ export function CashEntryModal({
                 </datalist>
               </div>
 
-              {/* Payment method OR Split Payment Toggle (Business-focused) */}
-              <div className="qy-cash__field">
-                <div
-                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}
-                >
-                  <span>{S.method}</span>
-                  {mode === 'business' ? (
-                    <button
-                      type="button"
-                      onClick={toggleSplit}
-                      aria-pressed={splitEnabled}
-                      data-testid="cashbook-split-toggle"
-                      style={{
-                        border: '1px solid ' + (splitEnabled ? '#6d28d9' : '#e2e8f0'),
-                        background: splitEnabled ? '#f3e8ff' : '#f8fafc',
-                        color: splitEnabled ? '#6d28d9' : '#1e3a5f',
-                        borderRadius: 999,
-                        padding: '3px 10px',
-                        fontSize: '0.75rem',
-                        fontWeight: 700,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 5,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      <Split size={13} aria-hidden="true" />
-                      <span>تقسيم الدفعة</span>
-                    </button>
-                  ) : null}
-                </div>
-
-                {!splitEnabled ? (
-                  <div className="qy-chips" role="group" aria-label={S.method}>
-                    {CASH_METHODS.map((method) => (
-                      <button
-                        key={method}
-                        type="button"
-                        className="qy-chip"
-                        aria-pressed={form.method === method}
-                        onClick={() => set('method', method)}
-                      >
-                        {METHOD_LABELS[method]}
-                      </button>
-                    ))}
-                  </div>
-                ) : (
+              {/* Payment method OR Split Payment Toggle (shown inline for manual/split; tucked into details for clean voice confirmation) */}
+              {!isVoiceFlow || splitEnabled ? (
+                <div className="qy-cash__field">
                   <div
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 8,
-                      padding: 10,
-                      borderRadius: 12,
-                      background: '#f8fafc',
-                      border: '1px solid #e2e8f0',
-                    }}
-                    data-testid="split-payment-box"
+                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}
                   >
-                    {splitLegs.map((leg, idx) => {
-                      const legMinor = parseAmount(leg.amountText, exponent) ?? (0 as Minor);
-                      const creditProjection =
-                        leg.channel === 'credit' &&
-                        form.kind === 'INCOME' &&
-                        leg.partyId !== '' &&
-                        legMinor > 0
-                          ? projectCreditLimit(
-                              partyBalances(debtEntries, leg.partyId),
-                              limits[leg.partyId],
-                              currency,
-                              legMinor,
-                              limitPolicy,
-                            )
-                          : null;
-
-                      return (
-                        <div
-                          key={leg.id}
-                          style={{
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: 6,
-                            padding: 8,
-                            borderRadius: 10,
-                            background: '#ffffff',
-                            border: '1px solid #e2e8f0',
-                          }}
-                        >
-                          <div
-                            style={{
-                              display: 'grid',
-                              gridTemplateColumns: '1fr 1fr auto',
-                              gap: 6,
-                              alignItems: 'center',
-                            }}
-                          >
-                            <select
-                              value={leg.channel}
-                              aria-label={'طريقة الجزء ' + String(idx + 1)}
-                              onChange={(e) =>
-                                updateLeg(leg.id, { channel: e.target.value as CashMethod | 'credit' })
-                              }
-                            >
-                              <option value="cash">نقداً</option>
-                              <option value="transfer">بنك / تحويل</option>
-                              <option value="wallet">محفظة</option>
-                              <option value="card">بطاقة</option>
-                              <option value="credit">آجل (دين)</option>
-                            </select>
-
-                            <AmountInput
-                              value={leg.amountText}
-                              placeholder="المبلغ"
-                              data-testid={`split-leg-amount-${idx}`}
-                              onValueChange={(next) => updateLeg(leg.id, { amountText: next })}
-                            />
-
-                            {splitLegs.length > 2 ? (
-                              <button
-                                type="button"
-                                aria-label="حذف الجزء"
-                                onClick={() => removeLeg(leg.id)}
-                                style={{
-                                  border: 'none',
-                                  background: 'transparent',
-                                  color: '#94a3b8',
-                                  cursor: 'pointer',
-                                  padding: 4,
-                                }}
-                              >
-                                <Trash2 size={15} aria-hidden="true" />
-                              </button>
-                            ) : (
-                              <span />
-                            )}
-                          </div>
-
-                          {leg.channel === 'credit' ? (
-                            <select
-                              value={leg.partyId}
-                              aria-label="الطرف للجزء الآجل"
-                              data-testid={`split-leg-party-${idx}`}
-                              onChange={(e) => updateLeg(leg.id, { partyId: e.target.value })}
-                            >
-                              <option value="">اختر العميل / المورد…</option>
-                              {activeParties.map((p) => (
-                                <option key={p.id} value={p.id}>
-                                  {p.name}
-                                </option>
-                              ))}
-                            </select>
-                          ) : null}
-
-                          {creditProjection !== null &&
-                          (creditProjection.state === 'near' || creditProjection.state === 'exceeded') ? (
-                            <span
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 6,
-                                fontSize: '0.75rem',
-                                fontWeight: 700,
-                                color: '#1e3a5f',
-                              }}
-                            >
-                              <span
-                                style={{
-                                  width: 7,
-                                  height: 7,
-                                  borderRadius: '50%',
-                                  background: creditProjection.state === 'exceeded' ? '#ef4444' : '#f59e0b',
-                                }}
-                                aria-hidden="true"
-                              />
-                              <span>
-                                {creditProjection.state === 'exceeded'
-                                  ? creditProjection.blocked
-                                    ? 'تجاوز سقف الائتمان (ممنوع حسب الإعداد)'
-                                    : 'تجاوز سقف الائتمان (' + String(creditProjection.percent) + '%)'
-                                  : 'قريب من سقف الائتمان (' + String(creditProjection.percent) + '%)'}
-                              </span>
-                            </span>
-                          ) : null}
-                        </div>
-                      );
-                    })}
-
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        fontSize: '0.78rem',
-                        color: '#1e3a5f',
-                      }}
-                    >
+                    <span>{S.method}</span>
+                    {mode === 'business' ? (
                       <button
                         type="button"
-                        onClick={addLeg}
+                        onClick={toggleSplit}
+                        aria-pressed={splitEnabled}
+                        data-testid="cashbook-split-toggle"
                         style={{
-                          border: 'none',
-                          background: 'transparent',
-                          color: '#6d28d9',
+                          border: '1px solid ' + (splitEnabled ? '#6d28d9' : '#e2e8f0'),
+                          background: splitEnabled ? '#f3e8ff' : '#f8fafc',
+                          color: splitEnabled ? '#6d28d9' : '#1e3a5f',
+                          borderRadius: 999,
+                          padding: '3px 10px',
+                          fontSize: '0.75rem',
                           fontWeight: 700,
-                          fontSize: '0.76rem',
                           display: 'inline-flex',
                           alignItems: 'center',
-                          gap: 4,
+                          gap: 5,
                           cursor: 'pointer',
                         }}
                       >
-                        <Plus size={14} aria-hidden="true" />
-                        <span>إضافة جزء آخر</span>
+                        <Split size={13} aria-hidden="true" />
+                        <span>تقسيم الدفعة</span>
                       </button>
-
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
-                        <span
-                          style={{
-                            width: 7,
-                            height: 7,
-                            borderRadius: '50%',
-                            background: splitSummary.matched ? '#10b981' : '#f59e0b',
-                          }}
-                          aria-hidden="true"
-                        />
-                        {splitSummary.matched ? (
-                          <span>المجموع مطابق 100%</span>
-                        ) : (
-                          <span>
-                            المتبقي للتوزيع:{' '}
-                            <bdi dir="ltr">
-                              {formatIn(currency, Math.abs(splitSummary.remaining) as Minor)}
-                            </bdi>
-                          </span>
-                        )}
-                      </span>
-                    </div>
+                    ) : null}
                   </div>
-                )}
-              </div>
 
-              <details className="qy-cash__more">
+                  {!splitEnabled ? (
+                    <div className="qy-chips" role="group" aria-label={S.method}>
+                      {CASH_METHODS.map((method) => (
+                        <button
+                          key={method}
+                          type="button"
+                          className="qy-chip"
+                          aria-pressed={form.method === method}
+                          onClick={() => set('method', method)}
+                        >
+                          {METHOD_LABELS[method]}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 8,
+                        padding: 10,
+                        borderRadius: 12,
+                        background: '#f8fafc',
+                        border: '1px solid #e2e8f0',
+                      }}
+                      data-testid="split-payment-box"
+                    >
+                      {splitLegs.map((leg, idx) => {
+                        const legMinor = parseAmount(leg.amountText, exponent) ?? (0 as Minor);
+                        const creditProjection =
+                          leg.channel === 'credit' &&
+                          form.kind === 'INCOME' &&
+                          leg.partyId !== '' &&
+                          legMinor > 0
+                            ? projectCreditLimit(
+                                partyBalances(debtEntries, leg.partyId),
+                                limits[leg.partyId],
+                                currency,
+                                legMinor,
+                                limitPolicy,
+                              )
+                            : null;
+
+                        return (
+                          <div
+                            key={leg.id}
+                            style={{
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 6,
+                              padding: 8,
+                              borderRadius: 10,
+                              background: '#ffffff',
+                              border: '1px solid #e2e8f0',
+                            }}
+                          >
+                            <div
+                              style={{
+                                display: 'grid',
+                                gridTemplateColumns: '1fr 1fr auto',
+                                gap: 6,
+                                alignItems: 'center',
+                              }}
+                            >
+                              <select
+                                value={leg.channel}
+                                aria-label={'طريقة الجزء ' + String(idx + 1)}
+                                onChange={(e) =>
+                                  updateLeg(leg.id, { channel: e.target.value as CashMethod | 'credit' })
+                                }
+                              >
+                                <option value="cash">نقداً</option>
+                                <option value="transfer">بنك / تحويل</option>
+                                <option value="wallet">محفظة</option>
+                                <option value="card">بطاقة</option>
+                                <option value="credit">آجل (دين)</option>
+                              </select>
+
+                              <AmountInput
+                                value={leg.amountText}
+                                placeholder="المبلغ"
+                                data-testid={`split-leg-amount-${idx}`}
+                                onValueChange={(next) => updateLeg(leg.id, { amountText: next })}
+                              />
+
+                              {splitLegs.length > 2 ? (
+                                <button
+                                  type="button"
+                                  aria-label="حذف الجزء"
+                                  onClick={() => removeLeg(leg.id)}
+                                  style={{
+                                    border: 'none',
+                                    background: 'transparent',
+                                    color: '#94a3b8',
+                                    cursor: 'pointer',
+                                    padding: 4,
+                                  }}
+                                >
+                                  <Trash2 size={15} aria-hidden="true" />
+                                </button>
+                              ) : (
+                                <span />
+                              )}
+                            </div>
+
+                            {leg.channel === 'credit' ? (
+                              <select
+                                value={leg.partyId}
+                                aria-label="الطرف للجزء الآجل"
+                                data-testid={`split-leg-party-${idx}`}
+                                onChange={(e) => updateLeg(leg.id, { partyId: e.target.value })}
+                              >
+                                <option value="">اختر العميل / المورد…</option>
+                                {activeParties.map((p) => (
+                                  <option key={p.id} value={p.id}>
+                                    {p.name}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : null}
+
+                            {creditProjection !== null &&
+                            (creditProjection.state === 'near' || creditProjection.state === 'exceeded') ? (
+                              <span
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 6,
+                                  fontSize: '0.75rem',
+                                  fontWeight: 700,
+                                  color: '#1e3a5f',
+                                }}
+                              >
+                                <span
+                                  style={{
+                                    width: 7,
+                                    height: 7,
+                                    borderRadius: '50%',
+                                    background: creditProjection.state === 'exceeded' ? '#ef4444' : '#f59e0b',
+                                  }}
+                                  aria-hidden="true"
+                                />
+                                <span>
+                                  {creditProjection.state === 'exceeded'
+                                    ? creditProjection.blocked
+                                      ? 'تجاوز سقف الائتمان (ممنوع حسب الإعداد)'
+                                      : 'تجاوز سقف الائتمان (' + String(creditProjection.percent) + '%)'
+                                    : 'قريب من سقف الائتمان (' + String(creditProjection.percent) + '%)'}
+                                </span>
+                              </span>
+                            ) : null}
+                          </div>
+                        );
+                      })}
+
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          fontSize: '0.78rem',
+                          color: '#1e3a5f',
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={addLeg}
+                          style={{
+                            border: 'none',
+                            background: 'transparent',
+                            color: '#6d28d9',
+                            fontWeight: 700,
+                            fontSize: '0.76rem',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <Plus size={14} aria-hidden="true" />
+                          <span>إضافة جزء آخر</span>
+                        </button>
+
+                        <span
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700 }}
+                        >
+                          <span
+                            style={{
+                              width: 7,
+                              height: 7,
+                              borderRadius: '50%',
+                              background: splitSummary.matched ? '#10b981' : '#f59e0b',
+                            }}
+                            aria-hidden="true"
+                          />
+                          {splitSummary.matched ? (
+                            <span>المجموع مطابق 100%</span>
+                          ) : (
+                            <span>
+                              المتبقي للتوزيع:{' '}
+                              <bdi dir="ltr">
+                                {formatIn(currency, Math.abs(splitSummary.remaining) as Minor)}
+                              </bdi>
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : null}
+
+              <details
+                key={`cash-more-${activeVoiceTranscript ?? 'manual'}-${voiceHasNonDefaultExtras ? 'open' : 'closed'}`}
+                className="qy-cash__more"
+                open={voiceHasNonDefaultExtras}
+              >
                 <summary>
                   <span>تفاصيل إضافية</span>
-                  <span className="qy-cash__sub">اختياري</span>
+                  <span className="qy-cash__sub">
+                    {isVoiceFlow
+                      ? `${METHOD_LABELS[form.method]} · ${form.dateIso === today ? 'اليوم' : form.dateIso}`
+                      : 'اختياري'}
+                  </span>
                 </summary>
                 <div className="qy-cash__more-body">
+                  {isVoiceFlow && !splitEnabled ? (
+                    <div className="qy-cash__field">
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                        }}
+                      >
+                        <span>{S.method}</span>
+                        {mode === 'business' ? (
+                          <button
+                            type="button"
+                            onClick={toggleSplit}
+                            aria-pressed={splitEnabled}
+                            data-testid="cashbook-split-toggle"
+                            style={{
+                              border: '1px solid #e2e8f0',
+                              background: '#f8fafc',
+                              color: '#1e3a5f',
+                              borderRadius: 999,
+                              padding: '3px 10px',
+                              fontSize: '0.75rem',
+                              fontWeight: 700,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 5,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <Split size={13} aria-hidden="true" />
+                            <span>تقسيم الدفعة</span>
+                          </button>
+                        ) : null}
+                      </div>
+                      <div className="qy-chips" role="group" aria-label={S.method}>
+                        {CASH_METHODS.map((method) => (
+                          <button
+                            key={method}
+                            type="button"
+                            className="qy-chip"
+                            aria-pressed={form.method === method}
+                            onClick={() => set('method', method)}
+                          >
+                            {METHOD_LABELS[method]}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
                   <div className="qy-cash__grid">
                     <label className="qy-cash__field">
                       {S.date}

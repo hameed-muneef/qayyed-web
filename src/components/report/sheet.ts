@@ -131,6 +131,8 @@ export interface SheetHeader {
   };
   /** The headings the sheet draws itself, above the figures and above the table. */
   readonly headings?: { readonly summary: string; readonly table: string };
+  /** Optional business logo data URL overriding the default Qayyed emblem. */
+  readonly customLogoDataUrl?: string | null;
 }
 
 export interface SheetFooter {
@@ -182,12 +184,32 @@ export class Sheet {
   }
 
   static async create(header: SheetHeader, footer: SheetFooter): Promise<Sheet> {
-    const [font, logo] = await Promise.all([fetch('/fonts/noto_naskh_regular.ttf'), loadLogo()]);
-    const sheet = new Sheet(logo, header, footer);
-    sheet.doc.addFileToVFS('noto_naskh.ttf', base64(await font.arrayBuffer()));
+    const loadFont = async (): Promise<ArrayBuffer> => {
+      try {
+        const primary = await fetch('/fonts/noto_arabic_regular.ttf');
+        if (primary.ok) return primary.arrayBuffer();
+      } catch {
+        // Fallback to Noto Naskh below
+      }
+      const fallback = await fetch('/fonts/noto_naskh_regular.ttf');
+      return fallback.arrayBuffer();
+    };
+    const [fontBuffer, defaultLogo] = await Promise.all([loadFont(), loadLogo()]);
+    const effectiveLogo =
+      header.customLogoDataUrl !== undefined && header.customLogoDataUrl !== null && header.customLogoDataUrl !== ''
+        ? header.customLogoDataUrl
+        : defaultLogo;
+    const sheet = new Sheet(effectiveLogo, header, footer);
+    sheet.doc.addFileToVFS('noto_naskh.ttf', base64(fontBuffer));
     sheet.doc.addFont('noto_naskh.ttf', 'NotoNaskh', 'normal');
     sheet.doc.setFont('NotoNaskh');
     return sheet;
+  }
+
+  private imageFormat(dataUrl: string): 'PNG' | 'JPEG' | 'WEBP' {
+    if (dataUrl.startsWith('data:image/jpeg') || dataUrl.startsWith('data:image/jpg')) return 'JPEG';
+    if (dataUrl.startsWith('data:image/webp')) return 'WEBP';
+    return 'PNG';
   }
 
   get width(): number {
@@ -426,19 +448,13 @@ export class Sheet {
     const { brand, brandLine, title, subtitle, facts } = this.header;
     let brandLeft = this.right;
     if (this.logo !== null) {
-      // Drawn from the trimmed mark into the box the untrimmed one filled: same place, same size on the page,
-      // a third of the pixels in the file.
       const box = 40;
-      const trim = { x: 61 / 512, y: 26 / 512, w: 380 / 512, h: 429 / 512 };
-      this.doc.addImage(
-        this.logo,
-        'PNG',
-        this.right - box + box * trim.x,
-        34 + box * trim.y,
-        box * trim.w,
-        box * trim.h,
-      );
-      brandLeft = this.right - 50;
+      try {
+        this.doc.addImage(this.logo, this.imageFormat(this.logo), this.right - box, 34, box, box);
+        brandLeft = this.right - 50;
+      } catch {
+        // Ignore malformed custom logo
+      }
     }
     this.ink(SHEET.ink);
     this.strong(brand, brandLeft, 52, 13, 'right');
@@ -517,30 +533,36 @@ export class Sheet {
     const tile = 44;
     const tileRight = this.width - 24;
     const tileTop = (height - tile) / 2;
-    const local = this.bannerColour((this.width - tileRight) / this.width);
-    // The tile is the banner seen through a sheet of glass: the same hue, lifted towards white.
-    this.fill([
-      Math.round(local[0] + (255 - local[0]) * 0.16),
-      Math.round(local[1] + (255 - local[1]) * 0.16),
-      Math.round(local[2] + (255 - local[2]) * 0.16),
-    ]);
-    this.doc.roundedRect(tileRight - tile, tileTop, tile, tile, 10, 10, 'F');
     if (this.logo !== null) {
-      const trim = { x: 61 / 512, y: 26 / 512, w: 380 / 512, h: 429 / 512 };
-      const box = tile - 12;
-      this.doc.addImage(
-        this.logo,
-        'PNG',
-        tileRight - tile + 6 + box * trim.x,
-        tileTop + 6 + box * trim.y,
-        box * trim.w,
-        box * trim.h,
-      );
+      try {
+        this.doc.addImage(this.logo, this.imageFormat(this.logo), tileRight - tile, tileTop, tile, tile);
+      } catch {
+        // Ignore malformed custom logo
+      }
+    } else {
+      const local = this.bannerColour((this.width - tileRight) / this.width);
+      this.fill([
+        Math.round(local[0] + (255 - local[0]) * 0.16),
+        Math.round(local[1] + (255 - local[1]) * 0.16),
+        Math.round(local[2] + (255 - local[2]) * 0.16),
+      ]);
+      this.doc.roundedRect(tileRight - tile, tileTop, tile, tile, 10, 10, 'F');
     }
 
+    const hasCustomBrand =
+      this.header.customLogoDataUrl !== undefined &&
+      this.header.customLogoDataUrl !== null &&
+      this.header.customLogoDataUrl !== '' &&
+      this.header.brand.trim() !== '';
     const brandRight = tileRight - tile - 12;
-    this.strong('قيّد • Qayyed', brandRight, tileTop + 20, 15, 'right', SHEET.onBanner);
-    this.mixed('تطبيق الإدارة المالية والمحاسبية', brandRight, tileTop + 34, 8, SHEET.onBannerSoft);
+    this.strong(hasCustomBrand ? this.header.brand : 'قيّد • Qayyed', brandRight, tileTop + 20, 15, 'right', SHEET.onBanner);
+    this.mixed(
+      hasCustomBrand ? 'صادر عبر تطبيق قيّد للإدارة المالية' : 'تطبيق الإدارة المالية والمحاسبية',
+      brandRight,
+      tileTop + 34,
+      8,
+      SHEET.onBannerSoft,
+    );
 
     // The document's own identity on the other side of the banner, one line each.
     const metaRight = this.width * 0.46;
@@ -1015,6 +1037,103 @@ export class Sheet {
       line += rowHeight;
     });
     this.y += height;
+  }
+
+  /** Renders a formal Arabic Tafqeet strip directly under the summary KPI cards. */
+  tafqeetBar(text: string): void {
+    const clean = text.trim();
+    if (clean === '') return;
+    const height = 22;
+    if (this.y + height > this.height - 50) {
+      this.doc.addPage();
+      this.start([]);
+    }
+    this.fill(SHEET.cardBg);
+    this.stroke(SHEET.border);
+    this.doc.setLineWidth(0.7);
+    this.doc.roundedRect(this.margin, this.y - 4, this.usable, height, 6, 6, 'FD');
+    this.fill(SHEET.purple);
+    this.doc.rect(this.right - 3, this.y - 4, 3, height, 'F');
+    this.mixed('المبلغ كتابةً: ' + clean, this.right - 10, this.y + 10, 8.2, SHEET.primary, this.margin + 8);
+    this.y += height + 4;
+  }
+
+  /** Renders optional payment details / footer note, customer balance confirmation box, and stamp/signature assets. */
+  confirmationBlock(opts: {
+    readonly footerNote?: string;
+    readonly showConfirmation?: boolean;
+    readonly stampDataUrl?: string | null;
+    readonly signatureDataUrl?: string | null;
+  }): void {
+    const note = (opts.footerNote ?? '').trim();
+    const showConfirm = opts.showConfirmation === true;
+    const stamp = opts.stampDataUrl ?? null;
+    const sig = opts.signatureDataUrl ?? null;
+    if (note === '' && !showConfirm && stamp === null && sig === null) return;
+
+    const noteLines = note === '' ? [] : note.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== '').slice(0, 3);
+    const noteH = noteLines.length > 0 ? 22 + noteLines.length * 13 : 0;
+    const confirmH = showConfirm ? 54 : 0;
+    const assetsH = stamp !== null || sig !== null ? 52 : 0;
+    const totalNeeded = noteH + confirmH + assetsH + 22;
+    if (this.y + totalNeeded > this.height - 60) {
+      this.doc.addPage();
+      this.start([]);
+    }
+
+    if (noteLines.length > 0) {
+      this.y += 8;
+      this.fill(SHEET.cardBg);
+      this.stroke(SHEET.border);
+      this.doc.setLineWidth(0.7);
+      this.doc.roundedRect(this.margin, this.y, this.usable, noteH, 6, 6, 'FD');
+      this.strong('ملاحظات وتفاصيل السداد والتحويل:', this.right - 10, this.y + 13, 8.2, 'right', SHEET.primary);
+      noteLines.forEach((line, idx) => {
+        this.mixed(line, this.right - 10, this.y + 26 + idx * 13, 8, SHEET.ink, this.margin + 10);
+      });
+      this.y += noteH;
+    }
+
+    if (showConfirm) {
+      this.y += 8;
+      this.fill(SHEET.surface);
+      this.stroke(SHEET.border);
+      this.doc.setLineWidth(0.8);
+      this.doc.roundedRect(this.margin, this.y, this.usable, confirmH, 6, 6, 'FD');
+      this.strong('إقرار مطابقة الرصيد:', this.right - 10, this.y + 14, 8.2, 'right', SHEET.primary);
+      this.mixed(
+        'أُقرّ بأنني اطّلعت على تفاصيل هذا الكشف وأوافق على صحة الرصيد الختامي المبيّن أعلاه.',
+        this.right - 10,
+        this.y + 27,
+        7.8,
+        SHEET.text2,
+        this.margin + 10,
+      );
+      this.mixed('اسم العميل / المستلم: ________________', this.right - 10, this.y + 44, 7.8, SHEET.ink, this.width / 2);
+      this.mixed('التوقيع والتاريخ: ________________', this.width / 2 - 10, this.y + 44, 7.8, SHEET.ink, this.margin + 10);
+      this.y += confirmH;
+    }
+
+    if (stamp !== null || sig !== null) {
+      this.y += 10;
+      const boxY = this.y;
+      if (sig !== null) {
+        try {
+          this.doc.addImage(sig, this.imageFormat(sig), this.margin + 8, boxY, 84, 34);
+          this.mixed('التوقيع المعتمد', this.margin + 90, boxY + 44, 7.5, SHEET.text2);
+        } catch {
+          // Ignore invalid signature image
+        }
+      }
+      if (stamp !== null) {
+        try {
+          this.doc.addImage(stamp, this.imageFormat(stamp), this.margin + 114, boxY - 2, 54, 42);
+        } catch {
+          // Ignore invalid stamp image
+        }
+      }
+      this.y += assetsH;
+    }
   }
 
   finish(): Uint8Array {

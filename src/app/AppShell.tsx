@@ -1,23 +1,26 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { Bot, ChevronRight, Mic, Settings, Square } from 'lucide-react';
 import { BookSwitcher } from '../components/BookSwitcher';
+import { useGlobalVoiceDock } from '../components/GlobalVoiceDock';
 import { OfflineIndicator } from '../components/PWAInstallButton';
 import { ReminderBanner } from '../components/ReminderBanner';
 import { Icon, NAV_ICON } from '../components/icon';
 import { autoLockStore, shouldAutoLock } from '../features/settings/autoLock';
-import { LockGate } from '../features/settings/lock';
+import { LockGate, useIsPinLocked } from '../features/settings/lock';
 import { isUnlocked, lockNow } from '../features/settings/session';
 import { prefsStore } from '../features/settings/store';
 import { t } from '../i18n';
-import { NAV_ROUTES, routeFor } from './routes';
+import { routeFor, type RouteDef, type RoutePath } from './routes';
 import { Link, useRouter } from './router';
 import './shell.css';
 
 /**
- * The bar's glyphs come from `components/icon.tsx`, not from here: the five destinations are the place a
- * merchant learns the set, so their metaphors are decided once for the whole app. See NAV_ICON for why each
- * one is the shape it is.
+ * The four core destinations flanking the elevated center Voice button on mobile:
+ * Right side (RTL start): Home, Cashbook — Center: Voice Mic — Left side (RTL end): Debts, Budgets.
+ * Settings lives cleanly in every screen's top header (and remains in the desktop sidebar rail).
  */
+const PRIMARY_LEFT_PATHS: readonly RoutePath[] = ['/', '/cashbook'];
+const PRIMARY_RIGHT_PATHS: readonly RoutePath[] = ['/debts', '/budgets'];
 
 /**
  * The width one label needs on a single line, measured on a copy so the real label keeps its layout.
@@ -54,6 +57,16 @@ export function AppShell() {
   const route = routeFor(path);
   const Screen = route.component;
   const parent = route.parent;
+  const globalVoice = useGlobalVoiceDock();
+  const { voice } = globalVoice;
+  const isPinLocked = useIsPinLocked();
+
+  const { dismiss: dismissVoice } = voice;
+  useEffect(() => {
+    if (isPinLocked) {
+      dismissVoice();
+    }
+  }, [isPinLocked, dismissVoice]);
 
   const navRef = useRef<HTMLElement | null>(null);
   // At a larger root font size five Arabic labels no longer fit in five columns: the bar then shows the
@@ -70,8 +83,10 @@ export function AppShell() {
         setCompact(false);
         return;
       }
-      const labels = Array.from(nav.querySelectorAll<HTMLElement>('.qy-nav__label'));
-      const item = nav.querySelector<HTMLElement>('.qy-nav__item');
+      const labels = Array.from(
+        nav.querySelectorAll<HTMLElement>('.qy-nav__item:not(.qy-nav__item--desktop-only) .qy-nav__label'),
+      );
+      const item = nav.querySelector<HTMLElement>('.qy-nav__item:not(.qy-nav__item--desktop-only)');
       const itemWidth = item?.clientWidth ?? 0;
       if (labels.length === 0 || itemWidth === 0) return;
       const needed = Math.max(...labels.map((label) => naturalWidth(label)));
@@ -89,7 +104,7 @@ export function AppShell() {
       window.removeEventListener('resize', measure);
       observer.disconnect();
     };
-  }, []);
+  }, [isPinLocked]);
 
   // Global Smart Auto-Lock watcher (inactivity + visibilitychange background/return)
   useEffect(() => {
@@ -143,13 +158,36 @@ export function AppShell() {
     };
   }, []);
 
+  const activePath = route.parent ?? path;
+  const renderNavLink = (item: RouteDef, desktopOnly = false) => {
+    const glyph = NAV_ICON[item.nav?.icon ?? 'home'];
+    const current = item.path === activePath;
+    return (
+      <Link
+        key={item.path}
+        to={item.path}
+        className={'qy-nav__item' + (desktopOnly ? ' qy-nav__item--desktop-only' : '')}
+        aria-current={current ? 'page' : undefined}
+      >
+        <span className="qy-nav__pill">
+          <Icon glyph={glyph} size="xl" className="qy-nav__icon" />
+        </span>
+        <span className="qy-nav__label">{t(item.nav?.labelKey ?? 'nav.home')}</span>
+      </Link>
+    );
+  };
+
+  const settingsRoute = routeFor('/settings');
+
   return (
     <div className="qy-shell">
       <a className="qy-skip" href="#main">
         {t('common.skipToContent')}
       </a>
 
-      {path === '/' ||
+      {isPinLocked ||
+      path === '/' ||
+      path === '/ask' ||
       path === '/cashbook' ||
       path === '/budgets' ||
       path === '/debts' ||
@@ -173,7 +211,22 @@ export function AppShell() {
             )}
             <h1 className="qy-topbar__title">{t(route.titleKey)}</h1>
           </div>
-          <span className="qy-topbar__brand">{t('app.name')}</span>
+
+          <div className="qy-topbar__end">
+            {path.startsWith('/settings') ? (
+              <span className="qy-topbar__brand">{t('app.name')}</span>
+            ) : (
+              <button
+                type="button"
+                className="qy-topbar__settings-btn"
+                aria-label="الإعدادات"
+                data-testid="topbar-settings-btn"
+                onClick={() => navigate('/settings')}
+              >
+                <Settings size={20} aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </header>
       )}
 
@@ -185,45 +238,66 @@ export function AppShell() {
         </LockGate>
       </main>
 
-      {/* The first run has no tabs: none of them can do anything before a book exists, so the bar is not drawn. */}
-      <nav
-        className="qy-nav"
-        aria-label={t('nav.label')}
-        data-compact={compact ? 'true' : 'false'}
-        data-first-run={path === '/onboarding' ? 'true' : 'false'}
-        ref={navRef}
-      >
-        <div className="qy-rail-head">
-          <span className="qy-topbar__mark" aria-hidden="true">
-            <img src="/icons/icon-192.png" alt="" className="qy-topbar__mark-img" />
-          </span>
-          <span className="qy-rail-head__title">{t('app.name')}</span>
-        </div>
+      {/* The first run and PIN lock screen hide navigation, voice mic, book switcher, and reminders so no private data leaks while locked. */}
+      {isPinLocked ? null : (
+        <nav
+          className="qy-nav"
+          aria-label={t('nav.label')}
+          data-compact={compact ? 'true' : 'false'}
+          data-first-run={path === '/onboarding' ? 'true' : 'false'}
+          ref={navRef}
+        >
+          <div className="qy-rail-head">
+            <span className="qy-topbar__mark" aria-hidden="true">
+              <img src="/icons/icon-192.png" alt="" className="qy-topbar__mark-img" />
+            </span>
+            <span className="qy-rail-head__title">{t('app.name')}</span>
+          </div>
 
-        {NAV_ROUTES.map((item) => {
-          const glyph = NAV_ICON[item.nav?.icon ?? 'home'];
-          const activePath = route.parent ?? path;
-          const current = item.path === activePath;
-          return (
-            <Link
-              key={item.path}
-              to={item.path}
-              className="qy-nav__item"
-              aria-current={current ? 'page' : undefined}
-            >
-              <span className="qy-nav__pill">
-                <Icon glyph={glyph} size="xl" className="qy-nav__icon" />
-              </span>
-              <span className="qy-nav__label">{t(item.nav?.labelKey ?? 'nav.home')}</span>
-            </Link>
-          );
-        })}
+          {PRIMARY_LEFT_PATHS.map((p) => renderNavLink(routeFor(p)))}
 
-        <div className="qy-rail-foot">
-          <BookSwitcher variant="rail" />
-        </div>
-      </nav>
-      <ReminderBanner />
+          {/* Elevated Center Voice Button — reachable from every screen with one thumb tap */}
+          <button
+            type="button"
+            className={'qy-nav__voice' + (voice.active ? ' is-live' : '')}
+            aria-label={voice.active ? 'إيقاف الإدخال الصوتي' : 'إدخال بالصوت'}
+            aria-pressed={voice.active}
+            data-testid="quick-btn-voice"
+            onClick={() => void (voice.active ? voice.stop() : voice.start())}
+          >
+            <span className="qy-nav__voice-orb" aria-hidden="true">
+              {voice.active ? <Square size={20} /> : <Mic size={22} />}
+            </span>
+            <span className="qy-nav__voice-label">{voice.active ? 'إيقاف' : 'بالصوت'}</span>
+          </button>
+
+          {PRIMARY_RIGHT_PATHS.map((p) => renderNavLink(routeFor(p)))}
+
+          {/* Settings stays visible in the desktop sidebar rail while moving to the top header on mobile */}
+          {renderNavLink(settingsRoute, true)}
+
+          <div className="qy-rail-foot">
+            <BookSwitcher variant="rail" />
+          </div>
+        </nav>
+      )}
+
+      {isPinLocked || path === '/onboarding' || path === '/ask' || voice.active ? null : (
+        <button
+          type="button"
+          className="qy-bot-fab"
+          aria-label="بوت قيّد الذكي"
+          title="بوت قيّد"
+          data-testid="floating-bot-btn"
+          onClick={() => navigate('/ask')}
+        >
+          <Bot size={22} aria-hidden="true" />
+          <span className="qy-bot-fab__dot" aria-hidden="true" />
+        </button>
+      )}
+
+      {isPinLocked || path === '/onboarding' ? null : globalVoice.overlay}
+      {isPinLocked ? null : <ReminderBanner />}
       <OfflineIndicator />
     </div>
   );
