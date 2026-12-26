@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { bookStorage, createMemoryBackend, defineStore, setStorageBackend } from '../storage';
+import {
+  activeStorageBackend,
+  bookStorage,
+  createMemoryBackend,
+  defineStore,
+  setStorageBackend,
+} from '../storage';
 import { createSqliteBackend } from './backend';
 import { prepareStorage, runStoragePrepare } from './index';
 import { createMemorySource, createNodeDriver } from './test-driver';
@@ -106,6 +112,10 @@ describe('the launch', () => {
     );
     store.set([{ id: 'c', amountMinor: 1 }]);
     expect(store.get()).toEqual([{ id: 'c', amountMinor: 1 }]);
+
+    // And the session says so: every write into that book reports that it did not reach the device, so a screen
+    // can tell the merchant instead of showing a row that is gone after a restart.
+    expect(activeStorageBackend().lastError?.()?.message).toContain('not linked');
   });
 
   it('decides once per launch, whichever screen asks first', async () => {

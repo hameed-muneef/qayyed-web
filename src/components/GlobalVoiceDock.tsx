@@ -32,7 +32,9 @@ import { CashEntryModal } from '../features/cashbook/CashEntryModal';
 import { customCategoriesStore, mergedCategoriesFor } from '../features/cashbook/categories';
 import { fullCurrencyName } from '../features/cashbook/flags';
 import { categoriesOf } from '../features/cashbook/selectors';
-import { CASH_METHODS, type CashMethod } from '../features/cashbook/store';
+import { CASH_METHODS, cashbookStore, type CashMethod } from '../features/cashbook/store';
+import { newId } from '../lib/ids';
+import { settleWrites, writeFailureFor } from '../lib/storage';
 import { useCashbook } from '../features/cashbook/useCashbook';
 import { budgetAlertsStore } from '../features/budgets/helpers';
 import { budgetsStore } from '../features/budgets/store';
@@ -155,6 +157,8 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
 
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  // One id per row of the batch, kept across a retry so a refused write cannot leave duplicates behind.
+  const batchRowIds = useRef<string[]>([]);
 
   useEffect(() => {
     return () => {
@@ -613,8 +617,13 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
       }
     }
 
+    // Ids minted once per batch: a retry after a refused write replaces the rows instead of duplicating them.
+    if (batchRowIds.current.length !== batchItems.length) {
+      batchRowIds.current = batchItems.map(() => newId());
+    }
+
     let savedCount = 0;
-    for (const item of batchItems) {
+    for (const [index, item] of batchItems.entries()) {
       const result = cashbook.add(
         {
           kind: item.kind,
@@ -625,6 +634,7 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
           dateIso: resolveSpokenDate(item.dateOffsetDays),
           party: item.partyName,
           note: item.note,
+          rowId: batchRowIds.current[index],
         },
         null,
       );
@@ -641,6 +651,14 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
       savedCount += 1;
     }
 
+    // The rows are in memory; the merchant hears about it only once the device has them.
+    await settleWrites();
+    if (writeFailureFor(cashbookStore.key) !== null) {
+      setBatchError('ما اتحفظتش الحركات على الجهاز. البيانات لسه هنا — جرّب تحفظ تاني.');
+      return;
+    }
+
+    batchRowIds.current = [];
     setBatchModalOpen(false);
     setBatchItems([]);
     voice.dismiss();

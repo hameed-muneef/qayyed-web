@@ -50,25 +50,30 @@ export function createSqliteBackend(driver: SqlDriver, options: SqliteBackendOpt
   const now = options.now ?? Date.now;
   const rows = new Map<string, string>();
   let queue: Promise<void> = Promise.resolve();
-  let failure: Error | null = null;
+  // A failure belongs to the key that failed. A later write of a different key landing does not make the failed one
+  // safe, so it must not clear it: that is exactly how a screen ends up showing a saved-looking row that is not there.
+  let failure: { readonly key: string; readonly error: Error } | null = null;
 
-  const write = async (sql: string, params: readonly SqlValue[]): Promise<void> => {
+  const write = async (key: string, sql: string, params: readonly SqlValue[]): Promise<void> => {
+    const landed = (): void => {
+      if (failure !== null && failure.key === key) failure = null;
+    };
     try {
       await driver.run(sql, params);
-      failure = null;
+      landed();
     } catch {
       // One retry: a locked or busy database is the usual reason, and the second attempt usually lands.
       try {
         await driver.run(sql, params);
-        failure = null;
+        landed();
       } catch (error) {
-        failure = asError(error);
+        failure = { key, error: asError(error) };
       }
     }
   };
 
-  const enqueue = (sql: string, params: readonly SqlValue[]): void => {
-    queue = queue.then(() => write(sql, params));
+  const enqueue = (key: string, sql: string, params: readonly SqlValue[]): void => {
+    queue = queue.then(() => write(key, sql, params));
   };
 
   return {
@@ -86,12 +91,12 @@ export function createSqliteBackend(driver: SqlDriver, options: SqliteBackendOpt
 
     setItem(key: string, value: string): void {
       rows.set(key, value);
-      enqueue(UPSERT, [key, value, now()]);
+      enqueue(key, UPSERT, [key, value, now()]);
     },
 
     removeItem(key: string): void {
       rows.delete(key);
-      enqueue(DELETE, [key]);
+      enqueue(key, DELETE, [key]);
     },
 
     keys(): readonly string[] {
@@ -103,6 +108,10 @@ export function createSqliteBackend(driver: SqlDriver, options: SqliteBackendOpt
     },
 
     lastError(): Error | null {
+      return failure?.error ?? null;
+    },
+
+    lastFailure(): { readonly key: string; readonly error: Error } | null {
       return failure;
     },
 

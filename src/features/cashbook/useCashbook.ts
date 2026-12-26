@@ -106,10 +106,11 @@ export function useCashbook(): CashbookApi {
   const add = useCallback((input: DraftInput, receiptDataUrl?: string | null): DraftResult => {
     const result = readDraft(input, todayIso());
     if (!result.ok) return result;
-    const id = newId();
-    cashbookStore.update((current) => [
-      ...current,
-      {
+    // The row keeps the id the caller gave it, so a save that is retried after a refused write replaces the row
+    // instead of leaving the merchant with two of the same entry.
+    const id = input.rowId ?? newId();
+    cashbookStore.update((current) => {
+      const row = {
         id,
         kind: result.value.kind,
         category: result.value.category,
@@ -121,8 +122,13 @@ export function useCashbook(): CashbookApi {
         method: result.value.method,
         cancelled: false,
         cancelledAt: null,
-      },
-    ]);
+      };
+      const at = current.findIndex((existing) => existing.id === id);
+      if (at === -1) return [...current, row];
+      const next = current.slice();
+      next[at] = row;
+      return next;
+    });
     if (receiptDataUrl !== undefined && receiptDataUrl !== null && receiptDataUrl !== '') {
       attachReceipt(id, receiptDataUrl);
     }

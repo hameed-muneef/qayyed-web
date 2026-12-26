@@ -21,6 +21,8 @@
  * Nothing in this file, and nothing above it, is different between the two.
  */
 
+import { noteWrite } from './saveHealth';
+
 export interface StoreOptions<T> {
   /** Bump when the stored shape changes, and add a migrate() for the step. */
   readonly version: number;
@@ -64,6 +66,13 @@ export interface StorageBackend {
   removeItem(key: string): void;
   /** Every key this backend holds. Optional: a backend that cannot enumerate says so by not having it. */
   keys?(): readonly string[];
+  /** The last write that did not reach the disk, or null. Optional: a backend with nothing queued says so by
+   * not having it. A store reports it through src/lib/saveHealth so a screen can tell the merchant. */
+  lastError?(): Error | null;
+  /** Which key that failure belongs to. A screen that saved one row asks about that row, not the whole book. */
+  lastFailure?(): { readonly key: string; readonly error: Error } | null;
+  /** Resolves when every write queued so far has reached the disk. Optional, like lastError. */
+  flush?(): Promise<void>;
 }
 
 export function createMemoryBackend(): StorageBackend {
@@ -108,7 +117,11 @@ function localKeys(): string[] {
 }
 
 /** localStorage when the browser allows it, memory otherwise, so a refused write never throws at a screen. */
+let localWriteError: { readonly key: string; readonly error: Error } | null = null;
+
 const defaultBackend: StorageBackend = {
+  lastError: () => localWriteError?.error ?? null,
+  lastFailure: () => localWriteError,
   getItem: (key) => {
     const local = browserBackend();
     if (local) {
@@ -127,9 +140,13 @@ const defaultBackend: StorageBackend = {
       try {
         local.setItem(key, value);
         fallbackBackend.removeItem(key);
+        // Only a later write of the same key makes that key safe again.
+        if (localWriteError !== null && localWriteError.key === key) localWriteError = null;
         return;
-      } catch {
-        /* quota or refused: keep it in memory for this session */
+      } catch (error) {
+        // Quota or a refused write: the value stays in memory for this session, and the failure is recorded so a
+        // screen can say the row is not on the device instead of showing it as saved.
+        localWriteError = { key, error: error instanceof Error ? error : new Error(String(error)) };
       }
     }
     fallbackBackend.setItem(key, value);
@@ -230,6 +247,14 @@ export function activeStorageBackend(): StorageBackend {
 }
 
 const lateBackend: StorageBackend = {
+  // The book's own backend answers for itself: this wrapper only maps the key, and a screen asking "did the last
+  // write land" has to reach the backend that actually took it.
+  lastError: () => activeBackend.lastError?.() ?? null,
+  lastFailure: () => activeBackend.lastFailure?.() ?? null,
+  flush: async () => {
+    const flush = activeBackend.flush;
+    if (typeof flush === 'function') await flush.call(activeBackend);
+  },
   getItem: (key) => activeBackend.getItem(storageKeyForBook(currentBookId, key)),
   setItem: (key, value) => {
     activeBackend.setItem(storageKeyForBook(currentBookId, key), value);
@@ -276,6 +301,23 @@ export function bookStorage(): BookStorageView {
       if (typeof flush === 'function') await flush.call(activeBackend);
     },
   };
+}
+
+/**
+ * Resolves when every write handed to the backend so far has reached the device. A screen that is about to tell a
+ * merchant "saved" waits for this first, and then asks writeFailureFor() about the row it wrote.
+ */
+export async function settleWrites(): Promise<void> {
+  const flush = activeBackend.flush;
+  if (typeof flush === 'function') await flush.call(activeBackend);
+}
+
+/** The error for this key, if its last write did not reach the device. Null when it did, or when nothing is known. */
+export function writeFailureFor(key: string): Error | null {
+  const failure = activeBackend.lastFailure?.() ?? null;
+  if (failure === null) return null;
+  const physical = storageKeyForBook(currentBookId, key);
+  return failure.key === key || failure.key === physical ? failure.error : null;
 }
 
 function isEnvelope(value: unknown): value is Envelope {
@@ -352,6 +394,7 @@ export function defineStore<T>(
       const envelope: Envelope = { v: options.version, data: value };
       const raw = JSON.stringify(envelope);
       backend.setItem(key, raw);
+      noteWrite(backend);
       cached = { state: 'ok', value };
       cachedRaw = raw;
       notify(value);
@@ -369,6 +412,7 @@ export function defineStore<T>(
     },
     clear(): void {
       backend.removeItem(key);
+      noteWrite(backend);
       cached = undefined;
       cachedRaw = null;
       notify(options.initial());

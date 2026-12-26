@@ -56,7 +56,7 @@ import { creditLimitPolicyStore, creditLimitsStore, projectCreditLimit } from '.
 import { businessStore } from '../settings/store';
 import { useStored as useSettingsStored } from '../settings/hooks';
 import { customCategoriesStore, mergedCategoriesFor } from './categories';
-import { compressImageFile } from './extras';
+import { compressImageFile, receiptsStore } from './extras';
 import { currencyFlag, fullCurrencyName } from './flags';
 import {
   addQuickPreset,
@@ -68,6 +68,7 @@ import {
 import type { DraftInput } from './selectors';
 import { commitSplitPayment, type SplitLegInput } from './splitPayment';
 import { CASH_METHODS, cashbookStore, toCashItem, type CashMethod } from './store';
+import { settleWrites, writeFailureFor } from '../../lib/storage';
 import { cashStrings as S } from './strings';
 import type { CashbookApi } from './useCashbook';
 import './cashbook.css';
@@ -208,6 +209,8 @@ export function CashEntryModal({
   const [splitEnabled, setSplitEnabled] = useState(false);
   const [splitLegs, setSplitLegs] = useState<readonly SplitLegDraft[]>([]);
   const [savingSplit, setSavingSplit] = useState(false);
+  // Minted once per draft: a save that is retried after a refused write must replace this row, not add another.
+  const [draftRowId, setDraftRowId] = useState(() => newId());
 
   // Post-save Mini Receipt Card prompt
   const [savedReceipt, setSavedReceipt] = useState<ReceiptCardData | null>(null);
@@ -646,11 +649,22 @@ export function CashEntryModal({
       return;
     }
 
-    const result = add({ ...form, currency } satisfies DraftInput, receiptDraft);
+    const result = add({ ...form, currency, rowId: draftRowId } satisfies DraftInput, receiptDraft);
     if (!result.ok) {
       setError(REASONS[result.reason]);
       return;
     }
+    // The row is in memory; what the merchant is told next waits for the device to confirm it has it.
+    await settleWrites();
+    if (writeFailureFor(cashbookStore.key) !== null) {
+      setError('ما اتحفظتش الحركة على الجهاز. البيانات لسه هنا — جرّب تحفظ تاني.');
+      return;
+    }
+    if (receiptDraft !== null && writeFailureFor(receiptsStore.key) !== null) {
+      setError('الحركة اتحفظت، لكن صورة الفاتورة ما اتحفظتش على الجهاز. جرّب تحفظ تاني.');
+      return;
+    }
+    setDraftRowId(newId());
     if (activeVoiceTranscript !== null && activeVoiceTranscript !== '') {
       recordVoiceLearning({
         transcript: activeVoiceTranscript,

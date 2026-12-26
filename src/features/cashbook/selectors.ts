@@ -128,6 +128,8 @@ export interface DraftInput {
   readonly dateIso: string;
   /** How the money moved. Cash is the default the form opens in, and the only method that reaches the drawer. */
   readonly method: CashMethod;
+  /** The id the row will have. A caller that may retry the same save mints it once, so the retry replaces the row. */
+  readonly rowId?: string;
 }
 
 export type DraftResult =

@@ -7,6 +7,7 @@ import '@fontsource/tajawal/800.css';
 import './styles/base.css';
 import App from './App';
 import { prepareStorage } from './lib/sqlite';
+import { reportSaveFailure } from './lib/saveHealth';
 
 const container = document.getElementById('root');
 if (container === null) throw new Error('#root is missing from index.html');
@@ -55,7 +56,12 @@ function publishNavHeight(): void {
  */
 async function boot(): Promise<void> {
   try {
-    await prepareStorage();
+    const report = await prepareStorage();
+    // The device's database did not open: the book lives in memory for this session, and every row the merchant
+    // writes is gone after a restart. Say so on the first frame rather than after their first write.
+    if (report.kind === 'memory') {
+      reportSaveFailure(report.error ?? 'the book could not be opened on this device');
+    }
   } catch (error) {
     // The book could not be opened where it lives. The app still has to appear, and the stores fall back to the
     // browser backend; a blank screen would tell a merchant nothing and cost them the session.

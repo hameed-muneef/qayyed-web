@@ -4,6 +4,7 @@ import { BookSwitcher } from '../components/BookSwitcher';
 import { useGlobalVoiceDock } from '../components/GlobalVoiceDock';
 import { OfflineIndicator } from '../components/PWAInstallButton';
 import { ReminderBanner } from '../components/ReminderBanner';
+import { SaveFailureNotice } from '../components/SaveFailureNotice';
 import { Icon, NAV_ICON } from '../components/icon';
 import { autoLockStore, shouldAutoLock } from '../features/settings/autoLock';
 import { LockGate, useIsPinLocked } from '../features/settings/lock';
@@ -297,6 +298,7 @@ export function AppShell() {
       )}
 
       {isPinLocked || path === '/onboarding' ? null : globalVoice.overlay}
+      {isPinLocked ? null : <SaveFailureNotice />}
       {isPinLocked ? null : <ReminderBanner />}
       <OfflineIndicator />
     </div>

@@ -14,7 +14,7 @@
  * says so, so nothing is written to the wrong place and no screen crashes. What that costs is that the session's
  * writes do not survive a restart, and the report carries that as an error rather than hiding it.
  */
-import { createMemoryBackend, setStorageBackend } from '../storage';
+import { createMemoryBackend, setStorageBackend, type StorageBackend } from '../storage';
 import { createSqliteBackend, type SqliteBackend } from './backend';
 import { openDeviceDriver } from './capacitor-driver';
 import { carryOverFromLocalStorage, type CarryOverResult, type KeyValueSource } from './carryover';
@@ -22,6 +22,17 @@ import type { SqlDriver } from './driver';
 import { migrate } from './schema';
 
 export type StorageKind = 'sqlite' | 'local' | 'memory';
+
+/**
+ * A backend that keeps the book for this session only, and says so on every write. A book that cannot reach the
+ * device must not look like a working one: the session's rows are real to the merchant, and every one of them is
+ * gone after a restart.
+ */
+function memoryOnlyBackend(message: string): StorageBackend {
+  const memory = createMemoryBackend();
+  const failure = new Error(message);
+  return { ...memory, lastError: () => failure };
+}
 
 export interface StorageReport {
   /** 'sqlite' on a phone, 'local' in a browser, 'memory' when the device's database could not be opened. */
@@ -70,8 +81,9 @@ export async function runStoragePrepare(options: PrepareOptions = {}): Promise<S
     setStorageBackend(backend);
     return { kind: 'sqlite', schemaVersion: schema.version, carriedOver };
   } catch (error) {
-    setStorageBackend(createMemoryBackend());
-    return { kind: 'memory', error: error instanceof Error ? error.message : String(error) };
+    const message = error instanceof Error ? error.message : String(error);
+    setStorageBackend(memoryOnlyBackend(message));
+    return { kind: 'memory', error: message };
   }
 }
 
