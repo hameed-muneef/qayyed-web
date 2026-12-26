@@ -62,6 +62,9 @@ export default function OnboardingScreen() {
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [message, setMessage] = useState<Message | null>(null);
   const [errorField, setErrorField] = useState<Field | null>(null);
+  // A field is only drawn as wrong once he has touched it or tried to send the form: an empty first field is not an
+  // error, it is the next thing to fill.
+  const [touched, setTouched] = useState(false);
 
   // A book that already has a name is not a first run: there is nothing to ask, so the screen gets out of the way.
   useEffect(() => {
@@ -70,6 +73,7 @@ export default function OnboardingScreen() {
 
   const update = (patch: Partial<Draft>): void => {
     setDraft((current) => ({ ...current, ...patch }));
+    if (patch.name !== undefined) setTouched(true);
     setMessage(null);
     setErrorField(null);
   };
@@ -81,6 +85,7 @@ export default function OnboardingScreen() {
       // Stay on this screen, keep every value as typed, and put the reason at the field it concerns.
       setMessage({ tone: 'error', text: refusal[result.reason] });
       setErrorField(fieldOf(result.reason));
+      setTouched(true);
       return;
     }
     setIdentity({ profile: result.value, mode: draft.mode, named: true });
@@ -187,7 +192,7 @@ export default function OnboardingScreen() {
             onChange={(name) => update({ name })}
             maxLength={60}
             hint={missing.includes('name') ? s.nameMissing : s.nameHint}
-            invalid={missing.includes('name') || errorField === 'name'}
+            invalid={(touched && missing.includes('name')) || errorField === 'name'}
             testId="onboarding-name"
           />
           <SelectField
