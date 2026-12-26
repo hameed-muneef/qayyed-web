@@ -6,6 +6,7 @@ export type RoutePath =
   | '/cashbook'
   | '/budgets'
   | '/debts'
+  | '/ask'
   | '/settings'
   | '/settings/backup'
   | '/settings/audit'
@@ -51,6 +52,12 @@ export const ROUTES: readonly RouteDef[] = [
     titleKey: 'budgets.title',
     component: lazy(() => import('../features/budgets')),
     nav: { labelKey: 'nav.budgets', icon: 'budgets', order: 3 },
+  },
+  {
+    path: '/ask',
+    titleKey: 'ask.title',
+    component: lazy(() => import('../features/ask')),
+    parent: '/',
   },
   {
     path: '/settings',

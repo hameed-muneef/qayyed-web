@@ -619,6 +619,17 @@ export default function HomeScreen() {
         </div>
       </header>
 
+      {/* The ask screen: six questions answered from his own books, never from anywhere else. */}
+      <button
+        type="button"
+        className="qy-dash__ask"
+        data-testid="home-ask-btn"
+        onClick={() => navigate('/ask')}
+      >
+        <MessageCircle size={16} aria-hidden="true" />
+        <span>اسأل عن أرقامك</span>
+      </button>
+
       {/* 2. Workspace Control Bar: Currency Filter + 1-Tap Personal/Business Mode Switcher */}
       <div className="qy-dash__currency-bar">
         <div className="qy-dash__pill">
