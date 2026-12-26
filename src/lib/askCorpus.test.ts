@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { askDataOf, HOUSEHOLD, SHOP, WHOLESALE } from './scenarios/books';
 import { ASK_CORPUS, askCorpusTable, scoreAskCorpus } from './askCorpus';
-import { parsePlan } from './plan';
 
 describe('the questions a merchant asks, scored three ways', () => {
   const score = scoreAskCorpus(askDataOf(SHOP));
