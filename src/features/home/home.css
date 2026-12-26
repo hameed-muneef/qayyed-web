@@ -801,3 +801,21 @@ body:has(.qy-dash) .qy-nav {
 .qy-dash__voice-live {
   padding-top: 0;
 }
+
+/* «اسأل عن أرقامك»: one line under the top bar, the way into the ask screen. */
+.qy-dash__ask {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin: 0 0 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--qy-border);
+  background: var(--qy-surface);
+  color: var(--qy-text);
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}

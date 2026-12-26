@@ -1,0 +1,115 @@
+/* «اسأل»: one field, one answer, and the three questions offered when the question is not recognised. */
+
+.qy-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px 0 24px;
+}
+
+.qy-ask__hint {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.6;
+  color: var(--qy-text-2);
+}
+
+.qy-ask__form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.qy-ask__input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.qy-ask__mic,
+.qy-ask__send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  border: 1px solid var(--qy-border);
+  background: var(--qy-surface);
+  color: var(--qy-text);
+  cursor: pointer;
+}
+
+.qy-ask__mic.is-live {
+  border-color: var(--qy-rust, #b4451f);
+  color: var(--qy-rust, #b4451f);
+}
+
+.qy-ask__send {
+  background: var(--qy-primary);
+  border-color: var(--qy-primary);
+  color: #fff;
+}
+
+.qy-ask__send:disabled {
+  opacity: 0.6;
+}
+
+.qy-ask__examples {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.qy-ask__examples-title {
+  font-size: 0.8rem;
+  color: var(--qy-text-2);
+}
+
+.qy-ask__chip {
+  border: 1px solid var(--qy-border);
+  background: var(--qy-surface-2);
+  color: var(--qy-text);
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.qy-ask__answer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--qy-border);
+  background: var(--qy-surface);
+}
+
+.qy-ask__answer--unknown {
+  background: var(--qy-surface-2);
+}
+
+.qy-ask__headline {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+  line-height: 1.6;
+  color: var(--qy-text);
+}
+
+.qy-ask__period,
+.qy-ask__line {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--qy-text-2);
+}
+
+.qy-ask__understood {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--qy-text-2);
+  opacity: 0.85;
+}
