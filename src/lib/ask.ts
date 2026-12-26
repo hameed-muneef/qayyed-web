@@ -6,11 +6,20 @@
  * choice it makes is still computed here. Nothing in this file can invent an amount, a party or a period.
  */
 
-import { currencyOf } from '../domain/currencies';
-import { addAmounts, formatDisplayIn, formatMarkedIn, minor, type Minor } from '../domain/money';
+import { formatDisplayIn, type Minor } from '../domain/money';
 import { balanceOf, accountKeyOf } from '../domain/ledger';
 import type { LedgerEntry, Party, Side } from '../domain/types';
 import { addDays, monthPeriod, todayIso } from './dates';
+import {
+  cashboxSums,
+  cashRowsOf,
+  groupedSums,
+  lastCashRow,
+  moneyText,
+  orderedTotals,
+  partyAccountSums,
+  sumsOf,
+} from './compute';
 import { isPhraseIn, normalizeSpeech } from './voiceLexicon';
 
 /** The six shapes the screen answers. Everything else is refused with three examples. */
@@ -368,12 +377,8 @@ export function matchAskQuery(raw: string, parties: readonly Party[] = []): AskQ
   return null;
 }
 
-function currencyName(code: string): string {
-  return currencyOf(code)?.nameAr ?? code;
-}
-
 function money(amount: Minor, currency: string): string {
-  return formatDisplayIn(currency, amount) + ' ' + currencyName(currency);
+  return moneyText(amount, currency);
 }
 
 /**
@@ -383,7 +388,7 @@ function money(amount: Minor, currency: string): string {
  * one number a merchant would act on wrongly.
  */
 function markedMoney(amount: Minor, currency: string): string {
-  return formatMarkedIn(currency, amount) + ' ' + currencyName(currency);
+  return moneyText(amount, currency, true);
 }
 
 /** Sums by currency, display currency first, and drops the ones with nothing in them. */
@@ -392,22 +397,12 @@ function byCurrency(
   displayCurrency: string,
   print: (amount: Minor, currency: string) => string = money,
 ): readonly string[] {
-  const codes = [...totals.keys()].filter((code) => totals.get(code) !== 0);
-  codes.sort((a, b) => (a === displayCurrency ? -1 : b === displayCurrency ? 1 : a < b ? -1 : 1));
-  return codes.map((code) => print(totals.get(code)!, code));
-}
-
-function addInto(totals: Map<string, Minor>, currency: string, amount: Minor): void {
-  totals.set(currency, addAmounts(totals.get(currency) ?? minor(0), amount));
+  return orderedTotals(totals, displayCurrency).map((total) => print(total.amountMinor, total.currency));
 }
 
 /** The span and the words the answer prints for it. Every answer carries one. */
 function lastMovement(data: AskData): AskAnswer {
-  const rows = data.cashRows.filter((row) => !row.cancelled);
-  let latest: AskCashRow | null = null;
-  for (const row of rows) {
-    if (latest === null || row.dateIso > latest.dateIso) latest = row;
-  }
+  const latest = lastCashRow(data);
   if (latest === null) {
     return {
       kind: 'answer',
@@ -442,18 +437,8 @@ function partyBalance(query: AskQuery, data: AskData): AskAnswer {
     };
   }
   const side: Side = query.direction === 'OWED_BY_ME' ? 'PAYABLE' : 'RECEIVABLE';
-  const totals = new Map<string, Minor>();
-  // One balance per account: a party with a debt and a payment on it has one account, not two.
-  const seen = new Set<string>();
-  for (const entry of data.entries) {
-    if (entry.partyId !== party.id) continue;
-    const account = accountKeyOf(entry);
-    if (account.side !== side) continue;
-    const key = account.side + '|' + account.currency;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    addInto(totals, account.currency, balanceOf(data.entries, account));
-  }
+  // One balance per account: a party with a debt and a payment on it has one account, not two (compute.ts).
+  const totals = partyAccountSums(data, party.id, side);
   const lines = byCurrency(totals, data.displayCurrency);
   const owed = query.direction === 'OWED_BY_ME' ? 'له عندك' : 'باقي عليه';
   if (lines.length === 0) {
@@ -475,7 +460,7 @@ function partyBalance(query: AskQuery, data: AskData): AskAnswer {
 }
 
 /** The words the answer opens with, for the span it covers: «صرفت أمس»، «دخلت هذه السنة». */
-function spanWord(period: AskPeriod | undefined): string {
+export function spanWord(period: AskPeriod | undefined): string {
   switch (period) {
     case 'TODAY':
       return 'اليوم';
@@ -498,13 +483,7 @@ function spanWord(period: AskPeriod | undefined): string {
 
 function monthTotal(query: AskQuery, data: AskData, kind: 'INCOME' | 'EXPENSE'): AskAnswer {
   const span = resolvePeriod(query.period, data.today);
-  const totals = new Map<string, Minor>();
-  for (const row of data.cashRows) {
-    if (row.cancelled || row.kind !== kind) continue;
-    if (row.dateIso < span.start || row.dateIso > span.end) continue;
-    if (query.category !== undefined && row.category !== query.category) continue;
-    addInto(totals, row.currency, row.amountMinor);
-  }
+  const totals = sumsOf(cashRowsOf(data, { kind, span, category: query.category }));
   const lines = byCurrency(totals, data.displayCurrency);
   const word = spanWord(query.period);
   const label =
@@ -536,13 +515,7 @@ function monthTotal(query: AskQuery, data: AskData, kind: 'INCOME' | 'EXPENSE'):
 /** The category he spent the most on in the span, with its figure. Never a category with nothing in it. */
 function topCategory(query: AskQuery, data: AskData): AskAnswer {
   const span = resolvePeriod(query.period, data.today);
-  const totals = new Map<string, Minor>();
-  for (const row of data.cashRows) {
-    if (row.cancelled || row.kind !== 'EXPENSE') continue;
-    if (row.currency !== data.displayCurrency) continue;
-    if (row.dateIso < span.start || row.dateIso > span.end) continue;
-    addInto(totals, row.category, row.amountMinor);
-  }
+  const totals = groupedSums(data, span, 'EXPENSE', data.displayCurrency, (row) => row.category);
   let best: { category: string; amount: Minor } | null = null;
   for (const [category, amount] of totals) {
     if (amount <= 0) continue;
@@ -569,12 +542,7 @@ function topCategory(query: AskQuery, data: AskData): AskAnswer {
 }
 
 function cashbox(data: AskData): AskAnswer {
-  const totals = new Map<string, Minor>();
-  for (const row of data.cashRows) {
-    if (row.cancelled) continue;
-    const signed = row.kind === 'INCOME' ? row.amountMinor : (-row.amountMinor as Minor);
-    addInto(totals, row.currency, signed);
-  }
+  const totals = cashboxSums(data);
   // A drawer that is short is said in words, not printed as if it were full: see markedMoney.
   const lines = byCurrency(totals, data.displayCurrency, markedMoney);
   if (lines.length === 0) {
@@ -596,19 +564,14 @@ function cashbox(data: AskData): AskAnswer {
 }
 
 function whoOwes(data: AskData): AskAnswer {
+  // The parties in the order their first receivable row appears, each with its balance read once (compute.ts).
   const owed = new Map<string, Map<string, Minor>>();
-  const counted = new Set<string>();
+  const seenParties = new Set<string>();
   for (const entry of data.entries) {
-    const account = accountKeyOf(entry);
-    if (account.side !== 'RECEIVABLE') continue;
-    const key = account.partyId + '|' + account.currency;
-    if (counted.has(key)) continue;
-    counted.add(key);
-    const balance = balanceOf(data.entries, account);
-    if (balance <= 0) continue;
-    const perParty = owed.get(entry.partyId) ?? new Map<string, Minor>();
-    perParty.set(account.currency, balance);
-    owed.set(entry.partyId, perParty);
+    if (entry.side !== 'RECEIVABLE') continue;
+    if (seenParties.has(entry.partyId)) continue;
+    seenParties.add(entry.partyId);
+    owed.set(entry.partyId, partyAccountSums(data, entry.partyId, 'RECEIVABLE'));
   }
   const names: string[] = [];
   for (const [partyId, perCurrency] of owed) {
