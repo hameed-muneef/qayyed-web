@@ -36,6 +36,8 @@ import { exponentOf } from '../../domain/currencies';
 import { amountTextPlain, formatIn, parseAmount, type Minor } from '../../domain/money';
 import type { CashKind, Mode } from '../../domain/types';
 import { addDays } from '../../lib/dates';
+import { reportReceiptFailure } from '../../lib/receiptNotice';
+import { clearSaveHealth } from '../../lib/saveHealth';
 import type { StoreReadState } from '../../lib/storage';
 import type { ParsedVoiceEntry } from '../../lib/voiceEntry';
 import { needsKindConfirmation, voiceWarningsFor } from '../../lib/voiceGuidance';
@@ -65,6 +67,7 @@ import {
   starterPresets,
   type QuickPreset,
 } from './presets';
+import { saveOutcome } from './saveOutcome';
 import type { DraftInput } from './selectors';
 import { commitSplitPayment, type SplitLegInput } from './splitPayment';
 import { CASH_METHODS, cashbookStore, toCashItem, type CashMethod } from './store';
@@ -656,12 +659,25 @@ export function CashEntryModal({
     }
     // The row is in memory; what the merchant is told next waits for the device to confirm it has it.
     await settleWrites();
-    if (writeFailureFor(cashbookStore.key) !== null) {
+    const outcome = saveOutcome(
+      writeFailureFor(cashbookStore.key),
+      receiptDraft !== null ? writeFailureFor(receiptsStore.key) : null,
+    );
+    if (outcome === 'movement-refused') {
       setError('ما اتحفظتش الحركة على الجهاز. البيانات لسه هنا — جرّب تحفظ تاني.');
       return;
     }
-    if (receiptDraft !== null && writeFailureFor(receiptsStore.key) !== null) {
-      setError('الحركة اتحفظت، لكن صورة الفاتورة ما اتحفظتش على الجهاز. جرّب تحفظ تاني.');
+    if (outcome === 'photo-refused') {
+      // The movement itself is on the device. Only its photo is not, and calling that "not saved" would be wrong:
+      // the merchant would record it again. The photo's own notice says which half failed, and the book-wide one
+      // stops claiming the movement is lost.
+      setDraftRowId(newId());
+      setError(null);
+      setReceiptDraft(null);
+      clearSaveHealth();
+      reportReceiptFailure();
+      onSaved(form.kind, currency);
+      onClose();
       return;
     }
     setDraftRowId(newId());

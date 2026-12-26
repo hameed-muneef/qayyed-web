@@ -3,6 +3,7 @@ import { Bot, ChevronRight, Mic, Settings, Square } from 'lucide-react';
 import { BookSwitcher } from '../components/BookSwitcher';
 import { useGlobalVoiceDock } from '../components/GlobalVoiceDock';
 import { OfflineIndicator } from '../components/PWAInstallButton';
+import { ReceiptFailureNotice } from '../components/ReceiptFailureNotice';
 import { ReminderBanner } from '../components/ReminderBanner';
 import { SaveFailureNotice } from '../components/SaveFailureNotice';
 import { Icon, NAV_ICON } from '../components/icon';
@@ -299,6 +300,7 @@ export function AppShell() {
 
       {isPinLocked || path === '/onboarding' ? null : globalVoice.overlay}
       {isPinLocked ? null : <SaveFailureNotice />}
+      {isPinLocked ? null : <ReceiptFailureNotice />}
       {isPinLocked ? null : <ReminderBanner />}
       <OfflineIndicator />
     </div>

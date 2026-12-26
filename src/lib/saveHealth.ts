@@ -49,6 +49,14 @@ function publish(next: SaveHealth): void {
   for (const listener of listeners) listener(current);
 }
 
+/**
+ * Clears the reported failure because another notice now owns it, such as a receipt photo that did not save after
+ * the movement it belongs to did. The book-wide notice must not call a movement lost when only its photo failed.
+ */
+export function clearSaveHealth(): void {
+  publish(IDLE);
+}
+
 /** Reports a failure that is not tied to a single write, such as a book that could not be opened at launch. */
 export function reportSaveFailure(message: string, now: () => number = Date.now): void {
   publish({ failed: true, message, at: now() });
