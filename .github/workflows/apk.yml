@@ -14,6 +14,13 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # One signing identity for every build, so a new APK installs over the last one instead of demanding an
+      # uninstall that would take the book with it.
+      - name: Use the shared debug signing key
+        run: |
+          mkdir -p "$HOME/.android"
+          cp android/keystore/debug.keystore "$HOME/.android/debug.keystore"
+
       - run: npm run build:android
       - uses: actions/setup-java@v4
         with:
