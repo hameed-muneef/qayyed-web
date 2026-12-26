@@ -19,6 +19,7 @@ import {
   type AskSnapshot,
 } from './ask';
 import { loadGroqApiKey } from './voiceEntry';
+import { parsePlan, type Plan } from './plan';
 
 export const ASK_ASSIST_KEY = 'qy.ask.assist';
 
@@ -351,21 +352,37 @@ export async function answerFromSnapshot(
 }
 
 /**
- * One request for a question the dictionary did not match: the model either names one of the fixed queries, which is
- * then computed here, or answers from the snapshot with every figure checked. One question, one request, and the
- * same refusal when neither works.
+ * One request for a question the dictionary did not match: the model fills a plan from the closed vocabulary, and the
+ * app computes it from the book. One question, one request, and the same plain refusal when the reply is outside the
+ * vocabulary.
  */
 export type AskModelOutcome =
+  | { readonly kind: 'plan'; readonly plan: Plan }
   | { readonly kind: 'query'; readonly query: AskQuery }
   | { readonly kind: 'answer'; readonly headline: string; readonly period: string };
 
-const COMBINED_PROMPT = [
-  'أنت أمام سؤال تاجر عن دفتره. عندك ملخص أرقام فقط، ولا ترى أي صف خام.',
-  'إن كان السؤال يطابق واحداً من الأنواع المسمّاة، أرجع {"intent": "..."} فقط مع period وparty وdirection عند الحاجة.',
-  'الأنواع: PARTY_BALANCE, MONTH_SPENT, MONTH_INCOME, CASHBOX, WHO_OWES, LAST_MOVEMENT, TOP_CATEGORY.',
-  'period واحد من TODAY, YESTERDAY, THIS_WEEK, LAST_WEEK, THIS_MONTH, LAST_MONTH, THIS_YEAR أو null.',
-  'وإن لم يطابقها، أجب من الملخص: {"answer": "جملة عربية قصيرة", "period": "..."}.',
-  'لا تذكر رقماً غير موجود في الملخص، ولا اسماً غير موجود فيه. وإن لم يمكن الجواب أرجع {"intent": null}.',
+/**
+ * The plan prompt: the model fills seven fields from a closed vocabulary, and the app does the arithmetic.
+ *
+ * It is shown no row and returns no figure. A field it invents is refused by parsePlan, and a category or a party the
+ * book does not hold is refused by the computation in the merchant's own words - so a wrong plan is a sentence, never
+ * a wrong number.
+ */
+const PLAN_PROMPT = [
+  'أرجع JSON فقط: خطة واحدة يحسبها التطبيق من دفتر التاجر. أنت لا تحسب شيئاً ولا ترى أي رقم.',
+  'metric: SPENT | INCOME | NET | CASHBOX | COUNT | OWED_TO_ME | OWED_BY_ME',
+  'entity: BOOK | CATEGORY | PARTY. وإن كانت CATEGORY أو PARTY فاملأ name بنص الاسم كما جاء في السؤال.',
+  'period: TODAY | YESTERDAY | THIS_WEEK | LAST_WEEK | THIS_MONTH | LAST_MONTH | THIS_YEAR | ALL_TIME',
+  'group_by: NONE | CATEGORY | PARTY | CURRENCY | DAY',
+  'order: DESC | ASC',
+  'limit: عدد صحيح من 1 إلى 20',
+  'compare: NONE | PREVIOUS_PERIOD',
+  'أمثلة:',
+  '«كم صرفت الشهر الماضي؟» → {"metric":"SPENT","entity":"BOOK","name":null,"period":"LAST_MONTH","group_by":"NONE","order":"DESC","limit":5,"compare":"NONE"}',
+  '«أكثر بند صرفت عليه هذا الشهر» → {"metric":"SPENT","entity":"BOOK","name":null,"period":"THIS_MONTH","group_by":"CATEGORY","order":"DESC","limit":5,"compare":"NONE"}',
+  '«كم باقي عند أحمد؟» → {"metric":"OWED_TO_ME","entity":"PARTY","name":"أحمد","period":"ALL_TIME","group_by":"NONE","order":"DESC","limit":5,"compare":"NONE"}',
+  '«كم صرفت على البضاعة هذا الشهر مقارنة بالشهر الماضي» → {"metric":"SPENT","entity":"CATEGORY","name":"البضاعة","period":"THIS_MONTH","group_by":"NONE","order":"DESC","limit":5,"compare":"PREVIOUS_PERIOD"}',
+  'إن لم تفهم السؤال أرجع {"metric": null}.',
 ].join('\n');
 
 async function postModel(
@@ -429,18 +446,16 @@ export async function askQuestion(
   const fetchImpl = deps.fetchImpl ?? (typeof fetch === 'function' ? fetch : null);
   if (fetchImpl === null) return null;
 
-  const raw = await postModel(
-    COMBINED_PROMPT,
-    JSON.stringify({ question, snapshot }),
-    apiKey,
-    fetchImpl,
-    200,
-  );
+  const raw = await postModel(PLAN_PROMPT, JSON.stringify({ question, snapshot }), apiKey, fetchImpl, 200);
   if (raw === 'quota') {
     writeStore(storage, { ...store, quotaDay: today });
     return null;
   }
   if (typeof raw !== 'object' || raw === null) return null;
+
+  // A plan is the first thing asked for: the vocabulary is checked here, and the figure is computed on the device.
+  const plan = parsePlan(raw);
+  if (plan !== null) return { kind: 'plan', plan };
 
   const named = validateAskChoice(raw, question, parties);
   if (named !== null) return { kind: 'query', query: named };

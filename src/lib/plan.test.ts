@@ -3,6 +3,8 @@ import { minor } from '../domain/money';
 import { askLocally, type AskData, type AskCashRow } from './ask';
 import { askDataOf, HOUSEHOLD, SHOP, WHOLESALE, type FixtureBook } from './scenarios/books';
 import { computePlan, parsePlan, type Plan, type PlanAnswer } from './plan';
+import { askQuestion } from './askModel';
+import { buildAskSnapshot } from './ask';
 
 /** A plan as the model would send it, parsed and computed against one book. */
 function answer(raw: unknown, data: AskData): PlanAnswer {
@@ -218,5 +220,59 @@ describe('a period against the one before it', () => {
     };
     const planned = answer({ metric: 'SPENT', compare: 'PREVIOUS_PERIOD' }, flat);
     expect(planned.compare[1]).toBe('الفرق: لا فرق.');
+  });
+});
+
+describe('the model path asks for a plan, and one request is still one question', () => {
+  const book = askDataOf(SHOP);
+  const snapshot = buildAskSnapshot(book);
+  const now = () => Date.parse('2026-12-26T10:00:00Z');
+
+  /** A fetch that answers with one JSON body, the way the chat completions endpoint does. */
+  function replyingWith(body: unknown): typeof fetch {
+    return (async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ choices: [{ message: { content: JSON.stringify(body) } }] }),
+    })) as unknown as typeof fetch;
+  }
+
+  const deps = (body: unknown) => ({
+    apiKey: 'test-key',
+    fetchImpl: replyingWith(body),
+    storage: null,
+    online: true,
+    now,
+  });
+
+  it('turns a plan the model returned into a figure from the book', async () => {
+    const outcome = await askQuestion(
+      'كم صرفت الشهر الماضي؟',
+      snapshot,
+      book.parties,
+      [],
+      deps({ metric: 'SPENT', period: 'LAST_MONTH' }),
+    );
+    expect(outcome?.kind).toBe('plan');
+    if (outcome?.kind !== 'plan') throw new Error('expected a plan');
+    const answer = computePlan(outcome.plan, book);
+    expect(answer.headline).toBe('صرفت الشهر الماضي 400 ريال يمني');
+    expect(answer.period).toBe('الشهر الماضي: من 1 نوفمبر إلى 30 نوفمبر');
+  });
+
+  it('refuses a reply whose fields are outside the vocabulary', async () => {
+    const outcome = await askQuestion(
+      'كم صرفت؟',
+      snapshot,
+      book.parties,
+      [],
+      deps({ metric: 'AVERAGE', period: 'THIS_MONTH' }),
+    );
+    expect(outcome).toBeNull();
+  });
+
+  it('refuses a reply that is neither a plan nor an answer', async () => {
+    const outcome = await askQuestion('كيف حال السوق؟', snapshot, book.parties, [], deps({ metric: null }));
+    expect(outcome).toBeNull();
   });
 });

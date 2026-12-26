@@ -15,9 +15,11 @@ import {
   answerAsk,
   askLocally,
   buildAskSnapshot,
+  partyInQuestion,
   type AskAnswer,
   type AskData,
 } from '../../lib/ask';
+import { computePlan } from '../../lib/plan';
 import { askQuestion } from '../../lib/askModel';
 import { cashbookStore } from '../cashbook/store';
 import { entriesStore, partiesStore } from '../debts/store';
@@ -69,14 +71,30 @@ export default function AskScreen(): React.ReactElement {
         setAnswer(local);
         return;
       }
-      // Only an unrecognised question may cost a request, and it is one request: the model either names one of the
-      // fixed queries, which is then computed here, or answers from a snapshot of aggregates whose every figure is
-      // checked before it is shown.
+      // Only an unrecognised question may cost a request, and it is one request: the model fills a plan from the closed
+      // vocabulary, and the figure is computed here - never sent, never taken from the reply. A reply that is not a
+      // plan is checked as a grounded answer instead, and a reply that is neither is refused plainly.
       const snapshot = buildAskSnapshot(data);
       const knownCategories = [...new Set(data.cashRows.map((row) => row.category))];
       const outcome = await askQuestion(trimmed, snapshot, data.parties, knownCategories);
       if (outcome === null) {
         setAnswer(local);
+        return;
+      }
+      if (outcome.kind === 'plan') {
+        // The model named a plan; the figure is computed here, from this device's book, by the same functions the named
+        // questions call. A party it named is matched against the book the way the dictionary matches one, so a name
+        // the book spells differently still finds its account - and a name it does not hold is refused in words.
+        const plan = outcome.plan;
+        const said = plan.entity === 'PARTY' ? partyInQuestion(trimmed, data.parties) : null;
+        const computed = computePlan(said === null ? plan : { ...plan, name: said.name }, data);
+        setAnswer({
+          kind: 'answer',
+          headline: computed.headline,
+          period: computed.period,
+          lines: [...computed.lines, ...computed.compare],
+          understoodAs: computed.understoodAs,
+        });
         return;
       }
       setAnswer(
