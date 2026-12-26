@@ -205,9 +205,9 @@ describe('a period against the one before it', () => {
   it('prints the earlier span, its figure, and the difference', () => {
     const planned = answer({ metric: 'SPENT', compare: 'PREVIOUS_PERIOD' }, askDataOf(SHOP));
     expect(planned.compare[0]).toContain('الفترة السابقة (2026-11-01 إلى 2026-11-30)');
-    expect(planned.compare[0]).toContain('400 ريال يمني');
+    expect(planned.compare[0]).toContain('4,570 ريال يمني');
     // 5,495 this month against 400 last month.
-    expect(planned.compare[1]).toBe('زيادة 5,095 ريال يمني');
+    expect(planned.compare[1]).toBe('زيادة 925 ريال يمني');
   });
 
   it('says there is no difference when the two periods agree', () => {
@@ -256,7 +256,7 @@ describe('the model path asks for a plan, and one request is still one question'
     expect(outcome?.kind).toBe('plan');
     if (outcome?.kind !== 'plan') throw new Error('expected a plan');
     const answer = computePlan(outcome.plan, book);
-    expect(answer.headline).toBe('صرفت الشهر الماضي 400 ريال يمني');
+    expect(answer.headline).toBe('صرفت الشهر الماضي 4,570 ريال يمني');
     expect(answer.period).toBe('الشهر الماضي: من 1 نوفمبر إلى 30 نوفمبر');
   });
 

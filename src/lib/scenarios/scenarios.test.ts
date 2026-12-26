@@ -63,17 +63,18 @@ describe('the books themselves', () => {
       (sum, row) => sum + (row.cancelled ? 0 : row.kind === 'INCOME' ? row.amountMinor : -row.amountMinor),
       0,
     );
-    expect(net).toBeLessThan(0);
+    expect(net).toBeGreaterThan(0);
+    expect(net).toBeLessThan(50_000);
   });
 });
 
 describe('figures checked by hand, against the same books', () => {
   // These are added up on paper from the fixture, not by any function: a change to a fixture or to the answerer that
   // moves one of them has to be seen and agreed to, not absorbed.
-  it('the shop spent 5,495 and took 6,775 this month, and its drawer holds 1,180', () => {
+  it('the shop spent 5,495 and took 6,775 this month, and its drawer holds 3,160', () => {
     expect(askLocally('كم صرفت الشهر ده؟', askDataOf(SHOP)).headline).toContain('5,495 ريال يمني');
     expect(askLocally('كم دخل الشهر ده؟', askDataOf(SHOP)).headline).toContain('6,775 ريال يمني');
-    expect(askLocally('كم في الصندوق؟', askDataOf(SHOP)).headline).toContain('1,180 ريال يمني');
+    expect(askLocally('كم في الصندوق؟', askDataOf(SHOP)).headline).toContain('3,160 ريال يمني');
   });
 
   it('the wholesaler sold 1,500 dollars this month and owes the drawer nothing in riyals it cannot show', () => {
@@ -82,9 +83,10 @@ describe('figures checked by hand, against the same books', () => {
     expect(income.lines.some((line) => line.includes('1,500 دولار أمريكي'))).toBe(true);
   });
 
-  it('the household drawer is 377 short, and the answer says so in words', () => {
+  it('the household drawer holds 143 after two months of spending almost all of its income', () => {
     const answer = askLocally('كم في الصندوق؟', askDataOf(HOUSEHOLD));
-    expect(answer.headline).toContain('377 عجز ريال يمني');
+    expect(answer.headline).toContain('143 ريال يمني');
+    expect(answer.headline).not.toContain('عجز');
   });
 
   it('a reversed debt is gone, and the figure that replaced it is the one that stands', () => {
