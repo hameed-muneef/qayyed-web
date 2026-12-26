@@ -9,26 +9,22 @@
 import type { Mode } from '../../domain/types';
 import type { ProfileInput } from '../settings/public';
 
-export type Step = 'welcome' | 'mode' | 'identity' | 'done';
+export type Step = 'mode' | 'identity';
 
-/** The three steps a merchant sees, in order. `done` is the result screen, not a step he walks to. */
-export const STEPS: readonly Step[] = ['welcome', 'mode', 'identity'];
+/** The two screens a merchant sees, in order: the kind of book, then its three fields. */
+export const STEPS: readonly Step[] = ['mode', 'identity'];
 
 export function stepNumber(step: Step): number {
   const index = STEPS.indexOf(step);
   return index === -1 ? STEPS.length : index + 1;
 }
 
-export function nextStep(step: Step): Step {
-  if (step === 'welcome') return 'mode';
-  if (step === 'mode') return 'identity';
-  return 'done';
+export function nextStep(step: Step): Step | null {
+  return step === 'mode' ? 'identity' : null;
 }
 
 export function previousStep(step: Step): Step | null {
-  if (step === 'mode') return 'welcome';
-  if (step === 'identity') return 'mode';
-  return null;
+  return step === 'identity' ? 'mode' : null;
 }
 
 export interface Draft {
