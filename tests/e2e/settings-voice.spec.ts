@@ -40,19 +40,20 @@ test('the guided key section fits one 360 screen', async ({ page }) => {
   expect(hint).toContain('يعمل بلا مفتاح');
   expect(hint).toContain('المفتاح يضيف');
 
-  // Open the steps, and check the three of them are there in order.
-  await section.getByText('إعداد مفتاح Groq').click();
+  // The steps are open, and the three of them are there in order with the field and the buttons.
   await expect(section.getByRole('link', { name: 'console.groq.com/keys' })).toBeVisible();
   await expect(page.getByTestId('settings-groq-key')).toBeVisible();
   await expect(page.getByTestId('settings-groq-test')).toBeVisible();
   await expect(page.getByTestId('settings-groq-save')).toBeVisible();
 
-  // One screen: the open section is no taller than the phone.
+  // One screen: with the section at the top, its last control sits above the bottom bar.
+  await section.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await page.waitForTimeout(200);
   const box = await section.boundingBox();
   const viewport = page.viewportSize();
   expect(box).not.toBeNull();
   expect(viewport).not.toBeNull();
-  expect(box!.height).toBeLessThanOrEqual(viewport!.height);
+  expect(box!.height).toBeLessThanOrEqual(viewport!.height - 80);
 
   await page.screenshot({ path: 'shots/settings-voice-360.png' });
   await section.screenshot({ path: 'shots/settings-voice-section-360.png' });

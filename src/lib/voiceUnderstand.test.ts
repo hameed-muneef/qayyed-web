@@ -45,6 +45,8 @@ describe('what the dictionary leaves open', () => {
 
     // A sentence the dictionary decided needs nothing.
     expect(needsVoiceAssist(parseArabicVoiceEntry('صرفت 500 ريال بنزين'))).toBe(false);
+    // A missing amount is his to type, not a model's to guess, so it is not a reason to ask.
+    expect(needsVoiceAssist(parseArabicVoiceEntry('دين على أحمد'))).toBe(false);
     // A question is for the ask screen, not for a model.
     expect(needsVoiceAssist(parseArabicVoiceEntry('كم باقي عند أحمد'))).toBe(false);
   });

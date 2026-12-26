@@ -94,15 +94,13 @@ function writeStore(storage: AssistStorage | null, store: AssistStore): void {
 }
 
 /**
- * True when the dictionary left something a person would have to answer: no kind at all, no amount, or a debt with
- * no one to hang it on. A question is not one of those - «كم باقي عند أحمد» is for the ask screen, not for a model.
+ * True only when the dictionary decided no kind at all. That is the one field a model can add: an amount and a name
+ * must be written in the sentence, so a missing one is the user's to type, not a model's to guess. A question is not
+ * one of these either - «كم باقي عند أحمد» belongs to the ask screen, not to a paid request.
  */
 export function needsVoiceAssist(parsed: ParsedVoiceEntry): boolean {
   if (isVoiceQuestion(parsed.rawText)) return false;
-  if (parsed.kind === null) return true;
-  if (parsed.amountText === null) return true;
-  if ((parsed.kind === 'DEBT' || parsed.kind === 'PAYMENT') && parsed.partyName === null) return true;
-  return false;
+  return parsed.kind === null;
 }
 
 const KINDS: readonly string[] = ['INCOME', 'EXPENSE', 'DEBT', 'PAYMENT'];
@@ -166,7 +164,7 @@ export function validateAssist(
   if (amountText === null && saidAmount !== null && amountAppearsInSentence(saidAmount, sentence)) {
     amountText = saidAmount;
   }
-  if (amountText === null) return null;
+  // No amount at all is fine: the kind is what was missing, and the sheet still asks him for the number.
 
   const currency = base.currency ?? currencyFromSentence(sentence);
 
