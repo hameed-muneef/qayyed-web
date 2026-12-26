@@ -250,6 +250,46 @@ export const PARTY_STOP_WORDS: readonly string[] = [
   'نص',
   'اجل',
   'السوق',
+  // The day or the span a sentence mentions is never the person it is about.
+  'اليوم',
+  'امبارح',
+  'امس',
+  'غدا',
+  'اول',
+  'الشهر',
+  'الاسبوع',
+  'السنه',
+  'الخميس',
+  'الجمعه',
+  'السبت',
+  'الاحد',
+  'الاثنين',
+  'الثلاثاء',
+  'الاربعاء',
+  // What was paid, not who was paid.
+  'الدين',
+  'المبلغ',
+  'الفاتوره',
+  'الحساب',
+  'البضاعه',
+];
+
+/** The words a sentence uses to say «this is only part of it»: a half or a share is not a figure to record. */
+export const PARTIAL_WORDS: readonly string[] = ['نص', 'نصف', 'جزء', 'بعض', 'شويه', 'شوي', 'باقي المبلغ'];
+
+/** The verbs that make a spending sentence a spending sentence, so a bare noun is not enough on its own. */
+export const EXPENSE_VERBS: readonly string[] = [
+  'صرفت',
+  'صرفنا',
+  'اصرفت',
+  'دفعت',
+  'دفعنا',
+  'شريت',
+  'شرينا',
+  'اشتريت',
+  'اشترينا',
+  'خرجت',
+  'طلع',
 ];
 
 export interface LexScale {
