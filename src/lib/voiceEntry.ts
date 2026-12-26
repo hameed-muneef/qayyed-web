@@ -756,7 +756,12 @@ export function parseArabicVoiceEntry(rawText: string): ParsedVoiceEntry {
 
   // A verb with no figure and no one named records nothing, and a thing with no verb and no figure is not a purchase.
   const movement = decided.kind === 'EXPENSE' || decided.kind === 'PAYMENT';
-  const bare = movement && amountText === null && partyName === null;
+  // A verb with nothing after it is a sentence that stopped early; a noun on its own («فاتورة») still says what it is.
+  const saidVerb =
+    EXPENSE_VERBS.some((verb) => isPhraseIn(normalized, verb)) ||
+    isPhraseIn(normalized, 'سددت') ||
+    isPhraseIn(normalized, 'سددنا');
+  const bare = movement && saidVerb && amountText === null && partyName === null;
   // Goods that belong to someone else are not this merchant's purchase: «أحمد عنده بضاعة» records nothing.
   const thingOnly =
     decided.kind === 'EXPENSE' &&
