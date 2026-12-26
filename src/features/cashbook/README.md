@@ -76,3 +76,31 @@ Not built here yet: PDF and Excel (CSV only, by the owner's decision).
 - Calendar days are ISO strings through `src/lib/dates.ts`. Never build a day from `new Date()` inline.
 - A screen that is not built yet says so. It never shows a figure that was not computed from a real book.
 - Tests live beside the code (`*.test.ts`) and, for browser journeys, in `tests/e2e/cashbook*.spec.ts`.
+
+## How a spoken batch reaches the book
+
+A spoken sentence can be several rows. Writing them one at a time leaves a book that holds half a batch, and every
+total then shows a figure the device may not have, so the batch goes through `stagedBatch.ts` instead:
+
+1. every row is checked first (`readDraft` through `commitVoiceBatch`), so a bad third row writes nothing;
+2. the rows are staged under `qy.cashbook.stagedBatch`, and the commit stops if the device refused that write;
+3. the book is written once, built from the book as it is _at that moment_, so a row written in between is kept;
+4. only a device-confirmed book write is called committed. The staged copy is then cleared.
+
+A refused book write puts the book back to the snapshot it had before the batch, so no total moves, and the batch
+stays staged with the ids `planBatchIds` already minted: the retry replaces the rows instead of adding a second copy
+of each. `saveOutcome.ts` answers what a single save was, and never calls a movement unsaved because its photo failed.
+
+What the staged copy is not: it is never read for a total, a balance or a report, and nothing offers it back to the
+merchant yet. It is book-scoped (`isBookScopedKey` is true for `qy.cashbook.stagedBatch`), so a batch staged in one
+book cannot appear in another. Closing the review without saving clears it (`closeBatch` in the voice dock); a
+relaunch in the middle of a refused batch leaves it in that book's storage, unread, until the next batch replaces it
+or a commit clears it. Lifting it back into a reopened sheet is not built, and that is deliberate for now: closing the review discards the
+unsaved draft, and a draft interrupted by a restart is not offered back. The staged copy stays in the book's storage
+until the next batch replaces it or a commit clears it, and no total, balance or report is computed from it. Offering
+it back is a recovery feature, tracked as such, not a gap to fill silently.
+
+The rules above are pinned by tests beside the code, and the cross-book rule by a browser journey:
+`tests/e2e/voice-batch-books.spec.ts` stages a refused batch in one book, creates a second book, and checks that
+nothing is offered, counted or committed there, that an ordinary save in the second book stays there, and that the
+first book is unchanged.

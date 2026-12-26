@@ -1,3 +1,7 @@
+import { readDraft } from './selectors';
+import { commitBatch, type BatchCommitDeps } from './stagedBatch';
+import type { CashMethod, CashRow } from './store';
+
 /**
  * The ids a voice batch writes with.
  *
@@ -25,38 +29,62 @@ export interface VoiceBatchItemInput {
   readonly note: string;
 }
 
-export interface VoiceBatchDeps {
-  /** Writes one row with the id it is given. False when the row itself was refused before any write. */
-  readonly add: (item: VoiceBatchItemInput, rowId: string) => boolean;
-  /** Resolves when the device has taken every write so far. */
-  readonly settle: () => Promise<void>;
-  /** The error for the book's row key, or null when it landed. */
-  readonly failure: () => Error | null;
+export interface VoiceBatchCommitDeps extends BatchCommitDeps {
+  /** The day a spoken date is resolved against, so the unit tests and the browser agree. */
+  readonly today: string;
 }
 
 export type VoiceBatchOutcome =
-  | { readonly status: 'saved'; readonly count: number }
-  | { readonly status: 'refused'; readonly count: number }
-  | { readonly status: 'rejected'; readonly index: number };
+  | { readonly status: 'committed'; readonly count: number; readonly rows: readonly CashRow[] }
+  | { readonly status: 'rejected'; readonly index: number }
+  | { readonly status: 'staging-refused'; readonly count: number }
+  | { readonly status: 'book-refused'; readonly count: number };
 
 /**
- * Writes a spoken batch. Nothing is reported as saved until the device has the rows: a refused write comes back as
- * 'refused' with the rows still in the book in memory, so the caller can keep the batch on screen and let the
- * merchant retry with the same ids, which is what stops the retry from duplicating anything.
+ * Commits a spoken batch through the staged write. Every row is checked before anything is written, so a bad third
+ * row cannot leave the first two in the book; the rows are then staged, the book is written once from the book as it
+ * is at that moment, and only a device-confirmed book write is called committed.
+ *
+ * What the caller can say to the merchant: 'committed' means the device has every row. 'staging-refused' and
+ * 'book-refused' mean nothing was added to the book, the batch is still here, and the retry uses the same ids.
  */
-export async function saveVoiceBatch(
+export async function commitVoiceBatch(
   items: readonly VoiceBatchItemInput[],
   rowIds: readonly string[],
-  deps: VoiceBatchDeps,
+  deps: VoiceBatchCommitDeps,
 ): Promise<VoiceBatchOutcome> {
-  let count = 0;
+  const rows: CashRow[] = [];
   for (const [index, item] of items.entries()) {
     const rowId = rowIds[index];
     if (rowId === undefined) return { status: 'rejected', index };
-    if (!deps.add(item, rowId)) return { status: 'rejected', index };
-    count += 1;
+    const draft = readDraft(
+      {
+        kind: item.kind,
+        amountText: item.amountText,
+        currency: item.currency,
+        category: item.category,
+        party: item.partyName,
+        note: item.note,
+        dateIso: item.dateIso,
+        method: item.method as CashMethod,
+        rowId,
+      },
+      deps.today,
+    );
+    if (!draft.ok) return { status: 'rejected', index };
+    rows.push({
+      id: rowId,
+      kind: draft.value.kind,
+      category: draft.value.category,
+      currency: draft.value.currency,
+      amountMinor: draft.value.amountMinor,
+      dateIso: draft.value.dateIso,
+      note: draft.value.note,
+      party: draft.value.party,
+      method: draft.value.method,
+      cancelled: false,
+      cancelledAt: null,
+    });
   }
-  await deps.settle();
-  if (deps.failure() !== null) return { status: 'refused', count };
-  return { status: 'saved', count };
+  return commitBatch(rows, deps);
 }

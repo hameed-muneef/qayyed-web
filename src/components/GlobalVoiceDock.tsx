@@ -5,7 +5,7 @@ import { AmountInput } from './AmountInput';
 import { VoiceStatus } from './VoiceStatus';
 import { useVoiceCapture, type VoiceCapture } from './useVoiceCapture';
 import { CURRENCIES, exponentOf } from '../domain/currencies';
-import { formatDisplayIn, parseAmount } from '../domain/money';
+import { formatDisplayIn, formatIn, parseAmount } from '../domain/money';
 import type { CashKind, Side } from '../domain/types';
 import { addDays, todayIso } from '../lib/dates';
 import type { ParsedVoiceEntry } from '../lib/voiceEntry';
@@ -33,8 +33,10 @@ import { customCategoriesStore, mergedCategoriesFor } from '../features/cashbook
 import { fullCurrencyName } from '../features/cashbook/flags';
 import { categoriesOf } from '../features/cashbook/selectors';
 import { CASH_METHODS, cashbookStore, type CashMethod } from '../features/cashbook/store';
+import { stagedBatchStore } from '../features/cashbook/stagedStore';
 import { newId } from '../lib/ids';
-import { planBatchIds, saveVoiceBatch } from '../features/cashbook/batchSave';
+import { commitVoiceBatch, planBatchIds } from '../features/cashbook/batchSave';
+import { recordAuditEvent } from '../lib/auditLog';
 import { settleWrites, writeFailureFor } from '../lib/storage';
 import { useCashbook } from '../features/cashbook/useCashbook';
 import { budgetAlertsStore } from '../features/budgets/helpers';
@@ -135,6 +137,9 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
   const [batchTranscript, setBatchTranscript] = useState('');
   const [batchItems, setBatchItems] = useState<readonly VoiceBatchItem[]>([]);
   const [batchError, setBatchError] = useState<string | null>(null);
+  // A save in flight: the button says so and cannot be pressed twice, and no figure on screen moves until the
+  // device has the rows.
+  const [batchSaving, setBatchSaving] = useState(false);
 
   const [debtModalOpen, setDebtModalOpen] = useState(false);
   const [debtEntryType, setDebtEntryType] = useState<'DEBT' | 'PAYMENT'>('DEBT');
@@ -591,10 +596,20 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
     setBatchError(null);
   };
 
+  /**
+   * Closing the review without saving abandons the retry. The staged copy is cleared, so no half-batch stays in this
+   * book's storage waiting for a retry nobody can make, and the next batch mints its own ids.
+   */
+  const closeBatch = (): void => {
+    stagedBatchStore.clear();
+    batchRowIds.current = [];
+    setBatchModalOpen(false);
+  };
+
   const removeBatchItem = (id: string): void => {
     setBatchItems((prev) => {
       const next = prev.filter((it) => it.id !== id);
-      if (next.length === 0) setBatchModalOpen(false);
+      if (next.length === 0) closeBatch();
       return next;
     });
   };
@@ -621,7 +636,8 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
     // Ids minted once per batch: a retry after a refused write replaces the rows instead of duplicating them.
     batchRowIds.current = [...planBatchIds(batchRowIds.current, batchItems.length, () => newId())];
 
-    const outcome = await saveVoiceBatch(
+    setBatchSaving(true);
+    const outcome = await commitVoiceBatch(
       batchItems.map((item) => ({
         kind: item.kind,
         amountText: item.amountText,
@@ -634,37 +650,62 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
       })),
       batchRowIds.current,
       {
-        add: (item, rowId) => {
-          const result = cashbook.add(
-            {
-              kind: item.kind,
-              amountText: item.amountText,
-              category: item.category,
-              currency: item.currency,
-              method: item.method as CashMethod,
-              dateIso: item.dateIso,
-              party: item.partyName,
-              note: item.note,
-              rowId,
-            },
-            null,
-          );
-          return result.ok;
+        today,
+        writeStaged: (batch) => {
+          stagedBatchStore.update(() => batch);
+        },
+        clearStaged: () => {
+          stagedBatchStore.clear();
+        },
+        readBook: () => cashbookStore.get(),
+        writeBook: (rows) => {
+          cashbookStore.update(() => [...rows]);
+        },
+        restoreBook: (rows) => {
+          cashbookStore.update(() => [...rows]);
         },
         settle: settleWrites,
-        failure: () => writeFailureFor(cashbookStore.key),
+        failureFor: writeFailureFor,
+        bookKey: cashbookStore.key,
+        stagedKey: stagedBatchStore.key,
       },
     );
+    setBatchSaving(false);
 
     if (outcome.status === 'rejected') {
       setBatchError('تعذّر حفظ إحدى الحركات — راجع القيم ثم أعد المحاولة.');
       return;
     }
-    if (outcome.status === 'refused') {
-      setBatchError('ما اتحفظتش الحركات على الجهاز. البيانات لسه هنا — جرّب تحفظ تاني.');
+    if (outcome.status === 'staging-refused' || outcome.status === 'book-refused') {
+      // Nothing reached the book, and the batch is still here with the ids it already has: the retry replaces the
+      // rows instead of adding a second copy of each.
+      setBatchError('ما اتسجلتش الحركات على الجهاز. لسه هنا — جرّب تحفظ تاني.');
       return;
     }
 
+    for (const row of outcome.rows) {
+      recordAuditEvent({
+        area: 'cashbook',
+        action: 'CREATE',
+        entityId: row.id,
+        summary:
+          (row.kind === 'INCOME' ? 'إضافة دخل' : 'تسجيل مصروف') +
+          ': ' +
+          formatIn(row.currency, row.amountMinor) +
+          ' ' +
+          row.currency +
+          ' (' +
+          row.category +
+          ')',
+        after: JSON.stringify({
+          kind: row.kind,
+          amountMinor: row.amountMinor,
+          currency: row.currency,
+          category: row.category,
+          method: row.method ?? 'cash',
+        }),
+      });
+    }
     const savedCount = outcome.count;
     batchRowIds.current = [];
     setBatchModalOpen(false);
@@ -883,17 +924,12 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
           aria-modal="true"
           aria-label="مراجعة الحركات الصوتية"
           data-testid="voice-batch-modal"
-          onClick={() => setBatchModalOpen(false)}
+          onClick={closeBatch}
         >
           <div className="qy-cash__sheet-panel" onClick={(e) => e.stopPropagation()}>
             <div className="qy-cash__sheet-head">
               <h2 className="qy-cash__sheet-title">مراجعة الحركات الصوتية ({String(batchItems.length)})</h2>
-              <button
-                type="button"
-                className="qy-cash__close-btn"
-                aria-label="إغلاق"
-                onClick={() => setBatchModalOpen(false)}
-              >
+              <button type="button" className="qy-cash__close-btn" aria-label="إغلاق" onClick={closeBatch}>
                 <X size={18} aria-hidden="true" />
               </button>
             </div>
@@ -1017,10 +1053,17 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
                 type="submit"
                 className="qy-cash__action-btn qy-cash__action-btn--income"
                 data-testid="voice-batch-save"
+                disabled={batchSaving}
+                aria-busy={batchSaving}
               >
                 <Check size={18} aria-hidden="true" />
-                <span>حفظ الكل ({String(batchItems.length)} حركات)</span>
+                <span>{batchSaving ? 'بيتحفظ…' : `حفظ الكل (${String(batchItems.length)} حركات)`}</span>
               </button>
+              {batchSaving ? (
+                <p className="qy-cash__batch-anomaly" role="status" data-testid="voice-batch-saving">
+                  <span>بنحفظ الحركات على الجهاز. ما تقفلش الشاشة.</span>
+                </p>
+              ) : null}
             </form>
           </div>
         </div>
