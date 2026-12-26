@@ -483,8 +483,8 @@ export interface ParsedVoiceEntry {
  * The figure the sentence states, if it states one. A percentage and a half are not figures to record, and a sentence
  * that only says «جزء» or «نص» leaves the amount for the merchant to type.
  */
-function amountOf(normalized: string): string | null {
-  if (normalized.includes('%') || isPhraseIn(normalized, 'بالميه') || isPhraseIn(normalized, 'في الميه')) {
+function amountOf(normalized: string, raw: string): string | null {
+  if (/[%٪]/.test(raw) || isPhraseIn(normalized, 'بالميه') || isPhraseIn(normalized, 'في الميه')) {
     return null;
   }
   const partial = PARTIAL_WORDS.some((word) => isPhraseIn(normalized, word));
@@ -752,13 +752,16 @@ export function parseArabicVoiceEntry(rawText: string): ParsedVoiceEntry {
 
   const partyName = findParty(cleaned);
   const decided = decideIntent(normalized, partyName !== null);
-  const amountText = amountOf(normalized);
+  const amountText = amountOf(normalized, cleaned);
 
   // A verb with no figure and no one named records nothing, and a thing with no verb and no figure is not a purchase.
-  const bare = decided.kind !== null && amountText === null && partyName === null;
+  const movement = decided.kind === 'EXPENSE' || decided.kind === 'PAYMENT';
+  const bare = movement && amountText === null && partyName === null;
+  // Goods that belong to someone else are not this merchant's purchase: «أحمد عنده بضاعة» records nothing.
   const thingOnly =
     decided.kind === 'EXPENSE' &&
     amountText === null &&
+    partyName !== null &&
     !EXPENSE_VERBS.some((verb) => isPhraseIn(normalized, verb));
   const kind = bare || thingOnly ? null : decided.kind;
   const debtSide = kind === null ? null : decided.debtSide;

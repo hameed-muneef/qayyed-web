@@ -252,6 +252,7 @@ export const PARTY_STOP_WORDS: readonly string[] = [
   'السوق',
   // The day or the span a sentence mentions is never the person it is about.
   'اليوم',
+  'يوم',
   'امبارح',
   'امس',
   'غدا',
