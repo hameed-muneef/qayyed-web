@@ -148,7 +148,6 @@
   max-width: 760px;
   margin: 0 auto;
   padding-block: var(--qy-s-4);
-  padding-block-end: calc(var(--qy-nav-h, 80px) + env(safe-area-inset-bottom) + var(--qy-s-6));
   padding-inline: clamp(var(--qy-s-3), 4vw, var(--qy-s-6));
 }
 

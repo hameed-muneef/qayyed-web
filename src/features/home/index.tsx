@@ -14,7 +14,6 @@ import {
   ArrowUpRight,
   BarChart3,
   Bell,
-  Bot,
   CalendarClock,
   CheckCircle2,
   ChevronDown,
@@ -778,23 +777,6 @@ export default function HomeScreen() {
           </div>
         </section>
       ) : null}
-
-      {/* 5. Smart «بوت قيّد» Chatbot Launcher Card */}
-      <button
-        type="button"
-        className="qy-dash__ask"
-        data-testid="home-ask-btn"
-        onClick={() => navigate('/ask')}
-      >
-        <span className="qy-dash__ask-badge" aria-hidden="true">
-          <Bot size={19} />
-        </span>
-        <span className="qy-dash__ask-copy">
-          <strong className="qy-dash__ask-title">بوت قيّد</strong>
-          <span className="qy-dash__ask-sub">اسألني عن رصيدك أو عملائك</span>
-        </span>
-        <ChevronLeft size={18} className="qy-dash__ask-chev" aria-hidden="true" />
-      </button>
 
       {bookUnreadable ? null : (
         <>

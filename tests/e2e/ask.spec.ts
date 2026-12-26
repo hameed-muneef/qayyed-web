@@ -98,7 +98,7 @@ test('asks a question, reads the answer and its period, and refuses what it does
 
   // Reachable from the home screen, which is where he starts.
   await page.goto('/#/');
-  await page.getByTestId('home-ask-btn').click();
+  await page.getByTestId('floating-bot-btn').click();
   await expect(page.getByTestId('ask-screen')).toBeVisible();
 
   // A party balance: 20,000 owed minus an 8,000 payment.

@@ -962,14 +962,18 @@ strong {
   }
 }
 
-/* ---- The fixed bottom bar reserves its own height on mobile --------------------------------- */
+/* ---- The fixed bottom bar and the floating bot reserve their own height on mobile ------------ */
+/* The bot launcher sits 84px above the bottom edge and is 52px tall, so the last card on a screen
+ * has to end more than 136px above the bottom or the shortcut covers the merchant's own figures.
+ * The spec tests/e2e/home-fab-shots.spec.ts fails if that clearance is ever lost again. */
 .qy-shell .qy-main {
-  padding-block-end: calc(var(--qy-nav-h, 64px) + var(--qy-s-4));
+  padding-block-end: calc(var(--qy-nav-h, 64px) + env(safe-area-inset-bottom) + var(--qy-s-6) + 56px);
 }
 
 @media (min-width: 960px) {
   .qy-shell .qy-main {
-    padding-block-end: var(--qy-s-7);
+    /* The launcher is smaller and lower here (bottom 24px, 56px tall), so it needs 80px plus a gap. */
+    padding-block-end: calc(var(--qy-s-7) + var(--qy-s-6) + 56px);
   }
 }
 
