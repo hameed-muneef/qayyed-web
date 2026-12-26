@@ -114,6 +114,19 @@ test('asks a question, reads the answer and its period, and refuses what it does
   await expect(page.getByTestId('ask-headline')).toContainText('4,500');
   await expect(page.getByTestId('ask-period')).toContainText('ديسمبر');
 
+  // The category he spent the most on, with its figure and the period.
+  await page.getByTestId('ask-input').fill('أيش أكثر شيء صرفت عليه؟');
+  await page.getByTestId('ask-send').click();
+  await expect(page.getByTestId('ask-headline')).toContainText('بضاعة ومخزون');
+  await expect(page.getByTestId('ask-headline')).toContainText('4,500');
+  await expect(page.getByTestId('ask-period')).toContainText('هذا الشهر');
+  await page.screenshot({ path: 'shots/ask-top-360.png' });
+
+  // A day total.
+  await page.getByTestId('ask-input').fill('كم صرفت أمس؟');
+  await page.getByTestId('ask-send').click();
+  await expect(page.getByTestId('ask-period')).toContainText('أمس');
+
   // Something it does not know: a plain refusal and the three examples.
   await page.getByTestId('ask-input').fill('كيف حال السوق اليوم');
   await page.getByTestId('ask-send').click();

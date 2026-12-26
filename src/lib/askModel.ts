@@ -8,7 +8,16 @@
 
 import type { Party } from '../domain/types';
 import { normalizeSpeech } from './voiceLexicon';
-import { partyInQuestion, type AskDirection, type AskIntent, type AskQuery } from './ask';
+import {
+  partyInQuestion,
+  resolvePeriod,
+  snapshotNumbers,
+  type AskDirection,
+  type AskIntent,
+  type AskPeriod,
+  type AskQuery,
+  type AskSnapshot,
+} from './ask';
 import { loadGroqApiKey } from './voiceEntry';
 
 export const ASK_ASSIST_KEY = 'qy.ask.assist';
@@ -20,6 +29,17 @@ const INTENTS: readonly AskIntent[] = [
   'CASHBOX',
   'WHO_OWES',
   'LAST_MOVEMENT',
+  'TOP_CATEGORY',
+];
+
+const PERIODS: readonly AskPeriod[] = [
+  'TODAY',
+  'YESTERDAY',
+  'THIS_WEEK',
+  'LAST_WEEK',
+  'THIS_MONTH',
+  'LAST_MONTH',
+  'THIS_YEAR',
 ];
 
 interface AskAssistStore {
@@ -83,9 +103,10 @@ function writeStore(storage: AskAssistStorage | null, store: AskAssistStore): vo
 const PROMPT = [
   'تُخرج JSON فقط.',
   'صنّف سؤال تاجر إلى واحد من هذه الأنواع فقط:',
-  'PARTY_BALANCE (كم باقي على شخص أو كم له عندي)، MONTH_SPENT (كم صرفت هذا الشهر)،',
-  'MONTH_INCOME (كم دخل هذا الشهر)، CASHBOX (كم في الصندوق)، WHO_OWES (مين عليه دين)،',
-  'LAST_MOVEMENT (آخر حركة).',
+  'PARTY_BALANCE (كم باقي على شخص أو كم له عندي)، MONTH_SPENT (كم صرفت في فترة)،',
+  'MONTH_INCOME (كم دخل في فترة)، CASHBOX (كم في الصندوق)، WHO_OWES (مين عليه دين)،',
+  'LAST_MOVEMENT (آخر حركة)، TOP_CATEGORY (أكثر شيء صرفت عليه).',
+  'period واحد من TODAY, YESTERDAY, THIS_WEEK, LAST_WEEK, THIS_MONTH, LAST_MONTH, THIS_YEAR أو null.',
   'أرجع {"intent": "...", "party": "الاسم كما في السؤال أو null", "direction": "OWED_TO_ME" أو "OWED_BY_ME" أو null}.',
   'لا ترجع أي رقم. إذا لم تعرف أرجع {"intent": null}.',
 ].join('\n');
@@ -104,7 +125,12 @@ export function validateAskChoice(
   const intent = typeof r.intent === 'string' ? (r.intent.trim().toUpperCase() as AskIntent) : null;
   if (intent === null || !INTENTS.includes(intent)) return null;
 
-  if (intent !== 'PARTY_BALANCE') return { intent };
+  const saidPeriod = typeof r.period === 'string' ? (r.period.trim().toUpperCase() as AskPeriod) : null;
+  const period = saidPeriod !== null && PERIODS.includes(saidPeriod) ? saidPeriod : undefined;
+
+  if (intent !== 'PARTY_BALANCE') {
+    return period === undefined ? { intent } : { intent, period };
+  }
 
   const said = partyInQuestion(question, parties);
   if (said === null) return null;
@@ -112,7 +138,9 @@ export function validateAskChoice(
     typeof r.direction === 'string' && r.direction.trim().toUpperCase() === 'OWED_BY_ME'
       ? 'OWED_BY_ME'
       : 'OWED_TO_ME';
-  return { intent, partyName: said.name, direction };
+  return period === undefined
+    ? { intent, partyName: said.name, direction }
+    : { intent, partyName: said.name, direction, period };
 }
 
 async function askModel(question: string, apiKey: string, fetchImpl: typeof fetch): Promise<unknown> {
@@ -185,4 +213,246 @@ export async function chooseAskQuery(
   if (chosen === null) return null;
   writeStore(storage, { ...store, entries: { ...store.entries, [key]: chosen } });
   return chosen;
+}
+
+/**
+ * The grounded answer, for a question none of the named queries matched: the model reads a small snapshot of
+ * aggregates and answers in Arabic from it. Every figure it says must be one the snapshot holds, and any name it
+ * uses must be a name in the snapshot; an answer that fails either check is thrown away and the screen refuses
+ * plainly instead. The model never sees a raw row and never has a figure of its own to offer.
+ */
+export interface GroundedAnswer {
+  readonly headline: string;
+  readonly period: string;
+}
+
+const GROUNDED_PROMPT = [
+  'أنت تجيب تاجراً عن دفتره. عندك ملخص أرقام فقط.',
+  'أجب بالعربية بجملة واحدة قصيرة، ولا تذكر رقماً غير موجود في الملخص، ولا اسماً غير موجود فيه.',
+  'أرجع JSON: {"answer": "...", "period": "TODAY|YESTERDAY|THIS_WEEK|LAST_WEEK|THIS_MONTH|LAST_MONTH|THIS_YEAR"}',
+  'إذا كان السؤال لا يمكن الإجابة عليه من الملخص، أرجع {"answer": null}.',
+].join('\n');
+
+/** Arabic-Indic digits and separators out, plain digits left, so «12,000» and «١٢٠٠٠» compare equal. */
+function digitsIn(text: string): readonly string[] {
+  const normalized = text
+    .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+    .replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+    .replace(/[,\u060C\s]/g, '');
+  const found = normalized.match(/\d+/g) ?? [];
+  return found.map((value) => String(Number(value)));
+}
+
+export function validateGroundedAnswer(
+  raw: unknown,
+  snapshot: AskSnapshot,
+  knownParties: readonly string[],
+  knownCategories: readonly string[],
+): GroundedAnswer | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.answer !== 'string') return null;
+  const answer = r.answer.trim();
+  if (answer === '') return null;
+
+  const allowed = snapshotNumbers(snapshot);
+  for (const number of digitsIn(answer)) {
+    if (!allowed.has(number)) return null;
+  }
+
+  const inSnapshotParties = new Set(snapshot.parties.map((party) => normalizeSpeech(party.name)));
+  const saidNormalized = normalizeSpeech(answer);
+  for (const name of knownParties) {
+    const normalized = normalizeSpeech(name);
+    if (normalized === '') continue;
+    if (!saidNormalized.includes(normalized)) continue;
+    if (!inSnapshotParties.has(normalized)) return null;
+  }
+
+  const inSnapshotCategories = new Set(
+    [...snapshot.categories.thisMonth, ...snapshot.categories.thisYear].map((item) =>
+      normalizeSpeech(item.name),
+    ),
+  );
+  for (const name of knownCategories) {
+    const normalized = normalizeSpeech(name);
+    if (normalized === '') continue;
+    if (!saidNormalized.includes(normalized)) continue;
+    if (!inSnapshotCategories.has(normalized)) return null;
+  }
+
+  const period = typeof r.period === 'string' ? (r.period.trim().toUpperCase() as AskPeriod) : null;
+  if (period === null || !PERIODS.includes(period)) return null;
+  return { headline: answer, period: resolvePeriod(period, snapshot.today).label };
+}
+
+/**
+ * Ask the model to answer from the snapshot. Null when there is no key, no connection, the day's quota is spent, or
+ * the answer fails its checks - and every one of those ends in the same plain refusal, never a blank screen.
+ */
+export async function answerFromSnapshot(
+  question: string,
+  snapshot: AskSnapshot,
+  knownParties: readonly string[],
+  knownCategories: readonly string[],
+  deps: AskAssistDeps = {},
+): Promise<GroundedAnswer | null> {
+  const storage = deps.storage === undefined ? defaultStorage() : deps.storage;
+  const store = readStore(storage);
+
+  const now = deps.now ?? Date.now;
+  const today = new Date(now()).toISOString().slice(0, 10);
+  if (store.quotaDay === today) return null;
+  if (deps.online === false) return null;
+
+  const apiKey = deps.apiKey === undefined ? await loadGroqApiKey() : deps.apiKey;
+  if (apiKey === null || apiKey === '') return null;
+  const fetchImpl = deps.fetchImpl ?? (typeof fetch === 'function' ? fetch : null);
+  if (fetchImpl === null) return null;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6_000);
+  try {
+    const res = await fetchImpl('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'llama-3.1-8b-instant',
+        temperature: 0,
+        max_tokens: 160,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: GROUNDED_PROMPT },
+          { role: 'user', content: JSON.stringify({ question, snapshot }) },
+        ],
+      }),
+      signal: controller.signal,
+    });
+    if (res.status === 429) {
+      writeStore(storage, { ...store, quotaDay: today });
+      return null;
+    }
+    if (!res.ok) return null;
+    const data = (await res.json()) as { choices?: Array<{ message?: { content?: unknown } }> };
+    const content = data.choices?.[0]?.message?.content;
+    if (typeof content !== 'string') return null;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(content) as unknown;
+    } catch {
+      return null;
+    }
+    return validateGroundedAnswer(parsed, snapshot, knownParties, knownCategories);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * One request for a question the dictionary did not match: the model either names one of the fixed queries, which is
+ * then computed here, or answers from the snapshot with every figure checked. One question, one request, and the
+ * same refusal when neither works.
+ */
+export type AskModelOutcome =
+  | { readonly kind: 'query'; readonly query: AskQuery }
+  | { readonly kind: 'answer'; readonly headline: string; readonly period: string };
+
+const COMBINED_PROMPT = [
+  'أنت أمام سؤال تاجر عن دفتره. عندك ملخص أرقام فقط، ولا ترى أي صف خام.',
+  'إن كان السؤال يطابق واحداً من الأنواع المسمّاة، أرجع {"intent": "..."} فقط مع period وparty وdirection عند الحاجة.',
+  'الأنواع: PARTY_BALANCE, MONTH_SPENT, MONTH_INCOME, CASHBOX, WHO_OWES, LAST_MOVEMENT, TOP_CATEGORY.',
+  'period واحد من TODAY, YESTERDAY, THIS_WEEK, LAST_WEEK, THIS_MONTH, LAST_MONTH, THIS_YEAR أو null.',
+  'وإن لم يطابقها، أجب من الملخص: {"answer": "جملة عربية قصيرة", "period": "..."}.',
+  'لا تذكر رقماً غير موجود في الملخص، ولا اسماً غير موجود فيه. وإن لم يمكن الجواب أرجع {"intent": null}.',
+].join('\n');
+
+async function postModel(
+  system: string,
+  user: string,
+  apiKey: string,
+  fetchImpl: typeof fetch,
+  maxTokens: number,
+): Promise<unknown | 'quota'> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6_000);
+  try {
+    const res = await fetchImpl('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'llama-3.1-8b-instant',
+        temperature: 0,
+        max_tokens: maxTokens,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: user },
+        ],
+      }),
+      signal: controller.signal,
+    });
+    if (res.status === 429) return 'quota';
+    if (!res.ok) return null;
+    const data = (await res.json()) as { choices?: Array<{ message?: { content?: unknown } }> };
+    const content = data.choices?.[0]?.message?.content;
+    if (typeof content !== 'string') return null;
+    try {
+      return JSON.parse(content) as unknown;
+    } catch {
+      return null;
+    }
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function askQuestion(
+  question: string,
+  snapshot: AskSnapshot,
+  parties: readonly Party[],
+  knownCategories: readonly string[],
+  deps: AskAssistDeps = {},
+): Promise<AskModelOutcome | null> {
+  const storage = deps.storage === undefined ? defaultStorage() : deps.storage;
+  const store = readStore(storage);
+  const now = deps.now ?? Date.now;
+  const today = new Date(now()).toISOString().slice(0, 10);
+  if (store.quotaDay === today) return null;
+  if (deps.online === false) return null;
+
+  const apiKey = deps.apiKey === undefined ? await loadGroqApiKey() : deps.apiKey;
+  if (apiKey === null || apiKey === '') return null;
+  const fetchImpl = deps.fetchImpl ?? (typeof fetch === 'function' ? fetch : null);
+  if (fetchImpl === null) return null;
+
+  const raw = await postModel(
+    COMBINED_PROMPT,
+    JSON.stringify({ question, snapshot }),
+    apiKey,
+    fetchImpl,
+    200,
+  );
+  if (raw === 'quota') {
+    writeStore(storage, { ...store, quotaDay: today });
+    return null;
+  }
+  if (typeof raw !== 'object' || raw === null) return null;
+
+  const named = validateAskChoice(raw, question, parties);
+  if (named !== null) return { kind: 'query', query: named };
+
+  const grounded = validateGroundedAnswer(
+    raw,
+    snapshot,
+    parties.map((party) => party.name),
+    knownCategories,
+  );
+  if (grounded !== null) {
+    return { kind: 'answer', headline: grounded.headline, period: grounded.period };
+  }
+  return null;
 }
