@@ -68,7 +68,8 @@ function writtenOf(parsed: ReturnType<typeof parseArabicVoiceEntry>, field: Fiel
 const FIELDS: readonly Field[] = ['amount', 'currency', 'kind', 'direction', 'party', 'category', 'date'];
 
 describe('recording precision, field by field', () => {
-  it('prints precision and recall per field with the worst failures', () => {
+  // A thousand sentences parsed one by one: on a slower CI runner this needs more than the default five seconds.
+  it('prints precision and recall per field with the worst failures', { timeout: 60_000 }, () => {
     const lines: string[] = [];
     lines.push(`PRECISION CORPUS ${String(CASES.length)} sentences`);
     for (const field of FIELDS) {
