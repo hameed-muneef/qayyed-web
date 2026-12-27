@@ -509,12 +509,37 @@ export function activeVoiceEngineLabel(): { readonly layer: VoiceEngineLayer; re
   return { layer: 'system-online', label: 'النظام أونلاين' };
 }
 
+/**
+ * Days a merchant says as a calendar date rather than as an offset. The parser carries offsets (-1, -2, -7, -30) and
+ * has no calendar to resolve these against, so they are marked as vague and the screen asks for the date.
+ */
+const VAGUE_PERIOD_WORDS: readonly string[] = [
+  'اول الشهر',
+  'أول الشهر',
+  'اخر الشهر',
+  'آخر الشهر',
+  'اول الاسبوع',
+  'أول الأسبوع',
+  'يوم الخميس',
+  'يوم الجمعة',
+  'يوم السبت',
+  'يوم الاحد',
+  'يوم الأحد',
+  'يوم الاثنين',
+  'يوم الإثنين',
+  'يوم الثلاثاء',
+  'يوم الاربعاء',
+  'يوم الأربعاء',
+];
+
 export type VoiceAmbiguityReason =
   | 'missing-kind'
   | 'missing-amount'
   | 'conflicting-intents'
   | 'multiple-amounts'
   | 'ambiguous-debt-side'
+  | 'ambiguous-party'
+  | 'vague-period'
   | 'is-question'
   | 'partial-amount';
 
@@ -800,7 +825,7 @@ function findParty(cleaned: string, normalized: string, knownParties?: readonly 
 
   // 3) Direct object after person-taking verbs without «لـ»: «سلفت أحمد 20 ألف», «سدد أحمد 5000», «دفع أحمد 20 ألف».
   const verbObjMatch = cleaned.match(
-    /(?:^|\s)(?:سلفت|سلفنا|أقرضت|اقرضت|استلف|سدد|دفع|حول|أخذ|اخذ|خد|أعطاني|اعطاني|أداني|اداني|عطاني|سلمني)\s+([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)/,
+    /(?:^|\s)(?:سلفت|سلفنا|أقرضت|اقرضت|استلف|سدد|دفع|حول|حولت|حولنا|أخذ|اخذ|خد|أعطاني|اعطاني|أداني|اداني|عطاني|سلمني)\s+([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)/,
   );
   if (verbObjMatch?.[1] !== undefined) {
     const extracted = filterPartyWords(verbObjMatch[1].split(' '));
@@ -809,7 +834,7 @@ function findParty(cleaned: string, normalized: string, knownParties?: readonly 
 
   // 4) Subject before a possessive / debt / payment cue: «أحمد عنده 20 ألف», «أحمد عليه 20 ألف», «أحمد سدد 5000».
   const subjectMatch = cleaned.match(
-    /(?:^|\s)([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)\s+(?:عنده|عندها|عندهم|عليه|عليها|عليهم|له|لها|معاه|معاها|معه|سدد|دفع|استلف|أخذ|اخذ|خد|أعطاني|اعطاني|أداني|اداني|عطاني|سلمني|أدى|ادى|أدا|ادا)(?=\s|$)/,
+    /(?:^|\s)([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)\s+(?:عنده|عندها|عندهم|عليه|عليها|عليهم|له|لها|معاه|معاها|معه|سدد|دفع|استلف|أخذ|اخذ|خد|أعطاني|اعطاني|أداني|اداني|عطاني|سلمني|أدى|ادى|أدا|ادا|جاب)(?=\s|$)/,
   );
   if (subjectMatch?.[1] !== undefined) {
     const extracted = filterTrailingPartyWords(subjectMatch[1].split(' '));
@@ -1195,7 +1220,15 @@ function extractAllSpokenAmounts(normalized: string): string[] {
       const afterSubTok = tokens[i + consumed] ?? '';
       const bareAfterSub =
         afterSubTok.length > 3 && afterSubTok.startsWith('ال') ? afterSubTok.slice(2) : afterSubTok;
-      if (TIME_UNIT_WORDS.has(afterSubTok) || TIME_UNIT_WORDS.has(bareAfterSub)) {
+      // «1200 اليوم» is a figure and a day, not a duration: «اليوم», «أمس» and «الشهر الماضي» are dates, and stripping
+      // their «ال» used to make them read as «يوم», «أسبوع», «شهر» and the figure was dropped with them.
+      const restAfterFigure = tokens.slice(i + consumed).join(' ');
+      const followedByDate = VOICE_DATE_OFFSETS.some((entry) =>
+        entry.phrases.some(
+          (phrase) => restAfterFigure === phrase || restAfterFigure.startsWith(phrase + ' '),
+        ),
+      );
+      if (!followedByDate && (TIME_UNIT_WORDS.has(afterSubTok) || TIME_UNIT_WORDS.has(bareAfterSub))) {
         i += consumed + 1;
         continue;
       }
@@ -1476,6 +1509,16 @@ function decideIntent(
     return { kind: 'DEBT', debtSide: 'RECEIVABLE', conflicting: false, ambiguousDebtSide: false };
   }
 
+  // «سجل 450 بقالة على خال راشد»: the verb records the figure, and «على <name>» puts it on that person's account.
+  if (
+    hasParty &&
+    hasAmount &&
+    /(?:^|\s)(?:سجل|سجلنا|حط|حطينا)\s/.test(normalized) &&
+    /(?:^|\s)(?:على|علي)\s+/.test(normalized)
+  ) {
+    return { kind: 'DEBT', debtSide: 'RECEIVABLE', conflicting: false, ambiguousDebtSide: false };
+  }
+
   const candidates: Candidate[] = [];
 
   VOICE_INTENTS.forEach((intent, order) => {
@@ -1669,6 +1712,17 @@ export function parseArabicVoiceEntry(rawText: string, options?: ParseVoiceOptio
   const question = isQuestion(normalized);
 
   const partyName = withoutVerbName(findParty(cleaned, normalized, options?.knownParties));
+  // A spoken name can fit more than one customer in the book («سالم الحميري» and «سالم العمري»). Picking the first one
+  // puts the money on the wrong ledger, so the parse says the name fits more than one person and the screen asks.
+  const ambiguousParty =
+    partyName !== null &&
+    (options?.knownParties ?? []).filter(
+      (known) =>
+        known === partyName || known.startsWith(partyName + ' ') || partyName.startsWith(known + ' '),
+    ).length > 1;
+  // A day said as a calendar date («أول الشهر», «من يوم الخميس») cannot be turned into an offset here, and recording it
+  // as today would quietly put the money on the wrong day.
+  const vaguePeriod = VAGUE_PERIOD_WORDS.some((phrase) => isPhraseIn(normalized, phrase));
   const amounts = scanAmounts(normalized, cleaned);
   const amountText = amounts.primary;
   const decided = decideIntent(normalized, partyName !== null, amountText !== null, cleaned);
@@ -1714,9 +1768,17 @@ export function parseArabicVoiceEntry(rawText: string, options?: ParseVoiceOptio
   if (amounts.all.length > 1) ambiguityReasons.push('multiple-amounts');
   if (decided.conflicting) ambiguityReasons.push('conflicting-intents');
   if (kind === 'DEBT' && decided.ambiguousDebtSide) ambiguityReasons.push('ambiguous-debt-side');
+  if (ambiguousParty) ambiguityReasons.push('ambiguous-party');
+  if (vaguePeriod) ambiguityReasons.push('vague-period');
 
   const confidence: VoiceConfidence =
-    question || kind === null || decided.conflicting || amounts.all.length > 1 || amounts.isPartial
+    question ||
+    kind === null ||
+    decided.conflicting ||
+    amounts.all.length > 1 ||
+    amounts.isPartial ||
+    ambiguousParty ||
+    vaguePeriod
       ? 'low'
       : amountText === null || (kind === 'DEBT' && decided.ambiguousDebtSide)
         ? 'medium'

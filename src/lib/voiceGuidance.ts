@@ -64,6 +64,14 @@ export function voiceWarningsFor(parsed: ParsedVoiceEntry): readonly string[] {
     warnings.push('لم يُسمع مبلغ واضح — أدخل المبلغ يدوياً للتأكيد.');
   }
 
+  if (parsed.ambiguityReasons.includes('ambiguous-party')) {
+    warnings.push('الاسم ينطبق على أكثر من عميل — اختر العميل الصحيح قبل الحفظ.');
+  }
+
+  if (parsed.ambiguityReasons.includes('vague-period')) {
+    warnings.push('اليوم غير محدد بدقة («أول الشهر»، «من يوم الخميس») — حدّد التاريخ قبل الحفظ.');
+  }
+
   if (parsed.ambiguityReasons.includes('ambiguous-debt-side')) {
     warnings.push('تأكد من اتجاه الدين: هل هو «دين لك» (عند الناس) أم «دين عليك»؟');
   }
