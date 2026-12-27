@@ -30,6 +30,10 @@ function isRight(c: ExtendedCase): boolean {
   const parsed = parseArabicVoiceEntry(c.text);
   if (c.mustNotDecide === true) return parsed.kind === null;
   if (parsed.kind !== c.kind) return false;
+  // A sentence that names the kind but not the figure must leave the figure absent and ask for it.
+  if (c.mustAskAmount === true) {
+    return parsed.amountText === null && parsed.ambiguityReasons.includes('missing-amount');
+  }
   if (c.side !== undefined && parsed.debtSide !== c.side) return false;
   if (c.amount !== undefined && parsed.amountText !== c.amount) return false;
   if (c.currency !== undefined && parsed.currency !== c.currency) return false;

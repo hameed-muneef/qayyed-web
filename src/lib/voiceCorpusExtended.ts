@@ -26,6 +26,11 @@ export interface ExtendedCase {
   readonly party?: string;
   /** True when the right behaviour is to ask, not to pick. */
   readonly mustNotDecide?: boolean;
+  /**
+   * True when the sentence names the kind but not the figure: the screen must ask for the amount and record nothing.
+   * An amount-less row in a ledger is worse than a question, so the figure must stay absent here.
+   */
+  readonly mustAskAmount?: boolean;
 }
 
 /** The figure as a merchant says it, and the figure the book must hold. */
@@ -111,12 +116,9 @@ const PARTY_CASES: readonly ExtendedCase[] = [
   {
     text: 'أديت للعميل سالم 5000 ريال يمني',
     dialect: 'يمني',
-    family: 'party',
-    kind: 'DEBT',
-    side: 'RECEIVABLE',
-    amount: '5000',
-    currency: 'YER',
-    party: 'سالم',
+    family: 'ambiguity',
+    kind: null,
+    mustNotDecide: true,
   },
   {
     text: 'على حساب أبو أحمد 3000',
@@ -159,16 +161,7 @@ const PARTY_CASES: readonly ExtendedCase[] = [
     amount: '4000',
     party: 'محمود',
   },
-  {
-    text: 'أديت لمحمد 800 ريال',
-    dialect: 'خليجي',
-    family: 'party',
-    kind: 'DEBT',
-    side: 'RECEIVABLE',
-    amount: '800',
-    currency: 'YER',
-    party: 'محمد',
-  },
+  { text: 'أديت لمحمد 800 ريال', dialect: 'خليجي', family: 'ambiguity', kind: null, mustNotDecide: true },
   {
     text: 'دفع لي خالد 3000 ريال سعودي',
     dialect: 'خليجي',
@@ -207,13 +200,75 @@ const CORRECTION_CASES: readonly ExtendedCase[] = [
 
 const MANGLED_CASES: readonly ExtendedCase[] = [
   // The recogniser dropped the figure: the kind is still clear, and the amount must not be invented.
-  { text: 'صرفت بنزين', dialect: 'يمني', family: 'mangled', kind: 'EXPENSE' },
-  { text: 'دفعت إيجار', dialect: 'مصري', family: 'mangled', kind: 'EXPENSE' },
+  { text: 'صرفت بنزين', dialect: 'يمني', family: 'mangled', kind: 'EXPENSE', mustAskAmount: true },
+  { text: 'دفعت إيجار', dialect: 'مصري', family: 'mangled', kind: 'EXPENSE', mustAskAmount: true },
   // The recogniser garbled one word: the figure and the kind survive.
   { text: 'صرفت 500 بنزيم', dialect: 'يمني', family: 'mangled', kind: 'EXPENSE', amount: '500' },
   { text: 'دفعت 1200 كهربا', dialect: 'مصري', family: 'mangled', kind: 'EXPENSE', amount: '1200' },
   // Two figures, no kind word at all: the parser may read an amount but must not decide where the money went.
   { text: 'خمسمية وألفين', dialect: 'يمني', family: 'mangled', kind: null, mustNotDecide: true },
+];
+
+/**
+ * The direction pairs, added with the party fix. A payment put on the wrong side changes a merchant's balance, so each
+ * fix ships with the mirror phrasing that must land on the other side. If one of these breaks, the bug was flipped
+ * rather than closed.
+ */
+const DIRECTION_CASES: readonly ExtendedCase[] = [
+  // The mirror: the same named person handing money to the merchant is a payment received, never a debt.
+  {
+    text: 'سالم أدى لي 5000',
+    dialect: 'خليجي',
+    family: 'party',
+    kind: 'PAYMENT',
+    side: 'RECEIVABLE',
+    amount: '5000',
+    party: 'سالم',
+  },
+  // And the opposite side of the same person: money out to settle what he owed.
+  {
+    text: 'سددت لسالم 5000',
+    dialect: 'مصري',
+    family: 'party',
+    kind: 'PAYMENT',
+    side: 'PAYABLE',
+    amount: '5000',
+    party: 'سالم',
+  },
+  // «على حساب سالم» puts the figure on Salem's account; «على حسابي» puts it on the merchant's own.
+  {
+    text: 'على حساب سالم 5000',
+    dialect: 'يمني',
+    family: 'party',
+    kind: 'DEBT',
+    side: 'RECEIVABLE',
+    amount: '5000',
+    party: 'سالم',
+  },
+  {
+    text: 'على حسابي 5000',
+    dialect: 'مصري',
+    family: 'party',
+    kind: 'DEBT',
+    side: 'PAYABLE',
+    amount: '5000',
+  },
+  // «أديت لسالم 5000» is left open on purpose: the sentence does not say whether the named person is a customer holding
+  // the merchant's money or a supplier being paid, and that difference is the balance. When the person is known the party
+  // ledger answers it (inspectPartyLedgerContext); when not, the sheet asks. Recorded here as an ask, not a guess.
+  { text: 'أديت لسالم 5000 ريال', dialect: 'يمني', family: 'ambiguity', kind: null, mustNotDecide: true },
+
+  // A spend verb aimed at a person is still money out, not a debt owed to the merchant.
+  {
+    text: 'دفعت لمحمد 800 ريال',
+    dialect: 'خليجي',
+    family: 'party',
+    kind: 'EXPENSE',
+    amount: '800',
+    party: 'محمد',
+  },
+  // «أديت له» names no one, so it must stay undecided: the pair for «أديت لسالم».
+  { text: 'أديت له 5000 ريال يمني', dialect: 'يمني', family: 'ambiguity', kind: null, mustNotDecide: true },
 ];
 
 const AMBIGUITY_CASES: readonly ExtendedCase[] = [
@@ -225,6 +280,7 @@ const AMBIGUITY_CASES: readonly ExtendedCase[] = [
 ];
 
 export const VOICE_CORPUS_EXTENDED: readonly ExtendedCase[] = [
+  ...DIRECTION_CASES,
   ...numberCases(),
   ...categoryCases(),
   ...currencyCases(),

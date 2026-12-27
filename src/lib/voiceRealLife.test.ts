@@ -158,7 +158,7 @@ describe('known party matching and debt directions', () => {
     }
   });
 
-  it('understands «عند علي 20 الف جنية» and clipped shorthand «علي 20000 جنيه» / «أحمد 20000 جنيه» as debts', () => {
+  it('reads «عند علي 20 الف جنية» as a debt, and asks on clipped «علي 20000 جنيه» / «أحمد 20000 جنيه»', () => {
     const aliFull = parseArabicVoiceEntry('عند علي 20 الف جنية');
     expect(aliFull.kind).toBe('DEBT');
     expect(aliFull.debtSide).toBe('RECEIVABLE');
@@ -167,20 +167,22 @@ describe('known party matching and debt directions', () => {
     expect(aliFull.currency).toBe('EGP');
     expect(aliFull.confidence).toBe('high');
 
+    // A clipped «<name> <amount>» says who and how much, but not which way the money went. The parser now leaves the
+    // kind open instead of opening a debt sheet with a guessed side: a wrong side changes the balance, a question does not.
     const aliClipped = parseArabicVoiceEntry('علي 20000 جنيه');
-    expect(aliClipped.kind).toBe('DEBT');
+    expect(aliClipped.kind).toBeNull();
     expect(aliClipped.partyName).toBe('علي');
     expect(aliClipped.amountText).toBe('20000');
     expect(aliClipped.currency).toBe('EGP');
-    expect(aliClipped.ambiguityReasons).toContain('ambiguous-debt-side');
-    expect(needsKindConfirmation(aliClipped)).toBe(false);
+    expect(aliClipped.ambiguityReasons).toContain('missing-kind');
+    expect(needsKindConfirmation(aliClipped)).toBe(true);
 
     const ahmadClipped = parseArabicVoiceEntry('أحمد 20000 جنيه');
-    expect(ahmadClipped.kind).toBe('DEBT');
+    expect(ahmadClipped.kind).toBeNull();
     expect(ahmadClipped.partyName).toBe('أحمد');
     expect(ahmadClipped.amountText).toBe('20000');
     expect(ahmadClipped.currency).toBe('EGP');
-    expect(needsKindConfirmation(ahmadClipped)).toBe(false);
+    expect(needsKindConfirmation(ahmadClipped)).toBe(true);
 
     const onMeShadda = parseArabicVoiceEntry('عليّ 20000 جنيه');
     expect(onMeShadda.kind).toBe('DEBT');

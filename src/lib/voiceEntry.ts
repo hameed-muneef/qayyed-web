@@ -700,9 +700,19 @@ function findParty(cleaned: string, normalized: string, knownParties?: readonly 
   const known = findKnownParty(normalized, knownParties);
   if (known !== null) return known;
 
+  // «على حساب محمود 4000»: «حساب» is not a name, and it ate the «على» marker, so the name after it was lost. Read the
+  // account phrase first, before the generic markers can take «حساب» as the person.
+  const accountMatch = cleaned.match(
+    /(?:^|\s)(?:على\s+)?حساب\s+([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)/,
+  );
+  if (accountMatch?.[1] !== undefined) {
+    const extracted = filterPartyWords(accountMatch[1].split(' '));
+    if (extracted !== null) return extracted;
+  }
+
   // 1) Preposition / role markers (with word-boundary guard so we never match inside another word).
   const markerMatch = cleaned.match(
-    /(?:^|\s)(?:للعميل|للمورد|العميل|المورد|على|علي|عند|عندي|عندى|عنده|عندها|من|مع|بذمه|بذمة|ذمه|ذمة|لحساب|باسم)\s+([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)/,
+    /(?:^|\s)(?:للعميل|للمورد|العميل|المورد|على|علي|عند|عندي|عندى|عنده|عندها|من|مع|بذمه|بذمة|ذمه|ذمة|لحساب|حساب|باسم)\s+([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)/,
   );
   if (markerMatch?.[1] !== undefined) {
     const rawWords = markerMatch[1].split(' ');
@@ -737,7 +747,7 @@ function findParty(cleaned: string, normalized: string, knownParties?: readonly 
   // 2b) «دفع لي سالم 2000»: the person who paid is named after «لي», which is not a marker on its own, so the name
   // was lost and the sentence read as a plain income with no party.
   const paidToMeMatch = cleaned.match(
-    /(?:^|\s)(?:دفع|سدد|حول|عطاني|أعطاني|اعطاني|وصلني|أرسل|ارسل)\s+(?:لي|لى)\s+([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)/,
+    /(?:^|\s)(?:دفع|سدد|حول|عطاني|أعطاني|اعطاني|وصلني|أرسل|ارسل|أدى|ادى|أدا|ادا)\s+(?:لي|لى)\s+([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)/,
   );
   if (paidToMeMatch?.[1] !== undefined) {
     const extracted = filterPartyWords(paidToMeMatch[1].split(' '));
@@ -755,7 +765,7 @@ function findParty(cleaned: string, normalized: string, knownParties?: readonly 
 
   // 4) Subject before a possessive / debt / payment cue: «أحمد عنده 20 ألف», «أحمد عليه 20 ألف», «أحمد سدد 5000».
   const subjectMatch = cleaned.match(
-    /(?:^|\s)([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)\s+(?:عنده|عندها|عندهم|عليه|عليها|عليهم|له|لها|معاه|معاها|معه|سدد|دفع|استلف|أخذ|اخذ|خد|أعطاني|اعطاني|أداني|اداني|عطاني|سلمني)(?=\s|$)/,
+    /(?:^|\s)([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)\s+(?:عنده|عندها|عندهم|عليه|عليها|عليهم|له|لها|معاه|معاها|معه|سدد|دفع|استلف|أخذ|اخذ|خد|أعطاني|اعطاني|أداني|اداني|عطاني|سلمني|أدى|ادى|أدا|ادا)(?=\s|$)/,
   );
   if (subjectMatch?.[1] !== undefined) {
     const extracted = filterTrailingPartyWords(subjectMatch[1].split(' '));
@@ -1242,6 +1252,9 @@ function decideHandover(
   if (saysSettlement) return { kind: 'PAYMENT', debtSide: 'PAYABLE' };
   if (saysDebt) return { kind: 'DEBT', debtSide: 'RECEIVABLE' };
   if (saysThing) return { kind: 'EXPENSE', debtSide: null };
+  // «أديت لسالم 5000» is left open on purpose: the sentence does not say whether the named person is a customer holding
+  // the merchant's money or a supplier being paid, and that difference is the balance. The party ledger answers it when
+  // the person is known (inspectPartyLedgerContext); otherwise the sheet asks.
   return null;
 }
 
@@ -1389,14 +1402,25 @@ function decideIntent(
     return { kind: null, debtSide: null, conflicting: false, ambiguousDebtSide: false };
   }
 
-  // «دفع لي سالم 2000» / «حول لي خالد 3000»: a named person paying the merchant is a payment received, not a plain
-  // income. The name is already found; without this the verb «دفع» lost to an income cue and the money was counted as
-  // sales instead of a settlement.
+  // «دفع لي سالم 2000» / «حول لي خالد 3000» / «سالم أدى لي 5000»: a named person paying the merchant is a payment
+  // received, not a plain income. The name is already found; without this the verb lost to an income cue and the money
+  // was counted as sales instead of a settlement.
   if (
     hasParty &&
-    /(?:^|\s)(?:دفع|سدد|حول|عطاني|أعطاني|اعطاني|وصلني|أرسل|ارسل)\s+(?:لي|لى)\s+/.test(normalized)
+    /(?:^|\s)(?:دفع|سدد|حول|عطاني|أعطاني|اعطاني|وصلني|أرسل|ارسل|أدى|ادى|أدا|ادا)\s+(?:لي|لى)\s+/.test(
+      normalized,
+    )
   ) {
     return { kind: 'PAYMENT', debtSide: 'RECEIVABLE', conflicting: false, ambiguousDebtSide: false };
+  }
+
+  // «على حساب سالم 5000» puts the figure on Salem's account: he owes it. «على حسابي 5000» puts it on the merchant's
+  // own account, which is the opposite side. Both are words in the sentence, so neither is a guess.
+  if (hasAmount && /(?:^|\s)على\s+حسابي(?=\s|$)/.test(normalized)) {
+    return { kind: 'DEBT', debtSide: 'PAYABLE', conflicting: false, ambiguousDebtSide: false };
+  }
+  if (hasParty && hasAmount && /(?:^|\s)على\s+حساب\s+/.test(normalized)) {
+    return { kind: 'DEBT', debtSide: 'RECEIVABLE', conflicting: false, ambiguousDebtSide: false };
   }
 
   const candidates: Candidate[] = [];
@@ -1507,11 +1531,13 @@ function decideIntent(
 
       // Shorthand «<Name> <Amount> [currency]» with no verb at all (e.g. «علي 20000 جنيه» or «أحمد 20000 جنيه»
       // when the microphone clipped «عند»): ALWAYS open the Debt sheet (never Expense!) and prompt to verify side.
+      // A bare «<name> <amount>» with no verb is genuinely two-way: he took money from me, or he paid me. Deciding a
+      // side here is the guess that changes a balance, so the parse says nothing and the screen asks which direction.
       const hasAnyHandover =
         HANDOVER_OUT.some((p) => isPhraseIn(normalized, p)) ||
         HANDOVER_TO_ME.some((p) => isPhraseIn(normalized, p));
       if (!hasAnyHandover) {
-        return { kind: 'DEBT', debtSide: 'RECEIVABLE', conflicting: false, ambiguousDebtSide: true };
+        return { kind: null, debtSide: null, conflicting: false, ambiguousDebtSide: false };
       }
     }
 
@@ -1601,7 +1627,17 @@ export function parseArabicVoiceEntry(rawText: string, options?: ParseVoiceOptio
     EXPENSE_VERBS.some((verb) => isPhraseIn(normalized, verb)) ||
     isPhraseIn(normalized, 'سددت') ||
     isPhraseIn(normalized, 'سددنا');
-  const bare = movement && saidVerb && amountText === null && (partyName === null || amounts.isPartial);
+  // A spend verb with no figure still says what it is, so the kind survives and the screen asks for the amount; nothing
+  // is recorded until he gives it. A payment with no figure stays undecided: «دفعت» alone does not say which side.
+  // «دفعت» is the verb itself, not the thing bought: a bare «دفعت» still names nothing, while «دفعت بنزين» does.
+  const saysThing =
+    THING_WORDS.some((word) => word !== 'دفعت' && isPhraseIn(normalized, word)) ||
+    VOICE_CATEGORIES.some((entry) => entry.phrases.some((phrase) => isPhraseIn(normalized, phrase)));
+  const bare =
+    movement &&
+    saidVerb &&
+    amountText === null &&
+    (decided.kind === 'PAYMENT' || amounts.isPartial || !saysThing);
   // Goods that belong to someone else are not this merchant's purchase: «أحمد عنده بضاعة» records nothing, while a
   // bare «فاتورة» still says which category it is.
   const saysSomeone =
