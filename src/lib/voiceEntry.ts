@@ -696,6 +696,39 @@ function findKnownParty(normalized: string, knownParties: readonly string[] | un
  * 5) Subject before possessive/action cue («أحمد عنده 20 ألف», «أحمد عليه 20 ألف», «أحمد سدد 20 ألف»),
  * 6) Sentence-initial «لـ<Name>» before an amount or «عندي» («لأحمد 20 ألف جنيه»).
  */
+/**
+ * A word the patterns capture is not always a person: «عم علي دفع لي 500» was read with the verb «دفع» as the name.
+ * A verb is never a person, so a capture that is one is dropped and the next pattern gets its turn.
+ */
+/** The bare hand-over verbs, which the conjugated lists in the lexicon do not carry («دفع» next to «دفعت»). */
+const BARE_MOVEMENT_VERBS: readonly string[] = [
+  'دفع',
+  'سدد',
+  'حول',
+  'أدى',
+  'ادى',
+  'أدا',
+  'ادا',
+  'عطى',
+  'أعطى',
+  'اعطى',
+  'سلم',
+  'جاب',
+  'وصل',
+  'أرسل',
+  'ارسل',
+];
+
+function withoutVerbName(candidate: string | null): string | null {
+  if (candidate === null) return null;
+  const first = candidate.split(' ')[0] ?? '';
+  const normalizedFirst = normalizeSpeech(first);
+  if (EXPENSE_VERBS.some((verb) => normalizeSpeech(verb) === normalizedFirst)) return null;
+  if (STRONG_INCOME_VERBS.some((verb) => normalizeSpeech(verb) === normalizedFirst)) return null;
+  if (BARE_MOVEMENT_VERBS.some((verb) => normalizeSpeech(verb) === normalizedFirst)) return null;
+  return candidate;
+}
+
 function findParty(cleaned: string, normalized: string, knownParties?: readonly string[]): string | null {
   const known = findKnownParty(normalized, knownParties);
   if (known !== null) return known;
@@ -726,7 +759,9 @@ function findParty(cleaned: string, normalized: string, knownParties?: readonly 
       const extracted = filterPartyWords(candidate);
       if (extracted !== null) return extracted;
     }
-    const extracted = filterPartyWords(rawWords);
+    // «علي دفع لي 500»: «علي» is the marker «on» here, and the word after it is the verb, not a person. Drop a verb
+    // capture so the patterns below can still find the payer.
+    const extracted = withoutVerbName(filterPartyWords(rawWords));
     if (extracted !== null) return extracted;
   }
 
@@ -751,6 +786,15 @@ function findParty(cleaned: string, normalized: string, knownParties?: readonly 
   );
   if (paidToMeMatch?.[1] !== undefined) {
     const extracted = filterPartyWords(paidToMeMatch[1].split(' '));
+    if (extracted !== null) return extracted;
+  }
+
+  // 2c) «عم علي دفع لي 500»: the payer is named before the verb, and «دفع» was being read as the name.
+  const payerBeforeVerbMatch = cleaned.match(
+    /(?:^|\s)([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)\s+(?:دفع|سدد|حول|أدى|ادى|أدا|ادا)\s+(?:لي|لى)(?=\s|$)/,
+  );
+  if (payerBeforeVerbMatch?.[1] !== undefined) {
+    const extracted = filterTrailingPartyWords(payerBeforeVerbMatch[1].split(' '));
     if (extracted !== null) return extracted;
   }
 
@@ -813,10 +857,19 @@ function filterPartyWords(rawWords: readonly string[]): string | null {
 }
 
 /** Keeps the trailing 1-2 valid name tokens right before a verb/possessive («والله أحمد عنده» -> «أحمد»). */
+/** A name a merchant says can open with a kinship word: «عم علي», «أبو أحمد», «أم خالد», «شيخ صالح». */
+const NAME_HONORIFICS: readonly string[] = ['عم', 'خال', 'أبو', 'ابو', 'أم', 'ام', 'ابن', 'بن', 'شيخ', 'حاج'];
+
 function filterTrailingPartyWords(rawWords: readonly string[]): string | null {
   const words: string[] = [];
   for (let i = rawWords.length - 1; i >= 0; i -= 1) {
     const word = rawWords[i]!;
+    // «عم علي» is one person: the kinship word belongs to the name rather than being a word to drop.
+    if (NAME_HONORIFICS.includes(normalizeSpeech(word))) {
+      words.unshift(word);
+      if (words.length === 2) break;
+      continue;
+    }
     if (isNotAName(word) || NAME_MARKER_WORDS.includes(normalizeSpeech(word))) break;
     words.unshift(word);
     if (words.length === 2) break;
@@ -1615,7 +1668,7 @@ export function parseArabicVoiceEntry(rawText: string, options?: ParseVoiceOptio
   const normalized = normalizeSpeech(normalizeAmountDigits(cleaned));
   const question = isQuestion(normalized);
 
-  const partyName = findParty(cleaned, normalized, options?.knownParties);
+  const partyName = withoutVerbName(findParty(cleaned, normalized, options?.knownParties));
   const amounts = scanAmounts(normalized, cleaned);
   const amountText = amounts.primary;
   const decided = decideIntent(normalized, partyName !== null, amountText !== null, cleaned);

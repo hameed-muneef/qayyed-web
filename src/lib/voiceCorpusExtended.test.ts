@@ -103,6 +103,72 @@ describe('the parser against the harder corpus', () => {
     expect(askOnly).toBeGreaterThanOrEqual(5);
   });
 
+  /**
+   * The same corpus scored stage by stage instead of sentence by sentence. A flat percentage says a sentence failed;
+   * this says which stage did: the kind, the figure, the direction, the name, the currency, or the decision to ask.
+   * A stage is only scored on the cases that name an answer for it, so a stage is never credited for cases it cannot
+   * get wrong.
+   */
+  it('scores each stage separately, so a failure names the stage that broke', () => {
+    const stages: { readonly name: string; readonly test: (c: ExtendedCase) => boolean }[] = [
+      { name: 'kind', test: (c) => parseArabicVoiceEntry(c.text).kind === c.kind },
+      {
+        name: 'amount',
+        test: (c) => {
+          const parsed = parseArabicVoiceEntry(c.text);
+          if (c.mustAskAmount === true) return parsed.amountText === null;
+          return parsed.amountText === c.amount;
+        },
+      },
+      {
+        name: 'direction',
+        test: (c) => {
+          const parsed = parseArabicVoiceEntry(c.text);
+          if (c.side === undefined) return true;
+          return parsed.debtSide === c.side;
+        },
+      },
+      {
+        name: 'party',
+        test: (c) => {
+          const parsed = parseArabicVoiceEntry(c.text);
+          if (c.party === undefined) return true;
+          return parsed.partyName === c.party;
+        },
+      },
+      {
+        name: 'currency',
+        test: (c) => {
+          const parsed = parseArabicVoiceEntry(c.text);
+          if (c.currency === undefined) return true;
+          return parsed.currency === c.currency;
+        },
+      },
+      {
+        name: 'asks-when-two-way',
+        test: (c) => c.mustNotDecide !== true || parseArabicVoiceEntry(c.text).kind === null,
+      },
+    ];
+
+    const lines: string[] = [];
+    for (const stage of stages) {
+      const cases = VOICE_CORPUS_EXTENDED.filter((c) => {
+        if (stage.name === 'kind') return c.mustNotDecide !== true;
+        if (stage.name === 'amount') return c.amount !== undefined || c.mustAskAmount === true;
+        if (stage.name === 'direction') return c.side !== undefined;
+        if (stage.name === 'party') return c.party !== undefined;
+        if (stage.name === 'currency') return c.currency !== undefined;
+        return c.mustNotDecide === true;
+      });
+      const right = cases.filter((c) => stage.test(c));
+      const broken = cases.filter((c) => !stage.test(c));
+      lines.push(`STAGE ${stage.name} ${String(right.length)}/${String(cases.length)}`);
+      for (const c of broken) lines.push(`STAGE FAIL ${stage.name} «${c.text}» wanted ${wanted(c)}`);
+    }
+    console.log(lines.join('\n'));
+    expect(lines.length).toBeGreaterThan(0);
+  });
+
   it('scores the multi-entry sentences', () => {
     const lines: string[] = [];
     let right = 0;
