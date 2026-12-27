@@ -1025,7 +1025,16 @@ function readSubValue(tokens: readonly string[], startIndex: number): SubNumberM
   if (startIndex + 1 < tokens.length) {
     const unit = SMALL_SINGLE_LOOKUP.get(tok);
     if (unit !== undefined && unit >= 3 && unit <= 9 && HUNDRED_WORDS.has(tokens[startIndex + 1]!)) {
-      return { value: unit * 100, consumed: 2, isStandaloneSmall: false };
+      let total = unit * 100;
+      let consumed = 2;
+      // «تسع مية وخمسين» is 950: the tens after the detached hundred belong to the same figure, and dropping them
+      // recorded 900 for a figure the merchant said as 950.
+      const tail = readJoinedSub(tokens, startIndex + consumed);
+      if (tail !== null && tail.value < 100) {
+        total += tail.value;
+        consumed += tail.consumed;
+      }
+      return { value: total, consumed, isStandaloneSmall: false };
     }
   }
 
@@ -1758,13 +1767,16 @@ export function parseArabicVoiceEntry(rawText: string, options?: ParseVoiceOptio
 
   // A partial/percentage sentence («دفعت نص المبلغ لأحمد», «دفعت 50% من الفاتورة») never silently commits a kind.
   const kind = bare || thingOnly || amounts.isPartial ? null : decided.kind;
+  // Two figures with no kind decided: committing the first one is a wrong figure, so the parse carries none and the
+  // screen asks which figure was meant.
+  const finalAmount = kind === null && amounts.all.length > 1 ? null : amountText;
   const debtSide = kind === null ? null : decided.debtSide;
 
   const ambiguityReasons: VoiceAmbiguityReason[] = [];
   if (question) ambiguityReasons.push('is-question');
   if (amounts.isPartial) ambiguityReasons.push('partial-amount');
   if (!question && kind === null) ambiguityReasons.push('missing-kind');
-  if (!question && amountText === null) ambiguityReasons.push('missing-amount');
+  if (!question && finalAmount === null) ambiguityReasons.push('missing-amount');
   if (amounts.all.length > 1) ambiguityReasons.push('multiple-amounts');
   if (decided.conflicting) ambiguityReasons.push('conflicting-intents');
   if (kind === 'DEBT' && decided.ambiguousDebtSide) ambiguityReasons.push('ambiguous-debt-side');
@@ -1780,7 +1792,7 @@ export function parseArabicVoiceEntry(rawText: string, options?: ParseVoiceOptio
     ambiguousParty ||
     vaguePeriod
       ? 'low'
-      : amountText === null || (kind === 'DEBT' && decided.ambiguousDebtSide)
+      : finalAmount === null || (kind === 'DEBT' && decided.ambiguousDebtSide)
         ? 'medium'
         : 'high';
 
@@ -1788,7 +1800,7 @@ export function parseArabicVoiceEntry(rawText: string, options?: ParseVoiceOptio
     rawText: cleaned,
     kind,
     debtSide,
-    amountText,
+    amountText: finalAmount,
     currency: findCurrency(normalized),
     category: findCategory(normalized),
     partyName,

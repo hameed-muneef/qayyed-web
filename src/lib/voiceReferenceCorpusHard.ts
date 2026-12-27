@@ -267,6 +267,86 @@ function counterTalkCases(dialect: ReferenceDialect): ReferenceReading[] {
   return out;
 }
 
+/** A clause that contradicts the first: the figure after the correction is the one the book must hold. */
+function correctionClauseCases(dialect: ReferenceDialect): ReferenceReading[] {
+  const thing = THINGS[dialect][0]!;
+  const other = THINGS[dialect][1]!;
+  const verb = SPEND_VERB[dialect][0]!;
+  return [
+    reading(dialect, `${verb} 500 على ${thing.word}، لا 600`, {
+      kind: 'EXPENSE',
+      amount: '600',
+      category: thing.category,
+      note: 'a contradicting clause after the comma',
+    }),
+    reading(dialect, `${verb} 900 ${other.word}، قصدي 950`, {
+      kind: 'EXPENSE',
+      amount: '950',
+      category: other.category,
+      note: '«قصدي» takes the first figure back',
+    }),
+    reading(dialect, `بعت بضاعة 5000، لا 4500`, {
+      kind: 'INCOME',
+      amount: '4500',
+      note: 'a corrected sale with a comma before the correction',
+    }),
+    reading(dialect, `${verb} ألفين ${thing.word}، بل ألف وخمس مية`, {
+      kind: 'EXPENSE',
+      amount: '1500',
+      category: thing.category,
+      note: 'the correction is said in words',
+    }),
+  ];
+}
+
+/** A word the recogniser could have heard as a name: the honest answer is a question, not a customer. */
+function nameOrVerbCases(dialect: ReferenceDialect): ReferenceReading[] {
+  return [
+    reading(dialect, 'سلم 5000', {
+      kind: null,
+      amount: '5000',
+      ask: true,
+      note: '«سلم» is the verb handed, or the name سالم with a letter lost',
+    }),
+    reading(dialect, 'علي 5000', {
+      kind: null,
+      amount: '5000',
+      party: 'علي',
+      ask: true,
+      note: '«علي» is a name, or «على» meaning on someone',
+    }),
+    // Two figures in one breath with no movement: the reference cannot name one figure, so it asks for it.
+    reading(dialect, 'ميه 500', {
+      kind: null,
+      amount: null,
+      ask: true,
+      note: '«ميه» is a hundred or water, and a second figure follows: ask which one',
+    }),
+  ];
+}
+
+/** Figures said in the forms a merchant actually uses, including mixed digits and words. */
+function amountFormsCases(dialect: ReferenceDialect): ReferenceReading[] {
+  const thing = THINGS[dialect][0]!;
+  const verb = SPEND_VERB[dialect][0]!;
+  const forms: readonly { said: string; held: string }[] = [
+    { said: 'سبع مية', held: '700' },
+    { said: 'ألف وميتين', held: '1200' },
+    { said: '٢٠٠٠', held: '2000' },
+    { said: 'تسع مية وخمسين', held: '950' },
+    { said: '1,750', held: '1750' },
+    { said: 'ألفين وخمس مية', held: '2500' },
+  ];
+  return forms.map((form) =>
+    reading(dialect, `${verb} ${form.said} ${thing.word}`, {
+      kind: 'EXPENSE',
+      amount: form.held,
+      category: thing.category,
+      note: 'a figure form a merchant uses',
+    }),
+  );
+}
+
 export const VOICE_REFERENCE_CORPUS_HARD: readonly ReferenceReading[] = DIALECTS.flatMap((dialect) => [
   ...longSentenceCases(dialect),
   ...periodCases(dialect),
@@ -274,6 +354,9 @@ export const VOICE_REFERENCE_CORPUS_HARD: readonly ReferenceReading[] = DIALECTS
   ...kinshipNameCases(dialect),
   ...twoWayCases(dialect),
   ...counterTalkCases(dialect),
+  ...correctionClauseCases(dialect),
+  ...nameOrVerbCases(dialect),
+  ...amountFormsCases(dialect),
 ]);
 
 /** Two movements in one breath, scored by the splitter: the amounts it must produce, in order. */
