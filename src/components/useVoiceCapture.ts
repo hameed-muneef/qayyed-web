@@ -17,6 +17,20 @@ import {
 } from '../lib/voiceEntry';
 import { understandVoiceEntry } from '../lib/voiceUnderstand';
 import { partiesStore } from '../features/debts/store';
+import { businessStore } from '../features/settings/store';
+
+/**
+ * The book's country, which is what decides the dialect the recognizer listens in. Read once here and handed to both
+ * the engine choice and the recognizer, so they cannot disagree.
+ */
+function activeBookCountry(): string | null {
+  try {
+    const country = businessStore.get().country;
+    return typeof country === 'string' && country.trim() !== '' ? country.trim().toUpperCase() : null;
+  } catch {
+    return null;
+  }
+}
 
 function activePartyNames(): readonly string[] {
   try {
@@ -86,7 +100,7 @@ export function useVoiceCapture(onParsed: (parsed: ParsedVoiceEntry) => void): V
     setEngineLabel('النظام (الهاتف)');
     setMessage(fallbackNotice ?? 'تحدث الآن — مثلاً: صرفت 500 ريال بنزين…');
     nativeListeningRef.current = true;
-    const result = await startNativeSpeechRecognition();
+    const result = await startNativeSpeechRecognition({ country: activeBookCountry() });
     nativeListeningRef.current = false;
     if (dismissedRef.current) return;
     if (result.ok && result.text !== undefined) {
@@ -210,7 +224,7 @@ export function useVoiceCapture(onParsed: (parsed: ParsedVoiceEntry) => void): V
     );
     setMessage(fallbackNotice ?? 'تحدث الآن — مثلاً: صرفت 500 ريال بنزين…');
 
-    const handle = startSystemSpeechRecognition(preferOffline);
+    const handle = startSystemSpeechRecognition(preferOffline, { country: activeBookCountry() });
     speechHandleRef.current = handle;
     const result = await handle.promise;
     speechHandleRef.current = null;
@@ -304,6 +318,8 @@ export function useVoiceCapture(onParsed: (parsed: ParsedVoiceEntry) => void): V
       online,
       native: isNativeVoicePlatform(),
       browserSupported: isSystemSpeechSupported(),
+      // The same country the recognizer is given, so the engine choice and the listening language come from one read.
+      recognitionLanguage: activeBookCountry() ?? undefined,
     });
     if (engine === 'none') {
       setPhase('fallback');

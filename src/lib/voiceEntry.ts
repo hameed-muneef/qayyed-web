@@ -13,6 +13,7 @@
 import { normalizeAmountDigits } from '../components/amountFormat';
 import { Capacitor } from '@capacitor/core';
 import { SpeechRecognition as NativeSpeechRecognition } from '@capacitor-community/speech-recognition';
+import { chooseRecognitionLocale, describeRecognitionLocale, type RecognitionLocale } from './voiceLocale';
 import { defineStore } from './storage';
 import {
   BILL_EXPENSE_WORDS,
@@ -328,6 +329,8 @@ export function chooseVoiceEngine(input: {
   readonly online: boolean;
   readonly native: boolean;
   readonly browserSupported: boolean;
+  /** The value the recognizer will listen in, from voiceLocale: carried here so both read one decision, not two. */
+  readonly recognitionLanguage?: string;
 }): VoiceEngineChoice {
   if (input.native) return 'native';
   if (input.browserSupported) return 'browser';
@@ -360,13 +363,51 @@ export interface NativeSpeechResult {
   readonly ok: boolean;
   readonly text?: string;
   readonly reason?: string;
+  /** Which language it listened in, and whether the book's dialect was available on this device. */
+  readonly locale?: RecognitionLocale;
 }
 
 /**
  * The phone's own recognizer, through the Capacitor plugin: it asks for the microphone once, listens in Arabic,
  * and returns the words. No key, no server of ours.
  */
-export async function startNativeSpeechRecognition(): Promise<NativeSpeechResult> {
+/** What the device says it can listen in, or null when the plugin cannot be asked. */
+async function supportedRecognitionLanguages(): Promise<readonly string[] | null> {
+  try {
+    const result = await NativeSpeechRecognition.getSupportedLanguages();
+    const list = (result as { languages?: unknown }).languages;
+    if (!Array.isArray(list)) return null;
+    return list.filter((entry): entry is string => typeof entry === 'string');
+  } catch {
+    return null;
+  }
+}
+
+/** The device's own locale, used only when the book names no country we know. */
+function deviceLocale(): string | null {
+  if (typeof navigator === 'undefined') return null;
+  const value = navigator.language;
+  return typeof value === 'string' && value !== '' ? value : null;
+}
+
+/**
+ * The language the recognizer will listen in, as one readable line: what was asked for, what was used, and what it fell
+ * back from. The engine choice and the recognizer both read this decision rather than each deciding for itself.
+ */
+export async function recognitionLocaleSummary(options?: {
+  readonly country?: string | null;
+}): Promise<string> {
+  const choice = chooseRecognitionLocale({
+    country: options?.country ?? null,
+    supported: await supportedRecognitionLanguages(),
+    deviceLocale: deviceLocale(),
+  });
+  return describeRecognitionLocale(choice);
+}
+
+export async function startNativeSpeechRecognition(options?: {
+  readonly country?: string | null;
+}): Promise<NativeSpeechResult> {
   try {
     const status = await NativeSpeechRecognition.checkPermissions();
     if (status.speechRecognition !== 'granted') {
@@ -376,16 +417,22 @@ export async function startNativeSpeechRecognition(): Promise<NativeSpeechResult
     }
     const available = await NativeSpeechRecognition.available();
     if (!available.available) return { ok: false, reason: VOICE_NO_SERVICE_MESSAGE };
+    // The book's country decides the dialect, and the device narrows it to what it actually carries.
+    const locale = chooseRecognitionLocale({
+      country: options?.country ?? null,
+      supported: await supportedRecognitionLanguages(),
+      deviceLocale: deviceLocale(),
+    });
     const result = await NativeSpeechRecognition.start({
-      language: 'ar-SA',
+      language: locale.language,
       maxResults: 1,
       partialResults: false,
       popup: false,
       prompt: 'تحدث الآن…',
     });
     const text = result.matches?.[0]?.trim() ?? '';
-    if (text === '') return { ok: false, reason: VOICE_NO_SERVICE_MESSAGE };
-    return { ok: true, text };
+    if (text === '') return { ok: false, reason: VOICE_NO_SERVICE_MESSAGE, locale };
+    return { ok: true, text, locale };
   } catch {
     return { ok: false, reason: VOICE_NO_SERVICE_MESSAGE };
   }
@@ -412,7 +459,16 @@ export interface SystemSpeechHandle {
 }
 
 /** Layer 2: Uses the platform's built-in SpeechRecognizer (Android / Web Speech API) for free. */
-export function startSystemSpeechRecognition(preferOffline: boolean): SystemSpeechHandle {
+export function startSystemSpeechRecognition(
+  preferOffline: boolean,
+  options?: { readonly country?: string | null },
+): SystemSpeechHandle {
+  // The browser's recognizer cannot be asked what it supports, so the book's dialect is used as it stands.
+  const locale = chooseRecognitionLocale({
+    country: options?.country ?? null,
+    supported: null,
+    deviceLocale: deviceLocale(),
+  });
   const Ctor = getSystemSpeechConstructor();
   if (Ctor === null) {
     return {
@@ -433,7 +489,7 @@ export function startSystemSpeechRecognition(preferOffline: boolean): SystemSpee
   >((resolve) => {
     try {
       recognition = new Ctor();
-      recognition.lang = 'ar-SA';
+      recognition.lang = locale.language;
       recognition.continuous = false;
       recognition.interimResults = false;
       recognition.maxAlternatives = 1;
