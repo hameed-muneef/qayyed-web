@@ -8,6 +8,18 @@ import './styles/base.css';
 import App from './App';
 import { prepareStorage } from './lib/sqlite';
 import { reportSaveFailure } from './lib/saveHealth';
+import { isNativeVoicePlatform, logRecognitionLocaleDiagnostic } from './lib/voiceEntry';
+import { businessStore } from './features/settings/store';
+
+/** The book's country, which is what the recognizer language follows. */
+function activeBookCountry(): string | null {
+  try {
+    const country = businessStore.get().country;
+    return typeof country === 'string' && country.trim() !== '' ? country.trim().toUpperCase() : null;
+  } catch {
+    return null;
+  }
+}
 
 const container = document.getElementById('root');
 if (container === null) throw new Error('#root is missing from index.html');
@@ -73,6 +85,11 @@ async function boot(): Promise<void> {
     </StrictMode>,
   );
   publishNavHeight();
+  // On the phone only: one line saying which Arabic locales this device offers and which one the book resolved to. It
+  // is what the smoke run reads, and it is silent in the browser.
+  if (isNativeVoicePlatform()) {
+    void logRecognitionLocaleDiagnostic(activeBookCountry());
+  }
 }
 
 void boot();

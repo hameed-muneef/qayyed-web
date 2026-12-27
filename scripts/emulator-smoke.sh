@@ -28,6 +28,23 @@ if ! grep -q "$APP_ID" "$OUT/resumed.txt"; then
   exit 1
 fi
 
+# The recognizer diagnostic: which Arabic locales this emulator offers, and which one the book's country resolved to.
+# An emulator's list says nothing about a real phone's list; it is printed so the fallback is visible in the log.
+echo "--- recognizer locales ---"
+# The line is written by the WebView a moment after launch, so it is looked for three times before giving up. This step
+# never fails the job: the diagnostic is a convenience, not a check.
+for attempt in 1 2 3; do
+  if adb logcat -d | grep -F '[voice-locale]'; then
+    break
+  fi
+  if [ "$attempt" = "3" ]; then
+    echo "no [voice-locale] diagnostic in logcat after 3 attempts"
+  else
+    sleep 3
+  fi
+done
+echo "--- end recognizer locales ---"
+
 if adb logcat -d | grep -E 'FATAL EXCEPTION|AndroidRuntime.*Process: '"$APP_ID"; then
   echo "the app crashed on launch (see the logcat lines above)"
   exit 1

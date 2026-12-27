@@ -34,6 +34,32 @@ const COUNTRY_LOCALE: Readonly<Record<string, string>> = {
 /** Said when the book names no country we know: the widest Arabic the recognizer is likely to carry. */
 export const DEFAULT_ARABIC_LOCALE = 'ar-SA';
 
+/**
+ * Which Arabic to listen in when the device does not carry the book's own dialect. The first Arabic in the device's
+ * list is not the closest one: an emulator offered ar-IL first for a Yemeni book, and that is not what a Sanaa merchant
+ * said. So each country names its neighbours in order, and the first of those the device carries wins.
+ */
+const FALLBACK_CHAIN: Readonly<Record<string, readonly string[]>> = {
+  YE: ['ar-YE', 'ar-SA', 'ar-EG', 'ar'],
+  SA: ['ar-SA', 'ar-AE', 'ar-EG', 'ar'],
+  AE: ['ar-AE', 'ar-SA', 'ar-EG', 'ar'],
+  OM: ['ar-OM', 'ar-SA', 'ar-AE', 'ar'],
+  QA: ['ar-QA', 'ar-SA', 'ar-AE', 'ar'],
+  KW: ['ar-KW', 'ar-SA', 'ar-AE', 'ar'],
+  BH: ['ar-BH', 'ar-SA', 'ar-AE', 'ar'],
+  EG: ['ar-EG', 'ar-SA', 'ar'],
+  SD: ['ar-SD', 'ar-EG', 'ar-SA', 'ar'],
+  JO: ['ar-JO', 'ar-SA', 'ar-EG', 'ar'],
+  PS: ['ar-PS', 'ar-JO', 'ar-SA', 'ar-EG', 'ar'],
+  LB: ['ar-LB', 'ar-SY', 'ar-JO', 'ar-SA', 'ar'],
+  SY: ['ar-SY', 'ar-LB', 'ar-JO', 'ar-SA', 'ar'],
+  IQ: ['ar-IQ', 'ar-SA', 'ar-JO', 'ar'],
+  LY: ['ar-LY', 'ar-TN', 'ar-EG', 'ar-SA', 'ar'],
+  TN: ['ar-TN', 'ar-LY', 'ar-MA', 'ar-EG', 'ar-SA', 'ar'],
+  DZ: ['ar-DZ', 'ar-MA', 'ar-TN', 'ar-EG', 'ar-SA', 'ar'],
+  MA: ['ar-MA', 'ar-DZ', 'ar-TN', 'ar-EG', 'ar-SA', 'ar'],
+};
+
 export type LocaleSource =
   /** The device offers exactly the dialect the book asks for. */
   | 'book-dialect'
@@ -56,6 +82,26 @@ export interface RecognitionLocale {
 }
 
 /** The dialect locale a country asks for, or null when the country is unknown or empty. */
+/** The closest Arabic the device carries for this country, in the order the country named its neighbours. */
+function closestArabicFor(country: string | null, supported: readonly string[]): string | null {
+  const find = (target: string): string | null =>
+    supported.find((entry) => entry.toLowerCase() === target.toLowerCase()) ?? null;
+  const code = (country ?? '').trim().toUpperCase();
+  const chain = code === '' ? [] : (FALLBACK_CHAIN[code] ?? []);
+  for (const candidate of chain) {
+    const found = find(candidate);
+    if (found !== null) return found;
+  }
+  // The chain ran out. Take the widest Arabic we trust rather than whatever the device happens to list first: an
+  // emulator listed ar-IL first, and that is not a stand-in for any dialect we serve.
+  const wide = find(DEFAULT_ARABIC_LOCALE) ?? find('ar');
+  if (wide !== null) return wide;
+  // Only when the book named no country we know is any Arabic better than a non-Arabic recognizer: there is no chain
+  // to respect, and an Arabic merchant's speech deserves an Arabic ear.
+  if (chain.length === 0) return supported.find((entry) => isArabic(entry)) ?? null;
+  return null;
+}
+
 export function recognitionLocaleForCountry(country: string | null | undefined): string | null {
   const code = (country ?? '').trim().toUpperCase();
   if (code === '') return null;
@@ -119,8 +165,9 @@ export function chooseRecognitionLocale(input: {
         supportedCount: supported.length,
       };
     }
-    // The device does not carry this dialect. Prefer another Arabic it does carry, then the generic «ar».
-    const arabic = supported.find((entry) => isArabic(entry)) ?? null;
+    // The device does not carry this dialect: take the closest neighbour it does carry, not whichever Arabic is listed
+    // first.
+    const arabic = closestArabicFor(input.country ?? null, supported);
     if (arabic !== null) {
       return {
         language: arabic,
@@ -130,17 +177,8 @@ export function chooseRecognitionLocale(input: {
         supportedCount: supported.length,
       };
     }
-    const device = find(deviceLocale);
-    if (device !== null) {
-      return {
-        language: device,
-        wanted,
-        source: 'device',
-        fallbackFrom: wanted,
-        supportedCount: supported.length,
-      };
-    }
-    // Nothing Arabic and nothing matching the device: keep the dialect and let the recognizer answer for itself.
+    // Nothing Arabic the device carries: keep the dialect and let the recognizer answer for itself rather than
+    // transcribing Arabic speech through an English recognizer.
     return {
       language: wanted,
       wanted,
@@ -162,7 +200,7 @@ export function chooseRecognitionLocale(input: {
       };
     }
   }
-  const arabic = supported.find((entry) => isArabic(entry)) ?? null;
+  const arabic = closestArabicFor(input.country ?? null, supported);
   if (arabic !== null) {
     return {
       language: arabic,

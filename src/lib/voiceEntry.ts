@@ -405,6 +405,30 @@ export async function recognitionLocaleSummary(options?: {
   return describeRecognitionLocale(choice);
 }
 
+/**
+ * One line for the build's log: which Arabic locales this device offers, and which one the book's dialect resolved to.
+ *
+ * This is a diagnostic for the smoke run and for a developer's logcat, not a product surface: it prints nothing to the
+ * merchant, and it never changes what the recognizer does.
+ */
+export async function logRecognitionLocaleDiagnostic(country?: string | null): Promise<void> {
+  try {
+    const supported = await supportedRecognitionLanguages();
+    const arabic = (supported ?? []).filter((entry) => entry.toLowerCase().startsWith('ar'));
+    const choice = chooseRecognitionLocale({
+      country: country ?? null,
+      supported,
+      deviceLocale: deviceLocale(),
+    });
+    // eslint-disable-next-line no-console -- a build diagnostic, deliberately visible in logcat and nowhere else.
+    console.log(
+      `[voice-locale] arabic=${arabic.join(',') || 'none'} chosen=${describeRecognitionLocale(choice)}`,
+    );
+  } catch {
+    // A diagnostic that fails is not worth a line of the merchant's time.
+  }
+}
+
 export async function startNativeSpeechRecognition(options?: {
   readonly country?: string | null;
 }): Promise<NativeSpeechResult> {
