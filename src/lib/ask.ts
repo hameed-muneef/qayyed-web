@@ -223,7 +223,20 @@ const BALANCE_OWED_BY_ME = ['له عندي', 'لها عندي', 'له علي', '
 
 /** The questions the layer answers from a different shape than a single total. */
 const COUNT_PHRASES = ['عدد الحركات', 'عدد القيود', 'كم حركه', 'كم حركة', 'كم قيد', 'كم قيود'];
-const NET_PHRASES = ['صافي', 'الصافي', 'صافي الشهر', 'الصافي الشهر', 'كم صافي', 'كم الصافي'];
+const NET_PHRASES = [
+  'صافي',
+  'الصافي',
+  'صافي الشهر',
+  'الصافي الشهر',
+  'كم صافي',
+  'كم الصافي',
+  // «الربح» is what is left after spending: the same figure the book already computes as the net.
+  'ربح',
+  'الربح',
+  'كم ربح',
+  'كم الربح',
+  'شكثر الربح',
+];
 const COMPARE_PHRASES = ['قارن', 'مقارنه', 'مقارنة', 'الفرق بين', 'كم الفرق'];
 const TOP_DAY_PHRASES = ['اي يوم', 'أي يوم', 'اكثر يوم', 'أكثر يوم', 'يوم صرفت فيه'];
 const SMALLEST_CATEGORY_PHRASES = [
@@ -1117,7 +1130,8 @@ export const ASK_UNKNOWN_HEADLINE = 'ما فهمت السؤال. جرّب واح
  */
 const ASK_FORECAST = /(توقع|توقعات|بتوقع|توقّع|متوقع|تنبؤ|predict|forecast)/;
 
-const ASK_FORECAST_HEADLINE = 'ما أقدر أتوقع. دفترك فيه اللي صار، وأنا أحسب منه.';
+const ASK_FORECAST_HEADLINE =
+  'ما أقدر أتوقع. دفترك فيه اللي صار، وأنا أحسب منه: اسألني «كم صرفت هذا الشهر» أو «قارن صرف هذا الشهر بالشهر الماضي».';
 
 /**
  * A ratio or a share of two figures is not something the book computes, and answering it as one of its two halves
@@ -1128,6 +1142,17 @@ const ASK_RATIO = /(?:^|\s)(?:نسبه|نسبة|النسبه|النسبة|نسب
 const ASK_RATIO_HEADLINE =
   'النسبة بين رقمين ما يحسبها الدفتر. اسأل عن مبلغ واحد: «كم صرفت هذا الشهر» أو «كم دخل هذا الشهر».';
 
+/** An average or a rate needs a divisor the book does not agree on, so it is refused with the total he can ask for. */
+const ASK_AVERAGE = /(?:^|\s)(?:متوسط|متوسطه|معدل|معدله)(?=\s|$)/;
+const ASK_AVERAGE_HEADLINE =
+  'المتوسط ما أحسبه، لأني ما أعرف على أي عدد أيام نقسم. أقدر أعطيك المجموع: «كم صرفت هذا الشهر» أو «كم صرفت اليوم».';
+
+/** A projection into the future is not in the book at all. */
+const ASK_PROJECTION =
+  /(?:لو صرفت|لو استمريت|اخر السنه|آخر السنة|هتوصل|هنوصل|الشهر الجاي كم|الشهر القادم كم)/;
+const ASK_PROJECTION_HEADLINE =
+  'ما أتوقع المستقبل. أقدر أقولك اللي صار: «كم صرفت هذا الشهر» أو «قارن صرف هذا الشهر بالشهر الماضي».';
+
 export function askLocally(raw: string, data: AskData): AskAnswer {
   if (ASK_RATIO.test(normalizeSpeech(raw))) {
     return {
@@ -1137,6 +1162,12 @@ export function askLocally(raw: string, data: AskData): AskAnswer {
       lines: [],
       understoodAs: null,
     };
+  }
+  if (ASK_AVERAGE.test(normalizeSpeech(raw))) {
+    return { kind: 'unknown', headline: ASK_AVERAGE_HEADLINE, period: '', lines: [], understoodAs: null };
+  }
+  if (ASK_PROJECTION.test(normalizeSpeech(raw))) {
+    return { kind: 'unknown', headline: ASK_PROJECTION_HEADLINE, period: '', lines: [], understoodAs: null };
   }
   if (ASK_FORECAST.test(normalizeSpeech(raw))) {
     return {

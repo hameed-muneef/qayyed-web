@@ -621,6 +621,7 @@ export type VoiceAmbiguityReason =
   | 'ambiguous-party'
   | 'vague-period'
   | 'currency-mismatch'
+  | 'multiple-parties'
   | 'is-question'
   | 'partial-amount';
 
@@ -1849,6 +1850,18 @@ export function parseArabicVoiceEntry(rawText: string, options?: ParseVoiceOptio
   // A day said as a calendar date («أول الشهر», «من يوم الخميس») cannot be turned into an offset here, and recording it
   // as today would quietly put the money on the wrong day.
   const vaguePeriod = VAGUE_PERIOD_WORDS.some((phrase) => isPhraseIn(normalized, phrase));
+  // Two people in one sentence, each with their own figure: two rows, and the sheet must not pick one of them. The
+  // names are carried out in the reason list so the screen can say both rather than choosing.
+  const clauseParties = [
+    ...new Set(
+      cleaned
+        .split(/\s+و/)
+        .map((clause) => withoutVerbName(findParty(clause, normalizeSpeech(clause), options?.knownParties)))
+        .filter((name): name is string => name !== null && name !== ''),
+    ),
+  ];
+  const multipleParties = clauseParties.length > 1;
+
   // The sentence names a currency, and the book is kept in another one. Nothing here converts: the merchant confirms.
   const spokenCurrency = findCurrency(normalized);
   const bookCurrency = (options?.bookCurrency ?? '').trim().toUpperCase();
@@ -1889,9 +1902,12 @@ export function parseArabicVoiceEntry(rawText: string, options?: ParseVoiceOptio
 
   // A partial/percentage sentence («دفعت نص المبلغ لأحمد», «دفعت 50% من الفاتورة») never silently commits a kind.
   const kind = bare || thingOnly || amounts.isPartial ? null : decided.kind;
-  // Two figures with no kind decided: committing the first one is a wrong figure, so the parse carries none and the
-  // screen asks which figure was meant.
-  const finalAmount = kind === null && amounts.all.length > 1 ? null : amountText;
+  // Two figures with no kind decided, or two figures on a debt/payment: committing the first one is a wrong figure.
+  // A debt or payment with two figures and two people is two rows, and the splitter refuses it on purpose, so the
+  // sheet must ask which figure rather than record the first one as if it were the whole sentence.
+  const twoFiguresNeedAsking =
+    amounts.all.length > 1 && (kind === null || kind === 'DEBT' || kind === 'PAYMENT');
+  const finalAmount = twoFiguresNeedAsking ? null : amountText;
   const debtSide = kind === null ? null : decided.debtSide;
 
   const ambiguityReasons: VoiceAmbiguityReason[] = [];
@@ -1905,6 +1921,7 @@ export function parseArabicVoiceEntry(rawText: string, options?: ParseVoiceOptio
   if (ambiguousParty) ambiguityReasons.push('ambiguous-party');
   if (vaguePeriod) ambiguityReasons.push('vague-period');
   if (currencyMismatch) ambiguityReasons.push('currency-mismatch');
+  if (multipleParties) ambiguityReasons.push('multiple-parties');
 
   const confidence: VoiceConfidence =
     question ||
@@ -1914,7 +1931,8 @@ export function parseArabicVoiceEntry(rawText: string, options?: ParseVoiceOptio
     amounts.isPartial ||
     ambiguousParty ||
     vaguePeriod ||
-    currencyMismatch
+    currencyMismatch ||
+    multipleParties
       ? 'low'
       : finalAmount === null || (kind === 'DEBT' && decided.ambiguousDebtSide)
         ? 'medium'
@@ -1927,7 +1945,7 @@ export function parseArabicVoiceEntry(rawText: string, options?: ParseVoiceOptio
     amountText: finalAmount,
     currency: spokenCurrency,
     category: findCategory(normalized),
-    partyName,
+    partyName: multipleParties ? null : partyName,
     note: cleaned,
     method: findMethod(normalized),
     dateOffsetDays: findDateOffset(normalized),

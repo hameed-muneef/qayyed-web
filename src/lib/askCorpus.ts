@@ -286,7 +286,12 @@ const GULF: readonly AskCase[] = [
     means: 'دخل حسب الشخص',
   },
   { text: 'كم معدل الصرف باليوم؟', dialect: 'خليجي', plan: null, means: 'متوسط - لا يوجد في المفردات' },
-  { text: 'شكثر الربح هالشهر؟', dialect: 'خليجي', plan: null, means: 'نسبة/ربح - لا يوجد في المفردات' },
+  {
+    text: 'شكثر الربح هالشهر؟',
+    dialect: 'خليجي',
+    plan: { metric: 'NET', period: 'THIS_MONTH' },
+    means: 'صافي الشهر — الربح هو الدخل ناقص المصروف',
+  },
   { text: 'تتوقع صرف الشهر الجاي كم؟', dialect: 'خليجي', plan: null, means: 'توقع - لا يوجد في المفردات' },
 ];
 

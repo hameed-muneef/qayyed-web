@@ -64,6 +64,10 @@ export function voiceWarningsFor(parsed: ParsedVoiceEntry): readonly string[] {
     warnings.push('لم يُسمع مبلغ واضح — أدخل المبلغ يدوياً للتأكيد.');
   }
 
+  if (parsed.ambiguityReasons.includes('multiple-parties')) {
+    warnings.push('الجملة فيها أكثر من شخص ومبلغ لكل واحد — سجّل كل واحد في حركة منفصلة قبل الحفظ.');
+  }
+
   if (parsed.ambiguityReasons.includes('currency-mismatch')) {
     warnings.push(
       'المبلغ مذكور بعملة غير عملة الدفتر — تأكد من العملة قبل الحفظ. لن أحوّل بين العملتين من عندي.',
