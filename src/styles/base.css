@@ -697,6 +697,18 @@ strong {
   line-height: var(--qy-lh-label);
 }
 
+/* A category the merchant made himself: same chip, dashed edge and a dot, so his own lines are never mistaken for
+   the app's. Nothing else about the chip changes. */
+.qy-chip--own {
+  border-style: dashed;
+}
+
+.qy-chip__own-mark {
+  color: var(--qy-accent, currentColor);
+  font-weight: 700;
+  line-height: 1;
+}
+
 .qy-chip > svg {
   width: 1em;
   height: 1em;

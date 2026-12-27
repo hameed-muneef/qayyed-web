@@ -22,6 +22,7 @@ import {
   partyAccountSums,
   sumsOf,
 } from './compute';
+import { normalizeCategoryName } from './categoryName';
 import { isPhraseIn, normalizeSpeech } from './voiceLexicon';
 
 /** The six shapes the screen answers. Everything else is refused with three examples. */
@@ -268,7 +269,13 @@ const CATEGORY_WORDS: readonly { readonly category: string; readonly phrases: re
   { category: 'طعام وشراب', phrases: ['الاكل', 'اكل', 'الطعام', 'طعام', 'القهوه', 'قهوه'] },
 ];
 
-function categoryIn(normalized: string): string | null {
+function categoryIn(normalized: string, known: readonly string[] = []): string | null {
+  // The book's own categories come first, longest name first, so «مواد بناء» is not read as «بناء» by a shorter word.
+  const direct = known
+    .map((name) => ({ name, form: normalizeCategoryName(name) }))
+    .filter((row) => row.form !== '' && isPhraseIn(normalized, row.form))
+    .sort((a, b) => b.form.length - a.form.length)[0];
+  if (direct !== undefined) return direct.name;
   for (const entry of CATEGORY_WORDS) {
     if (entry.phrases.some((phrase) => isPhraseIn(normalized, phrase))) return entry.category;
   }
@@ -445,12 +452,16 @@ export function partyInQuestion(raw: string, parties: readonly Party[]): Party |
  * The dictionary's reading of a question, or null when it does not recognise one. Order matters: a question about
  * last movement is not a question about spending, and «كم صرفت على البضاعة» is spending with a category.
  */
-export function matchAskQuery(raw: string, parties: readonly Party[] = []): AskQuery | null {
+export function matchAskQuery(
+  raw: string,
+  parties: readonly Party[] = [],
+  knownCategories: readonly string[] = [],
+): AskQuery | null {
   const trimmed = raw.trim();
   if (trimmed === '') return null;
   const normalized = normalizeSpeech(trimmed);
   const party = partyInQuestion(trimmed, parties);
-  const category = categoryIn(normalized);
+  const category = categoryIn(normalized, knownCategories);
 
   if (says(normalized, LAST_MOVEMENT_PHRASES)) return { intent: 'LAST_MOVEMENT' };
 
@@ -1178,7 +1189,8 @@ export function askLocally(raw: string, data: AskData): AskAnswer {
       understoodAs: null,
     };
   }
-  const query = matchAskQuery(raw, data.parties);
+  const knownCategories = [...new Set(data.cashRows.map((row) => row.category))];
+  const query = matchAskQuery(raw, data.parties, knownCategories);
   if (query === null) {
     return {
       kind: 'unknown',

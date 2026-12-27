@@ -8,6 +8,7 @@
 import type { CashKind, Mode } from '../../domain/types';
 import { newId } from '../../lib/ids';
 import { defineStore } from '../../lib/storage';
+import { normalizeCategoryName } from '../../lib/categoryName';
 import { modePresets } from './extras';
 
 export const CATEGORY_COLORS: readonly string[] = [
@@ -91,3 +92,69 @@ export function mergedCategoriesFor(
   }
   return out;
 }
+
+/**
+ * Keeps a name the merchant typed as one of his own categories.
+ *
+ * Called when a row or a budget line is saved with a name the app did not offer, so the list of his categories is the
+ * list he actually uses rather than a separate thing he has to maintain. A name that is already a preset, already his,
+ * or a near miss of one is not added again: the same category must not appear twice under two spellings, and a near
+ * miss is his to confirm, not ours to guess.
+ */
+export function rememberCategory(name: string, kind: CashKind, mode: Mode = 'business'): CategoryMatch {
+  const match = classifyCategory(name, kind, mode);
+  if (match.kind !== 'new') return match;
+  const created = addCustomCategory({ name, kind, color: CATEGORY_COLORS[0]! });
+  return created.ok ? { kind: 'own', name: created.value.name } : match;
+}
+
+/** How far apart two spellings are, in single-character edits. */
+function editDistance(a: string, b: string): number {
+  const cols = b.length + 1;
+  let prev = Array.from({ length: cols }, (_unused, index) => index);
+  for (let i = 1; i <= a.length; i += 1) {
+    const current = [i];
+    for (let j = 1; j < cols; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      current[j] = Math.min(prev[j]! + 1, current[j - 1]! + 1, prev[j - 1]! + cost);
+    }
+    prev = current;
+  }
+  return prev[cols - 1]!;
+}
+
+export type CategoryMatch =
+  | { readonly kind: 'preset'; readonly name: string }
+  | { readonly kind: 'own'; readonly name: string }
+  | { readonly kind: 'near'; readonly name: string }
+  | { readonly kind: 'new' };
+
+/**
+ * What a typed name is: one the app already offers, one he already made, a near miss of one of those, or new.
+ *
+ * The near case exists so a second spelling is never added silently, and it is deliberately narrow - a shared prefix
+ * is not a near miss, it is another category.
+ */
+export function classifyCategory(raw: string, kind: CashKind, mode: Mode = 'business'): CategoryMatch {
+  const target = normalizeCategoryName(raw);
+  if (target === '') return { kind: 'new' };
+  const presets = modePresets(mode, kind);
+  for (const preset of presets) {
+    if (normalizeCategoryName(preset) === target) return { kind: 'preset', name: preset };
+  }
+  const own = customCategoriesStore.get().filter((row) => row.kind === kind);
+  for (const row of own) {
+    if (normalizeCategoryName(row.name) === target) return { kind: 'own', name: row.name };
+  }
+  for (const candidate of [...presets, ...own.map((row) => row.name)]) {
+    const normalized = normalizeCategoryName(candidate);
+    if (normalized === '') continue;
+    // One edit, never two: «وقودد» is a slip of «وقود», while «بقالة» and «بضاعة» are two different categories that
+    // happen to be the same length. Merging those would be the app deciding what he meant.
+    const distance = editDistance(normalized, target);
+    if (distance === 1) return { kind: 'near', name: candidate };
+  }
+  return { kind: 'new' };
+}
+
+export { normalizeCategoryName };

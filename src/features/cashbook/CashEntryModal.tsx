@@ -57,7 +57,13 @@ import { useStored as useDebtsStored } from '../debts/useStored';
 import { creditLimitPolicyStore, creditLimitsStore, projectCreditLimit } from '../debts/whatsapp';
 import { businessStore } from '../settings/store';
 import { useStored as useSettingsStored } from '../settings/hooks';
-import { customCategoriesStore, mergedCategoriesFor } from './categories';
+import {
+  classifyCategory,
+  customCategoriesStore,
+  mergedCategoriesFor,
+  rememberCategory,
+  removeCustomCategory,
+} from './categories';
 import { compressImageFile, receiptsStore } from './extras';
 import { currencyFlag, fullCurrencyName } from './flags';
 import {
@@ -328,6 +334,43 @@ export function CashEntryModal({
     activeParties,
     today,
   ]);
+
+  // Which chips are his own categories: they are drawn differently, and one of them can be removed from the list
+  // without touching a row that already uses its text.
+  const ownCategoryNames = useMemo(
+    () => new Set(customCategories.filter((row) => row.kind === form.kind).map((row) => row.name)),
+    [customCategories, form.kind],
+  );
+  const ownCategoryId = useMemo(() => {
+    const name = form.category.trim();
+    const row = customCategories.find((item) => item.kind === form.kind && item.name === name);
+    return row === undefined ? null : row.id;
+  }, [customCategories, form.kind, form.category]);
+
+  // A name he typed is settled when he leaves the field: the same category under another spelling becomes that
+  // category, and a near miss lands on the existing one with one short line saying so. Nothing here renames a row.
+  const [categoryNote, setCategoryNote] = useState<string | null>(null);
+  const settleCategoryName = (): void => {
+    const typed = form.category.trim();
+    if (typed === '') {
+      setCategoryNote(null);
+      return;
+    }
+    const match = classifyCategory(typed, form.kind, mode);
+    if (match.kind === 'near') {
+      set('category', match.name);
+      setCategoryNote('«' + typed + '» قريبة من «' + match.name + '» — ثبتت على الموجودة.');
+      return;
+    }
+    if (match.kind === 'preset' || match.kind === 'own') {
+      if (match.name !== typed) {
+        set('category', match.name);
+        setCategoryNote('«' + typed + '» نفس «' + match.name + '» — ثبتت على الموجودة.');
+        return;
+      }
+    }
+    setCategoryNote(null);
+  };
 
   const presetChips = useMemo(() => {
     const merged: string[] = [];
@@ -685,10 +728,13 @@ export function CashEntryModal({
         });
       }
       setError(null);
+      // A name he typed and the app did not offer is his category from now on, in every screen that reads the list.
+      rememberCategory(form.category, form.kind);
       onSaved(form.kind, currency, leftoverNote());
       return;
     }
 
+    rememberCategory(form.category, form.kind);
     const result = add({ ...form, currency, rowId: draftRowId } satisfies DraftInput, receiptDraft);
     if (!result.ok) {
       setError(REASONS[result.reason]);
@@ -1094,10 +1140,16 @@ export function CashEntryModal({
                     <button
                       key={chip}
                       type="button"
-                      className="qy-chip"
+                      className={ownCategoryNames.has(chip) ? 'qy-chip qy-chip--own' : 'qy-chip'}
                       aria-pressed={form.category === chip}
+                      title={ownCategoryNames.has(chip) ? 'فئة خاصة بك' : undefined}
                       onClick={() => set('category', chip)}
                     >
+                      {ownCategoryNames.has(chip) ? (
+                        <span className="qy-chip__own-mark" aria-hidden="true">
+                          •
+                        </span>
+                      ) : null}
                       {chip}
                     </button>
                   ))}
@@ -1111,13 +1163,35 @@ export function CashEntryModal({
                       : 'اختر أو اكتب التصنيف...'
                   }
                   value={form.category}
-                  onChange={(event) => set('category', event.target.value)}
+                  onChange={(event) => {
+                    setCategoryNote(null);
+                    set('category', event.target.value);
+                  }}
+                  onBlur={settleCategoryName}
                 />
+                {categoryNote === null ? null : (
+                  <p className="qy-field__hint" role="status" data-testid="cashbook-category-note">
+                    {categoryNote}
+                  </p>
+                )}
                 <datalist id="cashbook-categories">
                   {presetChips.map((category) => (
                     <option key={category} value={category} />
                   ))}
                 </datalist>
+                {ownCategoryId === null ? null : (
+                  <button
+                    type="button"
+                    className="qy-budgets__mini-btn qy-budgets__mini-btn--ghost"
+                    data-testid="cashbook-category-forget"
+                    onClick={() => {
+                      // The list forgets the name; rows that already carry it keep their text.
+                      removeCustomCategory(ownCategoryId);
+                    }}
+                  >
+                    حذف «{form.category.trim()}» من قائمتي
+                  </button>
+                )}
               </div>
 
               {/* Payment method OR Split Payment Toggle (shown inline for manual/split; tucked into details for clean voice confirmation) */}

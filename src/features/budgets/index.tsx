@@ -33,6 +33,7 @@ import { CashEntryModal } from '../cashbook/CashEntryModal';
 import { currencyFlag, fullCurrencyName } from '../cashbook/flags';
 import { isReservedCategory } from '../cashbook/reserved';
 import { categoriesOf } from '../cashbook/selectors';
+import { customCategoriesStore, mergedCategoriesFor, rememberCategory } from '../cashbook/categories';
 import { useCashbook } from '../cashbook/useCashbook';
 import { currencyName, formatDay } from './format';
 import {
@@ -204,11 +205,18 @@ export default function BudgetsScreen() {
     return { label: 'على المسار', dot: 'ok' as const };
   }, [activeBudget, progress?.state, isOver, isNear]);
 
-  // Categories suggestions (cashbook + active budget lines)
-  const cashbookSuggestions = useMemo(
-    () => categoriesOf(cashbook.items).filter((cat) => !isReservedCategory(cat)),
-    [cashbook.items],
-  );
+  // One list for both screens: the merchant's own categories, the app's, and whatever the rows already hold.
+  const ownCategories = useStored(customCategoriesStore);
+  const cashbookSuggestions = useMemo(() => {
+    const out: string[] = [];
+    for (const cat of mergedCategoriesFor(mode, 'EXPENSE', ownCategories)) {
+      if (!isReservedCategory(cat) && !out.includes(cat)) out.push(cat);
+    }
+    for (const cat of categoriesOf(cashbook.items)) {
+      if (!isReservedCategory(cat) && !out.includes(cat)) out.push(cat);
+    }
+    return out;
+  }, [cashbook.items, mode, ownCategories]);
   const activeBudgetCategories = useMemo(
     () => (activeBudget === null ? [] : activeBudget.lines.map((l) => l.category)),
     [activeBudget],
@@ -307,6 +315,8 @@ export default function BudgetsScreen() {
     setSelectedCurrency(result.value.currency);
     setSelectedBudgetId(result.value.id);
     setActiveSheet(null);
+    // The name he typed on a budget line is his category everywhere, including the expense sheet.
+    rememberCategory(lineCategory, 'EXPENSE', mode);
     setSavedNotice(`تمت إضافة البند «${lineCategory.trim()}» إلى الميزانية.`);
   };
 
@@ -744,12 +754,18 @@ export default function BudgetsScreen() {
                   value={lineCategory}
                   placeholder="مثال: إيجار، كهرباء، مصروف البيت..."
                   data-testid="quick-line-category"
+                  list="qy-budget-categories"
                   autoFocus
                   onChange={(event) => {
                     setLineCategory(event.target.value);
                     setLineError(null);
                   }}
                 />
+                <datalist id="qy-budget-categories">
+                  {cashbookSuggestions.map((category) => (
+                    <option key={category} value={category} />
+                  ))}
+                </datalist>
               </label>
 
               <div className="qy-cash__grid">
@@ -1382,6 +1398,8 @@ function BudgetEditor({
       setRefusal(result.code);
       return;
     }
+    // A line category he typed himself joins the one list the expense sheet reads too.
+    for (const line of input.lines) rememberCategory(line.category, 'EXPENSE', mode);
     setRefusal(null);
     onSaved(result.value);
   };

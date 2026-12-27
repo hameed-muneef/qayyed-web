@@ -354,3 +354,31 @@ describe('the grounded answer for a question none of the named queries matched',
     ).toBeNull();
   });
 });
+
+describe('a category the merchant made himself', () => {
+  const own: AskData = {
+    today: TODAY,
+    cashRows: [
+      row({ category: 'وقود', amountMinor: minor(50_000), dateIso: TODAY }),
+      row({ category: 'بضاعة ومخزون', amountMinor: minor(10_000), dateIso: TODAY }),
+    ],
+    entries: [],
+    parties: [],
+    displayCurrency: 'YER',
+  };
+
+  it('is understood under another spelling and answered from its own rows', () => {
+    const query = matchAskQuery('كم صرفت على الوقود الشهر ده؟', [], ['وقود', 'بضاعة ومخزون']);
+    expect(query?.intent).toBe('MONTH_SPENT');
+    expect(query?.intent === 'MONTH_SPENT' ? query.category : '').toBe('وقود');
+    const answer = askLocally('كم صرفت على الوقود الشهر ده؟', own);
+    expect(answer.kind).toBe('answer');
+    expect(answer.headline).toContain('500');
+    expect(answer.period).not.toBe('');
+  });
+
+  it("does not answer with the app's bucket when his own name is what he asked about", () => {
+    const answer = askLocally('كم صرفت على الوقود الشهر ده؟', own);
+    expect(answer.headline).not.toContain('100');
+  });
+});
