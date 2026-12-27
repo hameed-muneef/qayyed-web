@@ -8,6 +8,7 @@
 
 import { formatDisplayIn, type Minor } from '../domain/money';
 import { balanceOf, accountKeyOf } from '../domain/ledger';
+import { minor } from '../domain/money';
 import type { LedgerEntry, Party, Side } from '../domain/types';
 import { addDays, monthPeriod, todayIso } from './dates';
 import {
@@ -16,6 +17,7 @@ import {
   groupedSums,
   lastCashRow,
   moneyText,
+  netOf,
   orderedTotals,
   partyAccountSums,
   sumsOf,
@@ -30,7 +32,15 @@ export type AskIntent =
   | 'CASHBOX'
   | 'WHO_OWES'
   | 'LAST_MOVEMENT'
-  | 'TOP_CATEGORY';
+  | 'TOP_CATEGORY'
+  | 'SMALLEST_CATEGORY'
+  | 'TOP_DAY'
+  | 'COUNT'
+  | 'NET'
+  | 'COMPARE'
+  | 'TOP_PARTY'
+  /** The name fits more than one customer: the answer is the question «which one», never a guess. */
+  | 'PARTY_AMBIGUOUS';
 
 export type AskDirection = 'OWED_TO_ME' | 'OWED_BY_ME';
 
@@ -117,6 +127,13 @@ const CASHBOX_PHRASES = [
 ];
 
 const TOP_CATEGORY_PHRASES = [
+  // «أكبر» and «أكتر» are the same question, and both are said with and without «بند».
+  'اكبر بند',
+  'أكبر بند',
+  'اكتر بند',
+  'أكتر بند',
+  'اكثر بند صرفت',
+  'اكتر شي صرفت',
   'اكثر شي صرفت عليه',
   'اكثر شيء صرفت عليه',
   'اكثر ما صرفت عليه',
@@ -142,6 +159,17 @@ const WHO_OWES_PHRASES = [
 ];
 
 const SPENT_PHRASES = [
+  // The figure word comes after the verb in Egyptian and in much of the Gulf: «صرفت كام الشهر ده».
+  'صرفت كام',
+  'صرفت كم',
+  'صرفت قديش',
+  'صرفت ايش',
+  'صرفت إيه',
+  // The day or the thing can sit between the verb and the figure word: «صرفت امبارح كام»، «صرفت على البضاعة كام».
+  'صرفت امبارح كام',
+  'صرفت امس كام',
+  'صرفت اليوم كام',
+  'صرفت على',
   'كم صرفت',
   'كم اصرفت',
   'كم مصروف',
@@ -157,6 +185,12 @@ const SPENT_PHRASES = [
 ];
 
 const INCOME_PHRASES = [
+  // The same word order for income: «الدخل كام الشهر ده».
+  'دخل كام',
+  'الدخل كام',
+  'دخل كم',
+  'الدخل كم',
+  'قبضت كام',
   'كم دخل',
   'كم الدخل',
   'كم دخلني',
@@ -187,6 +221,31 @@ const BALANCE_OWED_TO_ME = [
 
 const BALANCE_OWED_BY_ME = ['له عندي', 'لها عندي', 'له علي', 'عليه لي', 'انا عليه', 'باقي له عندي', 'كم له'];
 
+/** The questions the layer answers from a different shape than a single total. */
+const COUNT_PHRASES = ['عدد الحركات', 'عدد القيود', 'كم حركه', 'كم حركة', 'كم قيد', 'كم قيود'];
+const NET_PHRASES = ['صافي', 'الصافي', 'صافي الشهر', 'الصافي الشهر', 'كم صافي', 'كم الصافي'];
+const COMPARE_PHRASES = ['قارن', 'مقارنه', 'مقارنة', 'الفرق بين', 'كم الفرق'];
+const TOP_DAY_PHRASES = ['اي يوم', 'أي يوم', 'اكثر يوم', 'أكثر يوم', 'يوم صرفت فيه'];
+const SMALLEST_CATEGORY_PHRASES = [
+  'اقل بند',
+  'أقل بند',
+  'اقل شي صرفت',
+  'أقل شيء صرفت',
+  'اقل مصروف',
+  // The words are split by «صرفت عليه» in the way people say it: «أي بند صرفت عليه أقل شيء».
+  'اقل شي',
+  'أقل شيء',
+  'اقل بند صرفت',
+];
+const TOP_PARTY_PHRASES = [
+  'اكثر عميل',
+  'أكثر عميل',
+  'اكثر زبون',
+  'أكثر زبون',
+  'مين اشترى اكثر',
+  'مين اشترى أكثر',
+];
+
 /** The categories the cashbook writes, so a question about one maps to a real bucket. */
 const CATEGORY_WORDS: readonly { readonly category: string; readonly phrases: readonly string[] }[] = [
   { category: 'بضاعة ومخزون', phrases: ['البضاعه', 'بضاعه', 'المخزون', 'مخزون', 'المشتريات', 'مشتريات'] },
@@ -207,14 +266,23 @@ function categoryIn(normalized: string): string | null {
 const PERIOD_PHRASES: readonly { readonly period: AskPeriod; readonly phrases: readonly string[] }[] = [
   {
     period: 'LAST_MONTH',
-    phrases: ['الشهر اللي فات', 'الشهر الماضي', 'الشهر اللي مضى', 'شهر فات', 'الشهر السابق'],
+    phrases: [
+      'الشهر اللي فات',
+      'الشهر الماضي',
+      'الشهر اللي مضى',
+      'شهر فات',
+      'الشهر السابق',
+      'الشهر اللي طاف',
+      'هالشهر اللي طاف',
+      'الشهر الي طاف',
+    ],
   },
   { period: 'THIS_WEEK', phrases: ['هذا الاسبوع', 'الاسبوع ده', 'الاسبوع الحالي', 'هذا الاسبوع'] },
   { period: 'LAST_WEEK', phrases: ['اخر اسبوع', 'اخر 7 ايام', 'اخر سبع ايام', 'الاسبوع اللي فات'] },
   { period: 'THIS_YEAR', phrases: ['هذه السنه', 'هذا العام', 'السنه دي', 'هذه السنة', 'السنه الحاليه'] },
   { period: 'TODAY', phrases: ['اليوم', 'النهارده', 'النهاردة', 'اليوم ده'] },
   { period: 'YESTERDAY', phrases: ['امس', 'امبارح', 'البارح', 'البارحه'] },
-  { period: 'THIS_MONTH', phrases: ['هذا الشهر', 'الشهر ده', 'الشهر الحالي'] },
+  { period: 'THIS_MONTH', phrases: ['هذا الشهر', 'الشهر ده', 'الشهر الحالي', 'هالشهر', 'الشهر هذا'] },
 ];
 
 /** Which span the question names, or null when it names none. */
@@ -311,6 +379,39 @@ export function resolvePeriod(period: AskPeriod | undefined, today: string): Res
 }
 
 /** The party he named, as the book spells it. The longest name that appears wins, so «أبو أحمد» beats «أحمد». */
+/** Words too common to be someone's name on their own: «باقي عند أبو كام» is not a question about أبو أحمد. */
+const NAME_WORD_STOP: readonly string[] = [
+  'عند',
+  'باقي',
+  'كام',
+  'كم',
+  'قديش',
+  'عليه',
+  'له',
+  'من',
+  'على',
+  'في',
+  'دين',
+];
+
+/**
+ * Every party one of whose name words was said. Only used for a balance question: there, a name is the whole question,
+ * and an aggregate question that happens to contain a name word must not be turned into a party question.
+ */
+function partyCandidatesByWord(normalized: string, parties: readonly Party[]): readonly Party[] {
+  const said = normalized
+    .split(' ')
+    .map((word) => word.trim())
+    .filter((word) => word.length >= 3 && !NAME_WORD_STOP.includes(word));
+  if (said.length === 0) return [];
+  return parties.filter((party) => {
+    // The given name is the first word: «أحمد» belongs to «أحمد الحميري», not to «أبو أحمد», whose first word is the
+    // kunya. Matching any word would make every «أحمد» question ambiguous in a book that has both.
+    const given = normalizeSpeech(party.name).split(' ')[0]?.trim() ?? '';
+    return given !== '' && said.includes(given);
+  });
+}
+
 export function partyInQuestion(raw: string, parties: readonly Party[]): Party | null {
   const normalized = normalizeSpeech(raw);
   let best: Party | null = null;
@@ -345,17 +446,44 @@ export function matchAskQuery(raw: string, parties: readonly Party[] = []): AskQ
 
   // «كم له عندي» asks what he is owed by me; «كم باقي عند أحمد» asks what Ahmed still owes me. Without a name
   // neither can be answered, and the screen says so instead of guessing who he meant.
-  if (party !== null && says(normalized, BALANCE_OWED_BY_ME)) {
-    return { intent: 'PARTY_BALANCE', direction: 'OWED_BY_ME', partyName: party.name };
+  // A merchant says the first name and the book holds the full one: «باقي عند أحمد كام» against «أحمد الحميري».
+  // One match answers; two ask which customer, because answering about the wrong one is worse than asking.
+  const partial = party === null ? partyCandidatesByWord(normalized, parties) : [];
+  const resolved = party ?? (partial.length === 1 ? partial[0]! : null);
+  const ambiguous = party === null && partial.length > 1;
+
+  if (ambiguous && (says(normalized, BALANCE_OWED_BY_ME) || says(normalized, BALANCE_OWED_TO_ME))) {
+    return { intent: 'PARTY_AMBIGUOUS', partyName: partial.map((candidate) => candidate.name).join('، ') };
   }
-  if (party !== null && says(normalized, BALANCE_OWED_TO_ME)) {
-    return { intent: 'PARTY_BALANCE', direction: 'OWED_TO_ME', partyName: party.name };
+  if (resolved !== null && says(normalized, BALANCE_OWED_BY_ME)) {
+    return { intent: 'PARTY_BALANCE', direction: 'OWED_BY_ME', partyName: resolved.name };
+  }
+  if (resolved !== null && says(normalized, BALANCE_OWED_TO_ME)) {
+    return { intent: 'PARTY_BALANCE', direction: 'OWED_TO_ME', partyName: resolved.name };
   }
 
   // This month is what a question with no span means, so naming it adds nothing.
   const named = periodIn(trimmed);
   const period = named === null || named === 'THIS_MONTH' ? undefined : named;
 
+  if (says(normalized, COMPARE_PHRASES)) {
+    return period === undefined ? { intent: 'COMPARE' } : { intent: 'COMPARE', period };
+  }
+  if (says(normalized, COUNT_PHRASES)) {
+    return period === undefined ? { intent: 'COUNT' } : { intent: 'COUNT', period };
+  }
+  if (says(normalized, NET_PHRASES)) {
+    return period === undefined ? { intent: 'NET' } : { intent: 'NET', period };
+  }
+  if (says(normalized, TOP_DAY_PHRASES)) {
+    return period === undefined ? { intent: 'TOP_DAY' } : { intent: 'TOP_DAY', period };
+  }
+  if (says(normalized, SMALLEST_CATEGORY_PHRASES)) {
+    return period === undefined ? { intent: 'SMALLEST_CATEGORY' } : { intent: 'SMALLEST_CATEGORY', period };
+  }
+  if (says(normalized, TOP_PARTY_PHRASES)) {
+    return period === undefined ? { intent: 'TOP_PARTY' } : { intent: 'TOP_PARTY', period };
+  }
   if (says(normalized, TOP_CATEGORY_PHRASES)) {
     return period === undefined ? { intent: 'TOP_CATEGORY' } : { intent: 'TOP_CATEGORY', period };
   }
@@ -371,8 +499,8 @@ export function matchAskQuery(raw: string, parties: readonly Party[] = []): AskQ
   if (says(normalized, CASHBOX_PHRASES)) return { intent: 'CASHBOX' };
 
   // A bare «كم باقي عند أحمد» with no verb still asks about the party.
-  if (party !== null && QUESTION_OPENERS.some((word) => words(trimmed).includes(word))) {
-    return { intent: 'PARTY_BALANCE', direction: 'OWED_TO_ME', partyName: party.name };
+  if (resolved !== null && QUESTION_OPENERS.some((word) => words(trimmed).includes(word))) {
+    return { intent: 'PARTY_BALANCE', direction: 'OWED_TO_ME', partyName: resolved.name };
   }
   return null;
 }
@@ -541,6 +669,205 @@ function topCategory(query: AskQuery, data: AskData): AskAnswer {
   };
 }
 
+/** The category he spent the least on in the span, ignoring the ones with nothing in them. */
+function smallestCategory(query: AskQuery, data: AskData): AskAnswer {
+  const span = resolvePeriod(query.period, data.today);
+  const totals = groupedSums(data, span, 'EXPENSE', data.displayCurrency, (row) => row.category);
+  let least: { category: string; amount: Minor } | null = null;
+  for (const [category, amount] of totals) {
+    if (amount <= 0) continue;
+    if (least === null || amount < least.amount) least = { category, amount };
+  }
+  const word = spanWord(query.period);
+  if (least === null) {
+    return {
+      kind: 'answer',
+      headline: 'ما في مصروف مسجّل ' + word + '.',
+      period: span.label,
+      lines: [],
+      understoodAs: 'أقل شيء صرفت عليه ' + word,
+    };
+  }
+  return {
+    kind: 'answer',
+    headline:
+      'أقل شيء صرفت عليه ' + word + ': ' + least.category + ' — ' + money(least.amount, data.displayCurrency),
+    period: span.label,
+    lines: [],
+    understoodAs: 'أقل شيء صرفت عليه ' + word,
+  };
+}
+
+/** The day he spent the most on in the span, with its figure. */
+function topDay(query: AskQuery, data: AskData): AskAnswer {
+  const span = resolvePeriod(query.period, data.today);
+  const totals = groupedSums(data, span, 'EXPENSE', data.displayCurrency, (row) => row.dateIso);
+  let best: { day: string; amount: Minor } | null = null;
+  for (const [day, amount] of totals) {
+    if (amount <= 0) continue;
+    if (best === null || amount > best.amount) best = { day, amount };
+  }
+  const word = spanWord(query.period);
+  if (best === null) {
+    return {
+      kind: 'answer',
+      headline: 'ما في مصروف مسجّل ' + word + '.',
+      period: span.label,
+      lines: [],
+      understoodAs: 'أكثر يوم صرفت فيه ' + word,
+    };
+  }
+  return {
+    kind: 'answer',
+    headline:
+      'أكثر يوم صرفت فيه ' +
+      word +
+      ': ' +
+      dayLabel(best.day) +
+      ' — ' +
+      money(best.amount, data.displayCurrency),
+    period: span.label,
+    lines: [],
+    understoodAs: 'أكثر يوم صرفت فيه ' + word,
+  };
+}
+
+/** How many movements the span holds. A count is not money, so it does not split by currency. */
+function movementCount(query: AskQuery, data: AskData): AskAnswer {
+  const span = resolvePeriod(query.period, data.today);
+  const rows = cashRowsOf(data, { span });
+  const word = spanWord(query.period);
+  if (rows.length === 0) {
+    return {
+      kind: 'answer',
+      headline: 'عدد الحركات ' + word + ': ما في حركة مسجّلة.',
+      period: span.label,
+      lines: [],
+      understoodAs: 'عدد الحركات ' + word,
+    };
+  }
+  return {
+    kind: 'answer',
+    headline: 'عدد الحركات ' + word + ': ' + String(rows.length),
+    period: span.label,
+    lines: [],
+    understoodAs: 'عدد الحركات ' + word,
+  };
+}
+
+/** Income minus spending over the span, in the display currency. A short month is said with «عجز», never a minus. */
+function netTotal(query: AskQuery, data: AskData): AskAnswer {
+  const span = resolvePeriod(query.period, data.today);
+  const totals = netOf(cashRowsOf(data, { span }));
+  const word = spanWord(query.period);
+  const amount = totals.get(data.displayCurrency) ?? minor(0);
+  const others = orderedTotals(totals, data.displayCurrency)
+    .filter((total) => total.currency !== data.displayCurrency)
+    .map((total) => moneyText(total.amountMinor, total.currency, true));
+  return {
+    kind: 'answer',
+    headline: 'صافي ' + word + ': ' + markedMoney(amount, data.displayCurrency),
+    period: span.label,
+    lines: others,
+    understoodAs: 'صافي ' + word,
+  };
+}
+
+/** The span the question compares against, or null when there is no earlier span of the same length. */
+function previousPeriodOf(period: AskPeriod | undefined): AskPeriod | null {
+  switch (period) {
+    case 'TODAY':
+      return 'YESTERDAY';
+    case 'THIS_WEEK':
+      return 'LAST_WEEK';
+    case 'THIS_MONTH':
+    case undefined:
+      return 'LAST_MONTH';
+    default:
+      return null;
+  }
+}
+
+/** Two spans side by side, and the difference between them said in words when it is a deficit. */
+function comparePeriods(query: AskQuery, data: AskData): AskAnswer {
+  const now = resolvePeriod(query.period, data.today);
+  const previous = previousPeriodOf(query.period);
+  if (previous === null) {
+    return {
+      kind: 'unknown',
+      headline: 'ما عندي فترة سابقة أقارن بها هذه الفترة. اسأل عن اليوم أو الأسبوع أو الشهر.',
+      period: now.label,
+      lines: [],
+      understoodAs: null,
+    };
+  }
+  const before = resolvePeriod(previous, data.today);
+  const nowTotals = sumsOf(cashRowsOf(data, { kind: 'EXPENSE', span: now, currency: data.displayCurrency }));
+  const beforeTotals = sumsOf(
+    cashRowsOf(data, { kind: 'EXPENSE', span: before, currency: data.displayCurrency }),
+  );
+  const nowAmount = nowTotals.get(data.displayCurrency) ?? minor(0);
+  const beforeAmount = beforeTotals.get(data.displayCurrency) ?? minor(0);
+  const word = spanWord(query.period);
+  const previousWord = spanWord(previous);
+  return {
+    kind: 'answer',
+    headline:
+      'صرفت ' +
+      word +
+      ' ' +
+      money(nowAmount, data.displayCurrency) +
+      '، و' +
+      previousWord +
+      ' ' +
+      money(beforeAmount, data.displayCurrency),
+    period: now.label + ' مقابل ' + before.label,
+    lines: ['الفرق: ' + markedMoney(minor(nowAmount - beforeAmount), data.displayCurrency)],
+    understoodAs: 'صرفت ' + word + ' مقابل ' + previousWord,
+  };
+}
+
+/** The customer who brought in the most, with the figure. */
+function topParty(query: AskQuery, data: AskData): AskAnswer {
+  const span = resolvePeriod(query.period, data.today);
+  const totals = groupedSums(data, span, 'INCOME', data.displayCurrency, (row) => row.party ?? '');
+  let best: { party: string; amount: Minor } | null = null;
+  for (const [party, amount] of totals) {
+    if (amount <= 0) continue;
+    if (best === null || amount > best.amount) best = { party, amount };
+  }
+  const word = spanWord(query.period);
+  if (best === null) {
+    return {
+      kind: 'answer',
+      headline: 'ما في مبيعات مسجّلة باسم عميل ' + word + '.',
+      period: span.label,
+      lines: [],
+      understoodAs: 'أكثر عميل اشترى ' + word,
+    };
+  }
+  return {
+    kind: 'answer',
+    headline:
+      'أكثر عميل اشترى ' + word + ': ' + best.party + ' — ' + money(best.amount, data.displayCurrency),
+    period: span.label,
+    lines: [],
+    understoodAs: 'أكثر عميل اشترى ' + word,
+  };
+}
+
+/** The name fits more than one customer: say so and name them, rather than answering about one of them. */
+function partyAmbiguous(query: AskQuery): AskAnswer {
+  const names = (query.partyName ?? '').split('، ').filter((name) => name !== '');
+  return {
+    kind: 'unknown',
+    headline: 'الاسم ينطبق على أكثر من عميل: ' + names.join(' أو ') + '. أي واحد تقصد؟',
+    period: '',
+    lines: [],
+    understoodAs: null,
+  };
+}
+
 function cashbox(data: AskData): AskAnswer {
   const totals = cashboxSums(data);
   // A drawer that is short is said in words, not printed as if it were full: see markedMoney.
@@ -616,6 +943,20 @@ export function answerAsk(query: AskQuery, data: AskData): AskAnswer {
       return lastMovement(data);
     case 'TOP_CATEGORY':
       return topCategory(query, data);
+    case 'SMALLEST_CATEGORY':
+      return smallestCategory(query, data);
+    case 'TOP_DAY':
+      return topDay(query, data);
+    case 'COUNT':
+      return movementCount(query, data);
+    case 'NET':
+      return netTotal(query, data);
+    case 'COMPARE':
+      return comparePeriods(query, data);
+    case 'TOP_PARTY':
+      return topParty(query, data);
+    case 'PARTY_AMBIGUOUS':
+      return partyAmbiguous(query);
   }
 }
 
@@ -778,7 +1119,25 @@ const ASK_FORECAST = /(توقع|توقعات|بتوقع|توقّع|متوقع|ت
 
 const ASK_FORECAST_HEADLINE = 'ما أقدر أتوقع. دفترك فيه اللي صار، وأنا أحسب منه.';
 
+/**
+ * A ratio or a share of two figures is not something the book computes, and answering it as one of its two halves
+ * would be a wrong answer rather than a refusal: «نسبة المصروف من الدخل كام؟» is not «كم الدخل».
+ */
+const ASK_RATIO = /(?:^|\s)(?:نسبه|نسبة|النسبه|النسبة|نسب)(?=\s|$)/;
+
+const ASK_RATIO_HEADLINE =
+  'النسبة بين رقمين ما يحسبها الدفتر. اسأل عن مبلغ واحد: «كم صرفت هذا الشهر» أو «كم دخل هذا الشهر».';
+
 export function askLocally(raw: string, data: AskData): AskAnswer {
+  if (ASK_RATIO.test(normalizeSpeech(raw))) {
+    return {
+      kind: 'unknown',
+      headline: ASK_RATIO_HEADLINE,
+      period: '',
+      lines: [],
+      understoodAs: null,
+    };
+  }
   if (ASK_FORECAST.test(normalizeSpeech(raw))) {
     return {
       kind: 'unknown',
