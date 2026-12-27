@@ -561,7 +561,27 @@ function scanAmounts(normalized: string, raw: string): AmountScanResult {
   if (partial && all.length === 0) {
     return { primary: null, all: [], isPartial: true };
   }
-  return { primary: all[0] ?? null, all, isPartial: false };
+  // A correction mid-sentence replaces the figure before it: «صرفت 500 لا 600» is 600, and reading the first one
+  // would record a figure the merchant explicitly took back.
+  const corrected = amountAfterCorrection(normalized);
+  return { primary: corrected ?? all[0] ?? null, all, isPartial: false };
+}
+
+/** The words a merchant uses to take a figure back, and say the right one. */
+const CORRECTION_MARKERS: readonly string[] = ['لا', 'بل', 'قصدي', 'اقصد', 'أقصد', 'اعني', 'أعني'];
+
+/**
+ * The figure the merchant settled on, when the sentence corrects itself: the first figure after the last correction
+ * marker. Null when there is no marker, or when nothing follows it that reads as a figure.
+ */
+function amountAfterCorrection(normalized: string): string | null {
+  const tokens = normalized.split(' ').filter((token) => token !== '');
+  for (let index = tokens.length - 1; index >= 0; index -= 1) {
+    if (!CORRECTION_MARKERS.includes(tokens[index]!)) continue;
+    const after = extractAllSpokenAmounts(tokens.slice(index + 1).join(' '));
+    if (after.length > 0) return after[0] ?? null;
+  }
+  return null;
 }
 
 /** The longest matching currency phrase wins, so «ريال يمني» is YER while «ريال سعودي» is not. */
@@ -902,6 +922,15 @@ function readSubValue(tokens: readonly string[], startIndex: number): SubNumberM
     }
   }
 
+  // Detached hundreds: a phone says «خمس مية» as two words, and the parser used to read «خمس» alone or «مية» alone.
+  // Read as one figure, the same way the attached «خمسمية» is.
+  if (startIndex + 1 < tokens.length) {
+    const unit = SMALL_SINGLE_LOOKUP.get(tok);
+    if (unit !== undefined && unit >= 3 && unit <= 9 && HUNDRED_WORDS.has(tokens[startIndex + 1]!)) {
+      return { value: unit * 100, consumed: 2, isStandaloneSmall: false };
+    }
+  }
+
   const scaleVal = SCALE_LOOKUP.get(tok);
   if (scaleVal !== undefined) {
     let total = scaleVal;
@@ -934,6 +963,9 @@ function readSubValue(tokens: readonly string[], startIndex: number): SubNumberM
 
   return null;
 }
+
+/** The words for a hundred on their own, which follow a unit word in «خمس مية». */
+const HUNDRED_WORDS: ReadonlySet<string> = new Set(['ميه', 'مئه', 'مائه', 'مية', 'مئة']);
 
 /** Reads an optional «و» + word pair, handling both «و خمسين» and attached «وخمسين». */
 function peekJoinedWord(

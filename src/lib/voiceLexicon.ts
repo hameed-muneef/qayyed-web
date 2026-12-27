@@ -989,12 +989,18 @@ export interface LexScale {
 /** A spoken tens or hundreds word standing before ألف multiplies it: خمسين ألف is fifty thousand, not one. */
 export const VOICE_SCALES: readonly LexScale[] = [
   { value: 900, phrases: ['تسعمائه', 'تسعميه', 'تسعمئه'] },
-  { value: 800, phrases: ['ثمانمائه', 'ثمانميه', 'ثمانمئه', 'ثمنمائه', 'ثمنميه'] },
+  {
+    value: 800,
+    phrases: ['ثمانمائه', 'ثمانميه', 'ثمانمئه', 'ثمنمائه', 'ثمنميه'],
+  },
   { value: 700, phrases: ['سبعمائه', 'سبعميه', 'سبعمئه'] },
   { value: 600, phrases: ['ستمائه', 'ستميه', 'ستمئه'] },
   { value: 500, phrases: ['خمسمائه', 'خمسميه', 'خمسمئه'] },
   { value: 400, phrases: ['اربعمائه', 'اربعميه', 'اربعمئه'] },
-  { value: 300, phrases: ['ثلاثمائه', 'ثلاثميه', 'ثلاثمئه', 'تلتميه', 'تلتمائه'] },
+  {
+    value: 300,
+    phrases: ['ثلاثمائه', 'ثلاثميه', 'ثلاثمئه', 'تلتميه', 'تلتمائه'],
+  },
   { value: 200, phrases: ['مئتين', 'مائتين', 'مئتان', 'مائتان', 'ميتين'] },
   { value: 100, phrases: ['مئه', 'مائه', 'ميه'] },
   { value: 90, phrases: ['تسعين', 'تسعون'] },
