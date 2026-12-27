@@ -138,7 +138,7 @@ async function renderCardCanvas(spec: CardSpec): Promise<Blob> {
   const tableH = hasRows ? 76 + spec.rows.length * 60 + (spec.extraRowsCount > 0 ? 44 : 0) : 0;
   const instH = hasInst ? 64 : 0;
   const noteH = hasFooterNote ? 68 : 0;
-  const footerH = 176;
+  const footerH = 150;
   const H = headerH + 32 + counterpartyH + kpiH + tafqeetH + tableH + instH + noteH + footerH + 48;
 
   const canvas = document.createElement('canvas');
@@ -373,18 +373,12 @@ async function renderCardCanvas(spec: CardSpec): Promise<Blob> {
     y += noteH;
   }
 
-  // Footer Verification Bar with QR
+  // The QR alone. The two lines that used to sit beside it (the verification caption and the automatic-export note) are
+  // not printed on a statement the merchant hands a customer, so the band is only as tall as the code.
   const qrSize = 112;
   if (spec.qrPayload !== undefined && spec.qrPayload !== '') {
     drawQrOnCanvas(ctx, spec.qrPayload, PAD, y + 14, qrSize);
   }
-  ctx.textAlign = 'right';
-  ctx.fillStyle = '#0F172A';
-  ctx.font = `700 22px ${FONT}`;
-  ctx.fillText('التحقق من صحة الكشف عبر تطبيق قيّد', W - PAD, y + 58);
-  ctx.fillStyle = '#64748B';
-  ctx.font = `500 18px ${FONT}`;
-  ctx.fillText('تم التصدير تلقائياً بدون إنترنت · أرقام محسوبة مباشرة من الدفتر', W - PAD, y + 94);
 
   return await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((blob) => {

@@ -76,7 +76,7 @@ export interface StatementSheetProps {
   readonly audit?: readonly { readonly label: string; readonly value: string }[];
   readonly auditTitle?: string;
   readonly qr: { readonly payload: string };
-  readonly footer: { readonly line: string; readonly page: string };
+  readonly footer: { readonly page: string };
   /** Opening a row's entry: the statement is where the merchant finds the line to cancel. */
   readonly onOpenRow?: (index: number) => void;
   readonly rowTestId?: string;
@@ -374,17 +374,11 @@ export function StatementSheet(props: StatementSheetProps) {
             <div className="qy-a4__qr-box" data-testid="report-qr">
               <InlineQr payload={props.qr.payload} />
             </div>
-            <div className="qy-a4__qr-text">
-              <strong>التحقق من صحة الكشف</strong>
-              <span>عبر تطبيق قيّد</span>
-            </div>
           </div>
         </footer>
       </div>
 
-      <div className="qy-a4__footer-strip">
-        {props.footer.line} • {props.footer.page}
-      </div>
+      <div className="qy-a4__footer-strip">{props.footer.page}</div>
     </article>
   );
 }

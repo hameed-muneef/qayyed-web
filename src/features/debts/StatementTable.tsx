@@ -287,7 +287,7 @@ export function StatementTable({ party, entries, period, onPeriod, brand, brandL
           audit={cancelled}
           auditTitle={S.stmt.auditTitle}
           qr={{ payload: 'QAYYED|STATEMENT|' + reference + '|' + todayIso() }}
-          footer={{ line: S.footerLine, page: S.stmt.page + ' 1 ' + S.stmt.pageOf + ' 1' }}
+          footer={{ page: S.stmt.page + ' 1 ' + S.stmt.pageOf + ' 1' }}
         />
       </div>
     </div>
