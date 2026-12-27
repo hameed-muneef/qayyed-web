@@ -147,15 +147,9 @@ const PARTY_CASES: readonly ExtendedCase[] = [
     currency: 'YER',
     party: 'سالم',
   },
-  {
-    text: 'أخدت من أحمد 1500',
-    dialect: 'مصري',
-    family: 'party',
-    kind: 'PAYMENT',
-    side: 'RECEIVABLE',
-    amount: '1500',
-    party: 'أحمد',
-  },
+  // «أخدت من أحمد 1500» is genuinely two things: he paid me, or I borrowed from him. The honest ground truth is to ask,
+  // so this case moved to the ambiguity family rather than teaching the parser a guess.
+  { text: 'أخدت من أحمد 1500', dialect: 'مصري', family: 'ambiguity', kind: null, mustNotDecide: true },
   {
     text: 'على حساب محمود 4000 جنيه',
     dialect: 'مصري',

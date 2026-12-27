@@ -734,6 +734,16 @@ function findParty(cleaned: string, normalized: string, knownParties?: readonly 
     if (extracted !== null) return extracted;
   }
 
+  // 2b) «دفع لي سالم 2000»: the person who paid is named after «لي», which is not a marker on its own, so the name
+  // was lost and the sentence read as a plain income with no party.
+  const paidToMeMatch = cleaned.match(
+    /(?:^|\s)(?:دفع|سدد|حول|عطاني|أعطاني|اعطاني|وصلني|أرسل|ارسل)\s+(?:لي|لى)\s+([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)/,
+  );
+  if (paidToMeMatch?.[1] !== undefined) {
+    const extracted = filterPartyWords(paidToMeMatch[1].split(' '));
+    if (extracted !== null) return extracted;
+  }
+
   // 3) Direct object after person-taking verbs without «لـ»: «سلفت أحمد 20 ألف», «سدد أحمد 5000», «دفع أحمد 20 ألف».
   const verbObjMatch = cleaned.match(
     /(?:^|\s)(?:سلفت|سلفنا|أقرضت|اقرضت|استلف|سدد|دفع|حول|أخذ|اخذ|خد|أعطاني|اعطاني|أداني|اداني|عطاني|سلمني)\s+([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)/,
@@ -1377,6 +1387,16 @@ function decideIntent(
   // «كم باقي عند أحمد» is a question he would ask the app, not a movement to record.
   if (isQuestion(normalized)) {
     return { kind: null, debtSide: null, conflicting: false, ambiguousDebtSide: false };
+  }
+
+  // «دفع لي سالم 2000» / «حول لي خالد 3000»: a named person paying the merchant is a payment received, not a plain
+  // income. The name is already found; without this the verb «دفع» lost to an income cue and the money was counted as
+  // sales instead of a settlement.
+  if (
+    hasParty &&
+    /(?:^|\s)(?:دفع|سدد|حول|عطاني|أعطاني|اعطاني|وصلني|أرسل|ارسل)\s+(?:لي|لى)\s+/.test(normalized)
+  ) {
+    return { kind: 'PAYMENT', debtSide: 'RECEIVABLE', conflicting: false, ambiguousDebtSide: false };
   }
 
   const candidates: Candidate[] = [];
