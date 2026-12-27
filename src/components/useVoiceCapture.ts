@@ -23,6 +23,16 @@ import { businessStore } from '../features/settings/store';
  * The book's country, which is what decides the dialect the recognizer listens in. Read once here and handed to both
  * the engine choice and the recognizer, so they cannot disagree.
  */
+/** The book's currency, so a sentence spoken in another one is flagged instead of recorded silently. */
+function activeBookCurrency(): string | null {
+  try {
+    const currency = businessStore.get().defaultCurrency;
+    return typeof currency === 'string' && currency.trim() !== '' ? currency.trim().toUpperCase() : null;
+  } catch {
+    return null;
+  }
+}
+
 function activeBookCountry(): string | null {
   try {
     const country = businessStore.get().country;
@@ -104,7 +114,10 @@ export function useVoiceCapture(onParsed: (parsed: ParsedVoiceEntry) => void): V
     nativeListeningRef.current = false;
     if (dismissedRef.current) return;
     if (result.ok && result.text !== undefined) {
-      const parsed = await understandVoiceEntry(result.text, { knownParties: activePartyNames() });
+      const parsed = await understandVoiceEntry(result.text, {
+        knownParties: activePartyNames(),
+        bookCurrency: activeBookCurrency() ?? undefined,
+      });
       if (dismissedRef.current) return;
       setTranscript(result.text);
       setMessage(
@@ -177,7 +190,10 @@ export function useVoiceCapture(onParsed: (parsed: ParsedVoiceEntry) => void): V
         void transcribeWithGroq(blob, apiKey).then(async (text) => {
           if (dismissedRef.current) return;
           if (text !== null) {
-            const parsed = await understandVoiceEntry(text, { knownParties: activePartyNames() });
+            const parsed = await understandVoiceEntry(text, {
+              knownParties: activePartyNames(),
+              bookCurrency: activeBookCurrency() ?? undefined,
+            });
             if (dismissedRef.current) return;
             setTranscript(text);
             setMessage(
@@ -231,7 +247,10 @@ export function useVoiceCapture(onParsed: (parsed: ParsedVoiceEntry) => void): V
     if (dismissedRef.current) return;
 
     if (result.ok) {
-      const parsed = await understandVoiceEntry(result.text, { knownParties: activePartyNames() });
+      const parsed = await understandVoiceEntry(result.text, {
+        knownParties: activePartyNames(),
+        bookCurrency: activeBookCurrency() ?? undefined,
+      });
       if (dismissedRef.current) return;
       setEngineLabel(result.engine === 'system-offline' ? 'أوفلاين' : 'النظام أونلاين');
       setTranscript(result.text);

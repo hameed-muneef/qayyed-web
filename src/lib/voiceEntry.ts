@@ -620,6 +620,7 @@ export type VoiceAmbiguityReason =
   | 'ambiguous-debt-side'
   | 'ambiguous-party'
   | 'vague-period'
+  | 'currency-mismatch'
   | 'is-question'
   | 'partial-amount';
 
@@ -628,6 +629,11 @@ export type VoiceConfidence = 'high' | 'medium' | 'low';
 export interface ParseVoiceOptions {
   /** Existing customer/supplier names from the merchant's ledger so names without prepositions still match. */
   readonly knownParties?: readonly string[];
+  /**
+   * The currency the book is kept in. When the sentence names a different one, the parse says so and the screen asks:
+   * a rate is never invented, and a figure recorded in the wrong currency is a wrong amount.
+   */
+  readonly bookCurrency?: string;
 }
 
 export interface ParsedVoiceEntry {
@@ -641,6 +647,8 @@ export interface ParsedVoiceEntry {
   readonly note: string;
   readonly method: VoiceMethod | null;
   readonly dateOffsetDays: number;
+  /** False when the sentence named no day at all: the screen then shows the default date rather than hiding it. */
+  readonly dateWasSaid: boolean;
   readonly isQuestion: boolean;
   readonly detectedAmounts: readonly string[];
   readonly confidence: VoiceConfidence;
@@ -726,6 +734,14 @@ function findMethod(normalized: string): VoiceMethod | null {
 }
 
 /** Relative day cue detection: «الشهر الماضي» (-30), «الأسبوع الماضي» (-7), «قبل 3 أيام» (-3), «قبل أمس» (-2), «أمس» (-1), or today (0). */
+/** True when the sentence named a day («أمس»، «أول أمس»، «قبل 3 أيام»), false when it said nothing about one. */
+function findDateWasSaid(normalized: string): boolean {
+  if (VOICE_DATE_OFFSETS.some((entry) => entry.phrases.some((phrase) => isPhraseIn(normalized, phrase)))) {
+    return true;
+  }
+  return /(?:^|\s)(?:قبل|من)\s+(?:\d{1,2}|[\u0621-\u064A]+)\s*(?:ايام|يوم)(?=\s|$)/.test(normalized);
+}
+
 function findDateOffset(normalized: string): number {
   let best: { offsetDays: number; weight: number } | null = null;
   for (const entry of VOICE_DATE_OFFSETS) {
@@ -824,10 +840,31 @@ const BARE_MOVEMENT_VERBS: readonly string[] = [
   'ارسل',
 ];
 
+/** A place is not a customer: «من محطة الأمانة» was recorded as a party called «محطة الأمانة». */
+const PLACE_WORDS: readonly string[] = [
+  'محطه',
+  'محطة',
+  'دكان',
+  'سوق',
+  'محل',
+  'بقاله',
+  'بقالة',
+  'مطعم',
+  'صيدليه',
+  'صيدلية',
+  'مغسله',
+  'مغسلة',
+  'ورشه',
+  'ورشة',
+  'مخبز',
+  'مول',
+];
+
 function withoutVerbName(candidate: string | null): string | null {
   if (candidate === null) return null;
   const first = candidate.split(' ')[0] ?? '';
   const normalizedFirst = normalizeSpeech(first);
+  if (PLACE_WORDS.includes(normalizedFirst)) return null;
   if (EXPENSE_VERBS.some((verb) => normalizeSpeech(verb) === normalizedFirst)) return null;
   if (STRONG_INCOME_VERBS.some((verb) => normalizeSpeech(verb) === normalizedFirst)) return null;
   if (BARE_MOVEMENT_VERBS.some((verb) => normalizeSpeech(verb) === normalizedFirst)) return null;
@@ -1812,6 +1849,11 @@ export function parseArabicVoiceEntry(rawText: string, options?: ParseVoiceOptio
   // A day said as a calendar date («أول الشهر», «من يوم الخميس») cannot be turned into an offset here, and recording it
   // as today would quietly put the money on the wrong day.
   const vaguePeriod = VAGUE_PERIOD_WORDS.some((phrase) => isPhraseIn(normalized, phrase));
+  // The sentence names a currency, and the book is kept in another one. Nothing here converts: the merchant confirms.
+  const spokenCurrency = findCurrency(normalized);
+  const bookCurrency = (options?.bookCurrency ?? '').trim().toUpperCase();
+  const currencyMismatch =
+    spokenCurrency !== null && bookCurrency !== '' && spokenCurrency.toUpperCase() !== bookCurrency;
   const amounts = scanAmounts(normalized, cleaned);
   const amountText = amounts.primary;
   const decided = decideIntent(normalized, partyName !== null, amountText !== null, cleaned);
@@ -1862,6 +1904,7 @@ export function parseArabicVoiceEntry(rawText: string, options?: ParseVoiceOptio
   if (kind === 'DEBT' && decided.ambiguousDebtSide) ambiguityReasons.push('ambiguous-debt-side');
   if (ambiguousParty) ambiguityReasons.push('ambiguous-party');
   if (vaguePeriod) ambiguityReasons.push('vague-period');
+  if (currencyMismatch) ambiguityReasons.push('currency-mismatch');
 
   const confidence: VoiceConfidence =
     question ||
@@ -1870,7 +1913,8 @@ export function parseArabicVoiceEntry(rawText: string, options?: ParseVoiceOptio
     amounts.all.length > 1 ||
     amounts.isPartial ||
     ambiguousParty ||
-    vaguePeriod
+    vaguePeriod ||
+    currencyMismatch
       ? 'low'
       : finalAmount === null || (kind === 'DEBT' && decided.ambiguousDebtSide)
         ? 'medium'
@@ -1881,12 +1925,13 @@ export function parseArabicVoiceEntry(rawText: string, options?: ParseVoiceOptio
     kind,
     debtSide,
     amountText: finalAmount,
-    currency: findCurrency(normalized),
+    currency: spokenCurrency,
     category: findCategory(normalized),
     partyName,
     note: cleaned,
     method: findMethod(normalized),
     dateOffsetDays: findDateOffset(normalized),
+    dateWasSaid: findDateWasSaid(normalized),
     isQuestion: question,
     detectedAmounts: amounts.all,
     confidence,

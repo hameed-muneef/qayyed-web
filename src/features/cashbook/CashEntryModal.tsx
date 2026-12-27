@@ -150,6 +150,11 @@ export interface CashEntryModalProps {
   readonly onPickKindPayment?: () => void;
   /** Optional handoff when the in-modal mic hears a clear DEBT or PAYMENT sentence. */
   readonly onRouteToDebt?: (parsed: ParsedVoiceEntry) => void;
+  /**
+   * The same parse the microphone uses, for a sentence he types instead of says. It fills the same fields and nothing
+   * saves on its own; when it is absent the field is not shown at all.
+   */
+  readonly parseSentence?: (text: string) => Promise<ParsedVoiceEntry | null>;
   readonly budgetCategories?: readonly string[];
   readonly mode: Mode;
   readonly today: string;
@@ -180,6 +185,7 @@ export function CashEntryModal({
   onPickKindDebt,
   onPickKindPayment,
   onRouteToDebt,
+  parseSentence,
   budgetCategories,
   mode,
   today,
@@ -207,6 +213,9 @@ export function CashEntryModal({
   const [receiptDraft, setReceiptDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [presetMsg, setPresetMsg] = useState<string | null>(null);
+  // A sentence typed into the sheet, read by the same parser as a spoken one.
+  const [typedSentence, setTypedSentence] = useState('');
+  const [readingSentence, setReadingSentence] = useState(false);
 
   // Split payment state
   const [splitEnabled, setSplitEnabled] = useState(false);
@@ -366,6 +375,24 @@ export function CashEntryModal({
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
     if (error !== null) setError(null);
+  };
+
+  /** Reads a typed sentence with the same parser the microphone uses, then fills the sheet. Never saves. */
+  const readTypedSentence = async (event: React.FormEvent): Promise<void> => {
+    event.preventDefault();
+    if (parseSentence === undefined || readingSentence) return;
+    const text = typedSentence.trim();
+    if (text === '') return;
+    setReadingSentence(true);
+    try {
+      const parsed = await parseSentence(text);
+      if (parsed !== null) {
+        applyVoiceParsed(parsed);
+        setTypedSentence('');
+      }
+    } finally {
+      setReadingSentence(false);
+    }
   };
 
   const applyVoiceParsed = (rawParsed: ParsedVoiceEntry): void => {
@@ -725,6 +752,34 @@ export function CashEntryModal({
               </button>
             </div>
           </div>
+
+          {parseSentence !== undefined ? (
+            <form className="qy-cash__sentence" onSubmit={(event) => void readTypedSentence(event)}>
+              <label className="qy-cash__sentence-label" htmlFor="qy-cash-sentence">
+                اكتب الحركة بجملة واحدة
+              </label>
+              <div className="qy-cash__sentence-row">
+                <input
+                  id="qy-cash-sentence"
+                  className="qy-input"
+                  type="text"
+                  dir="auto"
+                  value={typedSentence}
+                  placeholder="صرفت 500 بنزين"
+                  onChange={(event) => setTypedSentence(event.target.value)}
+                  data-testid="cash-sentence-input"
+                />
+                <button
+                  type="submit"
+                  className="qy-btn qy-btn--tonal qy-btn--sm"
+                  disabled={readingSentence || typedSentence.trim() === ''}
+                  data-testid="cash-sentence-apply"
+                >
+                  {readingSentence ? '…' : 'املأ'}
+                </button>
+              </div>
+            </form>
+          ) : null}
 
           {askingKind ? (
             <div className="qy-cash__kind-prompt" data-testid="voice-kind-prompt">

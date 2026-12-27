@@ -3,6 +3,7 @@ import { AlertTriangle, Check, Pencil, Sparkles, Trash2, X } from 'lucide-react'
 import { useRouter } from '../app/router';
 import { AmountInput } from './AmountInput';
 import { VoiceStatus } from './VoiceStatus';
+import { understandVoiceEntry } from '../lib/voiceUnderstand';
 import { useVoiceCapture, type VoiceCapture } from './useVoiceCapture';
 import { CURRENCIES, exponentOf } from '../domain/currencies';
 import { formatDisplayIn, formatIn, parseAmount } from '../domain/money';
@@ -129,6 +130,8 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
     readonly note: string;
     readonly transcript: string;
     readonly infoNote: string | null;
+    /** False when the sentence named no day: the card then prints the default date instead of leaving it implicit. */
+    readonly dateWasSaid: boolean;
   } | null>(null);
   const [quickConfirmError, setQuickConfirmError] = useState<string | null>(null);
 
@@ -417,6 +420,7 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
           note: landed.note,
           transcript: parsed.rawText,
           infoNote: learned.learnedNote ?? ledgerInsight?.contextNote ?? null,
+          dateWasSaid: parsed.dateWasSaid,
         });
         return;
       }
@@ -520,6 +524,21 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
   };
 
   const voice = useVoiceCapture(applyVoice);
+
+  /**
+   * A typed sentence goes through the same understanding the microphone uses, so a fix to the parser benefits both and
+   * there is never a second implementation. It only reads: the sheet fills and the merchant saves.
+   */
+  const readTypedSentence = async (text: string): Promise<ParsedVoiceEntry | null> => {
+    try {
+      return await understandVoiceEntry(text, {
+        knownParties: activeParties.map((party) => party.name),
+        bookCurrency: business.defaultCurrency === '' ? undefined : business.defaultCurrency,
+      });
+    } catch {
+      return null;
+    }
+  };
 
   const debtLimitProjection = useMemo(() => {
     if (debtSide !== 'RECEIVABLE' || debtEntryType !== 'DEBT' || debtCreatingParty || debtPartyId === '') {
@@ -808,7 +827,10 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
                   quickConfirm.category,
                   quickConfirm.party.trim() !== '' ? quickConfirm.party.trim() : null,
                   quickConfirm.method !== 'cash' ? BATCH_METHOD_LABELS[quickConfirm.method] : null,
-                  quickConfirm.dateIso !== today ? quickConfirm.dateIso : null,
+                  // The day is always printed: a sentence that named no day must not land on today silently.
+                  quickConfirm.dateWasSaid
+                    ? quickConfirm.dateIso
+                    : 'اليوم ' + quickConfirm.dateIso + ' (لم يُذكر تاريخ)',
                 ]
                   .filter((part): part is string => part !== null && part !== '')
                   .join(' · ')}
@@ -877,6 +899,7 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
         voiceInfoNote={cashModalPrefill.infoNote}
         initialSplitProposal={cashModalPrefill.splitProposal}
         askKind={pendingVoice !== null}
+        parseSentence={readTypedSentence}
         onPickKindDebt={() => {
           const parsed = pendingVoice;
           setPendingVoice(null);

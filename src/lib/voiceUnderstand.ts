@@ -45,6 +45,8 @@ export interface AssistDeps {
   readonly now?: () => number;
   readonly online?: boolean;
   readonly knownParties?: readonly string[];
+  /** The book's currency, so a sentence in another currency is flagged rather than recorded silently. */
+  readonly bookCurrency?: string;
 }
 
 function defaultStorage(): AssistStorage | null {
@@ -264,7 +266,10 @@ async function askModel(sentence: string, apiKey: string, fetchImpl: typeof fetc
  * sentence the dictionary understood, and never returns a field the sentence does not support.
  */
 export async function understandVoiceEntry(text: string, deps: AssistDeps = {}): Promise<ParsedVoiceEntry> {
-  const base = parseArabicVoiceEntry(text, { knownParties: deps.knownParties });
+  const base = parseArabicVoiceEntry(text, {
+    knownParties: deps.knownParties,
+    bookCurrency: deps.bookCurrency,
+  });
   if (!needsVoiceAssist(base)) return base;
 
   const now = deps.now ?? Date.now;

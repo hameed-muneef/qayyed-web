@@ -27,6 +27,8 @@ export interface ReferenceReading {
   readonly party: string | null;
   readonly period: 0 | -1 | null;
   readonly category: string | null;
+  /** The currency the sentence names, when it names one; null when the book's own currency is meant. */
+  readonly currency?: string | null;
   readonly needs_clarification: boolean;
   /** Why this case is in the corpus, so a failure can be read without guessing. */
   readonly note: string;
