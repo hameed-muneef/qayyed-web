@@ -224,3 +224,60 @@ export function describeRecognitionLocale(choice: RecognitionLocale): string {
   if (choice.fallbackFrom === null) return `recognizer: ${choice.language} (${choice.source})`;
   return `recognizer: ${choice.language} (${choice.source}, fell back from ${choice.fallbackFrom})`;
 }
+/** True when the device actually answered the question of what it can listen in. */
+export function hasRecognitionSupportList(supported: readonly string[] | null | undefined): boolean {
+  return normalizeList(supported) !== null;
+}
+
+/**
+ * The language the phone's own recognizer listens in.
+ *
+ * Same decision as `chooseRecognitionLocale`, with one rule added. Android 13 and newer do not answer the question of
+ * what they can listen in, so on those phones the book's dialect cannot be checked before it is used. An unverified
+ * ar-YE can make the phone's recognizer return nothing at all, and a merchant reads that as "voice does not work", so
+ * when the device could not be asked, the widest Arabic it certainly carries is used and the fallback is reported. The
+ * book's dialect is still used the moment the device confirms it carries it.
+ */
+export function chooseNativeRecognitionLocale(input: {
+  readonly country?: string | null;
+  readonly supported?: readonly string[] | null;
+  readonly deviceLocale?: string | null;
+}): RecognitionLocale {
+  const choice = chooseRecognitionLocale(input);
+  if (hasRecognitionSupportList(input.supported)) return choice;
+  const deviceLocale = (input.deviceLocale ?? '').trim();
+  const language = isArabic(deviceLocale) ? deviceLocale : DEFAULT_ARABIC_LOCALE;
+  if (choice.language === language) return choice;
+  return {
+    language,
+    wanted: choice.wanted,
+    source: choice.wanted === null ? 'device' : 'supported-dialect',
+    fallbackFrom: choice.wanted ?? null,
+    supportedCount: null,
+  };
+}
+
+/**
+ * The languages to try, in order, when an attempt comes back with nothing: the language the device confirmed it
+ * carries, then the widest Arabic, then the phone's own Arabic locale, then plain Arabic. Never empty, so a failed
+ * attempt always has somewhere to go instead of ending in silence.
+ */
+export function recognitionLanguageChain(input: {
+  readonly country?: string | null;
+  readonly supported?: readonly string[] | null;
+  readonly deviceLocale?: string | null;
+}): readonly string[] {
+  const first = chooseNativeRecognitionLocale(input);
+  const deviceLocale = (input.deviceLocale ?? '').trim();
+  const chain: string[] = [first.language];
+  const push = (candidate: string | null | undefined): void => {
+    const value = (candidate ?? '').trim();
+    if (value === '' || !isArabic(value)) return;
+    if (chain.some((entry) => entry.toLowerCase() === value.toLowerCase())) return;
+    chain.push(value);
+  };
+  push(DEFAULT_ARABIC_LOCALE);
+  push(deviceLocale);
+  push('ar');
+  return chain;
+}

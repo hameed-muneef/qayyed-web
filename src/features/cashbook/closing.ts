@@ -23,6 +23,7 @@
  */
 
 import { isKnown } from '../../domain/currencies';
+import { exchangeAdjustmentFor, type CurrencyExchange } from './exchange';
 import {
   addAmounts,
   compareAmounts,
@@ -186,6 +187,7 @@ export function figuresFor(
   currency: string,
   methodOf: (item: CashItem) => PaymentMethod = METHOD_OF_ROW,
   transfers: readonly InternalTransfer[] = [],
+  exchanges: readonly CurrencyExchange[] = [],
 ): DayFigures {
   let opening: Minor = 0 as Minor;
   let income: Minor = 0 as Minor;
@@ -236,9 +238,26 @@ export function figuresFor(
     else transfersOut = addAmounts(transfersOut, transfer.amountMinor);
   }
 
+  // An exchange moves money in or out of the drawer just as a transfer does: a merchant who changes 4,000 at the till
+  // and counts what is actually there must not be told he is short. The same adjustment the cashbook and the home
+  // screen apply is applied here, split by day so the opening carries the days before and today carries its own.
+  let exchangesIn: Minor = 0 as Minor;
+  let exchangesOut: Minor = 0 as Minor;
+  for (const exchange of exchanges) {
+    if (exchange.cancelled || exchange.dateIso > day) continue;
+    const delta = exchangeAdjustmentFor([exchange], currency).drawerDelta;
+    if (compareAmounts(delta, 0 as Minor) === 0) continue;
+    if (exchange.dateIso < day) {
+      opening = addAmounts(opening, delta);
+      continue;
+    }
+    if (compareAmounts(delta, 0 as Minor) > 0) exchangesIn = addAmounts(exchangesIn, delta);
+    else exchangesOut = addAmounts(exchangesOut, negateAmount(delta));
+  }
+
   const expected = addAmounts(
-    addAmounts(addAmounts(addAmounts(opening, income), collections), transfersIn),
-    negateAmount(addAmounts(addAmounts(expense, supplierPayments), transfersOut)),
+    addAmounts(addAmounts(addAmounts(addAmounts(opening, income), collections), transfersIn), exchangesIn),
+    negateAmount(addAmounts(addAmounts(addAmounts(expense, supplierPayments), transfersOut), exchangesOut)),
   );
 
   return {
@@ -390,6 +409,11 @@ export interface CloseInput {
    * stored has to see it: the preview and the saved revision are the same figure or neither is worth keeping.
    */
   readonly transfers?: readonly InternalTransfer[];
+  /**
+   * The day's currency exchanges. Money changed at the drawer leaves it in one currency and arrives in another, so a
+   * closing that ignores the exchange tells a merchant who counted correctly that he is short.
+   */
+  readonly exchanges?: readonly CurrencyExchange[];
 }
 
 export interface ReviseInput extends CloseInput {
@@ -468,7 +492,14 @@ export function recordClosing(input: CloseInput): CloseOutcome {
   // an assumption and the book would keep it as the day's truth.
   if (blockingEntries(input.items, day, input.currency).length > 0) return { ok: false, reason: 'method' };
 
-  const figures = figuresFor(input.items, day, input.currency, input.methodOf, input.transfers);
+  const figures = figuresFor(
+    input.items,
+    day,
+    input.currency,
+    input.methodOf,
+    input.transfers,
+    input.exchanges,
+  );
   const revision = revisionOf(figures, counted, input, 1, null);
   const next = withRevision(closingsStore.get(), day, input.currency, revision);
   closingsStore.set(next);

@@ -17,6 +17,7 @@ import {
   voiceWarningsFor,
 } from '../lib/voiceGuidance';
 import { normalizeSpeech } from '../lib/voiceLexicon';
+import { subscribeVoiceHandoff } from '../lib/voiceHandoff';
 import {
   applyLocalVoiceLearning,
   checkAmountAnomaly,
@@ -466,6 +467,12 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
     setQuestionPrompt(null);
     openEntryFromVoice(parsed);
   };
+
+  // A movement understood on the ask screen arrives here and opens the same review sheet, so the screen that answers
+  // questions never becomes a second place that writes.
+  const applyVoiceRef = useRef(applyVoice);
+  applyVoiceRef.current = applyVoice;
+  useEffect(() => subscribeVoiceHandoff((parsed) => applyVoiceRef.current(parsed)), []);
 
   const confirmQuickVoiceSave = (): void => {
     if (quickConfirm === null) return;

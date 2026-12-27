@@ -14,6 +14,7 @@ import {
   type DailyClosing,
 } from './closing';
 import type { InternalTransfer } from './extras';
+import type { CurrencyExchange } from './exchange';
 import { cashStrings as S } from './strings';
 import { fullCurrencyName } from './flags';
 
@@ -25,6 +26,8 @@ interface Props {
   readonly items: readonly CashItem[];
   /** The book's transfers: money moved to or from the drawer is part of what should be in it. */
   readonly transfers: readonly InternalTransfer[];
+  /** The book's currency exchanges: money changed at the drawer leaves it, and the count must not read as a shortage. */
+  readonly exchanges: readonly CurrencyExchange[];
   readonly closings: readonly DailyClosing[];
   readonly closeDay: (day: string, currency: string, countedText: string, note: string) => CloseOutcome;
   readonly reviseDay: (
@@ -56,6 +59,7 @@ export function ClosingPanel({
   currencies,
   items,
   transfers,
+  exchanges,
   closings,
   closeDay,
   reviseDay,
@@ -74,7 +78,7 @@ export function ClosingPanel({
 
   const closing = blocked ? undefined : latestClosing(closings, day, currency);
   const last = closing === undefined ? undefined : closing.revisions[closing.revisions.length - 1];
-  const figures = blocked ? null : figuresFor(items, day, currency, undefined, transfers);
+  const figures = blocked ? null : figuresFor(items, day, currency, undefined, transfers, exchanges);
   const stale = closing === undefined ? false : isStale(closing, items);
   const previewCounted: Minor | null =
     blocked || countedText.trim() === '' ? null : parseAmountIn(currency, countedText.trim());

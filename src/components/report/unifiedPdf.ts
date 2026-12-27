@@ -19,6 +19,7 @@ import { ArabicShaper } from 'arabic-persian-reshaper';
 import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
 import { base64 } from './files';
+import { exportPageFooter } from './exportFooter';
 import type {
   AgingSectionData,
   BudgetSectionData,
@@ -577,6 +578,18 @@ class UnifiedPdfWriter {
     });
 
     this.y += cardH + 10;
+    // The balance is cash. A reader must not think the debts shown elsewhere are already counted into it.
+    this.ensureSpace(12);
+    this.drawRtl(
+      'الديون لا تدخل في هذا الرصيد.',
+      this.rightEdge,
+      this.y + 3,
+      7.4,
+      PALETTE.muted,
+      'normal',
+      this.margin,
+    );
+    this.y += 9;
   }
 
   /** Draw formal Arabic Tafqeet bar right below KPIs when enabled. */
@@ -1665,7 +1678,7 @@ class UnifiedPdfWriter {
       this.stroke(PALETTE.border);
       this.doc.setLineWidth(0.6);
       this.doc.line(this.margin, lineY, this.rightEdge, lineY);
-      const footerText = `تم التصدير تلقائياً عبر تطبيق قيّد (Qayyed) - بدون إنترنت - مشفّر وآمن • صفحة ${String(page)} من ${String(totalPages)}`;
+      const footerText = exportPageFooter(page, totalPages);
       this.drawRtlCentered(
         footerText,
         this.pageW / 2,

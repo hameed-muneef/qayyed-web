@@ -24,7 +24,6 @@ export async function budgetReportPdf(
       facts: report.facts,
     },
     {
-      line: report.footerLine,
       pageLabel: report.pageLabel,
       signature: report.signature,
       issue: report.facts[2]?.value ?? '',

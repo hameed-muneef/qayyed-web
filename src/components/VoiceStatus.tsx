@@ -17,7 +17,7 @@ export function VoiceStatus({
   if (voice.phase === 'idle') return null;
 
   const listening = voice.phase === 'recording-groq' || voice.phase === 'listening-system';
-  const processing = voice.phase === 'transcribing-groq';
+  const processing = voice.phase === 'transcribing-groq' || voice.phase === 'finishing';
   const isDone = voice.phase === 'done';
 
   const toneClass = listening
@@ -50,11 +50,13 @@ export function VoiceStatus({
           <span>
             {listening
               ? 'جارٍ الاستماع…'
-              : processing
-                ? 'جارٍ تحويل الصوت…'
-                : isDone
-                  ? 'تم التعرّف الصوتي'
-                  : 'الإدخال اليدوي متاح'}
+              : voice.phase === 'finishing'
+                ? 'جارٍ قراءة ما سمعته…'
+                : processing
+                  ? 'جارٍ تحويل الصوت…'
+                  : isDone
+                    ? 'تم التعرّف الصوتي'
+                    : 'الإدخال اليدوي متاح'}
           </span>
         </span>
 
@@ -82,6 +84,11 @@ export function VoiceStatus({
       ) : null}
 
       {voice.message !== null ? <p className="qy-voice-bar__text">{voice.message}</p> : null}
+      {voice.diagnostic !== null ? (
+        <p className="qy-voice-bar__diagnostic" dir="auto" data-testid="voice-diagnostic">
+          {voice.diagnostic}
+        </p>
+      ) : null}
       {listening && hint !== undefined ? <p className="qy-voice-bar__hint">{hint}</p> : null}
 
       {listening ? (

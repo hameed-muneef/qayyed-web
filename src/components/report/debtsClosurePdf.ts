@@ -13,6 +13,7 @@ import type { ClosureIntelligenceDocument, ClosureIntelligenceSection } from './
 import type { DebtsIntelligenceDocument, DebtsIntelligenceSection } from './debtsIntelligenceData';
 import { loadPdfAssets, tokenizeRtlPdfLine, type CachedAssets } from './unifiedPdf';
 import type { IndicatorTone } from './unifiedReportData';
+import { exportPageFooter } from './exportFooter';
 
 type Rgb = readonly [number, number, number];
 
@@ -461,7 +462,7 @@ class IntelligencePdfBase {
       this.doc.setLineDashPattern([], 0);
     }
 
-    const pageLine = `تم التوليد محلياً عبر تطبيق قيّد (Qayyed) - بدون إنترنت - مشفّر وآمن • صفحة ${String(options.pageIndex)} من ${String(options.totalPages)}`;
+    const pageLine = exportPageFooter(options.pageIndex, options.totalPages);
     this.drawRtlCentered(pageLine, this.pageW / 2, this.pageH - 14, 7.2, PALETTE.muted, 'normal');
   }
 

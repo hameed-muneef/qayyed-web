@@ -272,7 +272,8 @@ test.describe('the exports', () => {
     const pdf = page.waitForEvent('download');
     await page.getByTestId('party-export-pdf').click();
     const pdfFile = await pdf;
-    expect(pdfFile.suggestedFilename()).toBe('qayyed-statement-بقانة-البركة.pdf');
+    // An ASCII stem: Chrome drops a download name it cannot render and calls the file "download".
+    expect(pdfFile.suggestedFilename()).toBe('qayyed-statement-bqanh-albrkh.pdf');
     const pdfPath = await pdfFile.path();
     expect(pdfPath).not.toBeNull();
     const { readFileSync } = await import('node:fs');

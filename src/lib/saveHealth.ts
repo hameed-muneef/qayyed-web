@@ -63,6 +63,17 @@ export function reportSaveFailure(message: string, now: () => number = Date.now)
 }
 
 /**
+ * A write that was refused before it was attempted, because the store's stored bytes could not be read.
+ *
+ * This is not the same as a write that failed: nothing was handed to the device, so nothing on the device changed.
+ * It is reported the same way because the merchant's question is the same one - is the row I just entered saved - and
+ * the answer is no.
+ */
+export function reportWriteRefused(key: string, now: () => number = Date.now): void {
+  publish({ failed: true, message: 'refused: ' + key, at: now() });
+}
+
+/**
  * Called by a store right after it handed a write to its backend. Reads the backend's answer now, and again when
  * a queued backend says its queue has drained, so a phone's asynchronous failure is not missed.
  */

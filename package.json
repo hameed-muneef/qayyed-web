@@ -24,6 +24,8 @@
     "@capacitor-community/sqlite": "^8.1.1",
     "@capacitor/android": "^8.6.2",
     "@capacitor/core": "^8.6.2",
+    "@capacitor/filesystem": "^8.1.7",
+    "@capacitor/share": "^8.0.4",
     "@fontsource/tajawal": "^5.2.5",
     "@google/genai": "^3.12.0",
     "@types/express": "^5.0.6",

@@ -58,7 +58,6 @@ export const S = {
   totalRow: 'الإجمالي الكلي',
   pageLabel: 'صفحة',
   pageOf: 'من',
-  footerLine: 'تم الإصدار عبر تطبيق قيّد — Qayyed',
   reportSignature: 'توقيع أو مراجعة:',
   registryPrefix: 'السجل التجاري:',
   unavailableMark: '—',

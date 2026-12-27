@@ -61,7 +61,18 @@ jobs:
       - name: Build debug APK
         run: |
           chmod +x android/gradlew
-          ./android/gradlew -p android assembleDebug --no-daemon
+          # Three matrix jobs resolve the same Gradle plugins at the same moment, and Maven Central answers 429 when
+          # they do. That failed the API 34 job on a rate limit while the code was fine, so the build gets three
+          # attempts: a slow build is a gate that passes, a rate limit is not a defect in the app.
+          for attempt in 1 2 3; do
+            if ./android/gradlew -p android assembleDebug --no-daemon; then
+              exit 0
+            fi
+            echo "::warning::Gradle build attempt $attempt failed; retrying in 45s."
+            sleep 45
+          done
+          echo "::error::Gradle build failed on all three attempts."
+          exit 1
 
       - name: Enable KVM
         run: |

@@ -326,7 +326,7 @@ function buildCurrencyAnalytics(
   const kpis: readonly ExecutiveKpiMetric[] = [
     {
       id: 'balance',
-      label: 'صافي الرصيد الفعلي',
+      label: 'صافي رصيد الصندوق (نقدي)',
       amountMinor: currentBalance,
       amountText: formatPlain(currentBalance, currency),
       currencyName: curName,
@@ -765,7 +765,5 @@ export function buildExecutiveWhatsappSummary(doc: ExecutiveReportDocument): str
     }
     lines.push('');
   }
-
-  lines.push('تم التوليد محلياً عبر تطبيق قيّد (بدون إنترنت).');
   return lines.join('\n');
 }

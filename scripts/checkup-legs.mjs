@@ -1,0 +1,478 @@
+/* eslint-disable no-undef -- a Node script driven by the emulator runner, not app code. */
+
+/**
+ * The three things Hameed reported from his own phone, driven on the emulator and printed as CHECKUP lines.
+ *
+ *  - the voice sentence, through the sheet's typed field, because an emulator has no voice to speak into;
+ *  - the ask screen's movement sentence, which must be offered and must not write anything;
+ *  - sharing the statement, where the intent's own contents are read rather than WhatsApp's screen.
+ *
+ * Every leg prints what it saw, including the parts it could not prove. A leg that cannot run says why.
+ */
+
+const SET_VALUE = `
+  const setValue = (el, value) => {
+    const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype
+      : el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, value);
+    el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+  };
+`;
+
+export function createLegs({
+  evaluate,
+  log,
+  sleep,
+  deviceShared,
+  focusedWindow,
+  deviceAuto,
+  dismissSystemDialog,
+  screenshot,
+}) {
+  const waitFor = async (cdp, expression, timeoutMs, stepMs = 600) => {
+    const deadline = Date.now() + timeoutMs;
+    let last = null;
+    while (Date.now() < deadline) {
+      try {
+        last = await evaluate(cdp, expression);
+      } catch {
+        last = null;
+      }
+      if (last !== null && last !== false && last !== '' && last !== undefined) return last;
+      await sleep(stepMs);
+    }
+    return last;
+  };
+
+  const HAS = (selector) => `document.querySelector(${JSON.stringify(selector)}) !== null`;
+
+  const TEXT = (selector) => `(() => {
+  const el = document.querySelector(${JSON.stringify(selector)});
+  return el === null ? null : (el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim();
+})()`;
+
+  /** Every input the open sheet shows, so a leg can report what was filled without guessing a class name. */
+  const SHEET_FIELDS = `(() => {
+  const panel = document.querySelector('.qy-cash__sheet-panel');
+  if (panel === null) return null;
+  const inputs = [...panel.querySelectorAll('input')].map((el) => ({ type: el.type, value: el.value }));
+  const selects = [...panel.querySelectorAll('select')].map((el) => el.value);
+  return { title: (panel.querySelector('.qy-cash__sheet-title')?.textContent ?? '').trim(), inputs, selects };
+})()`;
+
+  /**
+   * Leg 1: the sentence Hameed said, through the typed field the same parser reads.
+   *
+   * The emulator cannot speak into the recognizer, so this proves the parse, the sheet and the currency warning - the
+   * half that was never the problem - and leaves the recognizer itself to the voice-panel leg.
+   */
+  async function legVoiceSentence(cdp) {
+    const open = await evaluate(
+      cdp,
+      `(() => {
+      const button = document.querySelector('[data-testid="quick-btn-expense"]');
+      if (button === null) return { error: 'no quick add button' };
+      button.click();
+      return { opened: true };
+    })()`,
+    );
+    await waitFor(cdp, HAS('[data-testid="cash-sentence-input"]'), 15000);
+    const typed = await evaluate(
+      cdp,
+      `(() => {
+      const input = document.querySelector('[data-testid="cash-sentence-input"]');
+      if (input === null) return { error: 'no typed-sentence field' };
+      ${SET_VALUE}
+      setValue(input, 'سجل عند محمد 20 ألف جنيه');
+      const apply = document.querySelector('[data-testid="cash-sentence-apply"]');
+      if (apply === null) return { error: 'no apply button' };
+      if (apply.disabled) return { error: 'apply still disabled after typing' };
+      apply.click();
+      return { applied: true };
+    })()`,
+    );
+    const sheet = await waitFor(cdp, HAS('[data-testid="quick-debt-party"]'), 15000);
+    const fields = sheet === true ? await evaluate(cdp, SHEET_FIELDS) : null;
+    const warning =
+      sheet === true ? await evaluate(cdp, TEXT('[data-testid="debt-voice-safety-banner"]')) : null;
+    log('leg1-sheet', {
+      open,
+      typed,
+      sheetOpened: sheet === true,
+      fields,
+      warning,
+    });
+
+    if (sheet !== true) return { saved: false };
+
+    const saved = await evaluate(
+      cdp,
+      `(() => {
+      const save = document.querySelector('[data-testid="quick-debt-save"]');
+      if (save === null) return { error: 'no save button' };
+      save.click();
+      return { clicked: true };
+    })()`,
+    );
+    await sleep(3000);
+    const after = await evaluate(
+      cdp,
+      `(() => ({
+      toast: (document.querySelector('.qy-global-toast')?.textContent ?? '').trim(),
+      sheetOpen: document.querySelector('[data-testid="quick-debt-party"]') !== null,
+      body: (document.body.innerText || '').replace(/\\s+/g, ' ').slice(0, 200),
+    }))()`,
+    );
+    log('leg1-save', { saved, after });
+    return { saved: true };
+  }
+
+  /** Leg 2: does the voice panel reach a recognizer answer, or does it hang on the language question? */
+  async function legVoicePanel(cdp) {
+    await evaluate(cdp, `location.hash = '#/ask'; true`);
+    await waitFor(cdp, HAS('[data-testid="ask-mic"]'), 15000);
+    const pressed = await evaluate(
+      cdp,
+      `(() => {
+      const mic = document.querySelector('[data-testid="ask-mic"]');
+      if (mic === null) return { error: 'no ask mic' };
+      mic.click();
+      return { clicked: true };
+    })()`,
+    );
+    const started = Date.now();
+    const diagnostic = await waitFor(cdp, TEXT('[data-testid="voice-diagnostic"]'), 12000, 400);
+    const waitedMs = Date.now() - started;
+    const panel = await evaluate(cdp, TEXT('[data-testid="voice-entry-status"]'));
+    const phase = await evaluate(
+      cdp,
+      `(() => {
+      const bar = document.querySelector('[data-testid="voice-entry-status"]');
+      if (bar === null) return null;
+      return bar.className;
+    })()`,
+    );
+    log('leg2-voice-panel', {
+      pressed,
+      waitedMs,
+      reachedDiagnostic: diagnostic !== null,
+      diagnostic,
+      panel,
+      barClass: phase,
+    });
+    // Leave nothing listening behind.
+    await evaluate(
+      cdp,
+      `(() => {
+      const stop = document.querySelector('[data-testid="voice-entry-status"] button');
+      if (stop !== null) stop.click();
+      return true;
+    })()`,
+    );
+    await sleep(800);
+    return { reachedDiagnostic: diagnostic !== null };
+  }
+
+  /** Leg 3: the chat sentence is offered, opens the sheet, and writes nothing on its own. */
+  async function legChatSentence(cdp) {
+    await evaluate(cdp, `location.hash = '#/ask'; true`);
+    await waitFor(cdp, HAS('[data-testid="ask-input"]'), 15000);
+    await sleep(1200);
+    const sent = await evaluate(
+      cdp,
+      `(() => {
+      const input = document.querySelector('[data-testid="ask-input"]');
+      if (input === null) return { error: 'no ask input' };
+      ${SET_VALUE}
+      setValue(input, 'دفعت ٥٠٠ لسالم');
+      const send = document.querySelector('[data-testid="ask-send"]');
+      if (send === null) return { error: 'no send button' };
+      send.click();
+      return { sent: true };
+    })()`,
+    );
+    const offer = await waitFor(cdp, HAS('[data-testid="ask-movement-offer"]'), 20000);
+    const line = offer === true ? await evaluate(cdp, TEXT('.qy-bot__movement-line')) : null;
+    const answer = await evaluate(
+      cdp,
+      `(() => {
+      const bubbles = [...document.querySelectorAll('.qy-bot__msg, [data-testid="ask-bubble"]')];
+      const last = bubbles.length === 0 ? null : bubbles[bubbles.length - 1];
+      return last === null ? null : last.innerText.replace(/\\s+/g, ' ').slice(0, 200);
+    })()`,
+    );
+    log('leg3-offer', { sent, offerShown: offer === true, line, lastBubble: answer });
+
+    if (offer !== true) return { sheetOpened: false };
+
+    const opened = await evaluate(
+      cdp,
+      `(() => {
+      const button = document.querySelector('[data-testid="ask-movement-open"]');
+      if (button === null) return { error: 'no open button' };
+      button.click();
+      return { clicked: true };
+    })()`,
+    );
+    // A payment is a cash movement: the sheet it opens is the cash sheet. A debt opens the debt sheet. The leg says
+    // which one appeared rather than assuming, so a movement sentence is checked on the sheet it really belongs to.
+    const which = await waitFor(
+      cdp,
+      `(() => {
+        if (document.querySelector('[data-testid="quick-debt-party"]') !== null) return 'debt';
+        if (document.querySelector('[data-testid="cashbook-save"]') !== null) return 'cash';
+        return null;
+      })()`,
+      15000,
+    );
+    const fields = which === null ? null : await evaluate(cdp, SHEET_FIELDS);
+    log('leg3-sheet', { opened, sheet: which, fields });
+
+    // Close without saving: the offer must not have written anything on its own.
+    await evaluate(
+      cdp,
+      `(() => {
+      const close = document.querySelector('.qy-cash__close-btn');
+      if (close !== null) close.click();
+      return true;
+    })()`,
+    );
+    await sleep(1200);
+    await evaluate(cdp, `location.hash = '#/debts'; true`);
+    await waitFor(cdp, HAS('[data-testid="party-row"]'), 15000);
+    const parties = await evaluate(
+      cdp,
+      `(() => [...document.querySelectorAll('[data-testid="party-row"]')].map((row) => (row.innerText || '').replace(/\\s+/g, ' ').trim()))()`,
+    );
+    const wroteWife = Array.isArray(parties) && parties.some((row) => row.includes('مراتي'));
+    log('leg3-nothing-written', { parties, wifePartyPresent: wroteWife });
+    return { sheetOpened: which !== null, wroteWife };
+  }
+
+  /**
+   * Leg 4: what the share button actually hands the phone.
+   *
+   * The browser's share call does not exist in the Capacitor WebView, so the app now writes the PDF to the app cache and
+   * hands the system chooser its URI. That means the old stub of navigator.share would record nothing: it is not the
+   * path the phone takes. This leg stubs the native plugin instead, records what it was handed, and then reads the file
+   * off the device through adb, so the proof is "a real PDF exists on the phone and its URI was shared", not "a browser
+   * function was called".
+   */
+  async function legShare(cdp) {
+    await evaluate(cdp, `location.hash = '#/debts'; true`);
+    await waitFor(cdp, HAS('[data-testid="party-row"]'), 15000);
+    const target = await evaluate(
+      cdp,
+      `(() => {
+      const rows = [...document.querySelectorAll('[data-testid="party-row"]')];
+      const row = rows.find((item) => (item.innerText || '').includes('محمد')) ?? rows[0];
+      if (row === undefined) return { error: 'no party row' };
+      const hit = row.querySelector('.qy-debts__row-hit') ?? row;
+      hit.click();
+      return { clicked: true, text: (row.innerText || '').replace(/\\s+/g, ' ').slice(0, 80) };
+    })()`,
+    );
+    // The share buttons live behind the export panel, which is a toggle on the statement card.
+    await evaluate(
+      cdp,
+      `(() => {
+      const open = document.querySelector('[data-testid="party-export-open"]');
+      if (open !== null) open.click();
+      return true;
+    })()`,
+    );
+    const onStatement = await waitFor(cdp, HAS('[data-testid="party-share-whatsapp"]'), 15000);
+    // What the real WebView actually offers, before anything is stubbed: the fact that decides which path the app takes.
+    const reality = await evaluate(
+      cdp,
+      `(() => ({
+        hasShare: typeof navigator.share === 'function',
+        hasCanShare: typeof navigator.canShare === 'function',
+        nativeSharePlugin:
+          typeof window.Capacitor !== 'undefined' && window.Capacitor.Plugins !== undefined
+            ? typeof window.Capacitor.Plugins.Share !== 'undefined'
+            : false,
+        nativeFilesystemPlugin:
+          typeof window.Capacitor !== 'undefined' && window.Capacitor.Plugins !== undefined
+            ? typeof window.Capacitor.Plugins.Filesystem !== 'undefined'
+            : false,
+      }))()`,
+    );
+    log('leg4-webview-share', reality);
+    // The app's own share path is not stubable from here: Capacitor's Plugins object ignores an assignment, which is
+    // why the earlier stub recorded nothing. What is readable is the result - the file the app wrote into its cache
+    // before handing the chooser its URI - so that is what this leg reports.
+    const pressed = await evaluate(
+      cdp,
+      `(() => {
+      const button = document.querySelector('[data-testid="party-share-whatsapp"]');
+      if (button === null) return { error: 'no share button' };
+      button.click();
+      return { clicked: true };
+    })()`,
+    );
+    await sleep(6000);
+    const shared = deviceShared();
+    const focus = focusedWindow();
+    const note = await evaluate(cdp, TEXT('[data-testid="party-share-note"]'));
+    log('leg4-share', { target, onStatement, pressed, shared, focus, note });
+    return {
+      shared: shared.newest !== null,
+      fileOnDevice: (shared.bytes ?? 0) > 0,
+      head: shared.head ?? null,
+    };
+  }
+
+  /**
+   * Leg 5: the automatic backup card, on the screen the merchant would use.
+   *
+   * A card nobody has seen is not done, and this is the screen that protects the whole book. The leg opens
+   * Settings → backup, switches automatic backup on, records that the recovery key is handed over at that moment with a
+   * copy button and the warning, presses write-now, and then asks the device for the file it produced: its name, its
+   * size, and the container's own magic bytes. The key itself is reported by shape only - its length and its groups -
+   * never printed.
+   */
+  async function legAutoBackup(cdp) {
+    // The share leg leaves the system chooser on top of the app, so it is closed first: this leg is about the card, and
+    // a screenshot of a chooser would prove nothing about it.
+    if (typeof dismissSystemDialog === 'function') dismissSystemDialog();
+    await sleep(1500);
+    await evaluate(cdp, `location.hash = '#/settings/backup'; true`);
+    const card = await waitFor(cdp, HAS('[data-testid="backup-auto"]'), 25000);
+    if (card !== true) return { card: false };
+    const opened = await evaluate(
+      cdp,
+      `(() => {
+      const root = document.querySelector('[data-testid="backup-auto"]');
+      const toggle = root === null ? null : root.querySelector('[data-testid="backup-auto-toggle"]');
+      return {
+        toggleText: toggle === null ? null : (toggle.innerText || '').trim(),
+        hasNow: root !== null && root.querySelector('[data-testid="backup-auto-now"]') !== null,
+        last: (document.querySelector('[data-testid="backup-auto-last"]')?.innerText ?? '').trim(),
+        phoneOnly: (root?.innerText ?? '').includes('تطبيق الهاتف فقط'),
+      };
+    })()`,
+    );
+    // Only switch it on if it is off: a reinstall over an existing install keeps the device state, and pressing the
+    // toggle again would turn it off and prove the opposite of what this leg is for.
+    const alreadyOn = (opened.toggleText ?? '').includes('إيقاف');
+    if (!alreadyOn) {
+      await evaluate(
+        cdp,
+        `(() => {
+      const root = document.querySelector('[data-testid="backup-auto"]');
+      const toggle = root === null ? null : root.querySelector('[data-testid="backup-auto-toggle"]');
+      if (toggle !== null) toggle.click();
+      return true;
+    })()`,
+      );
+    }
+    // The key is handed over here, at the switch, not buried on the card afterwards.
+    const keyShown = await waitFor(cdp, HAS('[data-testid="backup-auto-key-once"]'), 15000);
+    const key = await evaluate(
+      cdp,
+      `(() => {
+      const text = document.querySelector('[data-testid="backup-auto-key-once-text"]');
+      const root = document.querySelector('[data-testid="backup-auto-key-once"]');
+      const value = text === null ? '' : (text.innerText || '').trim();
+      return {
+        shown: text !== null,
+        length: value.length,
+        groups: value === '' ? 0 : value.split('-').length,
+        hasCopy: root !== null && root.querySelector('[data-testid="backup-auto-key-copy"]') !== null,
+        warns: (root?.innerText ?? '').includes('لا تُفتح'),
+      };
+    })()`,
+    );
+    await sleep(2500);
+    const afterSwitch = await evaluate(
+      cdp,
+      `(() => ({
+        last: (document.querySelector('[data-testid="backup-auto-last"]')?.innerText ?? '').trim(),
+        message: (document.querySelector('[data-testid="backup-auto-message"]')?.innerText ?? '').trim(),
+        hasNow: document.querySelector('[data-testid="backup-auto-now"]') !== null,
+        hasShare: document.querySelector('[data-testid="backup-auto-share"]') !== null,
+      }))()`,
+    );
+    const pressedNow = await evaluate(
+      cdp,
+      `(() => {
+      const button = document.querySelector('[data-testid="backup-auto-now"]');
+      if (button === null) return { clicked: false };
+      button.click();
+      return { clicked: true };
+    })()`,
+    );
+    await sleep(5000);
+    const afterNow = await evaluate(
+      cdp,
+      `(() => ({
+        message: (document.querySelector('[data-testid="backup-auto-message"]')?.innerText ?? '').trim(),
+        last: (document.querySelector('[data-testid="backup-auto-last"]')?.innerText ?? '').trim(),
+        fileName: [...document.querySelectorAll('[data-testid="backup-auto"] .qy-code')]
+          .map((el) => (el.innerText || '').trim())
+          .join(' | '),
+      }))()`,
+    );
+    const keyShot = typeof screenshot === 'function' ? await screenshot(cdp, '4-backup-card-key.png') : null;
+    // Scrolled to the very bottom: does the last card clear the bottom bar and the raised microphone, or does it run
+    // under them? Measured rather than eyeballed, and photographed for the record.
+    await evaluate(
+      cdp,
+      `(() => { window.scrollTo(0, document.documentElement.scrollHeight); return true; })()`,
+    );
+    await sleep(1500);
+    const clearance = await evaluate(
+      cdp,
+      `(() => {
+      const card = document.querySelector('[data-testid="backup-auto"]');
+      const nav = document.querySelector('.qy-nav');
+      const mic = document.querySelector('.qy-voice-bar') ?? document.querySelector('[data-testid="voice-fab"]');
+      const box = card === null ? null : card.getBoundingClientRect();
+      const bar = nav === null ? null : nav.getBoundingClientRect();
+      const mike = mic === null ? null : mic.getBoundingClientRect();
+      return {
+        cardBottom: box === null ? null : Math.round(box.bottom),
+        navTop: bar === null ? null : Math.round(bar.top),
+        micTop: mike === null ? null : Math.round(mike.top),
+        viewport: window.innerHeight,
+        clearsNav: box !== null && bar !== null ? box.bottom <= bar.top : null,
+        clearsMic: box !== null && mike !== null ? box.bottom <= mike.top : null,
+      };
+    })()`,
+    );
+    const bottomShot =
+      typeof screenshot === 'function' ? await screenshot(cdp, '5-backup-card-bottom.png') : null;
+    const onDevice = deviceAuto();
+    log('leg5-backup', {
+      keyShot,
+      bottomShot,
+      clearance,
+      opened,
+      keyShown: keyShown === true,
+      key,
+      afterSwitch,
+      pressedNow,
+      afterNow,
+      onDevice,
+    });
+    return {
+      card: true,
+      keyHandedOver: key.shown === true && key.hasCopy === true,
+      wrote: pressedNow.clicked === true,
+      fileOnDevice: (onDevice.bytes ?? 0) > 0,
+      magic: onDevice.head ?? null,
+    };
+  }
+
+  async function runLegs(cdp) {
+    const voice = await legVoiceSentence(cdp);
+    const panel = await legVoicePanel(cdp);
+    const chat = await legChatSentence(cdp);
+    const share = await legShare(cdp);
+    const backup = await legAutoBackup(cdp);
+    log('legs-summary', { voice, panel, chat, share, backup });
+  }
+
+  return { runLegs };
+}

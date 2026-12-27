@@ -61,7 +61,6 @@ export interface BudgetReport {
   readonly info: readonly { readonly label: string; readonly value: string }[];
   /** The three lines that took the most money: what a merchant checks first when the month runs hot. */
   readonly top: readonly { readonly category: string; readonly amount: string }[];
-  readonly footerLine: string;
   readonly signature: string;
   readonly pageLabel: string;
   /** The word between the page number and the count: «صفحة 1 من 1». */
@@ -241,7 +240,6 @@ export function budgetReport(
       .sort((left, right) => (right.spent ?? 0) - (left.spent ?? 0))
       .slice(0, 3)
       .map((row) => ({ category: row.line.category, amount: money((row.spent ?? 0) as Minor) })),
-    footerLine: S.footerLine,
     signature: S.reportSignature,
     pageLabel: S.pageLabel,
     pageOf: S.pageOf,

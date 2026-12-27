@@ -1,3 +1,5 @@
+import { normalizeNumericText } from '../domain/money';
+
 /**
  * Display-only thousands-separator helpers for money input fields.
  *
@@ -5,25 +7,12 @@
  * reaching React state, domain parsing (`parseAmount`), integer `Minor` storage, or exports.
  */
 
-const ARABIC_INDIC_ZERO = 0x0660;
-const EXTENDED_ARABIC_ZERO = 0x06f0;
-
-/** Converts Arabic-Indic (٠-٩) and Persian (۰-۹) digits to ASCII (0-9), and Arabic decimal ٫ to '.'. */
+/**
+ * Converts Arabic-Indic (٠-٩) and Persian (۰-۹) digits to ASCII, the Arabic decimal separator ٫ to '.', and drops the
+ * Arabic thousands separator ٬. One implementation, in the domain, so a figure is read the same wherever it is typed.
+ */
 export function normalizeAmountDigits(text: string): string {
-  let out = '';
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    if (code >= ARABIC_INDIC_ZERO && code <= ARABIC_INDIC_ZERO + 9) {
-      out += String(code - ARABIC_INDIC_ZERO);
-    } else if (code >= EXTENDED_ARABIC_ZERO && code <= EXTENDED_ARABIC_ZERO + 9) {
-      out += String(code - EXTENDED_ARABIC_ZERO);
-    } else if (code === 0x066b) {
-      out += '.';
-    } else {
-      out += text[i] ?? '';
-    }
-  }
-  return out;
+  return normalizeNumericText(text);
 }
 
 /** Strips display-only grouping separators (',', '٬', spaces) and normalizes digits for pure storage/parsing. */

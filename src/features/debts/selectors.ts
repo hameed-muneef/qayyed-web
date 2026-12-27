@@ -214,6 +214,9 @@ export function paymentRemaining(
 ): Minor {
   const payment = entries.find((entry) => entry.id === paymentEntryId);
   if (payment === undefined || payment.type !== 'PAYMENT') return 0 as Minor;
+  // A cancelled payment holds no money: the reversal that cancels it is the entry that says so, and a wallet that
+  // still counted it would offer to spend money that is no longer there.
+  if (reversedEntryIds(entries).has(paymentEntryId)) return 0 as Minor;
   const live = liveAllocations(entries, allocations).filter(
     (allocation) => allocation.paymentEntryId === paymentEntryId,
   );

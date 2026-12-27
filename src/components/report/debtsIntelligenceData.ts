@@ -657,6 +657,5 @@ export function buildDebtsIntelligenceWhatsappSummary(doc: DebtsIntelligenceDocu
     }
     lines.push('');
   }
-  lines.push('تم التوليد محلياً عبر تطبيق قيّد — بدون إنترنت.');
   return lines.join('\n').trim();
 }

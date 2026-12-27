@@ -1427,6 +1427,7 @@ export default function CashbookScreen() {
                 currencies={bookCurrencies}
                 items={items}
                 transfers={transfers}
+                exchanges={exchanges}
                 closings={closings}
                 closeDay={closeDay}
                 reviseDay={reviseDay}

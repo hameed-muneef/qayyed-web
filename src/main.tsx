@@ -7,6 +7,9 @@ import '@fontsource/tajawal/800.css';
 import './styles/base.css';
 import App from './App';
 import { prepareStorage } from './lib/sqlite';
+import { StorageBlocked } from './components/StorageBlocked';
+import { browserBookStorage, recoverInterruptedSwap } from './features/backup/book';
+import { autoBackupSupported, startAutoBackup } from './features/backup/autoRunner';
 import { reportSaveFailure } from './lib/saveHealth';
 import { isNativeVoicePlatform, logRecognitionLocaleDiagnostic } from './lib/voiceEntry';
 import { businessStore } from './features/settings/store';
@@ -67,12 +70,19 @@ function publishNavHeight(): void {
  * and localStorage stays the backend, so the dev server, the browser tests and the web build are unchanged.
  */
 async function boot(): Promise<void> {
+  let blocked: string | null = null;
   try {
     const report = await prepareStorage();
     // The device's database did not open: the book lives in memory for this session, and every row the merchant
     // writes is gone after a restart. Say so on the first frame rather than after their first write.
+    // A restore that was killed halfway is finished here, before any screen reads the book: the device ends up with
+    // either the book the merchant had or the one he restored, never half of each.
+    recoverInterruptedSwap(browserBookStorage());
     if (report.kind === 'memory') {
       reportSaveFailure(report.error ?? 'the book could not be opened on this device');
+      // A session in memory looks exactly like a working one and loses every row at the next launch. The app does not
+      // open: one screen says what happened and that nothing on the device was deleted.
+      blocked = report.error ?? 'the device database did not open';
     }
   } catch (error) {
     // The book could not be opened where it lives. The app still has to appear, and the stores fall back to the
@@ -80,9 +90,7 @@ async function boot(): Promise<void> {
     console.error('storage did not start', error);
   }
   createRoot(container as HTMLElement).render(
-    <StrictMode>
-      <App />
-    </StrictMode>,
+    <StrictMode>{blocked === null ? <App /> : <StorageBlocked detail={blocked} />}</StrictMode>,
   );
   publishNavHeight();
   // On the phone only: one line saying which Arabic locales this device offers and which one the book resolved to. It
@@ -90,6 +98,9 @@ async function boot(): Promise<void> {
   if (isNativeVoicePlatform()) {
     void logRecognitionLocaleDiagnostic(activeBookCountry());
   }
+  // On the phone, the book gets a dated encrypted file in the app's own folder at launch and as entries accumulate.
+  // Nothing runs in the browser, and nothing runs at all while the merchant has it switched off.
+  if (blocked === null && autoBackupSupported()) startAutoBackup();
 }
 
 void boot();

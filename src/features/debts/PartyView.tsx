@@ -7,6 +7,7 @@ import { generateStatementCardPng } from '../../components/report/statementCardP
 import { buildStatementXlsxBytes } from '../../components/report/xlsxBuilder';
 import { CURRENCIES, exponentOf } from '../../domain/currencies';
 import { amountTextPlain, parseAmount, type Minor, formatDisplayIn } from '../../domain/money';
+import type { Side } from '../../domain/types';
 import { entriesStore, partiesStore } from './store';
 import { useStored } from './useStored';
 import { partyBalances, statementOf } from './selectors';
@@ -28,6 +29,8 @@ import { brandingStore } from '../settings/branding';
 import { bookIdentity } from '../settings/public';
 import { prefsStore } from '../settings/store';
 import { saveBytes } from '../../lib/download';
+import { asciiFileStem } from '../../lib/fileNames';
+import { shareExportFile } from '../cashbook/exportFiles';
 import { whatsappLink, whatsappPhoneLink } from '../../lib/share';
 import { todayIso } from '../../lib/dates';
 import {
@@ -57,6 +60,10 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
   const limits = useStored(creditLimitsStore);
   const limitPolicy = useStored(creditLimitPolicyStore);
   const [form, setForm] = useState<FormState>(null);
+  const [shareNote, setShareNote] = useState<{
+    readonly text: string;
+    readonly whatsappUrl: string | null;
+  } | null>(null);
   const [refusal, setRefusal] = useState<RefusalCode | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -129,46 +136,84 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
     const month = todayIso().slice(0, 7);
     const rows =
       period === 'all' ? everything : everything.filter((row) => row.entry.entryDate.startsWith(month));
-    // What the account stood at when the period opened: the balance of the last row before it, in that currency.
-    const openingFor = (currency: string): number => {
-      const first = rows.find((row) => row.entry.currency === currency);
+    // Each side is its own account. A person can owe the shop and be owed by it at the same time, and one running
+    // balance taken from whichever row came last would drop the other side out of the closing figure.
+    const openingFor = (currency: string, side: Side): number => {
+      const first = rows.find((row) => row.entry.currency === currency && row.entry.side === side);
       if (first === undefined) return 0;
       for (let index = everything.indexOf(first) - 1; index >= 0; index -= 1) {
         const previous = everything[index];
-        if (previous !== undefined && previous.entry.currency === currency) return previous.balance;
+        if (previous !== undefined && previous.entry.currency === currency && previous.entry.side === side) {
+          return previous.balance;
+        }
       }
       return 0;
     };
     // And where it stood when the period closed, which is the figure the sheet is about.
-    const closingFor = (currency: string): number => {
+    const closingFor = (currency: string, side: Side): number => {
       for (let index = rows.length - 1; index >= 0; index -= 1) {
         const row = rows[index];
-        if (row !== undefined && row.entry.currency === currency) return row.balance;
+        if (row !== undefined && row.entry.currency === currency && row.entry.side === side)
+          return row.balance;
       }
-      return openingFor(currency);
+      return openingFor(currency, side);
     };
     // A cell carries the figure; the currency's whole name sits once, in the column's heading.
     const money = (currency: string, amount: number): string =>
       formatDisplayIn(currency, Math.abs(amount) as Minor);
     const codes: string[] = [];
     for (const row of rows) if (!codes.includes(row.entry.currency)) codes.push(row.entry.currency);
-    const totals: StatementTotal[] = codes.map((currency) => {
-      let debt = 0;
-      let paid = 0;
+    const sidesOf = (currency: string): Side[] => {
+      const out: Side[] = [];
       for (const row of rows) {
-        // A cancelled entry is not money any more: it is counted on its own line, never in the totals.
-        if (row.entry.currency !== currency || row.reversed) continue;
-        if (row.entry.type === 'DEBT') debt += row.entry.amountMinor;
-        if (row.entry.type === 'PAYMENT') paid += row.entry.amountMinor;
+        if (row.entry.currency !== currency) continue;
+        if (!out.includes(row.entry.side)) out.push(row.entry.side);
       }
-      return {
-        currency,
-        label: S.stmt.closing,
-        debt: money(currency, debt),
-        paid: money(currency, paid),
-        balance: money(currency, closingFor(currency)),
-      };
-    });
+      return out;
+    };
+    // One closing per side, and a net when both sides are in play: the debt column, the paid column and the closing
+    // then add up on the page for each account, which is the whole point of printing them.
+    const totals: StatementTotal[] = [];
+    for (const currency of codes) {
+      const sides = sidesOf(currency);
+      let receivableClosing = 0;
+      let payableClosing = 0;
+      for (const side of sides) {
+        let debt = 0;
+        let paid = 0;
+        for (const row of rows) {
+          // A cancelled entry is not money any more: it is counted on its own line, never in the totals.
+          if (row.entry.currency !== currency || row.reversed || row.entry.side !== side) continue;
+          if (row.entry.type === 'DEBT') debt += row.entry.amountMinor;
+          if (row.entry.type === 'PAYMENT') paid += row.entry.amountMinor;
+        }
+        const closing = closingFor(currency, side);
+        if (side === 'RECEIVABLE') receivableClosing += closing;
+        else payableClosing += closing;
+        totals.push({
+          currency,
+          // One side is the ordinary statement and keeps the plain closing label. Two sides need to say which account
+          // each row closes, or the reader cannot tell them apart.
+          label:
+            sides.length === 1
+              ? S.stmt.closing
+              : (side === 'RECEIVABLE' ? S.stmt.sideReceivable : S.stmt.sidePayable) + ' — ' + S.stmt.closing,
+          debt: money(currency, debt),
+          paid: money(currency, paid),
+          balance: money(currency, closing),
+        });
+      }
+      if (sides.length > 1) {
+        const net = receivableClosing - payableClosing;
+        totals.push({
+          currency,
+          label: net >= 0 ? S.stmt.netForMe : S.stmt.netOnMe,
+          debt: '',
+          paid: '',
+          balance: money(currency, net),
+        });
+      }
+    }
     const dates = rows
       .map((row) => row.entry.entryDate)
       .filter((date) => date !== '')
@@ -203,7 +248,12 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       if (row.entry.type === 'DEBT') headDebt += row.entry.amountMinor;
       if (row.entry.type === 'PAYMENT') headPaid += row.entry.amountMinor;
     }
-    const headBalance = closingFor(headCurrency);
+    const headSides = sidesOf(headCurrency);
+    const headBalance = headSides.reduce(
+      (total, side) =>
+        total + (side === 'RECEIVABLE' ? closingFor(headCurrency, side) : -closingFor(headCurrency, side)),
+      0,
+    );
     // What a cancellation took away, split by what it took: a cancelled debt and a cancelled payment are two
     // different facts, and a reader adding one column would count both rows of the same pair twice.
     const cancelledByType = (type: 'DEBT' | 'PAYMENT'): number => {
@@ -217,7 +267,13 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       return total;
     };
     // The account as it stood before the first entry on the sheet.
-    const openingMinor = openingFor(headCurrency);
+    // The sheet's opening is the net of the two accounts' openings, the same way its closing is the net of their
+    // closings, so a reader can subtract one from the other and land on the figure in the summary.
+    const openingMinor = headSides.reduce(
+      (total, side) =>
+        total + (side === 'RECEIVABLE' ? openingFor(headCurrency, side) : -openingFor(headCurrency, side)),
+      0,
+    );
     return {
       heading: S.statementTitle,
       reference: statementReference(partyId, periodText, issued),
@@ -371,9 +427,56 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
     };
   };
 
+  /**
+   * The share button hands the phone the statement itself, as the PDF we already build, so what arrives in WhatsApp is
+   * the document and not a message about it. When the phone will not take a file, the PDF is saved and the summary text
+   * is offered beside it, which is the only honest fallback: we cannot attach a file the share sheet refused.
+   */
+  const shareStatementPdf = async (): Promise<void> => {
+    if (party === undefined) return;
+    const file = statementFile();
+    const baseName = 'qayyed-statement-' + asciiFileStem(party.name);
+    const summary =
+      S.statementTitle +
+      ' — ' +
+      party.name +
+      '\n' +
+      S.summaryDebt +
+      ': ' +
+      file.summary.debt +
+      '\n' +
+      S.summaryPaid +
+      ': ' +
+      file.summary.paid +
+      '\n' +
+      S.summaryBalance +
+      ': ' +
+      file.summary.balance;
+    setShareNote(null);
+    const bytes = await statementPdf(file);
+    const blob = new Blob([new Uint8Array(bytes)], { type: 'application/pdf' });
+    const outcome = await shareExportFile({
+      blob,
+      fileName: baseName + '.pdf',
+      title: S.statementTitle + ' — ' + party.name,
+      text: summary,
+    });
+    if (outcome === 'shared') {
+      setShareNote({ text: 'تمت مشاركة كشف الحساب PDF.', whatsappUrl: null });
+      return;
+    }
+    if (outcome === 'cancelled') return;
+    saveBytes(bytes, baseName + '.pdf', 'application/pdf');
+    setShareNote({
+      text: 'هاتفك لم يقبل مشاركة الملف مباشرة — حفظت الكشف PDF على جهازك. اضغط «فتح واتساب» لإرسال الملخص وإرفاق الملف.',
+      whatsappUrl: whatsappLink(summary),
+    });
+  };
+
   const exportStatement = (format: 'csv' | 'txt' | 'pdf' | 'xlsx' | 'png'): void => {
     const file = statementFile();
-    const name = 'qayyed-statement-' + party.name.replace(/\s+/g, '-');
+    // Chrome drops a download name it cannot render: the stem is ASCII, the Arabic name stays inside the file.
+    const name = 'qayyed-statement-' + asciiFileStem(party.name);
     if (format === 'pdf') {
       void statementPdf(file).then((bytes) => saveBytes(bytes, name + '.pdf', 'application/pdf'));
       return;
@@ -790,33 +893,31 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
               >
                 {S.exportTxt}
               </button>
-              {/* The words are handed to WhatsApp; who receives them is the merchant's own choice. */}
-              <a
+              {/* The statement itself is handed to the phone's share sheet, so a PDF is what gets attached. */}
+              <button
+                type="button"
                 className="qy-btn qy-btn--tonal"
                 data-testid="party-share-whatsapp"
-                href={whatsappLink(
-                  S.statementTitle +
-                    ' — ' +
-                    party.name +
-                    '\n' +
-                    S.summaryDebt +
-                    ': ' +
-                    statementFile().summary.debt +
-                    '\n' +
-                    S.summaryPaid +
-                    ': ' +
-                    statementFile().summary.paid +
-                    '\n' +
-                    S.summaryBalance +
-                    ': ' +
-                    statementFile().summary.balance,
-                )}
-                target="_blank"
-                rel="noreferrer"
+                onClick={() => void shareStatementPdf()}
               >
                 {S.share}
-              </a>
+              </button>
             </div>
+            {shareNote !== null ? (
+              <div className="qy-debt__share-note" role="status" data-testid="party-share-note">
+                <span>{shareNote.text}</span>
+                {shareNote.whatsappUrl !== null ? (
+                  <a
+                    href={shareNote.whatsappUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="qy-debt__share-link"
+                  >
+                    فتح واتساب
+                  </a>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         </div>
       ) : null}

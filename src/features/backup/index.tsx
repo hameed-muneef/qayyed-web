@@ -10,20 +10,47 @@ import { useCallback, useState } from 'react';
 import { todayIso } from '../../lib/dates';
 import { CsvImportModal } from '../cashbook/CsvImportModal';
 import { useCashbook } from '../cashbook/useCashbook';
-import { LockGate, useNow, useStored } from '../settings/public';
+import { Button, LockGate, useNow, useStored } from '../settings/public';
 import { businessStore } from '../settings/store';
 import { browserBookStorage, readBook, type BookSnapshot } from './book';
+import { AutoCard } from './sections/auto';
 import { ExportCard } from './sections/export';
 import { RestoreCard } from './sections/restore';
 import { ScheduleCard } from './sections/schedule';
 import { EraseCard, TablesCard } from './sections/tables';
+import { autoBackupStore } from './autoBackup';
 import { backupStateStore, staleness } from './state';
 import { s } from './strings';
 
 function StateCard() {
   const [state] = useStored(backupStateStore);
+  const [auto] = useStored(autoBackupStore);
   const now = useNow(60_000);
-  const age = staleness(state, now);
+  /**
+   * The newest backup on this device, whichever card wrote it.
+   *
+   * The automatic card can have written one an hour ago while this card, which only knows about manual backups, says
+   * «لم تُنشئ نسخة بعد». A merchant reads the first line of the screen and concludes he has no backup, so the two are
+   * read together here and the answer says which one it was.
+   */
+  const autoIsNewer =
+    auto.lastAt !== null && (state.lastBackupAt === null || auto.lastAt > state.lastBackupAt);
+  const effective =
+    autoIsNewer && auto.lastAt !== null
+      ? {
+          ...state,
+          lastBackupAt: auto.lastAt,
+          lastFileName: auto.lastFileName,
+          lastBytes: auto.lastBytes,
+          backups: state.backups + 1,
+        }
+      : state;
+  const age = staleness(effective, now);
+
+  const goToRestore = (): void => {
+    const card = document.querySelector('[data-testid="backup-restore"]');
+    if (card !== null) card.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
 
   return (
     <section className="qy-card qy-stack" data-testid="backup-state">
@@ -49,22 +76,35 @@ function StateCard() {
         <>
           <div className="qy-row">
             <span className="qy-muted">{s.lastBackup}</span>
-            <span>
+            <span data-testid="backup-state-last">
               {age.days === 0 ? s.stateToday : s.stateDays + ' ' + String(age.days) + ' ' + s.stateDay}
             </span>
           </div>
           <div className="qy-row">
             <span className="qy-muted">{s.stateCount}</span>
-            <span className="qy-amount">{state.backups}</span>
+            <span className="qy-amount">{effective.backups}</span>
           </div>
-          {state.lastFileName === null ? null : (
+          {effective.lastFileName === null ? null : (
             <div className="qy-row">
               <span className="qy-muted">{s.stateFileName}</span>
               <span className="qy-code" dir="ltr">
-                {state.lastFileName}
+                {effective.lastFileName}
               </span>
             </div>
           )}
+          {autoIsNewer ? (
+            <div className="qy-notice" data-testid="backup-state-from-auto">
+              <div>
+                أحدث نسخة على هذا الهاتف هي النسخة التلقائية، في مجلد المستندات. تُستعاد من الأسفل بملفها
+                ومفتاح استعادتها.
+              </div>
+            </div>
+          ) : null}
+          {autoIsNewer ? (
+            <Button tone="tonal" block onClick={goToRestore} testId="backup-state-restore">
+              اذهب إلى الاستعادة
+            </Button>
+          ) : null}
           {age.level === 'due' ? (
             <div className="qy-notice qy-notice--warning">
               <TriangleAlert aria-hidden="true" />
@@ -98,9 +138,17 @@ export default function BackupScreen() {
 
   return (
     <LockGate>
-      <div className="qy-stack qy-stack--loose" data-testid="backup-screen">
+      {/* The bottom bar reserves its own height, but the voice microphone is raised above it and the last card on this
+          screen is the one that hands over the recovery key: it has to clear both, so this screen adds the microphone's
+          own clearance on top of the shell's. */}
+      <div
+        className="qy-stack qy-stack--loose"
+        style={{ paddingBlockEnd: 'calc(var(--qy-s-7) + 56px)' }}
+        data-testid="backup-screen"
+      >
         <p className="qy-page-intro">{s.pageIntro}</p>
         <StateCard />
+        <AutoCard />
         <ScheduleCard refresh={refresh} />
         <ExportCard refresh={refresh} />
         <RestoreCard refresh={refresh} />

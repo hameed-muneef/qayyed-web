@@ -255,19 +255,6 @@ export async function generateVoucherPdf(data: ReceiptCardData): Promise<Voucher
   doc.setLineWidth(0.7);
   doc.line(rightEdge - 108, footerY + 64, rightEdge, footerY + 64);
 
-  // Offline footer strip
-  doc.setFillColor(C.slateBg[0], C.slateBg[1], C.slateBg[2]);
-  doc.rect(0, pageH - 26, pageW, 26, 'F');
-  drawRtl(
-    'تم الإصدار محلياً عبر تطبيق قيّد (Qayyed) — بدون إنترنت',
-    pageW / 2,
-    pageH - 10,
-    7.5,
-    'normal',
-    C.muted,
-    'center',
-  );
-
   const out = doc.output('arraybuffer');
   const safeRef = data.reference.replace(/[^a-zA-Z0-9_-]/g, '');
   const fileName = `qayyed-voucher-${safeRef || Date.now()}.pdf`;

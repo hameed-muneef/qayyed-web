@@ -13,7 +13,15 @@
 import { normalizeAmountDigits } from '../components/amountFormat';
 import { Capacitor } from '@capacitor/core';
 import { SpeechRecognition as NativeSpeechRecognition } from '@capacitor-community/speech-recognition';
-import { chooseRecognitionLocale, describeRecognitionLocale, type RecognitionLocale } from './voiceLocale';
+import {
+  chooseNativeRecognitionLocale,
+  chooseRecognitionLocale,
+  describeRecognitionLocale,
+  recognitionLanguageChain,
+  DEFAULT_ARABIC_LOCALE,
+  type LocaleSource,
+  type RecognitionLocale,
+} from './voiceLocale';
 import { defineStore } from './storage';
 import {
   BILL_EXPENSE_WORDS,
@@ -365,22 +373,119 @@ export interface NativeSpeechResult {
   readonly reason?: string;
   /** Which language it listened in, and whether the book's dialect was available on this device. */
   readonly locale?: RecognitionLocale;
+  /** One readable Arabic line saying what the phone's recognizer actually did, for the panel and for a report back. */
+  readonly diagnostic: string;
+  readonly detail: NativeSpeechDiagnostic;
 }
 
-/**
- * The phone's own recognizer, through the Capacitor plugin: it asks for the microphone once, listens in Arabic,
- * and returns the words. No key, no server of ours.
- */
+/** What the phone's recognizer actually did, kept whole so a merchant can read it out without a log. */
+export interface NativeSpeechDiagnostic {
+  readonly engine: string;
+  /** The dialect the book asked for, before the device had its say. */
+  readonly requested: string | null;
+  readonly language: string | null;
+  readonly source: LocaleSource | null;
+  readonly fallbackFrom: string | null;
+  /** How many languages the device said it carries, or null when it would not say. */
+  readonly supported: number | null;
+  readonly matches: number;
+  /** How many characters came back, which is what tells "heard nothing" from "heard it and lost it". */
+  readonly textLength: number;
+  /** The recognizer's own error text, in its own words, so nothing is lost in translation. */
+  readonly error: string | null;
+  /** True when the next attempt was moved to another Arabic because this one came back with nothing. */
+  readonly nextLanguage: string | null;
+}
+
+/** The recognizer's own English error strings, said in Arabic. The original is kept beside it in the diagnostic line. */
+const NATIVE_ERROR_TEXT: Readonly<Record<string, string>> = {
+  'No match': 'لم أسمع كلاماً واضحاً.',
+  'No speech input': 'لم يصل صوت إلى الميكروفون.',
+  'Audio recording error': 'خطأ في تسجيل الصوت.',
+  'Client side error': 'محرّك التعرّف في الهاتف رفض الطلب.',
+  'Insufficient permissions': 'إذن الميكروفون غير ممنوح.',
+  'Network error': 'التعرّف يحتاج اتصالاً والشبكة غير متاحة.',
+  'Network timeout': 'انتهت مهلة الشبكة أثناء التعرّف.',
+  'RecognitionService busy': 'خدمة التعرّف مشغولة الآن.',
+  'error from server': 'خدمة التعرّف ردّت بخطأ.',
+  "Didn't understand, please try again.": 'لم أفهم الكلام.',
+};
+
+/** The recognizer's error, said in Arabic. The raw text stays visible in the diagnostic line beside it. */
+export function nativeSpeechErrorText(raw: string): string {
+  const key = raw.trim();
+  const known = NATIVE_ERROR_TEXT[key];
+  if (known !== undefined) return known;
+  if (/^\d+$/.test(key)) return 'محرّك التعرّف أعاد رمز خطأ ' + key + '.';
+  if (key === '') return 'لم يصل أي نص من محرّك التعرّف.';
+  return 'خطأ من محرّك التعرّف: ' + key;
+}
+
+/** The language the next attempt listens in, moved on after an attempt that came back with nothing. */
+let nextAttemptLanguage: string | null = null;
+
+/** Forget the moved-on language, so the book's own dialect is tried again on the next attempt. */
+export function clearVoiceLanguageFallback(): void {
+  nextAttemptLanguage = null;
+}
+
+/** The language the next attempt will listen in, or null when it is still the book's own dialect. */
+export function pendingVoiceLanguage(): string | null {
+  return nextAttemptLanguage;
+}
+
+/** One line, in Arabic, of what the recognizer did: language, what the device said it carries, and the result. */
+export function describeNativeDiagnostic(detail: NativeSpeechDiagnostic): string {
+  const parts: string[] = ['المحرّك: ' + detail.engine];
+  parts.push('المطلوب: ' + (detail.requested ?? 'لا دولة في الدفتر'));
+  parts.push(
+    detail.language === null
+      ? 'المستخدم: لم تُحدد'
+      : 'المستخدم: ' +
+          detail.language +
+          (detail.fallbackFrom === null ? '' : ' (بديل عن ' + detail.fallbackFrom + ')'),
+  );
+  parts.push('لغات الجهاز: ' + (detail.supported === null ? 'لم يجب' : String(detail.supported)));
+  parts.push('طول النص: ' + String(detail.textLength));
+  if (detail.error !== null) parts.push('الخطأ: ' + detail.error);
+  if (detail.nextLanguage !== null) parts.push('المحاولة القادمة: ' + detail.nextLanguage);
+  return parts.join(' · ');
+}
+
+/** How long the phone may take to say what it can listen in before we stop waiting and use the safe Arabic. */
+const SUPPORTED_LANGUAGES_TIMEOUT_MS = 900;
+
+/** How long a listening session may stay silent before the panel says so instead of waiting forever. */
+const NATIVE_RESULT_TIMEOUT_MS = 20_000;
+
+let supportedLanguagesPromise: Promise<readonly string[] | null> | null = null;
+
 /** What the device says it can listen in, or null when the plugin cannot be asked. */
 async function supportedRecognitionLanguages(): Promise<readonly string[] | null> {
-  try {
-    const result = await NativeSpeechRecognition.getSupportedLanguages();
-    const list = (result as { languages?: unknown }).languages;
-    if (!Array.isArray(list)) return null;
-    return list.filter((entry): entry is string => typeof entry === 'string');
-  } catch {
-    return null;
+  if (supportedLanguagesPromise === null) {
+    supportedLanguagesPromise = (async (): Promise<readonly string[] | null> => {
+      try {
+        // Android 13 and newer never answer this call, and the plugin's promise then never settles. Waiting on it held
+        // the whole capture before the microphone was ever opened, which looks exactly like "nothing happened".
+        const result = await Promise.race([
+          NativeSpeechRecognition.getSupportedLanguages(),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), SUPPORTED_LANGUAGES_TIMEOUT_MS)),
+        ]);
+        if (result === null) return null;
+        const list = (result as { languages?: unknown }).languages;
+        if (!Array.isArray(list)) return null;
+        return list.filter((entry): entry is string => typeof entry === 'string');
+      } catch {
+        return null;
+      }
+    })();
   }
+  return supportedLanguagesPromise;
+}
+
+/** Forget what the device said, so a test or a new session asks again. */
+export function resetRecognitionLanguagesCache(): void {
+  supportedLanguagesPromise = null;
 }
 
 /** The device's own locale, used only when the book names no country we know. */
@@ -429,43 +534,154 @@ export async function logRecognitionLocaleDiagnostic(country?: string | null): P
   }
 }
 
+/**
+ * The phone's own recognizer, through the Capacitor plugin: it asks for the microphone once, listens in Arabic, and
+ * returns the words. No key, no server of ours.
+ *
+ * Three things here are deliberate, because each one used to end in silence on a real phone:
+ *  - the device is never asked what it carries for longer than a moment, and a dialect it did not confirm is not used;
+ *  - the recognizer's own error is kept and said in Arabic, instead of being replaced by one generic sentence;
+ *  - an attempt that comes back with nothing moves the next attempt to the next Arabic in the chain.
+ */
 export async function startNativeSpeechRecognition(options?: {
   readonly country?: string | null;
 }): Promise<NativeSpeechResult> {
+  const country = options?.country ?? null;
+  const supported = await supportedRecognitionLanguages();
+  const chain = recognitionLanguageChain({ country, supported, deviceLocale: deviceLocale() });
+  const armed = nextAttemptLanguage;
+  const language = armed !== null && chain.includes(armed) ? armed : (chain[0] ?? DEFAULT_ARABIC_LOCALE);
+  const choice = chooseNativeRecognitionLocale({ country, supported, deviceLocale: deviceLocale() });
+  const locale: RecognitionLocale = { ...choice, language };
+
+  const done = (
+    detail: NativeSpeechDiagnostic,
+    result: Omit<NativeSpeechResult, 'diagnostic' | 'detail' | 'locale'>,
+  ): NativeSpeechResult => ({
+    ...result,
+    locale,
+    detail,
+    diagnostic: describeNativeDiagnostic(detail),
+  });
+  const base = {
+    engine: 'النظام',
+    requested: locale.wanted,
+    language,
+    source: locale.source,
+    fallbackFrom: locale.fallbackFrom,
+    supported: locale.supportedCount,
+    textLength: 0,
+  };
+
+  const moveOn = (from: string): string | null => {
+    const index = chain.findIndex((entry) => entry.toLowerCase() === from.toLowerCase());
+    const next = index === -1 ? (chain[0] ?? null) : (chain[index + 1] ?? null);
+    nextAttemptLanguage = next;
+    return next;
+  };
+
   try {
     const status = await NativeSpeechRecognition.checkPermissions();
     if (status.speechRecognition !== 'granted') {
       const asked = await NativeSpeechRecognition.requestPermissions();
-      if (asked.speechRecognition !== 'granted')
-        return { ok: false, reason: VOICE_PERMISSION_REFUSED_MESSAGE };
+      if (asked.speechRecognition !== 'granted') {
+        return done(
+          { ...base, matches: 0, textLength: 0, error: 'permission', nextLanguage: null },
+          { ok: false, reason: VOICE_PERMISSION_REFUSED_MESSAGE },
+        );
+      }
     }
     const available = await NativeSpeechRecognition.available();
-    if (!available.available) return { ok: false, reason: VOICE_NO_SERVICE_MESSAGE };
-    // The book's country decides the dialect, and the device narrows it to what it actually carries.
-    const locale = chooseRecognitionLocale({
-      country: options?.country ?? null,
-      supported: await supportedRecognitionLanguages(),
-      deviceLocale: deviceLocale(),
-    });
-    const result = await NativeSpeechRecognition.start({
-      language: locale.language,
+    if (!available.available) {
+      return done(
+        { ...base, matches: 0, textLength: 0, error: 'available=false', nextLanguage: null },
+        { ok: false, reason: VOICE_NO_SERVICE_MESSAGE },
+      );
+    }
+
+    const started = NativeSpeechRecognition.start({
+      language,
       maxResults: 1,
       partialResults: false,
       popup: false,
       prompt: 'تحدث الآن…',
     });
-    const text = result.matches?.[0]?.trim() ?? '';
-    if (text === '') return { ok: false, reason: VOICE_NO_SERVICE_MESSAGE, locale };
-    return { ok: true, text, locale };
-  } catch {
-    return { ok: false, reason: VOICE_NO_SERVICE_MESSAGE };
+    // A recognizer that never answers must not leave the panel waiting: the timeout is the difference between "no
+    // words" and "no idea", and the merchant can read which one it was.
+    const outcome = await Promise.race([
+      started.then(
+        (value) => ({ kind: 'result' as const, value }),
+        (error: unknown) => ({ kind: 'error' as const, error }),
+      ),
+      new Promise<{ kind: 'timeout' }>((resolve) =>
+        setTimeout(() => resolve({ kind: 'timeout' as const }), NATIVE_RESULT_TIMEOUT_MS),
+      ),
+    ]);
+
+    if (outcome.kind === 'timeout') {
+      await stopNativeSpeechRecognition();
+      return done(
+        {
+          ...base,
+          matches: 0,
+          textLength: 0,
+          error: 'timeout: لا رد من المحرّك خلال ' + String(NATIVE_RESULT_TIMEOUT_MS / 1000) + ' ثانية',
+          nextLanguage: moveOn(language),
+        },
+        { ok: false, reason: 'لم يصل رد من محرّك التعرّف في الهاتف. جرّب مرة أخرى أو اكتب الحركة يدويًا.' },
+      );
+    }
+
+    if (outcome.kind === 'error') {
+      const raw = outcome.error instanceof Error ? outcome.error.message : String(outcome.error);
+      const next = moveOn(language);
+      return done(
+        { ...base, matches: 0, textLength: 0, error: raw, nextLanguage: next },
+        {
+          ok: false,
+          reason:
+            nativeSpeechErrorText(raw) +
+            (next === null ? '' : ' جرّب مرة أخرى — سأستمع هذه المرة بـ ' + next + '.'),
+        },
+      );
+    }
+
+    const matches = outcome.value.matches ?? [];
+    const text = (matches[0] ?? '').trim();
+    if (text === '') {
+      const next = moveOn(language);
+      return done(
+        { ...base, matches: matches.length, textLength: 0, error: 'empty', nextLanguage: next },
+        {
+          ok: false,
+          reason:
+            'لم يصل نص من محرّك التعرّف.' +
+            (next === null ? '' : ' جرّب مرة أخرى — سأستمع هذه المرة بـ ' + next + '.'),
+        },
+      );
+    }
+    nextAttemptLanguage = null;
+    return done(
+      { ...base, matches: matches.length, textLength: text.length, error: null, nextLanguage: null },
+      { ok: true, text },
+    );
+  } catch (error) {
+    const raw = error instanceof Error ? error.message : String(error);
+    return done(
+      { ...base, matches: 0, textLength: 0, error: raw, nextLanguage: moveOn(language) },
+      { ok: false, reason: nativeSpeechErrorText(raw) },
+    );
   }
 }
 
 /** Stops the phone's recognizer while it is listening. */
 export async function stopNativeSpeechRecognition(): Promise<void> {
   try {
-    await NativeSpeechRecognition.stop();
+    // The plugin's stop() never answers on Android; the timeout keeps this from becoming a promise nothing waits for.
+    await Promise.race([
+      NativeSpeechRecognition.stop(),
+      new Promise<void>((resolve) => setTimeout(resolve, 1_000)),
+    ]);
   } catch {
     // Nothing was listening.
   }

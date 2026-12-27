@@ -9,6 +9,13 @@
  * The first run is driven through its own screen, not by writing storage: on the phone the book lives in SQLite
  * (src/lib/sqlite), so a localStorage seed would be invisible to the app and would prove nothing.
  */
+import { execFileSync } from 'node:child_process';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { createLegs } from './checkup-legs.mjs';
+
+/** The packaged app's id, from android/app/build.gradle. */
+const PACKAGE = 'app.qayyid.web';
+
 const ENDPOINT = 'http://127.0.0.1:9222';
 const MODE = process.argv[2] ?? 'seed';
 
@@ -18,6 +25,134 @@ const BOOK_CURRENCY = 'YER';
 
 function log(kind, value) {
   console.log('CHECKUP ' + kind + ' ' + JSON.stringify(value));
+}
+
+/**
+ * The file the app just handed to the system chooser, read off the device through adb.
+ *
+ * The share path on a phone writes the PDF into the app's cache and passes the chooser its URI, so the question "did a
+ * real PDF leave the app" is answered by the cache directory itself: the newest file in cache/shared, its byte size, and
+ * its first bytes. The debug build is run-as-able, which is what makes this readable at all.
+ */
+function deviceShared() {
+  try {
+    const listing = execFileSync('adb', ['shell', 'run-as', PACKAGE, 'ls', '-t', 'cache/shared'], {
+      encoding: 'utf8',
+      timeout: 20000,
+    })
+      .trim()
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line !== '');
+    const newest = listing[0] ?? null;
+    if (newest === null) return { files: [], newest: null };
+    const path = 'cache/shared/' + newest;
+    const size = execFileSync('adb', ['shell', 'run-as', PACKAGE, 'stat', '-c', '%s', path], {
+      encoding: 'utf8',
+      timeout: 20000,
+    }).trim();
+    const head = execFileSync('adb', ['shell', 'run-as', PACKAGE, 'head', '-c', '5', path], {
+      encoding: 'utf8',
+      timeout: 20000,
+    }).trim();
+    const bytes = Number.parseInt(size, 10);
+    return { files: listing.slice(0, 5), newest, bytes: Number.isFinite(bytes) ? bytes : null, head };
+  } catch (error) {
+    return { files: [], newest: null, error: String(error).slice(0, 200) };
+  }
+}
+
+/**
+ * The automatic backup files, read off the device.
+ *
+ * They live in the app's own Documents folder, which on Android is files/auto. The first five bytes are the container's
+ * magic, so this answers both questions at once: a file appeared, and it is a .qyb rather than an empty or truncated one.
+ */
+function deviceAuto() {
+  // @capacitor/filesystem maps Directory.Documents to the PUBLIC Documents folder, and Directory.Data to the app's own
+  // files dir. Both are checked rather than assumed, and the answer says which one held the file.
+  const candidates = [
+    { where: 'files/auto', adb: false },
+    { where: '/storage/emulated/0/Documents/auto', adb: true },
+  ];
+  for (const candidate of candidates) {
+    try {
+      const listArgs = candidate.adb
+        ? ['shell', 'ls', '-t', candidate.where]
+        : ['shell', 'run-as', PACKAGE, 'ls', '-t', candidate.where];
+      const listing = execFileSync('adb', listArgs, { encoding: 'utf8', timeout: 20000 })
+        .trim()
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => line !== '' && !line.startsWith('ls:'));
+      const newest = listing[0] ?? null;
+      if (newest === null) continue;
+      const path = candidate.where + '/' + newest;
+      const statArgs = candidate.adb
+        ? ['shell', 'stat', '-c', '%s', path]
+        : ['shell', 'run-as', PACKAGE, 'stat', '-c', '%s', path];
+      const headArgs = candidate.adb
+        ? ['shell', 'head', '-c', '5', path]
+        : ['shell', 'run-as', PACKAGE, 'head', '-c', '5', path];
+      const size = execFileSync('adb', statArgs, { encoding: 'utf8', timeout: 20000 }).trim();
+      const head = execFileSync('adb', headArgs, { encoding: 'utf8', timeout: 20000 }).trim();
+      const bytes = Number.parseInt(size, 10);
+      return {
+        where: candidate.where,
+        files: listing.slice(0, 6),
+        newest,
+        bytes: Number.isFinite(bytes) ? bytes : null,
+        head,
+      };
+    } catch {
+      /* try the next place */
+    }
+  }
+  return { where: null, files: [], newest: null, error: 'no auto backup folder found on the device' };
+}
+
+/** Close whatever system dialog is on top, so the next leg looks at the app and not at a chooser. */
+function dismissSystemDialog() {
+  try {
+    execFileSync('adb', ['shell', 'input', 'keyevent', 'KEYCODE_BACK'], { encoding: 'utf8', timeout: 20000 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** A screenshot of the WebView itself, written into the artifact folder: the card as the merchant sees it. */
+async function screenshot(cdp, name) {
+  try {
+    try {
+      await cdp.send('Page.enable');
+    } catch {
+      /* not every WebView needs it */
+    }
+    const result = await cdp.send('Page.captureScreenshot', { format: 'png' });
+    const data = result?.data ?? null;
+    if (typeof data !== 'string') return null;
+    const out = process.env.CHECKUP_OUT ?? 'checkup-out';
+    await mkdir(out, { recursive: true });
+    await writeFile(out + '/' + name, Buffer.from(data, 'base64'));
+    return name;
+  } catch {
+    return null;
+  }
+}
+
+/** What the screen shows in front of the merchant: a chooser means the intent left the app. */
+function focusedWindow() {
+  try {
+    const dump = execFileSync('adb', ['shell', 'dumpsys', 'window', 'windows'], {
+      encoding: 'utf8',
+      timeout: 20000,
+    });
+    const line = dump.split('\n').find((row) => row.includes('mCurrentFocus')) ?? '';
+    return line.trim().slice(0, 200);
+  } catch (error) {
+    return String(error).slice(0, 200);
+  }
 }
 
 async function findPage() {
@@ -290,6 +425,18 @@ async function main() {
     log('afterSave', await evaluate(cdp, READ));
 
     log('ocr', await evaluate(cdp, OCR));
+
+    // The three cases from his own phone, driven and printed rather than reasoned about.
+    await createLegs({
+      evaluate,
+      log,
+      sleep,
+      deviceShared,
+      focusedWindow,
+      deviceAuto,
+      dismissSystemDialog,
+      screenshot,
+    }).runLegs(cdp);
   } else {
     log('relaunched', await evaluate(cdp, READ));
   }

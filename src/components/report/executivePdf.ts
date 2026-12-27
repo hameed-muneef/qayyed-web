@@ -17,6 +17,7 @@ import { formatIn, minor } from '../../domain/money';
 import type { ExecutiveCurrencySection, ExecutiveReportDocument } from './executiveReportData';
 import { loadPdfAssets, tokenizeRtlPdfLine, type CachedAssets } from './unifiedPdf';
 import type { IndicatorTone } from './unifiedReportData';
+import { exportPageFooter } from './exportFooter';
 
 type Rgb = readonly [number, number, number];
 
@@ -840,7 +841,7 @@ class ExecutivePdfWriter {
         this.drawRtl('عبر تطبيق قيّد', qrX - 8, qrY + 28, 7.4, PALETTE.muted, 'normal');
       }
 
-      const footerLine = `تم التوليد محلياً عبر تطبيق قيّد (Qayyed) - بدون إنترنت - مشفّر وآمن • صفحة ${String(page)} من ${String(totalPages)}`;
+      const footerLine = exportPageFooter(page, totalPages);
       const rightLimit = docData.showQr ? this.rightEdge - 140 : this.rightEdge;
       this.drawRtl(footerLine, rightLimit, sepY + 30, 7.5, PALETTE.muted, 'normal', this.margin);
     }

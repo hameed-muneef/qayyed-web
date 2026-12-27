@@ -464,8 +464,7 @@ export function ExecutivePreviewModal({ doc, busy, onClose, onDownloadPdf, onSha
                   <div />
                 )}
                 <div className="qy-exec__footer-text">
-                  تم التوليد محلياً عبر تطبيق قيّد (Qayyed) - بدون إنترنت - مشفّر وآمن • صفحة{' '}
-                  {String(sectionIdx + 1)} من {String(totalPages)}
+                  صفحة {String(sectionIdx + 1)} من {String(totalPages)}
                 </div>
               </footer>
             </div>

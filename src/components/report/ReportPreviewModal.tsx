@@ -264,6 +264,7 @@ export function ReportPreviewModal({ doc, busy, onClose, onDownloadPdf, onShareW
                       </div>
                     ))}
                   </div>
+                  <p className="qy-a4__kpi-note">الديون لا تدخل في هذا الرصيد.</p>
 
                   {/* Formal Arabic Tafqeet Strip */}
                   {showTafqeet && section.headlineTafqeet ? (
@@ -790,8 +791,7 @@ export function ReportPreviewModal({ doc, busy, onClose, onDownloadPdf, onShareW
               </div>
 
               <div className="qy-a4__footer-strip">
-                تم التصدير تلقائياً عبر تطبيق قيّد (Qayyed) - بدون إنترنت - مشفّر وآمن • صفحة{' '}
-                {String(sectionIdx + 1)} من {String(totalPages)}
+                صفحة {String(sectionIdx + 1)} من {String(totalPages)}
               </div>
             </article>
           );

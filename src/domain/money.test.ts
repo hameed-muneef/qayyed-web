@@ -35,9 +35,19 @@ describe('parseAmount', () => {
     expect(parseAmount('+5', 2)).toBeNull();
     expect(parseAmount('1,250', 2)).toBeNull();
     expect(parseAmount('', 2)).toBeNull();
-    expect(parseAmount('١٢', 2)).toBeNull();
+
     expect(parseAmount('12.', 2)).toBeNull();
     expect(parseAmount('.5', 2)).toBeNull();
+  });
+
+  it('reads the Arabic digits a merchant types as the same figure', () => {
+    // It used to refuse them, which made a figure typed on an Arabic keyboard unreadable to the domain. The digits a
+    // person actually types are the figure, and the Arabic separators go with them: ٫ is the decimal point, ٬ only groups.
+    expect(parseAmount('١٢', 2)).toBe(1200);
+    expect(parseAmount('۱۲', 2)).toBe(1200);
+    expect(parseAmount('١٢٫٥', 2)).toBe(1250);
+    expect(parseAmount('١٬٢٥٠', 2)).toBe(125000);
+    expect(parseAmount('1٢3', 2)).toBe(12300);
   });
 
   it('refuses a value outside the safe integer range', () => {

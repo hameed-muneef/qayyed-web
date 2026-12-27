@@ -18,6 +18,7 @@ import {
   type CsvParsedTable,
 } from './csvImport';
 import type { CashbookApi } from './useCashbook';
+import { commitCashWrite } from './writeGate';
 
 interface CsvImportModalProps {
   readonly open: boolean;
@@ -93,30 +94,48 @@ export function CsvImportModal({
     setMapping((prev) => ({ ...prev, [key]: Number.parseInt(value, 10) }));
   };
 
-  const runImport = (): void => {
+  /**
+   * An import is a money write like any other, and the last one to be told the truth about it.
+   *
+   * Three rules, the same three the entry sheet follows: refuse outright when the book on this device could not be
+   * read, so no imported row is written over rows we cannot see; wait for the device to answer before saying anything
+   * was imported; and report only what the device accepted, never what is merely in memory.
+   */
+  const runImport = async (): Promise<void> => {
     if (validCandidates.length === 0) {
       setStatus({ tone: 'error', text: 'لا توجد صفوف صالحة للاستيراد. تأكد من مطابقة عمود المبلغ.' });
       return;
     }
-    let imported = 0;
-    for (const row of validCandidates) {
-      const res = add({
-        kind: row.kind,
-        amountText: row.amountText,
-        currency: row.currency,
-        category: row.category,
-        method: row.method,
-        party: '',
-        note: row.note || 'مستورد من CSV',
-        dateIso: row.dateIso,
+    let accepted = 0;
+    // The same gate as every other cashbook write: an unreadable book is refused before a row is added, the phone's
+    // queue is waited out, and the count reported below is the count the device accepted.
+    const write = await commitCashWrite(() => {
+      for (const row of validCandidates) {
+        const res = add({
+          kind: row.kind,
+          amountText: row.amountText,
+          currency: row.currency,
+          category: row.category,
+          method: row.method,
+          party: '',
+          note: row.note || 'مستورد من CSV',
+          dateIso: row.dateIso,
+        });
+        if (res.ok) accepted += 1;
+      }
+    });
+    if (!write.ok) {
+      setStatus({
+        tone: 'error',
+        text: `${String(accepted)} في الشاشة فقط. ${write.refusal ?? ''} لا تقفل التطبيق، وحاول الاستيراد مرة أخرى بعد استعادة نسخة احتياطية.`,
       });
-      if (res.ok) imported += 1;
+      return;
     }
     setStatus({
       tone: 'ok',
-      text: `تم استيراد ${String(imported)} حركة بنجاح إلى الصندوق.`,
+      text: `تم استيراد ${String(accepted)} حركة وحفظها على الجهاز.`,
     });
-    onImported?.(imported);
+    onImported?.(accepted);
     setTable(null);
     setFileName('');
   };
@@ -285,7 +304,7 @@ export function CsvImportModal({
                 className="qy-cash__action-btn qy-cash__action-btn--income"
                 disabled={validCandidates.length === 0}
                 data-testid="csv-import-confirm"
-                onClick={runImport}
+                onClick={() => void runImport()}
               >
                 <Check size={17} aria-hidden="true" />
                 <span>استيراد {String(validCandidates.length)} حركة الآن</span>

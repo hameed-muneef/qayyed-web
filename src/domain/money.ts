@@ -49,9 +49,29 @@ function clampExponent(exponent: number): number {
  * "12.5" -> 1250 at exponent 2, "12.345" -> 12345 at exponent 3, "500" -> 500 at exponent 0.
  * More decimals than the currency has, a sign, a grouping separator, or an empty string -> null.
  */
+/**
+ * A figure as a merchant may write it, in the digits his phone and his keyboard actually produce.
+ *
+ * Arabic-Indic (٠-٩) and Persian (۰-۹) digits become ASCII, the Arabic decimal separator ٫ becomes '.', and the Arabic
+ * thousands separator ٬ is removed, because it only ever groups digits. Every parser below reads through this, so a
+ * figure typed in Arabic digits is the same figure as one typed in Latin digits - and the mixed forms («1٢3») too.
+ */
+export function normalizeNumericText(text: string): string {
+  let out = '';
+  for (const character of text) {
+    const code = character.codePointAt(0) ?? 0;
+    if (code >= 0x0660 && code <= 0x0669) out += String(code - 0x0660);
+    else if (code >= 0x06f0 && code <= 0x06f9) out += String(code - 0x06f0);
+    else if (code === 0x066b) out += '.';
+    else if (code === 0x066c) continue;
+    else out += character;
+  }
+  return out;
+}
+
 export function parseAmount(text: string, exponent: number): Minor | null {
   const e = clampExponent(exponent);
-  const trimmed = text.trim();
+  const trimmed = normalizeNumericText(text).trim();
   const pattern = e === 0 ? /^(\d{1,15})$/ : new RegExp('^(\\d{1,15})(?:\\.(\\d{1,' + e + '}))?$');
   const match = pattern.exec(trimmed);
   if (!match) return null;

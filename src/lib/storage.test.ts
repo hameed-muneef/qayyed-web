@@ -169,13 +169,45 @@ describe('readState', () => {
     expect(store.get()).toEqual({ text: 'old', pinned: true });
   });
 
-  it('goes back to ok once a write replaces an unreadable payload', () => {
+  it('refuses a write over bytes it could not read, and keeps them', () => {
     const backend = createMemoryBackend();
     backend.setItem('qy.test.state-recover', 'not json at all');
     const store = noteStore('state-recover', backend);
     expect(store.readState()).toBe('unreadable');
+    expect(store.isWritable()).toBe(false);
     store.set({ text: 'fresh', pinned: false });
+    // The damaged bytes are exactly where they were: nothing was written over them.
+    expect(backend.getItem('qy.test.state-recover')).toBe('not json at all');
+    expect(store.readState()).toBe('unreadable');
+  });
+
+  it('replaces them only when asked to, by name', () => {
+    const backend = createMemoryBackend();
+    backend.setItem('qy.test.state-replace', 'not json at all');
+    const store = noteStore('state-replace', backend);
+    store.replaceUnreadable({ text: 'fresh', pinned: false });
     expect(store.readState()).toBe('ok');
+    expect(store.get()).toEqual({ text: 'fresh', pinned: false });
+    expect(store.isWritable()).toBe(true);
+  });
+
+  it('refuses an update built on an unreadable payload', () => {
+    const backend = createMemoryBackend();
+    backend.setItem('qy.test.state-update-refused', '{"v":99,"data":{"text":"future","pinned":true}}');
+    const store = noteStore('state-update-refused', backend);
+    store.update((current) => ({ ...current, pinned: true }));
+    expect(backend.getItem('qy.test.state-update-refused')).toBe(
+      '{"v":99,"data":{"text":"future","pinned":true}}',
+    );
+  });
+
+  it('is writable again after an explicit clear', () => {
+    const backend = createMemoryBackend();
+    backend.setItem('qy.test.state-clear-damaged', 'not json at all');
+    const store = noteStore('state-clear-damaged', backend);
+    store.clear();
+    expect(store.isWritable()).toBe(true);
+    store.set({ text: 'fresh', pinned: false });
     expect(store.get()).toEqual({ text: 'fresh', pinned: false });
   });
 

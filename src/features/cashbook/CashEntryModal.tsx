@@ -32,6 +32,7 @@ import { AmountInput } from '../../components/AmountInput';
 import { ReceiptShareModal } from '../../components/report/ReceiptShareModal';
 import type { ReceiptCardData } from '../../components/report/receiptCard';
 import { VoiceEntryButton } from '../../components/VoiceEntryButton';
+import { deliverVoiceHandoff } from '../../lib/voiceHandoff';
 import { exponentOf } from '../../domain/currencies';
 import { amountTextPlain, formatIn, parseAmount, type Minor } from '../../domain/money';
 import type { CashKind, Mode } from '../../domain/types';
@@ -74,10 +75,10 @@ import {
   type QuickPreset,
 } from './presets';
 import { saveOutcome } from './saveOutcome';
-import type { DraftInput } from './selectors';
+import type { DraftInput, DraftResult } from './selectors';
 import { commitSplitPayment, type SplitLegInput } from './splitPayment';
 import { CASH_METHODS, cashbookStore, toCashItem, type CashMethod } from './store';
-import { settleWrites, writeFailureFor } from '../../lib/storage';
+import { commitCashWrite } from './writeGate';
 import { cashStrings as S } from './strings';
 import type { CashbookApi } from './useCashbook';
 import './cashbook.css';
@@ -489,9 +490,18 @@ export function CashEntryModal({
       return;
     }
 
-    if ((parsed.kind === 'DEBT' || parsed.kind === 'PAYMENT') && onRouteToDebt !== undefined) {
-      onRouteToDebt(parsed);
-      return;
+    if (parsed.kind === 'DEBT' || parsed.kind === 'PAYMENT') {
+      if (onRouteToDebt !== undefined) {
+        onRouteToDebt(parsed);
+        return;
+      }
+      // A debt is not a cash row. When this sheet was opened without a debt route of its own, the sentence goes to the
+      // dock's debt sheet through the same handoff the ask screen uses, and this sheet closes instead of filling itself
+      // with a movement it cannot record.
+      if (deliverVoiceHandoff(parsed)) {
+        onClose();
+        return;
+      }
     }
 
     const nextKind: CashKind =
@@ -735,18 +745,33 @@ export function CashEntryModal({
     }
 
     rememberCategory(form.category, form.kind);
-    const result = add({ ...form, currency, rowId: draftRowId } satisfies DraftInput, receiptDraft);
+    // One gate for every cashbook write: it refuses an unreadable book, waits for the device, and answers per key so a
+    // movement and its photo are never confused. Nothing is confirmed to the merchant before it returns.
+    const box: { result: DraftResult | null } = { result: null };
+    const write = await commitCashWrite(
+      () => {
+        box.result = add({ ...form, currency, rowId: draftRowId } satisfies DraftInput, receiptDraft);
+      },
+      receiptDraft !== null ? [receiptsStore.key] : [],
+    );
+    const result = box.result;
+    if (write.reason === 'unreadable') {
+      setError(write.refusal);
+      return;
+    }
+    if (result === null) return;
     if (!result.ok) {
       setError(REASONS[result.reason]);
       return;
     }
-    // The row is in memory; what the merchant is told next waits for the device to confirm it has it.
-    await settleWrites();
+    const failureIn = (key: string): Error | null =>
+      write.failures.find((failure) => failure.key === key)?.error ?? null;
     const outcome = saveOutcome(
-      writeFailureFor(cashbookStore.key),
-      receiptDraft !== null ? writeFailureFor(receiptsStore.key) : null,
+      failureIn(cashbookStore.key),
+      receiptDraft !== null ? failureIn(receiptsStore.key) : null,
     );
     if (outcome === 'movement-refused') {
+      // The sheet's own sentence: the merchant is looking at a movement, not at a book.
       setError('ما اتحفظتش الحركة على الجهاز. البيانات لسه هنا — جرّب تحفظ تاني.');
       return;
     }

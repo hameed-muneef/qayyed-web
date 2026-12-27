@@ -17,6 +17,50 @@ import {
 } from './closing';
 
 const TODAY = '2026-12-23';
+
+/**
+ * The case from the audit, exactly: a merchant changes 4,000 at the drawer, counts what is actually in it, and must
+ * not be told he is short. Before this fix the exchange was invisible to the closing and the difference was -4,000.
+ */
+describe('a currency exchange at the drawer', () => {
+  const exchange = {
+    id: 'ex-1',
+    dateIso: TODAY,
+    fromCurrency: 'SAR',
+    fromAmountMinor: minor(400_000),
+    fromChannel: 'drawer' as const,
+    toCurrency: 'YER',
+    toAmountMinor: minor(26_000_000),
+    toChannel: 'drawer' as const,
+    rateNote: null,
+    note: null,
+    cancelled: false,
+  };
+
+  it('leaves the drawer, so a correct count is not a shortage', () => {
+    const items = [item({ kind: 'INCOME', amountMinor: 100_000 })];
+    const before = figuresFor(items, TODAY, 'SAR');
+    // 1,000 came in and 4,000 left in another currency: what should be in the drawer is -3,000, not 1,000.
+    expect(before.expectedMinor).toBe(minor(100_000));
+    const after = figuresFor(items, TODAY, 'SAR', METHOD_OF_ROW, [], [exchange]);
+    expect(after.expectedMinor).toBe(minor(100_000) - minor(400_000));
+    expect(after.expectedMinor - before.expectedMinor).toBe(-400_000);
+  });
+
+  it('carries an exchange from an earlier day into the opening, not into today', () => {
+    const earlier = { ...exchange, dateIso: YESTERDAY };
+    const figures = figuresFor([], TODAY, 'SAR', METHOD_OF_ROW, [], [earlier]);
+    expect(figures.openingMinor).toBe(-400_000);
+  });
+
+  it('ignores a cancelled exchange and one in another currency', () => {
+    const cancelled = { ...exchange, cancelled: true };
+    expect(figuresFor([], TODAY, 'SAR', METHOD_OF_ROW, [], [cancelled]).expectedMinor).toBe(0);
+    const other = { ...exchange, fromCurrency: 'USD', toCurrency: 'EUR' };
+    expect(figuresFor([], TODAY, 'SAR', METHOD_OF_ROW, [], [other]).expectedMinor).toBe(0);
+  });
+});
+
 const YESTERDAY = '2026-12-22';
 const TOMORROW = '2026-12-24';
 

@@ -509,8 +509,7 @@ export function DebtsIntelligencePreviewModal({
                   </div>
                 ) : null}
                 <div className="qy-exec__footer-text">
-                  تم التوليد محلياً عبر تطبيق قيّد (Qayyed) - بدون إنترنت - مشفّر وآمن • صفحة {idx + 1} من{' '}
-                  {doc.sections.length}
+                  صفحة {idx + 1} من {doc.sections.length}
                 </div>
               </footer>
             </div>
@@ -749,8 +748,7 @@ export function ClosureIntelligencePreviewModal({
               </footer>
 
               <div className="qy-exec__footer-text" style={{ textAlign: 'center' }}>
-                تم التوليد محلياً عبر تطبيق قيّد (Qayyed) - بدون إنترنت - مشفّر وآمن • صفحة {idx + 1} من{' '}
-                {doc.sections.length}
+                صفحة {idx + 1} من {doc.sections.length}
               </div>
             </div>
           </article>

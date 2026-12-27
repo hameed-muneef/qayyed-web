@@ -128,6 +128,26 @@ export function bookBytes(storage: BookStorage): number {
   return total;
 }
 
+/**
+ * The prefix a restore stages its keys under. It deliberately does not match KEY_PATTERN, so a staged key is never
+ * mistaken for part of the book: not by a backup, not by an export, not by the next restore.
+ */
+export const STAGE_PREFIX = 'qy.stage~';
+/** One key saying a swap is in progress, and what it is swapping. */
+export const STAGE_MARKER = 'qy.stage~marker';
+
+/**
+ * Why a backup may not be written from this snapshot, or null when it may.
+ *
+ * A backup that silently leaves out a table is worse than no backup: it looks like a complete copy of the book and
+ * restores as one. An empty book is refused for the same reason - it would overwrite a real book with nothing.
+ */
+export function backupRefusalFor(snapshot: BookSnapshot): 'unreadable' | 'empty' | null {
+  if (snapshot.unreadable.length > 0) return 'unreadable';
+  if (snapshot.stores.length === 0) return 'empty';
+  return null;
+}
+
 export interface ReplaceResult {
   readonly previous: BookSnapshot;
   readonly written: number;
@@ -154,20 +174,93 @@ export function replaceBook(
   }
   if (bytes > MAX_BOOK_BYTES) throw new BackupRefusal('too-large', 'book payload');
 
+  // A swap that was interrupted last time is finished first, so this restore starts from one book and not from two.
+  recoverInterruptedSwap(storage);
+
+  const incoming = stores.filter((store) => !isDeviceKey(store.key));
   const previous = readBook(storage, now);
-  let removed = 0;
-  for (const key of bookKeys(storage)) {
-    if (isDeviceKey(key)) continue;
-    storage.removeItem(key);
-    removed += 1;
+  const previousKeys = bookKeys(storage).filter((key) => !isDeviceKey(key));
+
+  // 1. Stage the new book beside the old one. Nothing the merchant can see has changed yet.
+  for (const store of incoming) {
+    storage.setItem(STAGE_PREFIX + store.key, JSON.stringify({ v: store.v, data: store.data }));
+  }
+  // 2. Read it back before anything is destroyed. A restore that cannot be read back is refused here, with the old
+  //    book still whole.
+  for (const store of incoming) {
+    if (storage.getItem(STAGE_PREFIX + store.key) === null) {
+      throw new BackupRefusal('bad-payload', 'staged key did not read back: ' + store.key);
+    }
+  }
+  // 3. Say what is about to happen. From here a kill is recoverable: the marker names the new keys and the old ones.
+  storage.setItem(
+    STAGE_MARKER,
+    JSON.stringify({ keys: incoming.map((store) => store.key), previous: previousKeys, at: now }),
+  );
+  // 4. Swap one key at a time, in an order recovery can finish: drop an old key only when the new book does not have
+  //    it, and copy a staged key before deleting the staged copy.
+  for (const key of previousKeys) {
+    if (!incoming.some((store) => store.key === key)) storage.removeItem(key);
   }
   let written = 0;
-  for (const store of stores) {
-    if (isDeviceKey(store.key)) continue;
-    storage.setItem(store.key, JSON.stringify({ v: store.v, data: store.data }));
+  for (const store of incoming) {
+    const staged = storage.getItem(STAGE_PREFIX + store.key);
+    if (staged === null) continue;
+    storage.setItem(store.key, staged);
+    storage.removeItem(STAGE_PREFIX + store.key);
     written += 1;
   }
-  return { previous, written, removed };
+  // 5. The marker goes last: while it is there, the next launch knows to finish the job.
+  storage.removeItem(STAGE_MARKER);
+  return { previous, written, removed: previousKeys.length };
+}
+
+export interface SwapRecovery {
+  /** True when a marker was found and the swap was finished. */
+  readonly recovered: boolean;
+  readonly keys: number;
+}
+
+/**
+ * Finish a swap that was interrupted, or clear the staging a restore left behind before it ever started.
+ *
+ * Called at launch and at the start of a restore. Finishing is safe to repeat: a key whose staged copy is gone was
+ * already swapped, and a key whose staged copy is still there is written again with the same bytes.
+ */
+export function recoverInterruptedSwap(storage: BookStorage): SwapRecovery {
+  let recovered = false;
+  let keys = 0;
+  const marker = storage.getItem(STAGE_MARKER);
+  if (marker !== null) {
+    let plan: { keys?: unknown; previous?: unknown } = {};
+    try {
+      plan = JSON.parse(marker) as { keys?: unknown; previous?: unknown };
+    } catch {
+      plan = {};
+    }
+    const incoming = Array.isArray(plan.keys) ? plan.keys.filter((key) => typeof key === 'string') : [];
+    const previous = Array.isArray(plan.previous)
+      ? plan.previous.filter((key) => typeof key === 'string')
+      : [];
+    // Old keys the new book does not have go only after the new book is on the device.
+    for (const key of previous) {
+      if (!incoming.includes(key) && storage.getItem(STAGE_PREFIX + key) === null) storage.removeItem(key);
+    }
+    for (const key of incoming) {
+      const staged = storage.getItem(STAGE_PREFIX + key);
+      if (staged === null) continue;
+      storage.setItem(key, staged);
+      storage.removeItem(STAGE_PREFIX + key);
+      keys += 1;
+    }
+    storage.removeItem(STAGE_MARKER);
+    recovered = true;
+  }
+  // Staging left by a restore that died before its marker: the old book is still whole, so the staging is just litter.
+  for (const key of [...storage.keys()]) {
+    if (key.startsWith(STAGE_PREFIX)) storage.removeItem(key);
+  }
+  return { recovered, keys };
 }
 
 /** Put a book back exactly as it was, which is what the undo button does. */

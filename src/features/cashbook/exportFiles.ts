@@ -19,6 +19,7 @@ import { toCsv } from './export';
 import { fullCurrencyName } from './flags';
 import { feedOf } from './selectors';
 import { isCashMethod, type CashMethod } from './store';
+import { canShareFilesNatively, shareFileNatively } from '../../lib/nativeShare';
 
 export type ExportFormat = 'pdf' | 'csv';
 export type ShareOutcome = 'shared' | 'cancelled' | 'unsupported' | 'failed';
@@ -212,6 +213,12 @@ export async function shareExportFile(input: {
   readonly title: string;
   readonly text: string;
 }): Promise<ShareOutcome> {
+  // On a phone the browser's share call does not exist at all, so the file goes through the system chooser instead.
+  // Without this the statement arrived as a WhatsApp message with no document attached.
+  if (canShareFilesNatively()) {
+    const native = await shareFileNatively(input);
+    if (native !== 'unsupported') return native;
+  }
   if (
     typeof navigator === 'undefined' ||
     typeof navigator.share !== 'function' ||

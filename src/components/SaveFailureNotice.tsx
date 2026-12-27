@@ -29,6 +29,8 @@ export function SaveFailureNotice() {
   }, []);
 
   if (!health.failed || dialogOpen) return null;
+  // A refused write never reached the device, and it is refused on purpose: the book could not be read.
+  const refused = (health.message ?? '').startsWith('refused:');
   if (dismissedAt !== null && health.at !== null && dismissedAt >= health.at) return null;
 
   return (
@@ -74,9 +76,13 @@ export function SaveFailureNotice() {
         <AlertTriangle size={18} />
       </span>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 }}>
-        <strong style={{ fontSize: '0.88rem', lineHeight: 1.35 }}>آخر تغيير ما اتسجلش على الجهاز</strong>
+        <strong style={{ fontSize: '0.88rem', lineHeight: 1.35 }}>
+          {refused ? 'الدفتر على الجهاز غير مقروء — ما اتسجلش التغيير' : 'آخر تغيير ما اتسجلش على الجهاز'}
+        </strong>
         <span style={{ fontSize: '0.8rem', lineHeight: 1.45 }}>
-          الشاشة بتعرضه، لكنه مش محفوظ. جرّب تحفظه تاني قبل ما تقفل التطبيق.
+          {refused
+            ? 'الملف موجود، لكن محتواه ما انقدرش يتقرأ، فما نكتبش فوقه. استعد نسخة احتياطية أو أعد المحاولة.'
+            : 'الشاشة بتعرضه، لكنه مش محفوظ. جرّب تحفظه تاني قبل ما تقفل التطبيق.'}
         </span>
       </div>
       <button

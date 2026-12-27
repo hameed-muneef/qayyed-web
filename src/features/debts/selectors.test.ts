@@ -37,6 +37,27 @@ const allocation = (
   ...over,
 });
 
+describe('a cancelled payment', () => {
+  const debt = entry({ id: 'd1', type: 'DEBT', amountMinor: minor(50_000) });
+  const payment = entry({ id: 'pay1', type: 'PAYMENT', amountMinor: minor(12_000) });
+  const reversal = entry({
+    id: 'rev1',
+    type: 'REVERSAL',
+    amountMinor: minor(12_000),
+    reversesEntryId: 'pay1',
+  });
+
+  it('leaves nothing to spend, and the party balance already said so', () => {
+    // Before the fix: 12,000 here while the party balance was correctly 0.
+    expect(paymentRemaining([debt, payment, reversal], [], 'pay1')).toBe(0);
+    expect(partyBalances([debt, payment, reversal], 'p1')[0]?.balance).toBe(minor(50_000));
+  });
+
+  it('still counts a payment that nobody cancelled', () => {
+    expect(paymentRemaining([debt, payment], [], 'pay1')).toBe(minor(12_000));
+  });
+});
+
 describe('balances', () => {
   const debt = entry({ id: 'd1', type: 'DEBT', amountMinor: minor(100_000) });
   const payment = entry({ id: 'p1', type: 'PAYMENT', amountMinor: minor(40_000) });

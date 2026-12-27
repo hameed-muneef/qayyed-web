@@ -11,7 +11,7 @@ import {
   useStored,
   type Message,
 } from '../../settings/public';
-import { browserBookStorage, describeBook, readBook } from '../book';
+import { backupRefusalFor, browserBookStorage, describeBook, readBook } from '../book';
 import {
   BackupRefusal,
   MIN_PASSWORD,
@@ -22,6 +22,7 @@ import {
 import { saveBytes } from '../download';
 import { backupStateStore, recordBackup, type BackupState } from '../state';
 import { refusal, s } from '../strings';
+import { canShareFilesNatively, shareFileNatively } from '../../../lib/nativeShare';
 
 function codeOf(error: unknown): BackupRefusalCode {
   return error instanceof BackupRefusal ? error.code : 'bad-header';
@@ -58,7 +59,14 @@ export function ExportCard({ refresh }: { readonly refresh: () => void }) {
       const now = Date.now();
       const book = readBook(browserBookStorage(), now);
       setSkipped(book.unreadable);
-      if (book.stores.length === 0) {
+      // A backup that silently leaves out a table is worse than no backup: it looks like a complete copy of his book
+      // and restores as one. The file is refused, and the tables that could not be read are named.
+      const refusalCode = backupRefusalFor(book);
+      if (refusalCode === 'unreadable') {
+        setMessage({ tone: 'error', text: s.unreadableRefusal });
+        return;
+      }
+      if (refusalCode === 'empty') {
         setMessage({ tone: 'error', text: refusal['empty-payload'] });
         return;
       }
@@ -110,6 +118,19 @@ export function ExportCard({ refresh }: { readonly refresh: () => void }) {
     const copyBytes = new Uint8Array(lastFile.bytes.length);
     copyBytes.set(lastFile.bytes);
     const file = new File([copyBytes.buffer], lastFile.fileName, { type: 'application/octet-stream' });
+    if (canShareFilesNatively()) {
+      const outcome = await shareFileNatively({
+        blob: file,
+        fileName: lastFile.fileName,
+        title: 'نسخة احتياطية مشفّرة — قيّد',
+        text: 'احفظ النسخة الاحتياطية المشفّرة على حسابك الخاص.',
+      });
+      if (outcome === 'shared') {
+        setMessage({ tone: 'ok', text: 'تمت مشاركة ملف النسخة الاحتياطية بنجاح.' });
+        return;
+      }
+      if (outcome === 'cancelled') return;
+    }
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         if (typeof navigator.canShare !== 'function' || navigator.canShare({ files: [file] })) {

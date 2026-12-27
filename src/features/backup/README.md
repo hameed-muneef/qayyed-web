@@ -27,8 +27,12 @@ A file that fails any step changes nothing.
 
 - **The Android app's own `.qyb` is refused, not half-read.** That container is a different producer, and a
   reader for it needs fixtures from the Kotlin app (REWRITE-PLAN §6.1, stage S7). The screen says so.
-- **No automatic or scheduled backup.** The browser cannot write to a folder by itself; the state card warns
-  when a backup is due instead of pretending one happened.
+- **Automatic backup exists on the phone only** (`autoBackup.ts`, `autoFs.ts`, `autoRunner.ts`): a dated `.qyb` in the
+  app's Documents folder, written at launch, after 25 new rows, or every 12 hours, keeping the newest five. The browser
+  still cannot write to a folder by itself, so there the state card warns instead of pretending.
+- **An automatic file is opened with its recovery key, not a password.** The app makes that key when automatic backup is
+  switched on and keeps it on the device, because a password stored next to the book it protects is not a password. The
+  key is shown on the card, and it is the only way into those files on another phone.
 - **The lock and the store hook come from `src/features/settings/public.ts`**, the one door the contract allows
   between features: a second PIN implementation would be worse than a registered edge.
 

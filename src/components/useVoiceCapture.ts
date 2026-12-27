@@ -54,13 +54,25 @@ function activePartyNames(): readonly string[] {
 }
 
 export type VoicePhase =
-  'idle' | 'recording-groq' | 'transcribing-groq' | 'listening-system' | 'done' | 'fallback';
+  | 'idle'
+  | 'recording-groq'
+  | 'transcribing-groq'
+  | 'listening-system'
+  /** The microphone was stopped and the recognizer is still reading what it heard: not idle, and not silent. */
+  | 'finishing'
+  | 'done'
+  | 'fallback';
 
 export interface VoiceCapture {
   readonly phase: VoicePhase;
   readonly engineLabel: string;
   readonly message: string | null;
   readonly transcript: string | null;
+  /**
+   * One line of what the recognizer actually did - the language it was asked for, the one it used, how long the
+   * transcript was, and the error code if any - so a merchant can read it back without a log.
+   */
+  readonly diagnostic: string | null;
   readonly active: boolean;
   start(): Promise<void>;
   stop(): void;
@@ -76,6 +88,7 @@ export function useVoiceCapture(onParsed: (parsed: ParsedVoiceEntry) => void): V
   const [engineLabel, setEngineLabel] = useState<string>(() => activeVoiceEngineLabel().label);
   const [message, setMessage] = useState<string | null>(null);
   const [transcript, setTranscript] = useState<string | null>(null);
+  const [diagnostic, setDiagnostic] = useState<string | null>(null);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
@@ -112,6 +125,7 @@ export function useVoiceCapture(onParsed: (parsed: ParsedVoiceEntry) => void): V
     nativeListeningRef.current = true;
     const result = await startNativeSpeechRecognition({ country: activeBookCountry() });
     nativeListeningRef.current = false;
+    setDiagnostic(result.diagnostic);
     if (dismissedRef.current) return;
     if (result.ok && result.text !== undefined) {
       const parsed = await understandVoiceEntry(result.text, {
@@ -287,14 +301,18 @@ export function useVoiceCapture(onParsed: (parsed: ParsedVoiceEntry) => void): V
     }
     if (phase === 'listening-system') {
       if (nativeListeningRef.current) {
-        void stopNativeSpeechRecognition();
         nativeListeningRef.current = false;
-        setPhase('idle');
+        // Stopping the microphone is not the end of the capture: the recognizer still has to answer, and dropping to
+        // idle here is what made a stopped recording look like nothing had happened at all.
+        setPhase('finishing');
+        setMessage('جارٍ قراءة ما سمعته…');
+        void stopNativeSpeechRecognition();
         return;
       }
       speechHandleRef.current?.stop();
       return;
     }
+    if (phase === 'finishing') return;
     setPhase('idle');
     setMessage(null);
   };
@@ -328,6 +346,7 @@ export function useVoiceCapture(onParsed: (parsed: ParsedVoiceEntry) => void): V
 
     dismissedRef.current = false;
     setTranscript(null);
+    setDiagnostic(null);
     setMessage(null);
     const cfg = voiceConfigStore.get();
     const online = typeof navigator === 'undefined' ? true : navigator.onLine;
@@ -366,13 +385,18 @@ export function useVoiceCapture(onParsed: (parsed: ParsedVoiceEntry) => void): V
     setMessage(VOICE_NO_ENGINE_MESSAGE);
   };
 
-  const active = phase === 'recording-groq' || phase === 'listening-system' || phase === 'transcribing-groq';
+  const active =
+    phase === 'recording-groq' ||
+    phase === 'listening-system' ||
+    phase === 'transcribing-groq' ||
+    phase === 'finishing';
 
   return {
     phase,
     engineLabel,
     message,
     transcript,
+    diagnostic,
     active,
     start: startVoice,
     stop: stopActive,

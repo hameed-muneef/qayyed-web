@@ -64,7 +64,8 @@ export async function renderReceiptCardPng(data: ReceiptCardData): Promise<{
   const width = 760;
   const hasRemaining = data.remainingMinor !== undefined && data.remainingMinor !== null;
   const hasNote = Boolean(data.note && data.note.trim() !== '');
-  const height = 740 + (hasRemaining ? 74 : 0) + (hasNote ? 60 : 0);
+  // The footer band that carried the app's credit line is gone, so the card is that much shorter.
+  const height = 676 + (hasRemaining ? 74 : 0) + (hasNote ? 60 : 0);
   const scale = 2;
 
   const canvas = document.createElement('canvas');
@@ -234,22 +235,6 @@ export async function renderReceiptCardPng(data: ReceiptCardData): Promise<{
     const cleanNote = data.note.trim().slice(0, 64);
     drawDetailRow('البيان', cleanNote);
   }
-
-  // Footer verification band
-  const footerY = pad + cardH - 64;
-  ctx.fillStyle = '#F8FAFC';
-  ctx.fillRect(pad, footerY, cardW, 64);
-  ctx.beginPath();
-  ctx.moveTo(pad, footerY);
-  ctx.lineTo(pad + cardW, footerY);
-  ctx.strokeStyle = '#E2E8F0';
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#64748B';
-  ctx.font = `600 16px ${fontStack}`;
-  ctx.fillText('تم الإصدار محلياً عبر تطبيق قيّد (Qayyed) — بدون إنترنت', pad + cardW / 2, footerY + 38);
 
   ctx.restore();
 

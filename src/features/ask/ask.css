@@ -632,3 +632,57 @@
     animation: none;
   }
 }
+
+/* A movement spoken in the ask box: what was understood, and one way to open it for review. Nothing is saved here. */
+.qy-bot__movement {
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--qy-primary);
+  border-radius: 14px;
+  background: var(--qy-primary-tint);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.qy-bot__movement-line {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 700;
+  line-height: 1.55;
+  color: var(--qy-text);
+}
+
+.qy-bot__movement-note {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.5;
+  color: var(--qy-text-2, #475569);
+}
+
+.qy-bot__movement-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.qy-bot__movement-open,
+.qy-bot__movement-dismiss {
+  border-radius: 999px;
+  padding: 8px 14px;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.qy-bot__movement-open {
+  border: 1px solid var(--qy-primary);
+  background: var(--qy-primary);
+  color: #fff;
+}
+
+.qy-bot__movement-dismiss {
+  border: 1px solid var(--qy-border);
+  background: var(--qy-surface);
+  color: var(--qy-text-2, #475569);
+}

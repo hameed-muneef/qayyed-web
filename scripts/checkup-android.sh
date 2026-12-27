@@ -25,6 +25,9 @@ echo "CHECKUP forwarded $DEVTOOLS_SOCKET"
 
 node scripts/checkup-android.mjs seed | tee "$OUT/seed.log"
 adb shell screencap -p /sdcard/1.png && adb pull /sdcard/1.png "$OUT/1-after-save.png" >/dev/null
+# The last screen the legs leave open is the automatic-backup card: the key it hands over, its copy button, and the
+# write-now button. A card nobody has seen is not done, so it is captured here.
+adb shell screencap -p /sdcard/3.png && adb pull /sdcard/3.png "$OUT/3-backup-card.png" >/dev/null
 
 # Kill the process, not just the screen: the book has to survive the app being stopped.
 adb shell am force-stop "$APP_ID"

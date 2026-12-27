@@ -579,7 +579,7 @@ function buildCurrencySection(
   const kpis: ExecutiveKpiCard[] = [
     {
       id: 'balance',
-      label: 'صافي الرصيد الفعلي',
+      label: 'صافي رصيد الصندوق (نقدي)',
       amountText: formatBalanceAmount(currency, allCashTotals.netMinor),
       currencyName: curName,
       sign: netBalanceSign,
@@ -1385,6 +1385,8 @@ export function buildUnifiedWhatsappSummary(doc: UnifiedReportDocument): string 
     for (const kpi of section.kpis) {
       lines.push(`• ${kpi.label}: ${kpi.amountText} ${kpi.currencyName}`);
     }
+    // Said once, right under the figures: the debts below are not part of the balance above.
+    lines.push('• الديون لا تدخل في هذا الرصيد.');
     if (section.agingSection !== null) {
       lines.push(
         `• ديون لك: ${section.agingSection.receivableTotalText} ${section.currencyName} | ديون عليك: ${section.agingSection.payableTotalText} ${section.currencyName}`,
@@ -1392,6 +1394,5 @@ export function buildUnifiedWhatsappSummary(doc: UnifiedReportDocument): string 
     }
     lines.push('');
   }
-  lines.push('تم التصدير تلقائياً عبر تطبيق قيّد (Qayyed) — بدون إنترنت');
   return lines.join('\n');
 }

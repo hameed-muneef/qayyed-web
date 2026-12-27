@@ -665,6 +665,5 @@ export function buildClosureIntelligenceWhatsappSummary(doc: ClosureIntelligence
     lines.push(`• الحالة: ${sec.varianceBanner.headline}`);
     lines.push('');
   }
-  lines.push('تم التوليد محلياً عبر تطبيق قيّد — بدون إنترنت.');
   return lines.join('\n').trim();
 }

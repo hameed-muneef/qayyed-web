@@ -41,6 +41,10 @@ import { computePlan } from '../../lib/plan';
 import { askQuestion } from '../../lib/askModel';
 import { whatsappPhoneLink } from '../../lib/share';
 import { consumePendingAskQuestion } from '../../lib/voiceGuidance';
+import { understandVoiceEntry } from '../../lib/voiceUnderstand';
+import { deliverVoiceHandoff } from '../../lib/voiceHandoff';
+import { movementOfferFor } from './movementOffer';
+import type { ParsedVoiceEntry } from '../../lib/voiceEntry';
 import { cashbookStore } from '../cashbook/store';
 import { allocationsStore, entriesStore, partiesStore } from '../debts/store';
 import { openDebts, partyBalances } from '../debts/selectors';
@@ -204,6 +208,15 @@ export default function AskScreen(): React.ReactElement {
   const [messages, setMessages] = useState<readonly BotChatMessage[]>(initialSession.messages);
   const [context, setContext] = useState<BotContext>(initialSession.context);
   const [asking, setAsking] = useState(false);
+  /**
+   * A sentence the ask engine could not read as a question, but the voice parser reads as a movement. Offered, never
+   * written: the button hands it to the review sheet that already knows how to save it.
+   */
+  const [movementOffer, setMovementOffer] = useState<{
+    readonly parsed: ParsedVoiceEntry;
+    readonly line: string;
+  } | null>(null);
+  const [movementHandoffFailed, setMovementHandoffFailed] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [exportState, setExportState] = useState<{
     readonly open: boolean;
@@ -272,6 +285,8 @@ export default function AskScreen(): React.ReactElement {
       setMessages((prev) => [...prev, userMsg]);
       setText('');
       setAsking(true);
+      setMovementOffer(null);
+      setMovementHandoffFailed(false);
 
       try {
         const data = readData();
@@ -316,6 +331,33 @@ export default function AskScreen(): React.ReactElement {
           };
           setMessages((prev) => [...prev, assistantMsg]);
         };
+
+        /**
+         * A movement is not a question, and it is decided first.
+         *
+         * «دفعت ٥٠٠ لسالم» used to be answered with Salem's balance, which reads as if the payment had been recorded.
+         * A sentence the parser reads as a movement with a figure is offered for review before any answer is built.
+         */
+        const knownParties = data.parties.map((party) => party.name);
+        const parsedMovement = await understandVoiceEntry(trimmed, {
+          knownParties,
+          bookCurrency: data.displayCurrency,
+        });
+        const offer = movementOfferFor(parsedMovement, { bookCurrency: data.displayCurrency, knownParties });
+        if (offer !== null && !parsedMovement.isQuestion) {
+          setMovementOffer({ parsed: parsedMovement, line: offer.line });
+          pushReply(
+            {
+              kind: 'answer',
+              headline: 'فهمت حركة: ' + offer.line,
+              period: '',
+              lines: ['ما سجّلت شيئًا. افتح الحركة للمراجعة، وستحفظها من الشاشة إن كانت صحيحة.'],
+              understoodAs: 'حركة',
+            },
+            trimmed,
+          );
+          return;
+        }
 
         // The turn's order of layers lives in askTurn.resolveAskTurn, which is what the conversation corpus drives: one
         // code path, so a fixture that passes here is a conversation that works on the screen.
@@ -680,6 +722,39 @@ export default function AskScreen(): React.ReactElement {
                 {prompt}
               </button>
             ))}
+          </div>
+        ) : null}
+
+        {movementOffer !== null ? (
+          <div className="qy-bot__movement" role="status" data-testid="ask-movement-offer">
+            <p className="qy-bot__movement-line">فهمت حركة: {movementOffer.line}</p>
+            {movementHandoffFailed ? (
+              <p className="qy-bot__movement-note">
+                تعذّر فتح شاشة الحركة. اضغط زر الميكروفون الأسفل وقل الجملة نفسها.
+              </p>
+            ) : null}
+            <div className="qy-bot__movement-actions">
+              <button
+                type="button"
+                className="qy-bot__movement-open"
+                data-testid="ask-movement-open"
+                onClick={() => {
+                  const delivered = deliverVoiceHandoff(movementOffer.parsed);
+                  if (delivered) setMovementOffer(null);
+                  else setMovementHandoffFailed(true);
+                }}
+              >
+                افتح الحركة للمراجعة
+              </button>
+              <button
+                type="button"
+                className="qy-bot__movement-dismiss"
+                data-testid="ask-movement-dismiss"
+                onClick={() => setMovementOffer(null)}
+              >
+                تجاهل
+              </button>
+            </div>
           </div>
         ) : null}
 

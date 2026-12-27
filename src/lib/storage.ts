@@ -21,7 +21,7 @@
  * Nothing in this file, and nothing above it, is different between the two.
  */
 
-import { noteWrite } from './saveHealth';
+import { noteWrite, reportWriteRefused } from './saveHealth';
 
 export interface StoreOptions<T> {
   /** Bump when the stored shape changes, and add a migrate() for the step. */
@@ -45,8 +45,19 @@ export interface Store<T> {
   get(): T;
   /** What the last read found. A screen that shows a money figure asks this before showing a zero. */
   readState(): StoreReadState;
+  /**
+   * Writes the value. Refused, with nothing written, when the stored bytes could not be read: a book this build
+   * cannot read must not be replaced by the first save that lands on top of it.
+   */
   set(value: T): void;
   update(updater: (current: T) => T): T;
+  /** False when the stored bytes could not be read, so every write to this store is refused until they are replaced. */
+  isWritable(): boolean;
+  /**
+   * Writes over bytes that could not be read. The only two callers this is meant for: a restore, and a merchant who
+   * has been told the book is damaged and chose to start it over. Nothing else may destroy a damaged book.
+   */
+  replaceUnreadable(value: T): void;
   /** Notified after every write through this store, and on a write from another tab. */
   subscribe(listener: (value: T) => void): () => void;
   /** Forget the stored value; the next get() returns initial(). */
@@ -399,6 +410,19 @@ export function defineStore<T>(
     for (const listener of listeners) listener(value);
   };
 
+  const write = (value: T): void => {
+    if (options.validate && !options.validate(value)) {
+      throw new TypeError('refusing to store a value that fails the store validator: ' + key);
+    }
+    const envelope: Envelope = { v: options.version, data: value };
+    const raw = JSON.stringify(envelope);
+    backend.setItem(key, raw);
+    noteWrite(backend);
+    cached = { state: 'ok', value };
+    cachedRaw = raw;
+    notify(value);
+  };
+
   const store: Store<T> = {
     key,
     get(): T {
@@ -408,16 +432,19 @@ export function defineStore<T>(
       return current().state;
     },
     set(value: T): void {
-      if (options.validate && !options.validate(value)) {
-        throw new TypeError('refusing to store a value that fails the store validator: ' + key);
+      // A payload this build could not read is left exactly as it is. Writing over it would turn "the book could not
+      // be read" into "the book is empty", and the merchant would never learn which one happened.
+      if (current().state === 'unreadable') {
+        reportWriteRefused(key);
+        return;
       }
-      const envelope: Envelope = { v: options.version, data: value };
-      const raw = JSON.stringify(envelope);
-      backend.setItem(key, raw);
-      noteWrite(backend);
-      cached = { state: 'ok', value };
-      cachedRaw = raw;
-      notify(value);
+      write(value);
+    },
+    isWritable(): boolean {
+      return current().state !== 'unreadable';
+    },
+    replaceUnreadable(value: T): void {
+      write(value);
     },
     update(updater: (current: T) => T): T {
       const next = updater(store.get());

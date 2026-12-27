@@ -326,6 +326,11 @@ strong {
 .qy-section__title {
   font-size: var(--qy-fs-section);
   font-weight: var(--qy-fw-bold);
+  /* A long title on a phone with a large system font size ran to the screen edge and was clipped rather than wrapped
+   * (seen on the backup screen's automatic-backup card on the emulator, and on the erase card beside it). A title that
+   * cannot be read is a heading that does not exist, so it wraps. */
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .qy-section__hint {

@@ -7,6 +7,7 @@ import { todayIso } from '../../lib/dates';
 import { newId } from '../../lib/ids';
 import { Link } from '../../app/router';
 import { cashbookStore, CASH_METHODS, type CashMethod } from '../cashbook/store';
+import { commitCashWrite } from '../cashbook/writeGate';
 import { openingCurrency, rememberCurrency } from '../cashbook/currency';
 import { readDraft } from '../cashbook/selectors';
 import { isReservedCategory } from '../cashbook/reserved';
@@ -76,6 +77,7 @@ export function QuickAdd({ tx }: { readonly tx: (key: HomeKey) => string }) {
   const [error, setError] = useState<string | null>(null);
   const [savedNote, setSavedNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [savingCash, setSavingCash] = useState(false);
 
   const activeParties = useMemo(
     () => parties.filter((party) => party.archivedAt === null).sort((a, b) => b.createdAt - a.createdAt),
@@ -166,12 +168,9 @@ export function QuickAdd({ tx }: { readonly tx: (key: HomeKey) => string }) {
     }
   };
 
-  const submitCash = (): void => {
+  const submitCash = async (): Promise<void> => {
     if (action !== 'INCOME' && action !== 'EXPENSE') return;
-    if (cashbookStore.readState() === 'unreadable') {
-      setError('تعذّرت قراءة الصندوق على هذا الجهاز.');
-      return;
-    }
+    if (savingCash) return;
     const result = readDraft(
       {
         kind: action,
@@ -199,22 +198,34 @@ export function QuickAdd({ tx }: { readonly tx: (key: HomeKey) => string }) {
       setError(messages[result.reason]);
       return;
     }
-    cashbookStore.update((current) => [
-      ...current,
-      {
-        id: newId(),
-        kind: result.value.kind,
-        category: result.value.category,
-        currency: result.value.currency,
-        amountMinor: result.value.amountMinor,
-        dateIso: result.value.dateIso,
-        note: result.value.note,
-        party: result.value.party,
-        method: result.value.method,
-        cancelled: false,
-        cancelledAt: null,
-      },
-    ]);
+    // The same gate the entry sheet, the voice dock and the CSV import use: it refuses an unreadable book, waits for
+    // the device to answer, and only then is anything confirmed. Quick add used to confirm in the same tick.
+    setSavingCash(true);
+    const outcome = await commitCashWrite(() => {
+      cashbookStore.update((current) => [
+        ...current,
+        {
+          id: newId(),
+          kind: result.value.kind,
+          category: result.value.category,
+          currency: result.value.currency,
+          amountMinor: result.value.amountMinor,
+          dateIso: result.value.dateIso,
+          note: result.value.note,
+          party: result.value.party,
+          method: result.value.method,
+          cancelled: false,
+          cancelledAt: null,
+        },
+      ]);
+    });
+    setSavingCash(false);
+    if (!outcome.ok) {
+      // The amount stays in the field: the retry is the same write, and nothing is cleared under the merchant's hand.
+      setSavedNote(null);
+      setError(outcome.refusal);
+      return;
+    }
     rememberCurrency(result.value.currency);
     setError(null);
     setSavedNote('تم حفظ الحركة في الصندوق.');
@@ -457,10 +468,11 @@ export function QuickAdd({ tx }: { readonly tx: (key: HomeKey) => string }) {
                   type="button"
                   className="qy-btn qy-btn--primary qy-btn--block"
                   data-testid="quick-submit"
-                  onClick={submitCash}
+                  disabled={savingCash}
+                  onClick={() => void submitCash()}
                 >
                   <Check size={18} aria-hidden="true" />
-                  <span>حفظ سريع</span>
+                  <span>{savingCash ? 'جارٍ الحفظ...' : 'حفظ سريع'}</span>
                 </button>
                 <Link to="/cashbook" className="qy-link" onClick={closeAll}>
                   فتح شاشة الصندوق الكاملة
