@@ -348,7 +348,6 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       activeWord: S.stmt.stateOpen,
       cancelledWord: S.rowCancelled,
       reversalWord: S.stmt.rowReversal,
-      footerLine: S.footerLine,
       signature: S.signature,
       balanceInWords: amountInArabicWords(Math.abs(headBalance) as Minor, headCurrency),
       installments: allInstallments

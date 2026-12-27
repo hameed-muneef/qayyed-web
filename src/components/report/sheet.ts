@@ -136,7 +136,8 @@ export interface SheetHeader {
 }
 
 export interface SheetFooter {
-  readonly line: string;
+  /** Where the sheet came from. Absent on a document that must not carry that line at all. */
+  readonly line?: string;
   readonly pageLabel: string;
   readonly signature: string;
   readonly issue: string;
@@ -1193,9 +1194,14 @@ export class Sheet {
       // One line under the rule, centred: where the sheet came from, then the page it is of how many. Each
       // piece is measured in its own face, so the Arabic word and the figure beside it never swap places.
       const gap = 7;
+      const origin = (this.footerInfo.line ?? '').trim();
       const pieces: { readonly text: string; readonly face: 'arabic' | 'latin'; readonly after: number }[] = [
-        { text: this.footerInfo.line, face: 'arabic', after: gap },
-        { text: '•', face: 'latin', after: gap },
+        ...(origin === ''
+          ? []
+          : [
+              { text: origin, face: 'arabic' as const, after: gap },
+              { text: '•', face: 'latin' as const, after: gap },
+            ]),
         { text: this.footerInfo.pageLabel, face: 'arabic', after: 3 },
         { text: String(index), face: 'latin', after: 3 },
         { text: 'من', face: 'arabic', after: 3 },

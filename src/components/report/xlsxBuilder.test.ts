@@ -179,7 +179,6 @@ describe('Zero-dependency RTL Excel (.xlsx) Builder', () => {
       auditTitle: 'القيود الملغاة',
       reconciliationTitle: 'المطابقة',
       previousPeriod: null,
-      footerLine: 'قيّد',
       signature: 'التوقيع',
       balanceInWords: 'ستة آلاف ريال يمني لا غير',
     };

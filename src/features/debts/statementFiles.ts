@@ -77,7 +77,6 @@ export interface StatementFile {
   readonly reconciliationTitle: string;
   /** The same figures over the window before this one, so the reader has a yardstick. */
   readonly previousPeriod: { readonly label: string; readonly value: string } | null;
-  readonly footerLine: string;
   readonly signature: string;
   /** Formal Arabic Tafqeet string for the closing balance. */
   readonly balanceInWords?: string;
@@ -180,7 +179,7 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
       qr: { payload: 'QAYYED|STATEMENT|' + file.reference + '|' + file.issued, caption: file.qrCaption },
       customLogoDataUrl: file.customLogoDataUrl ?? null,
     },
-    { line: file.footerLine, pageLabel: file.pageLabel, signature: file.signature, issue: file.issued },
+    { pageLabel: file.pageLabel, signature: file.signature, issue: file.issued },
   );
 
   // The currency's whole name is written beside every figure, smaller: the number is what the card is for.

@@ -59,7 +59,6 @@ const file: StatementFile = {
   auditTitle: 'سجل الإلغاء',
   reconciliationTitle: 'من أين جاء الرصيد:',
   previousPeriod: { label: 'الفترة السابقة', value: 'إجمالي الديون 30,000 • المدفوعات 10,000' },
-  footerLine: 'تم الإصدار عبر تطبيق قيّد — Qayyed',
   signature: 'توقيع أو ختم المحل:',
 };
 
