@@ -162,7 +162,11 @@ export interface CashEntryModalProps {
   readonly suggestions: readonly string[];
   readonly add: CashbookApi['add'];
   readonly onClose: () => void;
-  readonly onSaved: (kind: CashKind, currency: string) => void;
+  /**
+   * Called after a row is stored. `note` is set when the sentence that filled the sheet carried more than one
+   * movement, so the confirmation can say what was left rather than letting him think both were saved.
+   */
+  readonly onSaved: (kind: CashKind, currency: string, note?: string) => void;
   readonly onPreviewReceipt?: (dataUrl: string) => void;
 }
 
@@ -213,6 +217,12 @@ export function CashEntryModal({
   const [receiptDraft, setReceiptDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [presetMsg, setPresetMsg] = useState<string | null>(null);
+
+  /** What the sentence carried and this one row did not: said on the confirmation, not left to memory. */
+  const leftoverNote = (): string | undefined =>
+    activeVoiceWarnings.some((line) => line.includes('أكثر من شخص'))
+      ? 'بقي مبلغ ثانٍ في الجملة لم يُسجَّل — سجّله في حركة منفصلة.'
+      : undefined;
   // A sentence typed into the sheet, read by the same parser as a spoken one.
   const [typedSentence, setTypedSentence] = useState('');
   const [readingSentence, setReadingSentence] = useState(false);
@@ -675,7 +685,7 @@ export function CashEntryModal({
         });
       }
       setError(null);
-      onSaved(form.kind, currency);
+      onSaved(form.kind, currency, leftoverNote());
       return;
     }
 
@@ -703,7 +713,7 @@ export function CashEntryModal({
       setReceiptDraft(null);
       clearSaveHealth();
       reportReceiptFailure();
-      onSaved(form.kind, currency);
+      onSaved(form.kind, currency, leftoverNote());
       onClose();
       return;
     }
@@ -718,7 +728,7 @@ export function CashEntryModal({
     }
     setError(null);
     setReceiptDraft(null);
-    onSaved(form.kind, currency);
+    onSaved(form.kind, currency, leftoverNote());
     onClose();
   };
 

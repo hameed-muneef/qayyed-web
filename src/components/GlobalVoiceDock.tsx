@@ -932,11 +932,12 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
           setCashModalOpen(false);
           setPendingVoice(null);
         }}
-        onSaved={(kind) => {
+        onSaved={(kind, _currency, note) => {
           setCashModalOpen(false);
           setPendingVoice(null);
           voice.dismiss();
-          showToast(kind === 'INCOME' ? 'تم تسجيل الدخل في الصندوق.' : 'تم تسجيل المصروف في الصندوق.');
+          const saved = kind === 'INCOME' ? 'تم تسجيل الدخل في الصندوق.' : 'تم تسجيل المصروف في الصندوق.';
+          showToast(note === undefined ? saved : saved + ' ' + note);
         }}
       />
 
