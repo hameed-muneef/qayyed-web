@@ -64,6 +64,7 @@ import { budgetsStore } from '../budgets/store';
 import { debtsReadState } from '../debts/public';
 import { budgetAlertsStore } from '../budgets/helpers';
 import { CashEntryModal } from '../cashbook/CashEntryModal';
+import { readTypedSentence } from '../../lib/voiceUnderstand';
 import { currencyExchangesStore, exchangeAdjustmentFor } from '../cashbook/exchange';
 import { markRecurringPosted, recurringStore, type RecurringTemplate } from '../cashbook/extras';
 import { currencyFlag, fullCurrencyName } from '../cashbook/flags';
@@ -1155,12 +1156,21 @@ export default function HomeScreen() {
         suggestions={existingCategories}
         budgetCategories={activeBudgetCategories}
         add={cashbook.add}
+        // The same sentence field the voice dock's sheet carries: typing here goes through the one parser, and a
+        // sentence that leaves a second movement out says so in the same toast.
+        parseSentence={(text) =>
+          readTypedSentence(text, {
+            knownParties: parties.map((party) => party.name),
+            bookCurrency: business.defaultCurrency === '' ? undefined : business.defaultCurrency,
+          })
+        }
         onClose={() => {
           setCashModalOpen(false);
         }}
-        onSaved={(kind) => {
+        onSaved={(kind, _currency, note) => {
           setCashModalOpen(false);
-          showToast(kind === 'INCOME' ? 'تم تسجيل الدخل في الصندوق.' : 'تم تسجيل المصروف في الصندوق.');
+          const saved = kind === 'INCOME' ? 'تم تسجيل الدخل في الصندوق.' : 'تم تسجيل المصروف في الصندوق.';
+          showToast(note === undefined ? saved : saved + ' ' + note);
         }}
       />
 

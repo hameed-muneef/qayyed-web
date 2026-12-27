@@ -265,6 +265,24 @@ async function askModel(sentence: string, apiKey: string, fetchImpl: typeof fetc
  * The dictionary's answer, improved only where it was undecided. Never throws, never blocks on the network for a
  * sentence the dictionary understood, and never returns a field the sentence does not support.
  */
+/**
+ * The typed sentence and the microphone read a sentence the same way.
+ *
+ * One call, so the sheet that the voice dock opens and the sheet the home buttons open cannot drift: a sentence typed
+ * into either place goes through the same parser, the same party list and the same book currency. A parser that throws
+ * answers null, and the sheet keeps what was typed rather than filling itself with a guess.
+ */
+export async function readTypedSentence(
+  text: string,
+  deps: AssistDeps = {},
+): Promise<ParsedVoiceEntry | null> {
+  try {
+    return await understandVoiceEntry(text, deps);
+  } catch {
+    return null;
+  }
+}
+
 export async function understandVoiceEntry(text: string, deps: AssistDeps = {}): Promise<ParsedVoiceEntry> {
   const base = parseArabicVoiceEntry(text, {
     knownParties: deps.knownParties,

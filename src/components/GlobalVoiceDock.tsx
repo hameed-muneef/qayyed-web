@@ -3,7 +3,7 @@ import { AlertTriangle, Check, Pencil, Sparkles, Trash2, X } from 'lucide-react'
 import { useRouter } from '../app/router';
 import { AmountInput } from './AmountInput';
 import { VoiceStatus } from './VoiceStatus';
-import { understandVoiceEntry } from '../lib/voiceUnderstand';
+import { readTypedSentence as readTypedSentenceFromLib } from '../lib/voiceUnderstand';
 import { useVoiceCapture, type VoiceCapture } from './useVoiceCapture';
 import { CURRENCIES, exponentOf } from '../domain/currencies';
 import { formatDisplayIn, formatIn, parseAmount } from '../domain/money';
@@ -529,16 +529,11 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
    * A typed sentence goes through the same understanding the microphone uses, so a fix to the parser benefits both and
    * there is never a second implementation. It only reads: the sheet fills and the merchant saves.
    */
-  const readTypedSentence = async (text: string): Promise<ParsedVoiceEntry | null> => {
-    try {
-      return await understandVoiceEntry(text, {
-        knownParties: activeParties.map((party) => party.name),
-        bookCurrency: business.defaultCurrency === '' ? undefined : business.defaultCurrency,
-      });
-    } catch {
-      return null;
-    }
-  };
+  const readTypedSentence = (text: string): Promise<ParsedVoiceEntry | null> =>
+    readTypedSentenceFromLib(text, {
+      knownParties: activeParties.map((party) => party.name),
+      bookCurrency: business.defaultCurrency === '' ? undefined : business.defaultCurrency,
+    });
 
   const debtLimitProjection = useMemo(() => {
     if (debtSide !== 'RECEIVABLE' || debtEntryType !== 'DEBT' || debtCreatingParty || debtPartyId === '') {
