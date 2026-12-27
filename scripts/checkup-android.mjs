@@ -2,19 +2,26 @@
 /**
  * Drives the packaged Android app through the WebView's own DevTools protocol.
  *
- * Read-only checkup tooling: it seeds a synthetic ledger, records one cash row through the UI, reads the figure back,
+ * Read-only checkup tooling: it completes the first run, records one cash row through the sheet, reads the figure back,
  * and prints what it saw. Run twice by scripts/checkup-android.sh - once before a force-stop, once after a relaunch -
  * so the second run answers "did the book survive the process being killed".
+ *
+ * The first run is driven through its own screen, not by writing storage: on the phone the book lives in SQLite
+ * (src/lib/sqlite), so a localStorage seed would be invisible to the app and would prove nothing.
  */
 const ENDPOINT = 'http://127.0.0.1:9222';
 const MODE = process.argv[2] ?? 'seed';
+
+const BOOK_NAME = 'بقانة البركة';
+const BOOK_COUNTRY = 'YE';
+const BOOK_CURRENCY = 'YER';
 
 function log(kind, value) {
   console.log('CHECKUP ' + kind + ' ' + JSON.stringify(value));
 }
 
 async function findPage() {
-  for (let attempt = 0; attempt < 30; attempt += 1) {
+  for (let attempt = 0; attempt < 60; attempt += 1) {
     try {
       const res = await fetch(ENDPOINT + '/json/list');
       const list = await res.json();
@@ -70,51 +77,97 @@ async function evaluate(cdp, expression) {
   return result.result.value;
 }
 
-const SEED = `
+/**
+ * Polls one expression until it answers something truthy, or the time runs out.
+ *
+ * A reload destroys the execution context mid-poll, so a throw is "not yet", not a failure: the whole point of this
+ * helper is to wait for a screen the app draws after its own storage has been opened.
+ */
+async function waitFor(cdp, expression, timeoutMs, stepMs = 800) {
+  const deadline = Date.now() + timeoutMs;
+  let last = null;
+  while (Date.now() < deadline) {
+    try {
+      last = await evaluate(cdp, expression);
+    } catch {
+      last = null;
+    }
+    if (last !== null && last !== false && last !== '' && last !== undefined) return last;
+    await new Promise((resolve) => setTimeout(resolve, stepMs));
+  }
+  return last;
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const SCREEN = `
 (() => {
-  const put = (key, data) => localStorage.setItem(key, JSON.stringify({ v: 1, data }));
-  put('qy.settings.business', { name: 'بقانة البركة', country: 'YE', createdAt: 1, defaultCurrency: 'YER', fxBase: '', registry: '5512' });
-  put('qy.debts.parties', [{ id: 'p1', name: 'أحمد', phone: null, isCustomer: true, isSupplier: false, archivedAt: null, createdAt: 1 }]);
-  put('qy.debts.entries', [
-    { id: 'd1', reference: 'D-000001', type: 'DEBT', partyId: 'p1', side: 'RECEIVABLE', currency: 'YER', amountMinor: 2000000, entryDate: '2026-12-20', dueDate: null, description: null, createdAt: 1, reversesEntryId: null, correctionOfId: null, actor: 'user', purpose: '' },
-    { id: 'd2', reference: 'D-000002', type: 'PAYMENT', partyId: 'p1', side: 'RECEIVABLE', currency: 'YER', amountMinor: 800000, entryDate: '2026-12-21', dueDate: null, description: null, createdAt: 1, reversesEntryId: null, correctionOfId: null, actor: 'user', purpose: '' },
-  ]);
-  put('qy.debts.allocations', []);
-  put('qy.debts.counters', { entry: 2 });
-  put('qy.cashbook.entries', [
-    { id: 'c1', kind: 'EXPENSE', category: 'بضاعة ومخزون', currency: 'YER', amountMinor: 450000, dateIso: '2026-12-24', note: null, party: null, cancelled: false, cancelledAt: null, method: 'cash' },
-    { id: 'c2', kind: 'INCOME', category: 'مبيعات', currency: 'YER', amountMinor: 900000, dateIso: '2026-12-25', note: null, party: null, cancelled: false, cancelledAt: null, method: 'cash' },
-  ]);
-  return true;
+  if (document.querySelector('[data-testid="quick-btn-expense"]') !== null) return 'home';
+  if (document.querySelector('[data-testid="onboarding-screen"]') !== null) return 'onboarding';
+  if (document.querySelector('[data-testid="lock-gate"]') !== null) return 'locked';
+  return null;
 })()
 `;
 
 const READ = `
 (() => {
-  const raw = localStorage.getItem('qy.cashbook.entries');
-  let rows = null;
-  try { rows = JSON.parse(raw).data.length; } catch { rows = 'unreadable'; }
-  const hero = document.querySelector('[data-testid="dashboard-hero-balance"]');
-  const card = document.querySelector('[data-testid="stat-card-cashbook"] .qy-dash__stat-val');
-  const word = document.querySelector('[data-testid="stat-card-cashbook-word"]');
+  const pick = (sel) => {
+    const el = document.querySelector(sel);
+    return el === null ? null : el.textContent.trim();
+  };
   return {
     hash: location.hash,
-    rows,
-    hero: hero === null ? null : hero.textContent.trim(),
-    card: card === null ? null : card.textContent.trim(),
-    word: word === null ? null : word.textContent.trim(),
-    body: (document.body.innerText || '').slice(0, 400),
+    hero: pick('[data-testid="dashboard-hero-balance"]'),
+    card: pick('[data-testid="stat-card-cashbook"] .qy-dash__stat-val'),
+    word: pick('[data-testid="stat-card-cashbook-word"]'),
+    toast: pick('.qy-global-toast'),
+    body: (document.body.innerText || '').replace(/\\s+/g, ' ').slice(0, 300),
   };
 })()
 `;
 
-const ADD = `
+const PICK_MODE = `
+(() => {
+  const mode = document.querySelector('[data-testid="onboarding-mode-business"]');
+  if (mode === null) return { error: 'no mode button' };
+  mode.click();
+  return { clicked: true };
+})()
+`;
+
+const FILL_IDENTITY = `
 (() => {
   const setValue = (el, value) => {
-    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
-    setter.call(el, value);
-    el.dispatchEvent(new Event('input', { bubbles: true }));
+    const proto =
+      el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, value);
+    el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
   };
+  const name = document.querySelector('[data-testid="onboarding-name"]');
+  const country = document.querySelector('[data-testid="onboarding-country"]');
+  const currency = document.querySelector('[data-testid="onboarding-currency"]');
+  if (name === null || country === null || currency === null) {
+    return { error: 'identity fields missing' };
+  }
+  setValue(name, ${JSON.stringify(BOOK_NAME)});
+  setValue(country, ${JSON.stringify(BOOK_COUNTRY)});
+  setValue(currency, ${JSON.stringify(BOOK_CURRENCY)});
+  return { filled: true };
+})()
+`;
+
+const SUBMIT_IDENTITY = `
+(() => {
+  const submit = document.querySelector('[data-testid="onboarding-submit"]');
+  if (submit === null) return { error: 'no submit button' };
+  if (submit.disabled) return { error: 'submit still disabled after filling the fields' };
+  submit.click();
+  return { clicked: true };
+})()
+`;
+
+const OPEN_SHEET = `
+(() => {
   const button = document.querySelector('[data-testid="quick-btn-expense"]');
   if (button === null) return { error: 'no quick-btn-expense' };
   button.click();
@@ -122,20 +175,33 @@ const ADD = `
 })()
 `;
 
-const SENTENCE = `
+const SHEET_READY = `
+document.querySelector('[data-testid="cashbook-save"]') !== null
+`;
+
+const SENTENCE_FIELD = `
+document.querySelector('[data-testid="cash-sentence-input"]') !== null
+`;
+
+const FILL_ROW = `
 (() => {
   const setValue = (el, value) => {
     const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
     setter.call(el, value);
     el.dispatchEvent(new Event('input', { bubbles: true }));
   };
-  const input = document.querySelector('[data-testid="cash-sentence-input"]');
-  if (input === null) return { present: false };
-  setValue(input, 'صرفت 500 بنزين');
-  const apply = document.querySelector('[data-testid="cash-sentence-apply"]');
-  if (apply === null) return { present: true, apply: false };
-  apply.click();
-  return { present: true, apply: true };
+  const amount = document.querySelector('[data-testid="cashbook-amount"]');
+  if (amount === null) return { error: 'no amount field' };
+  setValue(amount, '500');
+  // The category is a text input with a datalist, and the chips beside it set the same field: the first chip is the
+  // app's own suggestion, so the row uses a category the book already knows.
+  const chip = document.querySelector('.qy-chips .qy-chip');
+  let category = null;
+  if (chip !== null) {
+    chip.click();
+    category = (chip.textContent || '').trim();
+  }
+  return { amount: '500', category };
 })()
 `;
 
@@ -143,54 +209,84 @@ const SENTENCE_READ = `
 (() => {
   const amount = document.querySelector('[data-testid="cashbook-amount"]');
   const category = document.querySelector('[data-testid="cashbook-category"]');
-  return { amount: amount === null ? null : amount.value, category: category === null ? null : category.value };
+  return {
+    amount: amount === null ? null : amount.value,
+    category: category === null ? null : category.value,
+  };
 })()
 `;
 
 const SAVE = `
 (() => {
-  const buttons = Array.from(document.querySelectorAll('button'));
-  const save = buttons.find((b) => (b.textContent || '').includes('حفظ'));
-  if (save === undefined) return { error: 'no save button' };
+  const save = document.querySelector('[data-testid="cashbook-save"]');
+  if (save === null) return { error: 'no save button' };
   save.click();
-  return { clicked: (save.textContent || '').trim() };
+  return { clicked: true };
 })()
 `;
 
 const OCR = `
 (() => {
-  const buttons = Array.from(document.querySelectorAll('button'));
-  const scan = buttons.find((b) => (b.getAttribute('data-testid') || '') === 'cashbook-ocr-scan');
-  if (scan === undefined) return { error: 'no scan button in the DOM' };
+  const scan = document.querySelector('[data-testid="cashbook-ocr-scan"]');
+  if (scan === null) return { present: false };
   const rect = scan.getBoundingClientRect();
   return { present: true, visible: rect.width > 0 && rect.height > 0, disabled: scan.disabled === true };
 })()
 `;
 
+/** The first run, exactly as a person does it: kind of book, then the three fields, then the book opens. */
+async function firstRun(cdp) {
+  log('mode', await evaluate(cdp, PICK_MODE));
+  await sleep(900);
+  log('identity', await evaluate(cdp, FILL_IDENTITY));
+  await sleep(900);
+  log('submit', await evaluate(cdp, SUBMIT_IDENTITY));
+  const screen = await waitFor(cdp, SCREEN, 40000);
+  log('afterFirstRun', { screen, read: await evaluate(cdp, READ) });
+  return screen === 'home';
+}
+
 async function main() {
   const page = await findPage();
   if (page === null) {
-    log('error', { stage: 'devtools', detail: 'no debuggable page after 30s' });
+    log('error', { stage: 'devtools', detail: 'no debuggable page after 60s' });
     process.exit(2);
   }
   log('page', { url: page.url, title: page.title });
   const cdp = await connect(page.webSocketDebuggerUrl);
   await cdp.send('Runtime.enable');
 
-  if (MODE === 'seed') {
-    await evaluate(cdp, SEED);
-    await evaluate(cdp, 'location.hash = "#/"; location.reload(); true');
-    await new Promise((resolve) => setTimeout(resolve, 4000));
-    log('seeded', await evaluate(cdp, READ));
+  const screen = await waitFor(cdp, SCREEN, 60000);
+  log('screen', { screen });
 
-    log('open', await evaluate(cdp, ADD));
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    // The typed field: one sentence in, the sheet's own fields out. Nothing is saved until the save button is pressed.
-    log('typedSentence', await evaluate(cdp, SENTENCE));
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    log('typedFilled', await evaluate(cdp, SENTENCE_READ));
+  if (MODE === 'seed') {
+    if (screen === 'onboarding') {
+      const opened = await firstRun(cdp);
+      if (!opened) {
+        log('error', { stage: 'firstRun', detail: 'the book never opened; nothing else could be checked' });
+        cdp.close();
+        process.exit(3);
+      }
+    }
+
+    log('open', await evaluate(cdp, OPEN_SHEET));
+    const sheet = await waitFor(cdp, SHEET_READY, 15000);
+    if (sheet !== true) {
+      log('error', { stage: 'sheet', detail: 'the cash sheet never appeared' });
+      cdp.close();
+      process.exit(4);
+    }
+
+    // Which sheet did the quick-add button open, and does it carry the typed-sentence field?
+    log('sentenceField', { present: (await waitFor(cdp, SENTENCE_FIELD, 4000, 500)) === true });
+
+    // One row in, through the sheet's own fields. Nothing is saved until the save button is pressed.
+    log('fill', await evaluate(cdp, FILL_ROW));
+    await sleep(1200);
+    log('filled', await evaluate(cdp, SENTENCE_READ));
+
     log('save', await evaluate(cdp, SAVE));
-    await new Promise((resolve) => setTimeout(resolve, 2500));
+    await sleep(3500);
     log('afterSave', await evaluate(cdp, READ));
 
     log('ocr', await evaluate(cdp, OCR));
