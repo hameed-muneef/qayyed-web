@@ -42,7 +42,14 @@ import { askQuestion } from '../../lib/askModel';
 import { whatsappPhoneLink } from '../../lib/share';
 import { consumePendingAskQuestion } from '../../lib/voiceGuidance';
 import { cashbookStore } from '../cashbook/store';
-import { entriesStore, partiesStore } from '../debts/store';
+import { allocationsStore, entriesStore, partiesStore } from '../debts/store';
+import { openDebts, partyBalances } from '../debts/selectors';
+import { creditLimitsStore } from '../debts/whatsapp';
+import { budgetSummaryForCurrency } from '../home/dashboardHelpers';
+import { budgetProgress } from '../budgets/rules';
+import { readSpending } from '../budgets/spending';
+import { budgetsStore } from '../budgets/store';
+import { closingsStore } from '../cashbook/closing';
 import { businessStore } from '../settings/store';
 import {
   EMPTY_BOT_CONTEXT,
@@ -81,8 +88,12 @@ function nextMessageId(): string {
 function readData(): AskData {
   const business = businessStore.get();
   const currency = business.defaultCurrency !== '' ? business.defaultCurrency : 'YER';
+  const entries = entriesStore.get();
+  const parties = partiesStore.get();
+  const today = todayIso();
+  const nameById = new Map(parties.map((party) => [party.id, party.name]));
   return {
-    today: todayIso(),
+    today,
     cashRows: cashbookStore.get().map((row) => ({
       kind: row.kind,
       category: row.category,
@@ -93,9 +104,84 @@ function readData(): AskData {
       party: row.party,
       cancelled: row.cancelled,
     })),
-    entries: entriesStore.get(),
-    parties: partiesStore.get(),
+    entries,
+    parties,
     displayCurrency: currency,
+    // The same open debts the debts screen draws, so aging and overdue here are that screen's figures.
+    // The budget as the home screen computes it, so the ask cannot print a different planned or spent figure.
+    budget: (() => {
+      const summary = budgetSummaryForCurrency(
+        budgetsStore.get(),
+        cashbookStore.get() as unknown as Parameters<typeof budgetSummaryForCurrency>[1],
+        currency,
+        today,
+      );
+      if (!summary.hasBudget || summary.budget === null) return null;
+      const active = summary.budget;
+      // One calculation, two readers: the budget screen draws this same progress object.
+      const progress = budgetProgress(active, readSpending().rowsFor(active.period), today);
+      return {
+        name: active.name,
+        currency: active.currency,
+        periodLabel: 'من ' + active.period.start + ' إلى ' + active.period.end,
+        periodEndIso: active.period.end,
+        plannedMinor: summary.plannedMinor,
+        spentMinor: summary.spentMinor,
+        remainingMinor: summary.remainingMinor,
+        percent: summary.percent,
+        status: summary.status,
+        availableTodayMinor: progress.availableToday,
+        ended: progress.state === 'ENDED',
+        lines: progress.lines.map((line) => ({
+          category: line.line.category,
+          budgetedMinor: line.line.budgetedMinor,
+          spentMinor: line.spent,
+          remainingMinor: line.remaining,
+          percent: line.percent,
+          overLimit: line.overLimit,
+        })),
+      };
+    })(),
+    // The credit limits he set, with what each customer already owes against them.
+    creditLimits: Object.entries(creditLimitsStore.get()).flatMap(([partyId, limit]) => {
+      const partyName = nameById.get(partyId);
+      if (partyName === undefined) return [];
+      const used = partyBalances(entries, partyId).find(
+        (row) => row.currency === limit.currency && row.side === 'RECEIVABLE',
+      );
+      return [
+        {
+          partyName,
+          currency: limit.currency,
+          limitMinor: limit.limitMinor,
+          usedMinor: used === undefined ? (0 as never) : used.balance,
+        },
+      ];
+    }),
+    // The last closing for this currency, with its latest revision, so the difference is the one the closing screen shows.
+    closing: (() => {
+      const forCurrency = closingsStore.get().filter((row) => row.currency === currency);
+      if (forCurrency.length === 0) return null;
+      const latest = forCurrency.reduce((best, row) => (row.dateIso > best.dateIso ? row : best));
+      const revision = latest.revisions[latest.revisions.length - 1];
+      if (revision === undefined) return null;
+      return {
+        dateIso: latest.dateIso,
+        currency: latest.currency,
+        expectedMinor: revision.expectedMinor,
+        countedMinor: revision.countedMinor,
+        differenceMinor: revision.differenceMinor,
+        revision: revision.revision,
+      };
+    })(),
+    openDebts: openDebts(entries, allocationsStore.get(), today).map((debt) => ({
+      partyName: nameById.get(debt.entry.partyId) ?? 'بدون اسم',
+      side: debt.entry.side,
+      currency: debt.entry.currency,
+      remainingMinor: debt.remaining,
+      entryDate: debt.entry.entryDate,
+      dueDate: debt.entry.dueDate,
+    })),
   };
 }
 

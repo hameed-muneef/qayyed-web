@@ -8,7 +8,14 @@ import { ASK_CORPUS } from './askCorpus';
  * of them may be answered with a near-miss figure: an average answered with a total, a ratio answered with one of its
  * two halves, a forecast answered with last month.
  */
-const UNANSWERABLE = ASK_CORPUS.filter((item) => item.plan === null);
+/**
+ * Two of the corpus questions the plan layer cannot express are computed by the ask now, by the merchant's ruling:
+ * spending as a share of income, and the net as a share of income. They are named here, not dropped, so the plan layer's
+ * gap stays visible instead of looking like the questions were never asked.
+ */
+const COMPUTED_NOW = ['كم نسبة الربح هذا الشهر؟', 'نسبة المصروف من الدخل كام؟'];
+
+const UNANSWERABLE = ASK_CORPUS.filter((item) => item.plan === null && !COMPUTED_NOW.includes(item.text));
 
 describe('the questions the book cannot compute', () => {
   it('refuses each one, names a question it can answer, and prints no figure', () => {

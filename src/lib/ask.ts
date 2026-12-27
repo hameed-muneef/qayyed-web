@@ -40,8 +40,22 @@ export type AskIntent =
   | 'NET'
   | 'COMPARE'
   | 'TOP_PARTY'
+  /** The age of what people owe him, in the four bands the debts screen uses. */
+  | 'DEBTS_AGING'
+  /** What is past its due date, and by how long. */
+  | 'DEBTS_OVERDUE'
+  /** How the budget for this month stands: planned, spent, and what is left. */
+  | 'BUDGET_STATUS'
+  /** The difference between what the drawer should hold and what was counted, on the last closing. */
+  | 'CLOSURE_DIFF'
+  /** Income, spending and the net together, for the span the question names. */
+  | 'PERIOD_SUMMARY'
   /** The name fits more than one customer: the answer is the question «which one», never a guess. */
-  | 'PARTY_AMBIGUOUS';
+  | 'PARTY_AMBIGUOUS'
+  /** A customer-account question with no name in it: the answer is «which customer», never the drawer's figure. */
+  | 'PARTY_NEEDED'
+  /** A credit-limit question: the limit is the debts screen's figure, not the balance. */
+  | 'CREDIT_LIMIT';
 
 export type AskDirection = 'OWED_TO_ME' | 'OWED_BY_ME';
 
@@ -76,6 +90,83 @@ export interface AskData {
   readonly parties: readonly Party[];
   /** The currency the screen shows first; the rest follow if the book holds more than one. */
   readonly displayCurrency: string;
+  /**
+   * The open debts as the debts screen computes them, so the ask's aging and overdue figures are that screen's figures.
+   * Optional: a caller that does not pass them gets a plain refusal rather than a figure invented from entries.
+   */
+  readonly openDebts?: readonly AskOpenDebt[];
+  /**
+   * The budget the home screen shows for this currency, computed by the budgets feature, so the ask cannot print a
+   * different planned or spent figure than the screen. Absent means the caller did not read it, and the ask refuses.
+   */
+  readonly budget?: AskBudgetStatus | null;
+  /**
+   * The last daily closing for this currency, as the closing screen records it. Absent means the caller did not read it
+   * or the book has never been closed, and the ask refuses rather than reporting a difference of nothing.
+   */
+  readonly closing?: AskClosingStatus | null;
+  /**
+   * The credit limits he has set, with what each customer already owes against them, from the debts feature. Absent
+   * means no limit was read, and a limit question is refused rather than answered with a balance.
+   */
+  readonly creditLimits?: readonly AskCreditLimit[];
+}
+
+/** One customer's credit limit and how much of it is used. */
+export interface AskCreditLimit {
+  readonly partyName: string;
+  readonly currency: string;
+  readonly limitMinor: Minor;
+  readonly usedMinor: Minor;
+}
+
+/** The last closing: what was expected in the drawer, what was counted, and the difference between them. */
+export interface AskClosingStatus {
+  readonly dateIso: string;
+  readonly currency: string;
+  readonly expectedMinor: Minor;
+  readonly countedMinor: Minor;
+  readonly differenceMinor: Minor;
+  readonly revision: number;
+}
+
+/** The budget as the home screen already computes it, plus the line names a question can mention. */
+export interface AskBudgetStatus {
+  readonly name: string;
+  readonly currency: string;
+  readonly periodLabel: string;
+  readonly plannedMinor: Minor;
+  readonly spentMinor: Minor;
+  readonly remainingMinor: Minor;
+  readonly percent: number;
+  readonly status: 'none' | 'ok' | 'near' | 'over';
+  /** The period's last day, so a daily allowance can print how many days are left. */
+  readonly periodEndIso: string;
+  /** Per line, from the budget feature's own progress: the same figures the budget screen draws. */
+  readonly lines: readonly AskBudgetLine[];
+  /** What is left to spend a day for the rest of the period, or null when the period is over. */
+  readonly availableTodayMinor: Minor | null;
+  readonly ended: boolean;
+}
+
+/** One budget line as the budget screen computes it. */
+export interface AskBudgetLine {
+  readonly category: string;
+  readonly budgetedMinor: Minor;
+  readonly spentMinor: Minor | null;
+  readonly remainingMinor: Minor | null;
+  readonly percent: number;
+  readonly overLimit: boolean;
+}
+
+/** One debt still open: who owes it, how much is left, when it started and when it was due. */
+export interface AskOpenDebt {
+  readonly partyName: string;
+  readonly side: 'RECEIVABLE' | 'PAYABLE';
+  readonly currency: string;
+  readonly remainingMinor: Minor;
+  readonly entryDate: string;
+  readonly dueDate: string | null;
 }
 
 export interface AskAnswer {
@@ -113,6 +204,149 @@ const LAST_MOVEMENT_PHRASES = [
   'اخر شي صار',
   'اخر مدخول',
   'اخر ما سجلت',
+  // «حركات الصندوق» asks for the list, not the balance: the balance word must not win because it came with it.
+  'حركات الصندوق',
+  'اخر الحركات',
+  'اخر حركات',
+  'اخر القيود',
+  'اخر قيود',
+  'اخر العمليات',
+  'اخر عمليات',
+  'اخر المعاملات',
+  'اخر معاملات',
+  'اخر تحويلات',
+  'اخر سداد',
+  'اخر مصروف',
+  'اخر دخل',
+  'السجل الاخير',
+  'عرض اخر',
+  'هات لي اخر',
+  'اخر حاجه',
+  'اخر 5 عمليات',
+  'اخر 10 حركات',
+  'اللي تسجل',
+];
+
+/** A daily spending allowance is a plan, not a stored figure: the ask says where the budget lives instead. */
+const DAILY_ALLOWANCE = /(مسموح لي اصرف|كم اصرف في اليوم|كم اصرف باليوم|حد الصرف اليومي)/;
+
+const PERIOD_SUMMARY_PHRASES = [
+  'وضع الدخل والمصروف',
+  'الدخل والمصروف',
+  'كم دخل وكم خرج',
+  'دخل وخرج',
+  'ملخص مالي',
+  'ملخص الفتره',
+  'ملخص الشهر',
+  // A share of income is arithmetic on two figures the book holds.
+  'نسبه المصروف',
+  'نسبه الربح',
+  'نسبه الصافي',
+];
+
+const CLOSURE_PHRASES = [
+  'عجز',
+  'نقص',
+  'فروقات',
+  'فرق الجرد',
+  'الجرد',
+  'الدفتري والفعلي',
+  'اغلاق',
+  'تقفيل',
+  'الفرق في الجرد',
+  'زياده او عجز',
+  'سجل الفروقات',
+];
+
+const BUDGET_STATUS_PHRASES = [
+  'الميزانيه',
+  'ميزانيه',
+  'ميزانيتي',
+  'حدود الميزانيه',
+  'بند الميزانيه',
+  'البنود اللي تعدت',
+  // A line of the budget, said the way he says it: «من بند»، «في بند»، «البنود اللي تجاوزت».
+  'من بند',
+  'في بند',
+  'البنود اللي تجاوزت',
+  'تجاوزت الحد',
+  'تعدى حده',
+  'تعدى الحد',
+  'مسموح اصرف',
+  'في مجال اصرف',
+];
+
+const DEBTS_AGING_PHRASES = [
+  'اعمار',
+  'حسب العمر',
+  'فترات الديون',
+  'تقسيم الديون',
+  'توزيع الديون',
+  'الديون القديمه والجديده',
+  'عدت 30',
+  'عدت 60',
+  'عدت 90',
+  'فوق 30',
+  'فوق 60',
+  'فوق 90',
+  'اكثر من 30 يوم',
+  'اكثر من 60 يوم',
+  'اكثر من 90 يوم',
+  '30 60 90',
+  'نسبه الديون',
+  'نسبه المديونيات',
+  // «اكثر من شهر» on its own is a comparison, not aging: it only means aging when it is said about a debt.
+  'ديون لها اكثر من شهر',
+  'ديون لها اكثر من',
+  // How he says it: «قد لها»، «فات عليها»، «طافت»، «بقالها»، «قسم لي»، «وزعلي».
+  'لها اكثر من ثلاث شهور',
+  'اكثر من ثلاث شهور',
+  'قسم لي الديون',
+  'وزعلي الديون',
+  'قديم الديون',
+  'القديم والجديد',
+  'حسب مدتها',
+  'على حسب العمر',
+  'فات عليها',
+  'طافت',
+  'بقالها',
+  'بالشهور',
+  'عمرها',
+  'عدت شهرين',
+];
+
+const DEBTS_OVERDUE_PHRASES = [
+  // The words are matched as whole words, so every form a speaker uses is written out.
+  'متاخر',
+  'متاخره',
+  'متاخرين',
+  'المتاخر',
+  'المتاخره',
+  'المتاخرين',
+  'المتاخرات',
+  'تاخر',
+  'اتاخر',
+  'المتعثره',
+  'موعد السداد',
+  'ديون قديمه',
+  'منذ فتره',
+  'لازم اطالبه',
+  'اكثر من شهر ما دفع',
+  'تقرير المتاخرات',
+  'قائمة الديون المتاخره',
+  // «فلوس قديمة ومش بيدفع» is the same question in his words, and it was answered as «who owes» before this.
+  'فلوس قديمه',
+  'مش بيدفع',
+  'ما بيدفع',
+  'ما سدد',
+  'ديون من زمان',
+  'اتاخروا',
+  'اتاخرت',
+  'يوفي دينه',
+  'معاد دفعهم',
+  'معاد الدفع',
+  'ما حول',
+  'طوفوا',
 ];
 
 const CASHBOX_PHRASES = [
@@ -125,6 +359,44 @@ const CASHBOX_PHRASES = [
   'كم عندي في الصندوق',
   'كم معي',
   'السيوله',
+  // The drawer, the wallet and the bank, in the words he uses. Kept to words that cannot mean anything else, so no
+  // other question is read as a balance.
+  'رصيدي',
+  'الرصيد الحالي',
+  'الرصيد المتاح',
+  'الرصيد الكلي',
+  'اجمالي الرصيد',
+  'الخزنه',
+  'الكاش',
+  'المحفظه',
+  'سيوله',
+  'نقد',
+  'النقد',
+  'الصناديق',
+  'حساب البنك',
+  'في البنك',
+  'معي فلوس',
+  'باقي معي فلوس',
+  'معي كم فلوس',
+];
+
+const TOP_EXPENSE_WORDS = [
+  'اعلى بند',
+  'أعلى بند',
+  'اعلى الفئات',
+  'اكثر مصروفات',
+  'اكبر مصروفات',
+  'اكبر 5 مصروفات',
+  'توزيع المصروفات',
+  'ترتيب المصروفات',
+  'اهم بنود',
+  'أهم بنود',
+  'بنود الصرف',
+  'وين تروح',
+  'فين بتروح',
+  'وين انصرفت',
+  'ايش اكثر فئه',
+  'اكثر فئه صرفت',
 ];
 
 const TOP_CATEGORY_PHRASES = [
@@ -183,6 +455,14 @@ const SPENT_PHRASES = [
   'قديش صرفت',
   'كام صرفت',
   'كم خرجت',
+  // The summary words he uses for spending, kept to phrases that name spending so no summary of the whole book is
+  // read as an expense figure.
+  'اجمالي المصروفات',
+  'اجمالي المصاريف',
+  'مصاريف الشهر',
+  'ملخص مصاريفي',
+  'تقرير مصروفاتي',
+  'مصروفاتي اليوم',
 ];
 
 const INCOME_PHRASES = [
@@ -203,6 +483,8 @@ const INCOME_PHRASES = [
   'ايش دخل',
   'قديش دخل',
   'كام دخل',
+  'اجمالي الدخل',
+  'اجمالي الايرادات',
 ];
 
 const BALANCE_OWED_TO_ME = [
@@ -218,6 +500,39 @@ const BALANCE_OWED_TO_ME = [
   'مطلوب من',
   'كم عليه',
   'كم عند',
+  'رصيد المورد',
+  'رصيد العميل',
+  'رصيد الزبون',
+  'كشف حساب',
+  'وضع حساب',
+  'تفاصيل حساب',
+  'ديون الزبون',
+  'ديون العميل',
+  'سقف الائتمان',
+  'يبيني',
+  'رصيد دين',
+  'المبلغ المتبقي عند',
+  'اللي على',
+  'فواتير مفتوحه',
+  'عليه كام',
+  'عليه كم',
+];
+
+/** The words that ask about a named customer's account, which cannot be answered without the name. */
+const CREDIT_LIMIT_PHRASES = ['سقف الدين', 'حد الائتمان', 'تجاوز السقف', 'سقف الائتمان'];
+
+const CUSTOMER_ACCOUNT_PHRASES = [
+  'رصيد المورد',
+  'رصيد العميل',
+  'رصيد الزبون',
+  'كشف حساب',
+  'وضع حساب',
+  'تفاصيل حساب',
+  'ديون الزبون',
+  'ديون العميل',
+  'سقف الائتمان',
+  'الزبون ده',
+  'فلان',
 ];
 
 const BALANCE_OWED_BY_ME = ['له عندي', 'لها عندي', 'له علي', 'عليه لي', 'انا عليه', 'باقي له عندي', 'كم له'];
@@ -238,7 +553,24 @@ const NET_PHRASES = [
   'كم الربح',
   'شكثر الربح',
 ];
-const COMPARE_PHRASES = ['قارن', 'مقارنه', 'مقارنة', 'الفرق بين', 'كم الفرق'];
+const COMPARE_PHRASES = [
+  'قارن',
+  'مقارنه',
+  'مقارنة',
+  'الفرق بين',
+  'كم الفرق',
+  'هل صرفت اكثر',
+  'تحسن عن',
+  'زادت ولا قلت',
+  'احسن من اللي فات',
+  'مبيعاتي زادت',
+  'الفرق في الصرف',
+  'بين الشهرين',
+  'صرت اصرف',
+  'اكثر ولا اقل',
+  'نسبه التغير',
+  'نسبه التغيير',
+];
 const TOP_DAY_PHRASES = ['اي يوم', 'أي يوم', 'اكثر يوم', 'أكثر يوم', 'يوم صرفت فيه'];
 const SMALLEST_CATEGORY_PHRASES = [
   'اقل بند',
@@ -462,8 +794,25 @@ export function matchAskQuery(
   const normalized = normalizeSpeech(trimmed);
   const party = partyInQuestion(trimmed, parties);
   const category = categoryIn(normalized, knownCategories);
+  const span = periodIn(normalized);
 
   if (says(normalized, LAST_MOVEMENT_PHRASES)) return { intent: 'LAST_MOVEMENT' };
+
+  if (says(normalized, BUDGET_STATUS_PHRASES) || DAILY_ALLOWANCE.test(normalized)) {
+    return { intent: 'BUDGET_STATUS' };
+  }
+
+  // A question that asks for income and spending together is not one of them: it gets all three figures at once.
+  if (says(normalized, PERIOD_SUMMARY_PHRASES)) {
+    return span === null ? { intent: 'PERIOD_SUMMARY' } : { intent: 'PERIOD_SUMMARY', period: span };
+  }
+
+  // A closing difference is its own figure: the cashbox balance is not it, and a comparison between months is not it.
+  if (says(normalized, CLOSURE_PHRASES)) return { intent: 'CLOSURE_DIFF' };
+
+  // Aging is a shape of the debts, not one person's balance: it is read before any party is looked for.
+  if (says(normalized, DEBTS_AGING_PHRASES)) return { intent: 'DEBTS_AGING' };
+  if (says(normalized, DEBTS_OVERDUE_PHRASES)) return { intent: 'DEBTS_OVERDUE' };
 
   // «مين عليه دين» is asked about the book, not about one person, so it is read before the balance phrases.
   if (says(normalized, WHO_OWES_PHRASES)) return { intent: 'WHO_OWES' };
@@ -478,6 +827,15 @@ export function matchAskQuery(
 
   if (ambiguous && (says(normalized, BALANCE_OWED_BY_ME) || says(normalized, BALANCE_OWED_TO_ME))) {
     return { intent: 'PARTY_AMBIGUOUS', partyName: partial.map((candidate) => candidate.name).join('، ') };
+  }
+  if (says(normalized, CREDIT_LIMIT_PHRASES)) {
+    return resolved === null
+      ? { intent: 'PARTY_NEEDED' }
+      : { intent: 'CREDIT_LIMIT', partyName: resolved.name };
+  }
+  if (resolved === null && !ambiguous && says(normalized, CUSTOMER_ACCOUNT_PHRASES)) {
+    // «ايش وضع حساب فلان» names no one the book knows: asking which customer beats answering about the drawer.
+    return { intent: 'PARTY_NEEDED' };
   }
   if (resolved !== null && says(normalized, BALANCE_OWED_BY_ME)) {
     return { intent: 'PARTY_BALANCE', direction: 'OWED_BY_ME', partyName: resolved.name };
@@ -507,6 +865,9 @@ export function matchAskQuery(
   }
   if (says(normalized, TOP_PARTY_PHRASES)) {
     return period === undefined ? { intent: 'TOP_PARTY' } : { intent: 'TOP_PARTY', period };
+  }
+  if (says(normalized, TOP_EXPENSE_WORDS)) {
+    return period === undefined ? { intent: 'TOP_CATEGORY' } : { intent: 'TOP_CATEGORY', period };
   }
   if (says(normalized, TOP_CATEGORY_PHRASES)) {
     return period === undefined ? { intent: 'TOP_CATEGORY' } : { intent: 'TOP_CATEGORY', period };
@@ -631,6 +992,72 @@ export function spanWord(period: AskPeriod | undefined): string {
     default:
       return 'هذا الشهر';
   }
+}
+
+/**
+ * Income, spending and the net together.
+ *
+ * «ايش وضع الدخل والمصروف» asks for two figures, and answering it with the net alone is answering a different
+ * question. The three are the same rows the rest of the layer sums, and the span is always printed with them.
+ */
+function periodSummary(query: AskQuery, data: AskData, raw = ''): AskAnswer {
+  const span = resolvePeriod(query.period, data.today);
+  const word = spanWord(query.period);
+  const income = sumsOf(cashRowsOf(data, { kind: 'INCOME', span })).get(data.displayCurrency) ?? minor(0);
+  const expense = sumsOf(cashRowsOf(data, { kind: 'EXPENSE', span })).get(data.displayCurrency) ?? minor(0);
+  const net = netOf(cashRowsOf(data, { span })).get(data.displayCurrency) ?? minor(0);
+
+  if (/(?:^|\s)(?:نسبه|نسبة|النسبه|النسبة)(?=\s|$)/.test(normalizeSpeech(raw))) {
+    // Both figures are the book's own, so the share between them is arithmetic; a zero income has no share.
+    const asksProfit = /(ربح|صافي)/.test(normalizeSpeech(raw));
+    const part = asksProfit ? net : expense;
+    if (income === 0) {
+      return {
+        kind: 'answer',
+        headline:
+          'ما في دخل مسجّل ' +
+          word +
+          '، فالنسبة ما لها معنى. صرفت ' +
+          money(expense, data.displayCurrency) +
+          '.',
+        period: span.label,
+        lines: [],
+        understoodAs: 'نسبة ' + word,
+      };
+    }
+    const share = Math.round((part / income) * 100);
+    return {
+      kind: 'answer',
+      headline:
+        (asksProfit ? 'الربح ' : 'صرفت ') +
+        money(part, data.displayCurrency) +
+        ' من دخل ' +
+        money(income, data.displayCurrency) +
+        ' — أي ' +
+        String(share) +
+        '%.',
+      period: span.label,
+      lines: [
+        'الدخل: ' + money(income, data.displayCurrency),
+        'المصروف: ' + money(expense, data.displayCurrency),
+      ],
+      understoodAs: 'نسبة ' + word,
+    };
+  }
+  return {
+    kind: 'answer',
+    headline:
+      'دخل ' +
+      word +
+      ' ' +
+      money(income, data.displayCurrency) +
+      '، وصرف ' +
+      money(expense, data.displayCurrency) +
+      '.',
+    period: span.label,
+    lines: ['الصافي: ' + markedMoney(net, data.displayCurrency)],
+    understoodAs: 'الدخل والمصروف ' + word,
+  };
 }
 
 function monthTotal(query: AskQuery, data: AskData, kind: 'INCOME' | 'EXPENSE'): AskAnswer {
@@ -813,7 +1240,7 @@ function previousPeriodOf(period: AskPeriod | undefined): AskPeriod | null {
 }
 
 /** Two spans side by side, and the difference between them said in words when it is a deficit. */
-function comparePeriods(query: AskQuery, data: AskData): AskAnswer {
+function comparePeriods(query: AskQuery, data: AskData, raw = ''): AskAnswer {
   const now = resolvePeriod(query.period, data.today);
   const previous = previousPeriodOf(query.period);
   if (previous === null) {
@@ -834,6 +1261,39 @@ function comparePeriods(query: AskQuery, data: AskData): AskAnswer {
   const beforeAmount = beforeTotals.get(data.displayCurrency) ?? minor(0);
   const word = spanWord(query.period);
   const previousWord = spanWord(previous);
+  if (/(?:^|\s)(?:نسبه|نسبة|النسبه|النسبة)(?=\s|$)/.test(normalizeSpeech(raw))) {
+    const change = beforeAmount === 0 ? null : Math.round(((nowAmount - beforeAmount) / beforeAmount) * 100);
+    return {
+      kind: 'answer',
+      headline:
+        change === null
+          ? 'ما في رقم في ' +
+            previousWord +
+            '، فالنسبة ما لها معنى. صرفت ' +
+            word +
+            ' ' +
+            money(nowAmount, data.displayCurrency) +
+            '، و' +
+            previousWord +
+            ' ' +
+            money(beforeAmount, data.displayCurrency) +
+            '.'
+          : 'التغير ' +
+            String(change) +
+            '%: صرفت ' +
+            word +
+            ' ' +
+            money(nowAmount, data.displayCurrency) +
+            '، و' +
+            previousWord +
+            ' ' +
+            money(beforeAmount, data.displayCurrency) +
+            '.',
+      period: now.label + ' مقابل ' + before.label,
+      lines: [],
+      understoodAs: 'نسبة التغير ' + word,
+    };
+  }
   return {
     kind: 'answer',
     headline:
@@ -914,6 +1374,399 @@ function cashbox(data: AskData): AskAnswer {
   };
 }
 
+/**
+ * How the budget stands, in the figures the home screen prints.
+ *
+ * A question about one line («ميزانية الأكل») is not answered here: the per-line spent figure is the budget screen's,
+ * and re-deriving it here would let the two disagree. It says where the figure lives instead.
+ */
+/**
+ * The last closing's difference, in the words he uses: a shortage is «عجز» and a surplus is «فائض».
+ *
+ * A book that has never been closed has no difference to report, and it says so instead of printing zero, which would
+ * read as «كل شيء مطابق».
+ */
+function closureDiff(data: AskData): AskAnswer {
+  const closing = data.closing ?? null;
+  if (closing === null) {
+    return {
+      kind: 'unknown',
+      headline: 'ما في إغلاق يومي مسجّل بعد، فما في فرق أقرأه. أقدر أقولك: «كم في الصندوق» أو «آخر الحركات».',
+      period: '',
+      lines: [],
+      understoodAs: null,
+    };
+  }
+  const difference = closing.differenceMinor;
+  const word = difference === 0 ? 'مطابق' : difference < 0 ? 'عجز' : 'فائض';
+  const amount =
+    difference === 0
+      ? ''
+      : ' ' + money((difference < 0 ? -difference : difference) as Minor, closing.currency);
+  return {
+    kind: 'answer',
+    headline: 'آخر إغلاق ' + word + amount + '.',
+    period: 'إغلاق ' + closing.dateIso,
+    lines: [
+      'المتوقع في الصندوق: ' + money(closing.expectedMinor, closing.currency),
+      'المعدود: ' + money(closing.countedMinor, closing.currency),
+    ],
+    understoodAs: 'فرق آخر إغلاق',
+  };
+}
+
+/**
+ * One customer's credit limit against what he already owes.
+ *
+ * The limit and the used amount come from the debts feature, so the answer matches the debts screen. A customer with no
+ * limit set gets words, not a zero that would read as «السقف صفر».
+ */
+function creditLimit(query: AskQuery, data: AskData): AskAnswer {
+  const name = query.partyName ?? '';
+  const limit = (data.creditLimits ?? []).find(
+    (row) => row.partyName === name && row.currency === data.displayCurrency,
+  );
+  if (limit === undefined) {
+    return {
+      kind: 'unknown',
+      headline:
+        'ما في سقف ائتمان محدد لـ«' +
+        name +
+        '». أقدر أقولك: «كم باقي عند ' +
+        name +
+        '» أو «كم دين ' +
+        name +
+        '».',
+      period: '',
+      lines: [],
+      understoodAs: null,
+    };
+  }
+  const remaining = (limit.limitMinor - limit.usedMinor) as Minor;
+  return {
+    kind: 'answer',
+    headline:
+      remaining >= 0
+        ? 'باقي في سقف «' +
+          name +
+          '» ' +
+          money(remaining, limit.currency) +
+          ' من ' +
+          money(limit.limitMinor, limit.currency) +
+          '.'
+        : '«' +
+          name +
+          '» تعدى سقفه بـ ' +
+          money((limit.usedMinor - limit.limitMinor) as Minor, limit.currency) +
+          '.',
+    period: 'حتى اليوم',
+    lines: [
+      'عليه: ' + money(limit.usedMinor, limit.currency),
+      'السقف: ' + money(limit.limitMinor, limit.currency),
+    ],
+    understoodAs: 'سقف ائتمان «' + name + '»',
+  };
+}
+
+function budgetStatus(normalized: string, data: AskData): AskAnswer {
+  const budget = data.budget ?? null;
+  if (budget === null || budget.plannedMinor <= 0) {
+    return {
+      kind: 'unknown',
+      headline: 'ما في ميزانية معرّفة لهذا الشهر، فما في حدود أقرأها. أقدر أقولك: «كم صرفت هذا الشهر».',
+      period: '',
+      lines: [],
+      understoodAs: null,
+    };
+  }
+  const namedLine = budget.lines.find((line) => {
+    const form = normalizeCategoryName(line.category);
+    if (form === '') return false;
+    if (isPhraseIn(normalized, form)) return true;
+    // «الكهرباء» names the line «كهرباء ومياه»: any word of the line that is long enough to mean something counts.
+    return form
+      .split(' ')
+      .filter((word) => word.length >= 4)
+      .some((word) => isPhraseIn(normalized, word));
+  });
+  const asksAllowance =
+    /(مسموح لي اصرف|مسموح اصرف|اصرف في اليوم|اصرف باليوم|حد الصرف اليومي|في مجال اصرف)/.test(normalized);
+  if (asksAllowance) {
+    if (budget.ended) {
+      return {
+        kind: 'answer',
+        headline: 'ميزانية «' + budget.name + '» خلصت، فما في يوم باقي أقسم عليه.',
+        period: budget.periodLabel,
+        lines: [],
+        understoodAs: 'المسموح في اليوم',
+      };
+    }
+    if (budget.availableTodayMinor === null) {
+      return {
+        kind: 'unknown',
+        headline:
+          'ما أقدر أحسب المسموح في اليوم: المتبقي أو الأيام الباقية مو واضحة. أقدر أقولك: «حالة الميزانية».',
+        period: '',
+        lines: [],
+        understoodAs: null,
+      };
+    }
+    const daysLeft = Math.max(0, daysBetween(data.today, budget.periodEndIso));
+    return {
+      kind: 'answer',
+      headline:
+        'باقي ' +
+        money(budget.remainingMinor, budget.currency) +
+        ' على ' +
+        String(daysLeft) +
+        ' يوم = ' +
+        money(budget.availableTodayMinor, budget.currency) +
+        ' في اليوم.',
+      period: budget.periodLabel,
+      lines: [
+        'المتبقي: ' + money(budget.remainingMinor, budget.currency),
+        'الأيام الباقية: ' + String(daysLeft),
+      ],
+      understoodAs: 'المسموح في اليوم',
+    };
+  }
+
+  if (namedLine !== undefined) {
+    if (namedLine.remainingMinor === null) {
+      return {
+        kind: 'unknown',
+        headline:
+          'صرف بند «' + namedLine.category + '» مو مقروء من الدفتر الآن. أقدر أقولك حالة الميزانية كلها.',
+        period: '',
+        lines: [],
+        understoodAs: null,
+      };
+    }
+    return {
+      kind: 'answer',
+      headline: namedLine.overLimit
+        ? 'بند «' +
+          namedLine.category +
+          '» تعدى المخطط: صرفت ' +
+          money(namedLine.spentMinor ?? (0 as Minor), budget.currency) +
+          ' من ' +
+          money(namedLine.budgetedMinor, budget.currency) +
+          '.'
+        : 'باقي في بند «' +
+          namedLine.category +
+          '» ' +
+          money(namedLine.remainingMinor, budget.currency) +
+          ' من ' +
+          money(namedLine.budgetedMinor, budget.currency) +
+          '.',
+      period: budget.periodLabel,
+      lines: [
+        'المصروف: ' +
+          money(namedLine.spentMinor ?? (0 as Minor), budget.currency) +
+          ' (' +
+          String(namedLine.percent) +
+          '%)',
+      ],
+      understoodAs: 'بند «' + namedLine.category + '»',
+    };
+  }
+  if (/(?:^|\s)(?:نسبه|نسبة|النسبه|النسبة)(?=\s|$)/.test(normalized)) {
+    const share =
+      budget.plannedMinor === 0 ? null : Math.round((budget.spentMinor / budget.plannedMinor) * 100);
+    return {
+      kind: 'answer',
+      headline:
+        share === null
+          ? 'المخطط صفر، فالنسبة ما لها معنى.'
+          : 'صرفت ' +
+            money(budget.spentMinor, budget.currency) +
+            ' من ' +
+            money(budget.plannedMinor, budget.currency) +
+            ' — أي ' +
+            String(share) +
+            '%.',
+      period: budget.periodLabel,
+      lines: [],
+      understoodAs: 'نسبة استهلاك الميزانية',
+    };
+  }
+  const over = budget.status === 'over';
+  return {
+    kind: 'answer',
+    headline: over
+      ? 'تجاوزت ميزانية «' +
+        budget.name +
+        '» بمقدار ' +
+        money((budget.spentMinor - budget.plannedMinor) as Minor, budget.currency) +
+        '.'
+      : 'باقي في ميزانية «' + budget.name + '» ' + money(budget.remainingMinor, budget.currency) + '.',
+    period: budget.periodLabel,
+    lines: [
+      'المخطط: ' + money(budget.plannedMinor, budget.currency),
+      'المصروف: ' + money(budget.spentMinor, budget.currency) + ' (' + String(budget.percent) + '%)',
+    ],
+    understoodAs: 'حالة الميزانية',
+  };
+}
+
+/** Whole days between two ISO dates, never negative. */
+function daysBetween(from: string, to: string): number {
+  const start = Date.parse(from + 'T00:00:00Z');
+  const end = Date.parse(to + 'T00:00:00Z');
+  if (Number.isNaN(start) || Number.isNaN(end)) return 0;
+  const days = Math.round((end - start) / 86_400_000);
+  return days > 0 ? days : 0;
+}
+
+const AGING_BAND_LABELS = ['0–30 يوم', '31–60 يوم', '61–90 يوم', '+90 يوم'] as const;
+
+function bandOf(days: number): number {
+  if (days <= 30) return 0;
+  if (days <= 60) return 1;
+  if (days <= 90) return 2;
+  return 3;
+}
+
+/**
+ * The age of what people owe him, in the same four bands the debts screen draws.
+ *
+ * The figures come from the open debts the screen computes, so a band total here and the same band on the debts screen
+ * cannot disagree. With no open debt there is nothing to divide, and it says so instead of printing four zeros as if
+ * the book had been read.
+ */
+function debtsAging(data: AskData, raw = ''): AskAnswer {
+  const open = (data.openDebts ?? []).filter(
+    (debt) => debt.side === 'RECEIVABLE' && debt.currency === data.displayCurrency,
+  );
+  if (open.length === 0) {
+    return {
+      kind: 'unknown',
+      headline:
+        'ما في ديون مفتوحة على الناس، فما في أعمار أقسّمها. أقدر أقولك: «مين عليه دين» أو «كم باقي عند أحمد».',
+      period: '',
+      lines: [],
+      understoodAs: null,
+    };
+  }
+  const totals = [0, 0, 0, 0];
+  const counts = [0, 0, 0, 0];
+  let total = 0;
+  const parties = new Set<string>();
+  for (const debt of open) {
+    const band = bandOf(daysBetween(debt.entryDate, data.today));
+    // Minor units add as integers; the money is formatted once, at the end, so no figure is rounded twice.
+    totals[band] = (totals[band] ?? 0) + debt.remainingMinor;
+    counts[band] = (counts[band] ?? 0) + 1;
+    total += debt.remainingMinor;
+    parties.add(debt.partyName);
+  }
+  if (/(?:^|\s)(?:نسبه|نسبة|النسبه|النسبة)(?=\s|$)/.test(normalizeSpeech(raw))) {
+    const late = open
+      .filter((debt) => debt.dueDate !== null && debt.dueDate < data.today)
+      .reduce((sum, debt) => sum + debt.remainingMinor, 0);
+    const share = total === 0 ? null : Math.round((late / total) * 100);
+    return {
+      kind: 'answer',
+      headline:
+        share === null
+          ? 'ما في ديون مفتوحة، فالنسبة ما لها معنى.'
+          : 'المتأخر ' +
+            money(late as Minor, data.displayCurrency) +
+            ' من ' +
+            money(total as Minor, data.displayCurrency) +
+            ' — أي ' +
+            String(share) +
+            '%.',
+      period: 'حتى اليوم',
+      lines: [],
+      understoodAs: 'نسبة المتأخر من الديون',
+    };
+  }
+  const lines: string[] = [];
+  for (let index = 0; index < AGING_BAND_LABELS.length; index += 1) {
+    const count = counts[index] ?? 0;
+    if (count === 0) continue;
+    lines.push(
+      AGING_BAND_LABELS[index]! +
+        ': ' +
+        money((totals[index] ?? 0) as Minor, data.displayCurrency) +
+        ' (' +
+        String(count) +
+        ')',
+    );
+  }
+  return {
+    kind: 'answer',
+    headline:
+      'أعمار ديونك: ' +
+      money(total as Minor, data.displayCurrency) +
+      ' على ' +
+      String(parties.size) +
+      ' عميل.',
+    period: 'حتى اليوم',
+    lines,
+    understoodAs: 'أعمار الديون',
+  };
+}
+
+/**
+ * What is past its due date. A debt with no due date is not overdue, it is undated, and it is left out on purpose.
+ */
+function debtsOverdue(data: AskData): AskAnswer {
+  const open = (data.openDebts ?? []).filter(
+    (debt) => debt.side === 'RECEIVABLE' && debt.currency === data.displayCurrency,
+  );
+  if (open.length === 0) {
+    return {
+      kind: 'unknown',
+      headline:
+        'ما في ديون مفتوحة على الناس، فما في متأخرات. أقدر أقولك: «مين عليه دين» أو «كم باقي عند أحمد».',
+      period: '',
+      lines: [],
+      understoodAs: null,
+    };
+  }
+  const late = open.filter((debt) => debt.dueDate !== null && debt.dueDate < data.today);
+  if (late.length === 0) {
+    return {
+      kind: 'answer',
+      headline: 'ما في دين متأخر عن موعده.',
+      period: 'حتى اليوم',
+      lines: [],
+      understoodAs: 'المتأخر عن السداد',
+    };
+  }
+  let total = 0;
+  const parties = new Set<string>();
+  const lines: string[] = [];
+  for (const debt of late) {
+    total += debt.remainingMinor;
+    parties.add(debt.partyName);
+    if (lines.length < 5) {
+      lines.push(
+        debt.partyName +
+          ': ' +
+          money(debt.remainingMinor, debt.currency) +
+          ' متأخر ' +
+          String(daysBetween(debt.dueDate ?? data.today, data.today)) +
+          ' يوم',
+      );
+    }
+  }
+  return {
+    kind: 'answer',
+    headline:
+      'المتأخر عن السداد ' +
+      money(total as Minor, data.displayCurrency) +
+      ' على ' +
+      String(parties.size) +
+      ' عميل.',
+    period: 'حتى اليوم',
+    lines,
+    understoodAs: 'المتأخر عن السداد',
+  };
+}
+
 function whoOwes(data: AskData): AskAnswer {
   // The parties in the order their first receivable row appears, each with its balance read once (compute.ts).
   const owed = new Map<string, Map<string, Minor>>();
@@ -951,7 +1804,7 @@ function whoOwes(data: AskData): AskAnswer {
 }
 
 /** Answers a matched question from the books, or refuses plainly when the party is not in them. */
-export function answerAsk(query: AskQuery, data: AskData): AskAnswer {
+export function answerAsk(query: AskQuery, data: AskData, raw = ''): AskAnswer {
   switch (query.intent) {
     case 'PARTY_BALANCE':
       return partyBalance(query, data);
@@ -963,6 +1816,26 @@ export function answerAsk(query: AskQuery, data: AskData): AskAnswer {
       return cashbox(data);
     case 'WHO_OWES':
       return whoOwes(data);
+    case 'DEBTS_AGING':
+      return debtsAging(data, raw);
+    case 'DEBTS_OVERDUE':
+      return debtsOverdue(data);
+    case 'BUDGET_STATUS':
+      return budgetStatus(normalizeSpeech(raw), data);
+    case 'CLOSURE_DIFF':
+      return closureDiff(data);
+    case 'PERIOD_SUMMARY':
+      return periodSummary(query, data, raw);
+    case 'CREDIT_LIMIT':
+      return creditLimit(query, data);
+    case 'PARTY_NEEDED':
+      return {
+        kind: 'unknown',
+        headline: 'أي عميل تقصد؟ اذكر الاسم: «كم باقي عند أحمد» أو «كشف حساب أحمد».',
+        period: '',
+        lines: [],
+        understoodAs: null,
+      };
     case 'LAST_MOVEMENT':
       return lastMovement(data);
     case 'TOP_CATEGORY':
@@ -976,7 +1849,7 @@ export function answerAsk(query: AskQuery, data: AskData): AskAnswer {
     case 'NET':
       return netTotal(query, data);
     case 'COMPARE':
-      return comparePeriods(query, data);
+      return comparePeriods(query, data, raw);
     case 'TOP_PARTY':
       return topParty(query, data);
     case 'PARTY_AMBIGUOUS':
@@ -1150,6 +2023,13 @@ const ASK_FORECAST_HEADLINE =
  */
 const ASK_RATIO = /(?:^|\s)(?:نسبه|نسبة|النسبه|النسبة|نسب)(?=\s|$)/;
 
+/**
+ * The percentages the layer now computes: a change between two periods it holds, the share of a budget's plan already
+ * spent, and the share of the debts that is late. Every other ratio question is still refused with words.
+ */
+const PERCENT_ANSWERABLE =
+  /(نسبه التغير|نسبه الديون|نسبه المديونيات|نسبه استهلاك الميزانيه|نسبه الصرف من الميزانيه|نسبه المصروف|نسبه الربح|نسبه الصافي)/;
+
 const ASK_RATIO_HEADLINE =
   'النسبة بين رقمين ما يحسبها الدفتر. اسأل عن مبلغ واحد: «كم صرفت هذا الشهر» أو «كم دخل هذا الشهر».';
 
@@ -1159,20 +2039,20 @@ const ASK_AVERAGE_HEADLINE =
   'المتوسط ما أحسبه، لأني ما أعرف على أي عدد أيام نقسم. أقدر أعطيك المجموع: «كم صرفت هذا الشهر» أو «كم صرفت اليوم».';
 
 /** A projection into the future is not in the book at all. */
+/**
+ * Aging and closing are answered on their own screens today, and the ask must not answer something else instead.
+ *
+ * «كم لي عند الناس حسب العمر» was read as one person's balance, and «هل في عجز في الصندوق» as the cashbox figure: both
+ * are real numbers to a question he did not ask. Until each has its own answer, it says where the figure lives.
+ */
 const ASK_PROJECTION =
   /(?:لو صرفت|لو استمريت|اخر السنه|آخر السنة|هتوصل|هنوصل|الشهر الجاي كم|الشهر القادم كم)/;
 const ASK_PROJECTION_HEADLINE =
   'ما أتوقع المستقبل. أقدر أقولك اللي صار: «كم صرفت هذا الشهر» أو «قارن صرف هذا الشهر بالشهر الماضي».';
 
 export function askLocally(raw: string, data: AskData): AskAnswer {
-  if (ASK_RATIO.test(normalizeSpeech(raw))) {
-    return {
-      kind: 'unknown',
-      headline: ASK_RATIO_HEADLINE,
-      period: '',
-      lines: [],
-      understoodAs: null,
-    };
+  if (ASK_RATIO.test(normalizeSpeech(raw)) && !PERCENT_ANSWERABLE.test(normalizeSpeech(raw))) {
+    return { kind: 'unknown', headline: ASK_RATIO_HEADLINE, period: '', lines: [], understoodAs: null };
   }
   if (ASK_AVERAGE.test(normalizeSpeech(raw))) {
     return { kind: 'unknown', headline: ASK_AVERAGE_HEADLINE, period: '', lines: [], understoodAs: null };
@@ -1200,7 +2080,7 @@ export function askLocally(raw: string, data: AskData): AskAnswer {
       understoodAs: null,
     };
   }
-  return answerAsk(query, data);
+  return answerAsk(query, data, raw);
 }
 
 /** Today's date as the screen passes it, so a test can freeze the day. */
