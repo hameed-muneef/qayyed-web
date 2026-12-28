@@ -216,6 +216,14 @@ export async function buildCashbookPdfBlob(input: CashbookPdfInput): Promise<Blo
   return new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' });
 }
 
+export async function downloadBlobWithReason(
+  blob: Blob,
+  fileName: string,
+): Promise<{ ok: boolean; where: string | null; reason: string | null }> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  return saveBytes(bytes, fileName, blob.type === '' ? 'application/octet-stream' : blob.type);
+}
+
 export async function downloadBlob(blob: Blob, fileName: string): Promise<boolean> {
   // This used to be a download anchor, which the Android WebView accepts and then writes nowhere: the screen said the
   // file was saved and the merchant found nothing. Every save in the app now goes through the one shared saver, which

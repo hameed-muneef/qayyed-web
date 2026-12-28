@@ -2,7 +2,7 @@ import { Download, FileText, MessageCircle, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { currencyOf } from '../../domain/currencies';
 import { formatIn } from '../../domain/money';
-import { saveBytes } from '../../lib/download';
+import { EXPORT_FOLDER, saveBytes } from '../../lib/download';
 import { whatsappLink } from '../../lib/share';
 import { renderReceiptCardPng, type ReceiptCardData } from './receiptCard';
 import { generateVoucherPdf } from './voucherPdf';
@@ -82,7 +82,9 @@ export function ReceiptShareModal({ open, data, onClose }: ReceiptShareModalProp
     if (blob === null) return;
     const outcome = await saveBytes(new Uint8Array(await blob.arrayBuffer()), fileName, 'image/png');
     setFeedback(
-      outcome.ok ? 'تم حفظ صورة السند في الجهاز.' : 'تعذّر حفظ صورة السند على الجهاز، فما في ملف محفوظ.',
+      outcome.ok
+        ? `تم حفظ صورة السند في ${EXPORT_FOLDER}.`
+        : `تعذّر حفظ صورة السند: ${outcome.reason ?? 'ما في ملف محفوظ'}.`,
     );
   };
 
@@ -92,8 +94,12 @@ export function ReceiptShareModal({ open, data, onClose }: ReceiptShareModalProp
     setFeedback(null);
     try {
       const pdf = await generateVoucherPdf(data);
-      saveBytes(pdf.bytes, pdf.fileName, 'application/pdf');
-      setFeedback('تم حفظ السند بصيغة PDF (A5) جاهز للطباعة والمشاركة.');
+      const saved = await saveBytes(pdf.bytes, pdf.fileName, 'application/pdf');
+      setFeedback(
+        saved.ok
+          ? `تم حفظ السند بصيغة PDF (A5) في ${EXPORT_FOLDER}، جاهز للطباعة والمشاركة.`
+          : `تعذّر حفظ السند: ${saved.reason ?? 'ما في ملف محفوظ'}.`,
+      );
     } catch {
       setFeedback('تعذّر إنشاء ملف PDF للسند حالياً.');
     } finally {
@@ -111,8 +117,8 @@ export function ReceiptShareModal({ open, data, onClose }: ReceiptShareModalProp
     const outcome = await saveBytes(new Uint8Array(await blob.arrayBuffer()), fileName, 'image/png');
     setFeedback(
       outcome.ok
-        ? 'تم حفظ الصورة في الجهاز؛ يمكنك إرفاقها الآن في واتساب أو الضغط أدناه لإرسال النص.'
-        : 'تعذّر حفظ الصورة على الجهاز، فما في ملف جاهز للإرفاق.',
+        ? `تم حفظ الصورة في ${EXPORT_FOLDER}؛ يمكنك إرفاقها الآن في واتساب أو الضغط أدناه لإرسال النص.`
+        : `تعذّر حفظ الصورة: ${outcome.reason ?? 'ما في ملف جاهز للإرفاق'}.`,
     );
   };
 

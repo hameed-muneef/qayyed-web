@@ -36,7 +36,8 @@ import { todayIso } from '../../lib/dates';
 import { whatsappLink } from '../../lib/share';
 import { budgetAlertsStore } from '../../features/budgets/helpers';
 import { budgetsStore } from '../../features/budgets/store';
-import { downloadBlob, shareExportFile } from '../../features/cashbook/exportFiles';
+import { downloadBlobWithReason, shareExportFile } from '../../features/cashbook/exportFiles';
+import { EXPORT_FOLDER } from '../../lib/download';
 import { internalTransfersStore } from '../../features/cashbook/extras';
 import { fullCurrencyName } from '../../features/cashbook/flags';
 import { useCashbook } from '../../features/cashbook/useCashbook';
@@ -447,11 +448,11 @@ export function UnifiedExportSheet({
     summaryText: string,
   ): Promise<void> => {
     if (delivery === 'download') {
-      const ok = await downloadBlob(blob, fileName);
+      const saved = await downloadBlobWithReason(blob, fileName);
       setNote(
-        ok
-          ? { text: `تم حفظ التقرير التحليلي PDF في جهازك (${reportNumber}).`, tone: 'ok' }
-          : { text: 'تعذّر حفظ الملف على الجهاز، فما في ملف محفوظ.', tone: 'error' },
+        saved.ok
+          ? { text: `تم حفظ التقرير التحليلي PDF في ${EXPORT_FOLDER} (${reportNumber}).`, tone: 'ok' }
+          : { text: `تعذّر حفظ الملف: ${saved.reason ?? 'ما في ملف محفوظ'}.`, tone: 'error' },
       );
       return;
     }
@@ -467,15 +468,15 @@ export function UnifiedExportSheet({
     } else if (outcome === 'cancelled') {
       setNote(null);
     } else {
-      const saved = await downloadBlob(blob, fileName);
+      const kept = await downloadBlobWithReason(blob, fileName);
       setNote(
-        saved
+        kept.ok
           ? {
-              text: 'تم حفظ التقرير التحليلي PDF على جهازك — اضغط «فتح واتساب» لإرسال الملخص وإرفاق الملف.',
+              text: `تم حفظ التقرير التحليلي PDF في ${EXPORT_FOLDER} — اضغط «فتح واتساب» لإرسال الملخص وإرفاق الملف.`,
               tone: 'info',
               whatsappUrl: whatsappLink(summaryText),
             }
-          : { text: 'تعذّر حفظ الملف على الجهاز، فما في ملف جاهز للإرفاق.', tone: 'error' },
+          : { text: `تعذّر حفظ الملف: ${kept.reason ?? 'ما في ملف جاهز للإرفاق'}.`, tone: 'error' },
       );
     }
   };
@@ -600,11 +601,11 @@ export function UnifiedExportSheet({
       const fileName = `${doc.fileStem}.${ext}`;
 
       if (delivery === 'download') {
-        const ok = await downloadBlob(blob, fileName);
+        const saved = await downloadBlobWithReason(blob, fileName);
         setNote(
-          ok
-            ? { text: `تم حفظ ملف ${label} في جهازك (${doc.reportNumber}).`, tone: 'ok' }
-            : { text: 'تعذّر حفظ الملف على الجهاز، فما في ملف محفوظ.', tone: 'error' },
+          saved.ok
+            ? { text: `تم حفظ ملف ${label} في ${EXPORT_FOLDER} (${doc.reportNumber}).`, tone: 'ok' }
+            : { text: `تعذّر حفظ الملف: ${saved.reason ?? 'ما في ملف محفوظ'}.`, tone: 'error' },
         );
         return;
       }
@@ -620,15 +621,15 @@ export function UnifiedExportSheet({
       } else if (outcome === 'cancelled') {
         setNote(null);
       } else {
-        const saved = await downloadBlob(blob, fileName);
+        const kept = await downloadBlobWithReason(blob, fileName);
         setNote(
-          saved
+          kept.ok
             ? {
-                text: `تم حفظ ملف ${label} على جهازك — اضغط «فتح واتساب» لإرسال الملخص وإرفاق الملف.`,
+                text: `تم حفظ ملف ${label} في ${EXPORT_FOLDER} — اضغط «فتح واتساب» لإرسال الملخص وإرفاق الملف.`,
                 tone: 'info',
                 whatsappUrl: whatsappLink(summaryText),
               }
-            : { text: 'تعذّر حفظ الملف على الجهاز، فما في ملف جاهز للإرفاق.', tone: 'error' },
+            : { text: `تعذّر حفظ الملف: ${kept.reason ?? 'ما في ملف جاهز للإرفاق'}.`, tone: 'error' },
         );
       }
     } catch {

@@ -32,6 +32,7 @@ import { AmountInput } from '../../components/AmountInput';
 import { ReceiptShareModal } from '../../components/report/ReceiptShareModal';
 import type { ReceiptCardData } from '../../components/report/receiptCard';
 import { VoiceEntryButton } from '../../components/VoiceEntryButton';
+import { handoverDirection } from '../../lib/voiceEntry';
 import { deliverVoiceHandoff } from '../../lib/voiceHandoff';
 import { exponentOf } from '../../domain/currencies';
 import { amountTextPlain, formatIn, parseAmount, type Minor } from '../../domain/money';
@@ -220,6 +221,28 @@ export function CashEntryModal({
   }));
   const [askingKind, setAskingKind] = useState<boolean>(askKind);
   const [activeVoiceTranscript, setActiveVoiceTranscript] = useState<string | null>(voiceTranscript);
+  // A hand-over sentence («اديت العالي ٣٠ الف») is money out of his hand: the two kinds that fit come first and are named
+  // as the likely ones, and دخل stops being an equal choice, because a merchant who says «اديت» and presses «دخل» books
+  // money that never came in.
+  const handoverOut = activeVoiceTranscript !== null && handoverDirection(activeVoiceTranscript) === 'OUT';
+  const kindChoices: { id: string; label: string; onPick: () => void; first?: boolean }[] = (() => {
+    const debt = { id: 'voice-kind-debt', label: 'دين', onPick: () => onPickKindDebt?.() };
+    const payment =
+      onPickKindPayment === undefined
+        ? null
+        : { id: 'voice-kind-payment', label: 'سداد دين', onPick: () => onPickKindPayment() };
+    const expense = { id: 'voice-kind-expense', label: 'مصروف', onPick: () => pickKind('EXPENSE') };
+    const income = { id: 'voice-kind-income', label: 'دخل', onPick: () => pickKind('INCOME') };
+    if (!handoverOut) return payment === null ? [debt, expense, income] : [debt, payment, expense, income];
+    const out =
+      payment === null
+        ? [expense]
+        : [
+            { ...payment, first: true },
+            { ...expense, first: true },
+          ];
+    return [...out, debt, income];
+  })();
   const [activeVoiceWarnings, setActiveVoiceWarnings] = useState<readonly string[]>(voiceWarnings);
   const [activeVoiceAmounts, setActiveVoiceAmounts] = useState<readonly string[]>(voiceDetectedAmounts);
   const [activeVoiceInfo, setActiveVoiceInfo] = useState<string | null>(voiceInfoNote);
@@ -918,7 +941,11 @@ export function CashEntryModal({
             <div className="qy-cash__kind-prompt" data-testid="voice-kind-prompt">
               <div className="qy-cash__kind-prompt-head">
                 <span className="qy-cash__kind-question">النوع؟</span>
-                <span className="qy-cash__kind-sub">اختر نوع العملية لتعبئة الشاشة المناسبة</span>
+                <span className="qy-cash__kind-sub">
+                  {handoverOut
+                    ? '«اديت»: مال خرج من يدك — سداد دين أم مصروف؟'
+                    : 'اختر نوع العملية لتعبئة الشاشة المناسبة'}
+                </span>
               </div>
               {activeVoiceTranscript !== null && activeVoiceTranscript !== '' ? (
                 <p className="qy-cash__voice-guard-quote">سمعت: «{activeVoiceTranscript}»</p>
@@ -934,40 +961,21 @@ export function CashEntryModal({
                 </div>
               ) : null}
               <div className="qy-cash__kind-prompt-row">
-                <button
-                  type="button"
-                  className="qy-btn qy-btn--tonal qy-btn--sm"
-                  data-testid="voice-kind-debt"
-                  onClick={() => onPickKindDebt?.()}
-                >
-                  دين
-                </button>
-                {onPickKindPayment !== undefined ? (
+                {kindChoices.map((choice) => (
                   <button
+                    key={choice.id}
                     type="button"
-                    className="qy-btn qy-btn--tonal qy-btn--sm"
-                    data-testid="voice-kind-payment"
-                    onClick={() => onPickKindPayment()}
+                    className={
+                      choice.first === true
+                        ? 'qy-btn qy-btn--primary qy-btn--sm'
+                        : 'qy-btn qy-btn--tonal qy-btn--sm'
+                    }
+                    data-testid={choice.id}
+                    onClick={choice.onPick}
                   >
-                    سداد دين
+                    {choice.label}
                   </button>
-                ) : null}
-                <button
-                  type="button"
-                  className="qy-btn qy-btn--tonal qy-btn--sm"
-                  data-testid="voice-kind-expense"
-                  onClick={() => pickKind('EXPENSE')}
-                >
-                  مصروف
-                </button>
-                <button
-                  type="button"
-                  className="qy-btn qy-btn--tonal qy-btn--sm"
-                  data-testid="voice-kind-income"
-                  onClick={() => pickKind('INCOME')}
-                >
-                  دخل
-                </button>
+                ))}
                 {/* It listens only when pressed: no open microphone while the question is on screen. */}
                 <VoiceEntryButton onParsed={applyKindByVoice} compact />
               </div>
