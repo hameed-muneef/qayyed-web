@@ -146,6 +146,8 @@ export const MOVEMENTS: readonly MovementLine[] = [
   { text: 'بعت قات بـ ٥٠٠٠', want: 'INCOME', amount: '5000' },
   { text: 'جاني من المزاد ١٢ ألف', want: 'INCOME', amount: '12000' },
   { text: 'وصل حوالة ٥٠ ألف من أحمد', want: 'INCOME', amount: '50000', party: 'أحمد' },
+  // A name the book does not hold yet: the money still came from him, and the entry has to say so rather than lose him.
+  { text: 'وصل حوالة ٥٠ ألف من ماهر', want: 'INCOME', amount: '50000', party: 'ماهر' },
   { text: 'بعت بالتقسيط ٨٠٠٠ لأبو بكر', want: 'DEBT', amount: '8000', party: 'أبو بكر', side: 'RECEIVABLE' },
   { text: 'شريت من المورد بـ ٣٠ ألف على الحساب', want: 'DEBT', amount: '30000', side: 'PAYABLE' },
   { text: 'عطيته بضاعة بـ ١٥٠٠ وما دفع', want: 'DEBT', amount: '1500', side: 'RECEIVABLE' },

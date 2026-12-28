@@ -70,7 +70,11 @@ export function movementOfferFor(
   } else if (parsed.kind === 'EXPENSE') {
     line = parsed.category === null ? `مصروف — ${money}` : `مصروف — ${money} · ${parsed.category}`;
   } else {
-    line = parsed.category === null ? `دخل — ${money}` : `دخل — ${money} · ${parsed.category}`;
+    // Income names where the money came from when the sentence said so: «وصل حوالة ٥٠ ألف من أحمد» is 50,000 in from
+    // أحمد, and a row that cannot say that is not traceable. The name rides on the entry; no balance moves, because
+    // nothing in the sentence says he owed it.
+    const from = party === '' ? '' : ` · من «${party}»`;
+    line = parsed.category === null ? `دخل — ${money}${from}` : `دخل — ${money} · ${parsed.category}${from}`;
   }
 
   if (party !== '' && !known) {

@@ -57,3 +57,27 @@ describe('a movement in the chat', () => {
     expect(answer.kind).not.toBe('unknown');
   });
 });
+
+/**
+ * A transfer that names who sent it says so, without inventing a debt.
+ *
+ * «وصل حوالة ٥٠ ألف من أحمد» is 50,000 in from أحمد: the kind is income because nothing in the sentence says he owed it,
+ * but a row that cannot say where the money came from is not traceable, so the name rides on the entry.
+ */
+describe('income that names where it came from', () => {
+  it('carries the name into the line', async () => {
+    const parsed = await understandVoiceEntry('وصل حوالة ٥٠ ألف من ماهر', { bookCurrency: 'YER' });
+    const offer = movementOfferFor(parsed, { bookCurrency: 'YER', knownParties: [] });
+    expect(offer).not.toBeNull();
+    expect(offer?.line).toContain('دخل — 50,000');
+    expect(offer?.line).toContain('من «ماهر»');
+    expect(offer?.unknownParty).toBe('ماهر');
+  });
+
+  it('says nothing about a sender when the sentence names none', async () => {
+    const parsed = await understandVoiceEntry('بعت بضاعة ٢٠٠٠٠ ريال', { bookCurrency: 'YER' });
+    const offer = movementOfferFor(parsed, { bookCurrency: 'YER', knownParties: [] });
+    expect(offer?.line).toContain('دخل — 20,000');
+    expect(offer?.line).not.toContain('من «');
+  });
+});
