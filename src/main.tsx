@@ -10,6 +10,7 @@ import { prepareStorage } from './lib/sqlite';
 import { StorageBlocked } from './components/StorageBlocked';
 import { browserBookStorage, recoverInterruptedSwap } from './features/backup/book';
 import { autoBackupSupported, startAutoBackup } from './features/backup/autoRunner';
+import { startReminderScheduler } from './lib/reminderScheduler';
 import { reportSaveFailure } from './lib/saveHealth';
 import { isNativeVoicePlatform, logRecognitionLocaleDiagnostic } from './lib/voiceEntry';
 import { businessStore } from './features/settings/store';
@@ -101,6 +102,9 @@ async function boot(): Promise<void> {
   // On the phone, the book gets a dated encrypted file in the app's own folder at launch and as entries accumulate.
   // Nothing runs in the browser, and nothing runs at all while the merchant has it switched off.
   if (blocked === null && autoBackupSupported()) startAutoBackup();
+  // On the phone, the book's reminders become the OS's own alarms: they fire with the app closed, and this call is what
+  // puts them back after a reboot or an app update. In the browser it does nothing.
+  if (blocked === null) startReminderScheduler();
 }
 
 void boot();

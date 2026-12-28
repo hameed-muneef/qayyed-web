@@ -9,6 +9,8 @@
 import { Bell, BellRing, CalendarPlus, CheckCircle2, ChevronDown, Play, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { todayIso } from '../../../lib/dates';
+import { deviceNotificationsAvailable, devicePermission, requestDevicePermission } from '../../../lib/deviceNotifications';
+import { syncReminderNotifications } from '../../../lib/reminderScheduler';
 import {
   addCustomReminder,
   completeCustomReminder,
@@ -63,7 +65,7 @@ export function ReminderSection() {
 
   const isBusiness = prefs.mode === 'business';
 
-  const save = (): void => {
+  const save = async (): Promise<void> => {
     const checked = checkReminderTime(time);
     if (!checked.ok) {
       setMessage({ tone: 'error', text: refusal[checked.reason] });
@@ -72,9 +74,42 @@ export function ReminderSection() {
     writePrefs({ ...prefs, reminder: { enabled, time: checked.value } });
     reminderRuntimeStore.update((cur) => ({ ...cur, dismissedDateIso: null, snoozedUntilMs: 0 }));
     setMessage({ tone: 'ok', text: s.reminderSaved });
+    if (!deviceNotificationsAvailable()) return;
+    // Switching reminders on is the moment to ask Android for POST_NOTIFICATIONS: the alarm will fire either way, but
+    // without the permission the phone shows nothing, which is the failure the merchant would blame on the app.
+    const before = await devicePermission();
+    const next = before === 'prompt' ? await requestDevicePermission() : before;
+    setPerm(next === 'granted' ? 'granted' : next === 'denied' ? 'denied' : 'default');
+    // The stores above changed, so the scheduler has already picked it up; this call is what makes the screen's own
+    // save the moment the alarm exists, rather than the next time the app opens.
+    await syncReminderNotifications();
+    if (next === 'denied') {
+      setMessage({
+        tone: 'info',
+        text: 'التنبيه محفوظ داخل التطبيق، لكن إشعارات التطبيق محظورة من إعدادات أندرويد — لن يظهر تنبيه على الجهاز حتى تسمح بها.',
+      });
+    } else if (next === 'granted') {
+      setMessage({ tone: 'ok', text: 'تم الحفظ، والتذكير مجدول على جهازك — سيصلك إشعار حتى لو كان التطبيق مغلقاً.' });
+    }
   };
 
   const askPermission = async (): Promise<void> => {
+    // On the phone the OS permission is the one that matters: the WebView's own Notification API can never produce a
+    // notification from the app's alarm, so it is not what is asked for here.
+    if (deviceNotificationsAvailable()) {
+      const answer = await requestDevicePermission();
+      setPerm(answer === 'granted' ? 'granted' : answer === 'denied' ? 'denied' : 'default');
+      if (answer === 'granted') {
+        writeConfig({ ...config, browserNotify: true });
+        setMessage({ tone: 'ok', text: 'تم تفعيل إشعارات الجهاز بنجاح.' });
+      } else {
+        setMessage({
+          tone: 'info',
+          text: 'إشعارات التطبيق محظورة من إعدادات أندرويد — ستستمر التذكيرات داخل التطبيق، لكن لن يظهر تنبيه على الجهاز.',
+        });
+      }
+      return;
+    }
     const next = await requestNotificationPermission();
     setPerm(next);
     if (next === 'granted') {
