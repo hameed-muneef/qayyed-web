@@ -110,13 +110,21 @@ describe('the أعطى family, in his own dialect', () => {
       'أعطاني 500',
       'سلمني 500',
       'ناولني 500',
-      'دفع لي 500',
-      'جاب لي 500',
     ];
     for (const sentence of incoming) {
       const parsed = parseArabicVoiceEntry(sentence);
       expect(parsed.kind, sentence).toBe('INCOME');
       expect(parsed.amountText, sentence).toBe('500');
+    }
+  });
+
+  it('reads «دفع لي» and «جاب لي» as a collection, not as a sale', () => {
+    // «دفع لي ٧٠٠» in a shop is a customer settling: counted as income it inflates the sales and leaves his balance
+    // open for ever. The cash is right either way; the debt is only right if it is read as a payment.
+    for (const sentence of ['دفع لي 700', 'جاب لي 500']) {
+      const parsed = parseArabicVoiceEntry(sentence);
+      expect(parsed.kind, sentence).toBe('PAYMENT');
+      expect(parsed.debtSide, sentence).toBe('RECEIVABLE');
     }
   });
 

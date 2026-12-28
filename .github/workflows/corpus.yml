@@ -1,0 +1,25 @@
+name: Scenario Corpus
+
+# The sentences a Yemeni shopkeeper actually says, run through the parser and the ask layer. Asking is acceptable; a
+# wrong intent, figure, party or side is not, and this gate fails on any of them. It runs on every branch that can carry
+# a build, so a reading that gets worse is caught before it reaches a phone.
+on:
+  push:
+    branches: ['fix/**', 'feat/**', 'checkup/**', 'main']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  corpus:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: The corpus, printed as a table
+        run: npx tsx audit/corpus/run.ts
+      - name: The corpus as a gate
+        run: npx vitest run audit/corpus

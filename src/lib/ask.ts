@@ -248,6 +248,12 @@ const PERIOD_SUMMARY_PHRASES = [
 const CLOSURE_PHRASES = [
   'عجز',
   'نقص',
+  // «هل الصندوق مطابق» asks whether the counted drawer matches the book: the cashbox balance is a different figure,
+  // and answering it was answering a question the merchant did not ask.
+  'مطابق',
+  'متطابق',
+  'مطابق الصندوق',
+  'الصندوق مطابق',
   'فروقات',
   'فرق الجرد',
   'الجرد',
@@ -2076,6 +2082,34 @@ const ASK_PROJECTION =
 const ASK_PROJECTION_HEADLINE =
   'ما أتوقع المستقبل. أقدر أقولك اللي صار: «كم صرفت هذا الشهر» أو «قارن صرف هذا الشهر بالشهر الماضي».';
 
+/** The category word a spending question names («كم صرفت على البقالة»), and whether the book knows it. */
+function categoryAskedAbout(
+  normalized: string,
+  knownCategories: readonly string[],
+): { readonly word: string; readonly resolved: string | null } | null {
+  const match = normalized.match(
+    /(?:صرفت|صرف|صرفنا|دخل|قبضت|الوارد|وارد|كلفني|كلفت|فاتورة|فواتير)\s+(?:على|علي|في|حق)\s+([\u0621-\u064A]{3,})/,
+  );
+  const word = match?.[1];
+  if (word === undefined) return null;
+  // A span, not a category: «كم مسموح لي اصرف في اليوم» asks about today, not about a category called «اليوم».
+  const periodWords = new Set([
+    'اليوم',
+    'امس',
+    'بكره',
+    'غدا',
+    'الشهر',
+    'الاسبوع',
+    'السنه',
+    'الحين',
+    'هذا',
+    'هذه',
+  ]);
+  if (periodWords.has(word)) return null;
+  const resolved = categoryIn(' ' + word + ' ', knownCategories);
+  return { word, resolved };
+}
+
 export function askLocally(raw: string, data: AskData): AskAnswer {
   if (ASK_RATIO.test(normalizeSpeech(raw)) && !PERCENT_ANSWERABLE.test(normalizeSpeech(raw))) {
     return { kind: 'unknown', headline: ASK_RATIO_HEADLINE, period: '', lines: [], understoodAs: null };
@@ -2096,6 +2130,23 @@ export function askLocally(raw: string, data: AskData): AskAnswer {
     };
   }
   const knownCategories = [...new Set(data.cashRows.map((row) => row.category))];
+  // «كم صرفت على البقالة» names a category the book does not keep: the month's whole spending is not the answer to it,
+  // and printing that figure is a wrong answer that looks right. The app says it cannot break spending down by that
+  // category and names the ones the book does have.
+  const namedCategory = categoryAskedAbout(normalizeSpeech(raw), knownCategories);
+  if (namedCategory !== null && namedCategory.resolved === null) {
+    return {
+      kind: 'unknown',
+      headline:
+        'ما أقدر أفصل الصرف حسب «' +
+        namedCategory.word +
+        '» — دفترك ما فيه صنف بهذا الاسم. الأصناف اللي عندك: ' +
+        (knownCategories.length === 0 ? 'ما في أصناف مسجّلة بعد.' : knownCategories.join('، ') + '.'),
+      period: '',
+      lines: [],
+      understoodAs: null,
+    };
+  }
   const query = matchAskQuery(raw, data.parties, knownCategories);
   if (query === null) {
     return {

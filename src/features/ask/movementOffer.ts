@@ -35,6 +35,23 @@ export function movementOfferFor(
   parsed: ParsedVoiceEntry,
   input: { readonly bookCurrency: string | null; readonly knownParties: readonly string[] },
 ): MovementOffer | null {
+  // A movement whose direction the sentence does not decide («دفعت ٥٠٠ لسالم»: spent at his shop, or a settlement of what
+  // the merchant owes him) is still a movement: the offer opens the sheet with what was heard and lets him choose, rather
+  // than the chat answering with somebody's balance.
+  if (parsed.kind === null && parsed.amountText !== null && parsed.partyName !== null && !parsed.isQuestion) {
+    const undecidedMoney = amountLabel(parsed, input.bookCurrency);
+    if (undecidedMoney === null) return null;
+    const undecidedParty = parsed.partyName.trim();
+    return {
+      line: 'حركة على «' + undecidedParty + '» — ' + undecidedMoney + ' · اختر نوعها في الخانة',
+      unknownParty: input.knownParties.some(
+        (name) =>
+          name.trim() === undecidedParty || name.includes(undecidedParty) || undecidedParty.includes(name),
+      )
+        ? null
+        : undecidedParty,
+    };
+  }
   if (parsed.kind === null || parsed.amountText === null) return null;
   const money = amountLabel(parsed, input.bookCurrency);
   if (money === null) return null;
