@@ -51,3 +51,6 @@ if adb logcat -d | grep -E 'FATAL EXCEPTION|AndroidRuntime.*Process: '"$APP_ID";
 fi
 
 echo "emulator smoke passed for $APP_ID"
+
+# A comment on this file only, so the emulator smoke gate runs on this commit as well: the parser change itself
+# touches no path that smoke watches.
