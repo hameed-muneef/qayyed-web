@@ -6,6 +6,7 @@
  * full Arabic currency names, summary cards, and transaction tables cleanly without external dependencies.
  */
 
+import { saveBytes } from '../../lib/download';
 import {
   Sheet,
   type SheetBand,
@@ -215,18 +216,13 @@ export async function buildCashbookPdfBlob(input: CashbookPdfInput): Promise<Blo
   return new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' });
 }
 
-export function downloadBlob(blob: Blob, fileName: string): boolean {
-  if (typeof document === 'undefined' || typeof URL.createObjectURL !== 'function') return false;
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  link.rel = 'noopener';
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
-  return true;
+export async function downloadBlob(blob: Blob, fileName: string): Promise<boolean> {
+  // This used to be a download anchor, which the Android WebView accepts and then writes nowhere: the screen said the
+  // file was saved and the merchant found nothing. Every save in the app now goes through the one shared saver, which
+  // knows the device's own filesystem and reports back where the file went.
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const outcome = await saveBytes(bytes, fileName, blob.type === '' ? 'application/octet-stream' : blob.type);
+  return outcome.ok;
 }
 
 /**
