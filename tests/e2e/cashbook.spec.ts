@@ -498,8 +498,8 @@ test('the ledger payments show in the feed, read-only, and a reversed one is can
   // The receivable payment: income, in the ledger's own words, with the row saying where it came from.
   const collected = page.getByTestId('cashbook-row-ledger:e2');
   await expect(collected).toBeVisible();
-  // The neutral bucket: the book's mode is not readable yet, so no mode's own category name is used.
-  await expect(collected).toContainText('غير مصنّف من الديون');
+  // The row says what it is - a debt collected - and not one of the names the book's mode owns.
+  await expect(collected).toContainText('تحصيل دين');
   await expect(collected).not.toContainText('تحصيل عملاء');
   // The row no longer prints a direction word of its own; the method tag («سند») is what it names instead.
   await expect(collected).toContainText('سند');
@@ -511,7 +511,7 @@ test('the ledger payments show in the feed, read-only, and a reversed one is can
   // The payable payment was reversed: it stays visible, marked cancelled, and counts for nothing.
   const paid = page.getByTestId('cashbook-row-ledger:e3');
   await expect(paid).toBeVisible();
-  await expect(paid).toContainText('غير مصنّف من الديون');
+  await expect(paid).toContainText('سداد دين');
   await expect(paid).not.toContainText('سداد موردين');
   // The row carries the outgoing sign and its cancelled mark; it no longer prints a direction word of its own.
   await expect(paid).toContainText('200');
