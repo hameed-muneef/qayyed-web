@@ -48,10 +48,13 @@ test('a backup is written, its recovery key is shown once, and it restores into 
 
   await page.goto('/#/settings/backup');
   await page.getByTestId('backup-file').setInputFiles(path);
-  await expect(page.getByTestId('backup-summary')).toBeVisible();
+  // The card reads the file from the outside only: the counts wait until the body has been opened.
+  await expect(page.getByTestId('backup-summary-unverified')).toBeVisible();
+  await expect(page.getByTestId('backup-summary')).toHaveCount(0);
   await page.getByTestId('backup-secret').fill(PASSWORD);
   await page.getByTestId('backup-verify').click();
   await expect(page.getByTestId('backup-verified')).toBeVisible();
+  await expect(page.getByTestId('backup-summary')).toBeVisible();
   await page.getByTestId('backup-swap-confirm').check();
   await page.getByTestId('backup-swap').click();
   await expect(page.getByTestId('backup-message')).toContainText('استُبدل الدفتر');
