@@ -27,10 +27,17 @@ export interface DeviceSyncResult {
   readonly reason: string | null;
 }
 
-/** True only inside the packaged app: a page in a browser cannot schedule an OS alarm. */
+/**
+ * True only when the phone's notification plugin is really there: a page in a browser cannot schedule an OS alarm.
+ *
+ * Two signals, because the first one answered false on the emulator: the reminder saved and no alarm was registered,
+ * which is what `isNativePlatform()` returning false inside the packaged app looks like. The plugin registry is the
+ * thing that actually decides whether a schedule can happen, so it is asked as well.
+ */
 export function deviceNotificationsAvailable(): boolean {
   try {
-    return Capacitor.isNativePlatform();
+    if (Capacitor.isNativePlatform()) return true;
+    return Capacitor.isPluginAvailable('LocalNotifications');
   } catch {
     return false;
   }
@@ -40,7 +47,6 @@ export function deviceNotificationsAvailable(): boolean {
 async function plugin(): Promise<
   (typeof import('@capacitor/local-notifications'))['LocalNotifications'] | null
 > {
-  if (!deviceNotificationsAvailable()) return null;
   try {
     const mod = await import('@capacitor/local-notifications');
     return mod.LocalNotifications;

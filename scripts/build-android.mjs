@@ -1,3 +1,4 @@
+/* eslint-disable no-undef -- a Node script run by CI, not app code. */
 // Build the web bundle and copy it into the Android project.
 // Mirrors the MRI-APP stack: `npm run build:android` is what CI and the APK build call.
 import { execFileSync } from 'node:child_process';

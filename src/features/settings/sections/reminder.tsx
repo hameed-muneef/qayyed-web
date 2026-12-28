@@ -12,6 +12,7 @@ import { todayIso } from '../../../lib/dates';
 import {
   deviceNotificationsAvailable,
   devicePermission,
+  pendingReminderKeys,
   requestDevicePermission,
 } from '../../../lib/deviceNotifications';
 import { syncReminderNotifications } from '../../../lib/reminderScheduler';
@@ -92,11 +93,18 @@ export function ReminderSection() {
         tone: 'info',
         text: 'التنبيه محفوظ داخل التطبيق، لكن إشعارات التطبيق محظورة من إعدادات أندرويد — لن يظهر تنبيه على الجهاز حتى تسمح بها.',
       });
-    } else if (next === 'granted') {
-      setMessage({
-        tone: 'ok',
-        text: 'تم الحفظ، والتذكير مجدول على جهازك — سيصلك إشعار حتى لو كان التطبيق مغلقاً.',
-      });
+    } else {
+      // The sentence follows the device, not the intent: it says what is actually scheduled, and if nothing is, it says
+      // so instead of promising a notification that will never arrive.
+      const scheduled = await pendingReminderKeys();
+      setMessage(
+        scheduled.length > 0
+          ? { tone: 'ok', text: 'تم الحفظ، والتذكير مجدول على جهازك — سيصلك إشعار حتى لو كان التطبيق مغلقاً.' }
+          : {
+              tone: 'error',
+              text: 'حُفظ التذكير داخل التطبيق، لكن ما قدرت أجدول تنبيهاً على الجهاز — سيظهر داخل التطبيق فقط.',
+            },
+      );
     }
   };
 

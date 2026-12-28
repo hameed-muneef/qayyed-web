@@ -23,4 +23,10 @@ export default tseslint.config(
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
     },
   },
+  {
+    // Build-time files run in Node, not in the browser: vite.config.ts reads package.json through `process`. This block
+    // comes last on purpose - a later block's globals win, and the TypeScript block above sets browser globals.
+    files: ['vite.config.ts'],
+    languageOptions: { globals: { ...globals.node } },
+  },
 );

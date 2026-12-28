@@ -7,7 +7,6 @@ import { generateStatementCardPng } from '../../components/report/statementCardP
 import { buildStatementXlsxBytes } from '../../components/report/xlsxBuilder';
 import { CURRENCIES, exponentOf } from '../../domain/currencies';
 import { amountTextPlain, parseAmount, type Minor, formatDisplayIn } from '../../domain/money';
-import { balanceDirection } from './format';
 import type { Side } from '../../domain/types';
 import { entriesStore, partiesStore } from './store';
 import { useStored } from './useStored';
@@ -602,15 +601,13 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
           <div className="qy-debts__grid">
             {balances.map((row) => (
               <div key={row.side + row.currency} className="qy-debts__money">
+                {/* The word comes from the side the balance is on, not from the sign of the number: balancesOf reports a
+                    payable balance as a positive figure too, so the sign alone called a debt the shop owes «لك عنده». */}
                 <span className="qy-caption">
-                  {balanceDirection(row.balance) === 'settled'
-                    ? S.stateSettled
-                    : balanceDirection(row.balance) === 'owedToYou'
-                      ? S.owedToYou
-                      : S.owedByYou}
+                  {row.balance === 0 ? S.stateSettled : row.side === 'RECEIVABLE' ? S.owedToYou : S.owedByYou}
                 </span>
                 <span
-                  className={row.balance >= 0 ? 'qy-debts__money-in' : 'qy-debts__money-out'}
+                  className={row.side === 'RECEIVABLE' ? 'qy-debts__money-in' : 'qy-debts__money-out'}
                   data-testid="party-total"
                 >
                   <span className="qy-amount">
