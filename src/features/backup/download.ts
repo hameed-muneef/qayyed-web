@@ -5,23 +5,21 @@
  * own share sheet where the phone has one. Nothing here decides what is in the file.
  */
 
+import { saveBytes as saveToDevice, type SaveOutcome } from '../../lib/download';
+
+export type { SaveOutcome };
+
 export interface PickedFile {
   readonly name: string;
   readonly bytes: Uint8Array;
 }
 
-export function saveBytes(bytes: Uint8Array, fileName: string, mimeType: string): void {
-  const blob = new Blob([new Uint8Array(bytes)], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  link.rel = 'noopener';
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  // Revoked later: revoking immediately cancels the download on some browsers.
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+/**
+ * Saving a file is the same problem here as everywhere else: an anchor download inside the Android WebView lands
+ * nowhere, so the one implementation in src/lib/download.ts is the one used, and it says where the file went.
+ */
+export function saveBytes(bytes: Uint8Array, fileName: string, mimeType: string): Promise<SaveOutcome> {
+  return saveToDevice(bytes, fileName, mimeType);
 }
 
 export function canShareFiles(): boolean {
@@ -34,7 +32,7 @@ export function canShareFiles(): boolean {
   }
 }
 
-export type ShareOutcome = 'shared' | 'saved' | 'cancelled';
+export type ShareOutcome = 'shared' | 'saved' | 'cancelled' | 'failed';
 
 /**
  * Share through the system sheet when the phone has one, and save the file otherwise. A merchant who
@@ -54,12 +52,12 @@ export async function shareOrSave(
     } catch (error) {
       const name = error instanceof Error ? error.name : '';
       if (name === 'AbortError') return 'cancelled';
-      saveBytes(bytes, fileName, mimeType);
-      return 'saved';
+      const saved = await saveBytes(bytes, fileName, mimeType);
+      return saved.ok ? 'saved' : 'failed';
     }
   }
-  saveBytes(bytes, fileName, mimeType);
-  return 'saved';
+  const saved = await saveBytes(bytes, fileName, mimeType);
+  return saved.ok ? 'saved' : 'failed';
 }
 
 /** Ask the phone for one file. Resolves to null when the merchant closes the picker without choosing. */
