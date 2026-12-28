@@ -79,6 +79,16 @@ const PAYMENT = words(
   'وفيت',
   'سداد قسط',
   'سددت قسط',
+  // The words he uses for a balance being cleared, none of which the sheet recognised: «وفى ١٥٠٠», «خلّص حسابه ٢٥٠٠»,
+  // «استوفيت ٣٠٠٠ من سالم», «تحصلت من أحمد ١٢٠٠». «خلص حسابه» needs «حسابه» beside it - «خلص» alone is «finished».
+  'وفى',
+  'خلص حسابه',
+  'خلصت حسابه',
+  'خلص الحساب',
+  'استوفيت',
+  'استوفينا',
+  'تحصلت من',
+  'تحصلنا من',
 );
 
 /** A debt he owes: the money sits on him. */
@@ -102,6 +112,10 @@ const DEBT_OWED_BY_HIM = words(
   'علينا',
   'سجل علي',
   'قيد علي',
+  // «أنا مدين لأبو بكر ٥٠٠٠» is money on him. The direction is the preposition's, not the word's: «مدين لي» is the
+  // opposite side, so only the «ل» form is listed here and decideIntent refuses a bare «مدين» with no preposition.
+  'انا مدين',
+  'احنا مدينين',
 );
 
 /** A debt owed to him: the money sits with the customer. */
@@ -186,6 +200,11 @@ const INCOME = words(
   'عطوني',
   'دفعولي',
   'جابوا لي',
+  // Cash named by the direction it moved, which is how a shopkeeper talks about the drawer.
+  'كاش داخل',
+  'داخل الصندوق',
+  'وصل حواله',
+  'وصلت حواله',
 );
 
 /** Money going out. */
@@ -238,6 +257,9 @@ const EXPENSE = words(
   'مصاريف',
   'خدت',
   'خدنا',
+  // «خرج ١٢٠٠ مواصلات»: the money left. With an amount in the sentence this is an expense, not a name.
+  'خرج',
+  'خرجت',
   'كلفه',
   'رحت للسوق',
   'من السوق',
@@ -698,6 +720,19 @@ export const PARTY_STOP_WORDS: readonly string[] = [
   'دينها',
   'دينهم',
   'ديني',
+  'خرج',
+  'خرجت',
+  'وفى',
+  'وفيت',
+  'استوفيت',
+  'استوفينا',
+  'تحصلت',
+  'تحصلنا',
+  'داخل',
+  'مدين',
+  'مدينين',
+  'خلص',
+  'خلصت',
   'اللي',
   'وما',
   'و',

@@ -2080,6 +2080,17 @@ function decideIntent(
     return { kind: 'DEBT', debtSide: 'RECEIVABLE', conflicting: false, ambiguousDebtSide: false };
   }
 
+  // «مدين» on its own does not say which way the money sits, and guessing the side is the one mistake that puts a
+  // balance on the wrong person. «مدين لأبو بكر» is on him; «مدين لي» is the other way; a bare «مدين» stays open.
+  if (hasAmount && /(?:^|\s)مدين(?=\s|$)/.test(normalized)) {
+    if (/(?:^|\s)مدين\s+(?:لي|لنا|عندي|عندنا)(?=\s|$)/.test(normalized)) {
+      return { kind: 'DEBT', debtSide: 'RECEIVABLE', conflicting: false, ambiguousDebtSide: false };
+    }
+    if (/(?:^|\s)(?:انا\s+|احنا\s+)?مدين\s+ل[\u0621-\u064A]/.test(normalized)) {
+      return { kind: 'DEBT', debtSide: 'PAYABLE', conflicting: false, ambiguousDebtSide: false };
+    }
+  }
+
   const candidates: Candidate[] = [];
 
   VOICE_INTENTS.forEach((intent, order) => {
