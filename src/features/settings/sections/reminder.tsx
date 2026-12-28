@@ -53,6 +53,9 @@ export function ReminderSection() {
   const [time, setTime] = useState(prefs.reminder.time);
   const [message, setMessage] = useState<Message | null>(null);
   const [perm, setPerm] = useState<NotificationPermissionState>(() => getNotificationPermission());
+  // What the phone says about showing this app's notifications, read on open: a reminders screen that cannot say whether a
+  // banner will ever arrive lets a merchant believe his reminder is set when the OS is holding nothing.
+  const [devicePerm, setDevicePerm] = useState<'granted' | 'denied' | 'prompt' | 'unsupported' | null>(null);
 
   const today = todayIso();
   const [customTitle, setCustomTitle] = useState('');
@@ -67,6 +70,17 @@ export function ReminderSection() {
     setTime(prefs.reminder.time);
     setMessage(null);
   }, [prefs.reminder.enabled, prefs.reminder.time]);
+
+  useEffect(() => {
+    if (!deviceNotificationsAvailable()) return;
+    let live = true;
+    void devicePermission().then((answer) => {
+      if (live) setDevicePerm(answer);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const isBusiness = prefs.mode === 'business';
 
@@ -182,7 +196,15 @@ export function ReminderSection() {
     }
     setCustomTitle('');
     setCustomNote('');
-    setCustomMsg({ tone: 'ok', text: `تمت إضافة التذكير «${res.value.title}».` });
+    // The reminder exists in the book either way; whether a banner ever arrives is the phone's answer, and the sentence
+    // says it instead of leaving the merchant to find out at the due minute.
+    const blocked = devicePerm !== null && devicePerm !== 'granted';
+    setCustomMsg({
+      tone: blocked ? 'info' : 'ok',
+      text: blocked
+        ? `تمت إضافة التذكير «${res.value.title}» داخل التطبيق، لكن إشعارات التطبيق محظورة — لن يصل تنبيه على الجهاز حتى تسمح بها من: الإعدادات ← التطبيقات ← قيّد ← الإشعارات.`
+        : `تمت إضافة التذكير «${res.value.title}».`,
+    });
   };
 
   const activeCustom = customList
@@ -223,6 +245,23 @@ export function ReminderSection() {
         hint={written === '' ? undefined : written}
         testId="settings-reminder-time"
       />
+
+      {devicePerm === null || devicePerm === 'granted' ? null : (
+        <div className="qy-notice" data-testid="settings-reminder-permission-state">
+          <div>
+            {devicePerm === 'denied'
+              ? 'إشعارات التطبيق محظورة من إعدادات أندرويد — لن يصل تذكير على الجهاز حتى تسمح بها من: الإعدادات ← التطبيقات ← قيّد ← الإشعارات.'
+              : 'لم يُسمح بإشعارات التطبيق بعد — لن يصل تذكير على الجهاز حتى تسمح بها.'}
+          </div>
+          <Button
+            tone="tonal"
+            onClick={() => void askPermission()}
+            testId="settings-reminder-permission-allow"
+          >
+            السماح بالإشعارات
+          </Button>
+        </div>
+      )}
 
       <MessageLine message={message} testId="settings-reminder-message" />
 
