@@ -44,12 +44,20 @@ export function deviceNotificationsAvailable(): boolean {
 }
 
 /** The plugin, loaded only when the app is really on a phone, so a browser build never touches it. */
-async function plugin(): Promise<
-  (typeof import('@capacitor/local-notifications'))['LocalNotifications'] | null
-> {
+type NotificationsApi = (typeof import('@capacitor/local-notifications'))['LocalNotifications'];
+
+/**
+ * The plugin, wrapped in a plain object.
+ *
+ * It must not be returned bare from this async function: Capacitor hands out the plugin as a Proxy whose `then` throws
+ * «"LocalNotifications.then()" is not implemented on android», and resolving an async function calls `then` on whatever it
+ * returns. That is what the device showed - every schedule attempt died there, which is why a saved reminder never became
+ * an alarm. Wrapping it means the runtime sees an ordinary object.
+ */
+async function plugin(): Promise<{ readonly api: NotificationsApi } | null> {
   try {
     const mod = await import('@capacitor/local-notifications');
-    return mod.LocalNotifications;
+    return { api: mod.LocalNotifications };
   } catch {
     return null;
   }
@@ -71,8 +79,9 @@ export function notificationIdFor(key: string): number {
 }
 
 async function ensureChannel(): Promise<void> {
-  const api = await plugin();
-  if (api === null) return;
+  const loaded = await plugin();
+  if (loaded === null) return;
+  const api = loaded.api;
   try {
     await api.createChannel({
       id: CHANNEL_ID,
@@ -89,8 +98,9 @@ async function ensureChannel(): Promise<void> {
 
 /** What the OS currently says about showing this app's notifications. */
 export async function devicePermission(): Promise<DevicePermission> {
-  const api = await plugin();
-  if (api === null) return 'unsupported';
+  const loaded = await plugin();
+  if (loaded === null) return 'unsupported';
+  const api = loaded.api;
   try {
     const status = await api.checkPermissions();
     const display = status.display;
@@ -107,8 +117,9 @@ export async function devicePermission(): Promise<DevicePermission> {
  * turns reminders on, because a permission prompt with no context is the one people refuse.
  */
 export async function requestDevicePermission(): Promise<DevicePermission> {
-  const api = await plugin();
-  if (api === null) return 'unsupported';
+  const loaded = await plugin();
+  if (loaded === null) return 'unsupported';
+  const api = loaded.api;
   try {
     const status = await api.requestPermissions();
     return status.display === 'granted' ? 'granted' : 'denied';
@@ -128,7 +139,8 @@ export async function syncDeviceReminders(
   plan: readonly PlannedNotification[],
   options: { readonly exact?: boolean } = {},
 ): Promise<DeviceSyncResult> {
-  const api = await plugin();
+  const loaded = await plugin();
+  const api = loaded === null ? null : loaded.api;
   if (api === null)
     return { ok: false, scheduled: 0, reason: 'الجهاز لا يدعم جدولة التنبيهات من هذا التطبيق.' };
 
@@ -180,8 +192,9 @@ export async function syncDeviceReminders(
 
 /** Cancels one reminder's notification, by the same key it was scheduled with. */
 export async function cancelDeviceReminder(key: string): Promise<boolean> {
-  const api = await plugin();
-  if (api === null) return false;
+  const loaded = await plugin();
+  if (loaded === null) return false;
+  const api = loaded.api;
   try {
     await api.cancel({ notifications: [{ id: notificationIdFor(key) }] });
     return true;
@@ -192,8 +205,9 @@ export async function cancelDeviceReminder(key: string): Promise<boolean> {
 
 /** The keys the OS is currently holding for this app, for a screen that wants to show what is really scheduled. */
 export async function pendingReminderKeys(): Promise<readonly string[]> {
-  const api = await plugin();
-  if (api === null) return [];
+  const loaded = await plugin();
+  if (loaded === null) return [];
+  const api = loaded.api;
   try {
     const pending = await api.getPending();
     return pending.notifications
