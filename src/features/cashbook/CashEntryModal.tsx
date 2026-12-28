@@ -53,6 +53,8 @@ import {
 } from '../../lib/voiceSmart';
 import { newId } from '../../lib/ids';
 import { partyBalances } from '../debts/selectors';
+import { addEntry } from '../debts/write';
+import { REFUSALS as DEBT_REFUSALS } from '../debts/strings';
 import { entriesStore, partiesStore } from '../debts/store';
 import { useStored as useDebtsStored } from '../debts/useStored';
 import { creditLimitPolicyStore, creditLimitsStore, projectCreditLimit } from '../debts/whatsapp';
@@ -255,6 +257,24 @@ export function CashEntryModal({
   const limitPolicy = useDebtsStored(creditLimitPolicyStore);
 
   const activeParties = useMemo(() => parties.filter((p) => p.archivedAt === null), [parties]);
+
+  /**
+   * A name on an expense is two-way: it can be money paid to that person, or a payment against his account. The sheet
+   * must ask rather than pick, because the two move different figures and one of them is the merchant's debt.
+   */
+  const [debtRoute, setDebtRoute] = useState<'ask' | 'expense' | 'payment'>('ask');
+  const namedParty = useMemo(() => {
+    const name = form.party.trim();
+    if (name === '' || form.kind !== 'EXPENSE') return null;
+    return activeParties.find((party) => party.name.trim() === name) ?? null;
+  }, [form.party, form.kind, activeParties]);
+  const needsDebtRoute = namedParty !== null && !splitEnabled && !askingKind;
+  const debtRouteChosen = !needsDebtRoute || debtRoute !== 'ask';
+
+  useEffect(() => {
+    // A different name, or a different kind, is a different sentence: the question is asked again.
+    setDebtRoute('ask');
+  }, [form.party, form.kind]);
   const historyCashItems = useMemo(() => cashRows.map(toCashItem), [cashRows]);
 
   const matchPartyId = (spokenName: string | null): string => {
@@ -676,6 +696,38 @@ export function CashEntryModal({
     }
     if (askingKind) {
       setError('اختر نوع الحركة أولاً (مصروف / دخل / دين) لمنع التسجيل بالخطأ.');
+      return;
+    }
+    if (!debtRouteChosen) {
+      // Nothing is written until the merchant says which of the two he meant.
+      setError('حدّد أولاً: دفعة على حساب ' + (namedParty?.name ?? '') + '، ولا مصروف مدفوع له؟');
+      return;
+    }
+    if (needsDebtRoute && debtRoute === 'payment' && namedParty !== null) {
+      const amount = parseAmount(form.amountText, exponent);
+      if (amount === null || amount <= 0) {
+        setError(REASONS.amountInvalid);
+        return;
+      }
+      const paid = await addEntry({
+        type: 'PAYMENT',
+        partyId: namedParty.id,
+        side: 'RECEIVABLE',
+        currency,
+        amountText: form.amountText,
+        entryDate: form.dateIso,
+        dueDate: '',
+        description: form.note.trim() || 'دفعة على الحساب',
+      });
+      if (!paid.ok) {
+        setError(DEBT_REFUSALS[paid.code]);
+        return;
+      }
+      setError(null);
+      setReceiptDraft(null);
+      setDraftRowId(newId());
+      onSaved(form.kind, currency, 'تم تسجيل دفعة على حساب ' + namedParty.name + '.');
+      onClose();
       return;
     }
 
@@ -1540,6 +1592,50 @@ export function CashEntryModal({
                         onChange={(event) => set('dateIso', event.target.value)}
                       />
                     </label>
+                    {needsDebtRoute ? (
+                      <div className="qy-notice" data-testid="cashbook-debt-route">
+                        <div className="qy-stack">
+                          <p style={{ margin: 0, fontWeight: 600 }}>
+                            دفعة على حساب {namedParty?.name}، ولا مصروف مدفوع له؟
+                          </p>
+                          <button
+                            type="button"
+                            className="qy-btn qy-btn--ghost qy-btn--sm"
+                            aria-pressed={debtRoute === 'expense'}
+                            data-testid="cashbook-route-expense"
+                            onClick={() => setDebtRoute('expense')}
+                          >
+                            <span>
+                              مصروف مدفوع له — الصندوق ينقص{' '}
+                              {form.amountText === '' ? 'المبلغ' : form.amountText}، ورصيد {namedParty?.name}{' '}
+                              ما يتغير
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            className="qy-btn qy-btn--ghost qy-btn--sm"
+                            aria-pressed={debtRoute === 'payment'}
+                            data-testid="cashbook-route-payment"
+                            onClick={() => setDebtRoute('payment')}
+                          >
+                            <span>
+                              دفعة على حسابه — رصيد {namedParty?.name} ينقص{' '}
+                              {form.amountText === '' ? 'بالمبلغ' : form.amountText}، وتظهر في الصندوق كسداد
+                            </span>
+                          </button>
+                          {debtRoute === 'ask' ? (
+                            <p
+                              className="qy-caption"
+                              style={{ margin: 0 }}
+                              data-testid="cashbook-debt-route-waiting"
+                            >
+                              اختر واحدًا قبل الحفظ: الحركتان تختلفان في الصندوق وفي رصيده.
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
+                    ) : null}
+
                     <label className="qy-cash__field">
                       {mode === 'personal' ? 'المكان أو الشخص' : S.party}
                       <input
@@ -1604,14 +1700,14 @@ export function CashEntryModal({
 
               <button
                 type="submit"
-                disabled={savingSplit}
                 className={
                   form.kind === 'INCOME'
                     ? 'qy-cash__action-btn qy-cash__action-btn--income'
                     : 'qy-cash__action-btn qy-cash__action-btn--expense'
                 }
                 data-testid="cashbook-save"
-                aria-disabled={readState === 'unreadable'}
+                aria-disabled={readState === 'unreadable' || !debtRouteChosen}
+                disabled={savingSplit || !debtRouteChosen}
               >
                 <Check size={18} aria-hidden="true" />
                 <span>

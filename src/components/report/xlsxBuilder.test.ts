@@ -169,7 +169,17 @@ describe('Zero-dependency RTL Excel (.xlsx) Builder', () => {
       cancelledDebtLabel: 'ديون ملغاة',
       cancelledPaymentLabel: 'سدادات ملغاة',
       summaryLabels: ['إجمالي الديون', 'المدفوعات', 'الصافي'],
-      totals: [{ currency: 'YER', label: 'الرصيد الختامي', debt: '10,000', paid: '4,000', balance: '6,000' }],
+      totals: [
+        {
+          currency: 'YER',
+          label: 'الرصيد الختامي',
+          debt: '10,000',
+          paid: '4,000',
+          balance: '6,000',
+          state: 'مستحق لك',
+          stateTone: 'due' as const,
+        },
+      ],
       pageLabel: 'صفحة',
       pageOf: 'من',
       activeWord: 'مفتوح',

@@ -7,6 +7,7 @@ import { generateStatementCardPng } from '../../components/report/statementCardP
 import { buildStatementXlsxBytes } from '../../components/report/xlsxBuilder';
 import { CURRENCIES, exponentOf } from '../../domain/currencies';
 import { amountTextPlain, parseAmount, type Minor, formatDisplayIn } from '../../domain/money';
+import { balanceDirection } from './format';
 import type { Side } from '../../domain/types';
 import { entriesStore, partiesStore } from './store';
 import { useStored } from './useStored';
@@ -201,6 +202,10 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
           debt: money(currency, debt),
           paid: money(currency, paid),
           balance: money(currency, closing),
+          // The chip follows the row it sits on, not the net: a payable row wearing «مستحق لك» tells the merchant the
+          // opposite of what the row says.
+          state: closing === 0 ? S.stateSettled : side === 'RECEIVABLE' ? S.stateDueToYou : S.stateDueOnYou,
+          stateTone: closing === 0 ? ('ok' as const) : ('due' as const),
         });
       }
       if (sides.length > 1) {
@@ -211,6 +216,8 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
           debt: '',
           paid: '',
           balance: money(currency, net),
+          state: net === 0 ? S.stateSettled : net > 0 ? S.stateDueToYou : S.stateDueOnYou,
+          stateTone: net === 0 ? ('ok' as const) : ('due' as const),
         });
       }
     }
@@ -585,12 +592,20 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
           <div className="qy-debts__grid">
             {balances.map((row) => (
               <div key={row.side + row.currency} className="qy-debts__money">
-                <span className="qy-caption">{row.side === 'RECEIVABLE' ? S.owedToYou : S.owedByYou}</span>
+                <span className="qy-caption">
+                  {balanceDirection(row.balance) === 'settled'
+                    ? S.stateSettled
+                    : balanceDirection(row.balance) === 'owedToYou'
+                      ? S.owedToYou
+                      : S.owedByYou}
+                </span>
                 <span
-                  className={row.side === 'RECEIVABLE' ? 'qy-debts__money-in' : 'qy-debts__money-out'}
+                  className={row.balance >= 0 ? 'qy-debts__money-in' : 'qy-debts__money-out'}
                   data-testid="party-total"
                 >
-                  <span className="qy-amount">{formatDisplayIn(row.currency, row.balance)}</span>{' '}
+                  <span className="qy-amount">
+                    {formatDisplayIn(row.currency, Math.abs(row.balance) as Minor)}
+                  </span>{' '}
                   {currencyLabel(row.currency)}
                 </span>
               </div>

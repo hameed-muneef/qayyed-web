@@ -127,7 +127,7 @@ export const S = {
     opening: 'رصيد أول المدة',
     closing: 'الرصيد النهائي',
     sideReceivable: 'لك عنده',
-    sidePayable: 'عليه لك',
+    sidePayable: 'عليك',
     netForMe: 'الصافي لك',
     netOnMe: 'الصافي عليك',
     reconciliation: 'من أين جاء الرصيد',

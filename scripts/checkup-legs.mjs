@@ -184,7 +184,7 @@ export function createLegs({
       const input = document.querySelector('[data-testid="ask-input"]');
       if (input === null) return { error: 'no ask input' };
       ${SET_VALUE}
-      setValue(input, 'دفعت ٥٠٠ لسالم');
+      setValue(input, 'دفعت ٥٠٠ لمحمد');
       const send = document.querySelector('[data-testid="ask-send"]');
       if (send === null) return { error: 'no send button' };
       send.click();
@@ -227,6 +227,56 @@ export function createLegs({
     );
     const fields = which === null ? null : await evaluate(cdp, SHEET_FIELDS);
     log('leg3-sheet', { opened, sheet: which, fields });
+
+    // The sentence names a customer who owes the shop money, so the sheet must ask which of the two he meant before it
+    // writes anything: money paid to him, or a payment against his account.
+    const question = await evaluate(
+      cdp,
+      `(() => {
+      const block = document.querySelector('[data-testid="cashbook-debt-route"]');
+      if (block === null) return { shown: false };
+      const save = document.querySelector('[data-testid="cashbook-save"]');
+      return {
+        shown: true,
+        text: (block.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 220),
+        saveDisabled: save === null ? null : save.disabled,
+        hasExpense: document.querySelector('[data-testid="cashbook-route-expense"]') !== null,
+        hasPayment: document.querySelector('[data-testid="cashbook-route-payment"]') !== null,
+      };
+    })()`,
+    );
+    log('leg3-question', question);
+
+    let moved = null;
+    if (question.shown === true) {
+      // Choose «دفعة على حسابه» and save: the receivable must move by the amount, and the shop must not gain an expense.
+      await evaluate(
+        cdp,
+        `(() => {
+        const pay = document.querySelector('[data-testid="cashbook-route-payment"]');
+        if (pay !== null) pay.click();
+        return true;
+      })()`,
+      );
+      await sleep(800);
+      await evaluate(
+        cdp,
+        `(() => {
+        const save = document.querySelector('[data-testid="cashbook-save"]');
+        if (save !== null) save.click();
+        return true;
+      })()`,
+      );
+      await sleep(3500);
+      await evaluate(cdp, `location.hash = '#/debts'; true`);
+      await waitFor(cdp, HAS('[data-testid="party-row"]'), 15000);
+      const after = await evaluate(
+        cdp,
+        `(() => [...document.querySelectorAll('[data-testid="party-row"]')].map((row) => (row.innerText || '').replace(/\\s+/g, ' ').trim()))()`,
+      );
+      moved = { after };
+    }
+    log('leg3-payment-route', moved);
 
     // Close without saving: the offer must not have written anything on its own.
     await evaluate(

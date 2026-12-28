@@ -109,10 +109,13 @@ export function StatementTable({ party, entries, period, onPeriod, brand, brandL
   const figure = (minor: Minor): string => formatDisplayIn(active, minor);
   // The sheet is addressed to the party: what they owe the shop is the red one and says so, what the shop owes
   // them is the green one, and a settled account says «خالص» rather than showing a colour with no words.
+  // Direction is the sign of the closing multiplied by the side: an overpaid receivable and an overpaid payable are
+  // opposite facts, and a chip that reads only the side calls an advance «مستحق الدفع» - the opposite of the figure.
+  const towardParty = side === 'RECEIVABLE' ? closing : -closing;
   const chip =
-    closing === 0
+    towardParty === 0
       ? { text: S.stateSettled, tone: 'ok' as const }
-      : side === 'RECEIVABLE'
+      : towardParty > 0
         ? { text: S.stateDueOnYou, tone: 'due' as const }
         : { text: S.stateDueToYou, tone: 'ok' as const };
 

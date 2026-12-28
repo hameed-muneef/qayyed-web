@@ -54,3 +54,19 @@ export function amountForInput(amount: Minor, currency: string): string {
   const fraction = amount % scale;
   return exponent === 0 ? String(whole) : whole + '.' + String(fraction).padStart(exponent, '0');
 }
+
+/** Which way a single balance points, in words. */
+export type BalanceDirection = 'settled' | 'owedToYou' | 'owedByYou';
+
+/**
+ * Which way a balance points, from the figure alone.
+ *
+ * The side of the entry that created a line says what the account is; it does not say which way the money goes today. A
+ * payment in another currency leaves a negative line on a receivable account, and that line is money the shop owes - so a
+ * caption taken from the side prints the opposite of the figure beside it. Every surface that names a direction asks
+ * this, so there is one answer instead of one per screen.
+ */
+export function balanceDirection(balance: number): BalanceDirection {
+  if (balance === 0) return 'settled';
+  return balance > 0 ? 'owedToYou' : 'owedByYou';
+}

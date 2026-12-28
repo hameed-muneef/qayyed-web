@@ -67,7 +67,11 @@ export const currencyExchangesStore = defineStore<readonly CurrencyExchange[]>('
 
 export type ExchangeOutcome =
   | { readonly ok: true; readonly value: CurrencyExchange }
-  | { readonly ok: false; readonly reason: 'sameCurrency' | 'fromAmount' | 'toAmount' | 'date' };
+  | { readonly ok: false; readonly reason: 'sameCurrency' | 'fromAmount' | 'toAmount' | 'date' | 'refused' };
+
+/** The sentence a refused exchange shows: the same rule as every other money write in the book. */
+export const EXCHANGE_REFUSAL =
+  'سجل المصارفات على هذا الجهاز غير مقروء — ما اتسجلتش المصارفة. حركاتك القديمة ما زالت على الجهاز، ولن أكتب فوقها؛ استعد نسخة احتياطية أولاً.';
 
 export function recordCurrencyExchange(input: {
   readonly dateIso: string;
@@ -80,6 +84,9 @@ export function recordCurrencyExchange(input: {
   readonly rateNote?: string;
   readonly note?: string;
 }): ExchangeOutcome {
+  // A store that could not be read refuses the write, and this function must not answer «تمت» over it: the merchant
+  // would close the sheet believing the drawer matches his book.
+  if (!currencyExchangesStore.isWritable()) return { ok: false, reason: 'refused' };
   if (input.fromCurrency === input.toCurrency) return { ok: false, reason: 'sameCurrency' };
   if (!isIsoDate(input.dateIso)) return { ok: false, reason: 'date' };
   const fromAmountMinor = parseAmountIn(input.fromCurrency, input.fromAmountText.trim());
@@ -106,10 +113,13 @@ export function recordCurrencyExchange(input: {
   return { ok: true, value: entry };
 }
 
-export function cancelCurrencyExchange(id: string): void {
+/** True when the cancellation was written; false when the store refused it, so a screen cannot claim it happened. */
+export function cancelCurrencyExchange(id: string): boolean {
+  if (!currencyExchangesStore.isWritable()) return false;
   currencyExchangesStore.update((current) =>
     current.map((row) => (row.id === id ? { ...row, cancelled: true } : row)),
   );
+  return true;
 }
 
 /**

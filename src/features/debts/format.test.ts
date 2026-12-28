@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { allAmountsLabel, currencyLabel, currencyName, statementReference } from './format';
+import { balanceDirection } from './format';
 
 describe('the statement reference', () => {
   it('gives one statement one number, and another period another', () => {
@@ -26,5 +27,15 @@ describe('the currency, named twice in two ways', () => {
   it('states the currency once, in the header, in the whole name', () => {
     expect(allAmountsLabel('YER')).toBe('جميع المبالغ بـريال يمني');
     expect(allAmountsLabel('USD')).toBe('جميع المبالغ بـدولار أمريكي');
+  });
+});
+
+describe('which way a balance points', () => {
+  it('names the direction from the figure, not from the account', () => {
+    // Positive is money owed to the shop, negative is money the shop owes, zero is settled. The same rule holds on a
+    // receivable account with an advance on it, which is where the side-based caption used to print the opposite.
+    expect(balanceDirection(20000)).toBe('owedToYou');
+    expect(balanceDirection(-500)).toBe('owedByYou');
+    expect(balanceDirection(0)).toBe('settled');
   });
 });

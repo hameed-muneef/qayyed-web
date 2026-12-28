@@ -125,18 +125,32 @@ export function createInstallmentSchedule(input: {
     });
   }
 
+  // The same rule as every other money write: a plan written over a table we cannot read would be a plan that is not
+  // there, and the merchant would schedule payments against a schedule the device never kept.
+  if (!installmentsStore.isWritable()) {
+    return {
+      ok: false,
+      reason:
+        'جدول الأقساط على هذا الجهاز غير مقروء، فلن أكتب فوقه. بياناتك القديمة ما زالت على الجهاز؛ استعد نسخة احتياطية أولاً.',
+    };
+  }
   installmentsStore.update((current) => [...created, ...current]);
   return { ok: true, items: created };
 }
 
-export function markInstallmentPaid(id: string, dateIso: string): void {
+/** True when the mark was written; false when the table refused it. */
+export function markInstallmentPaid(id: string, dateIso: string): boolean {
+  if (!installmentsStore.isWritable()) return false;
   installmentsStore.update((current) =>
     current.map((item) => (item.id === id ? { ...item, paidAtIso: dateIso } : item)),
   );
+  return true;
 }
 
-export function removeInstallment(id: string): void {
+export function removeInstallment(id: string): boolean {
+  if (!installmentsStore.isWritable()) return false;
   installmentsStore.update((current) => current.filter((item) => item.id !== id));
+  return true;
 }
 
 export interface UpcomingInstallmentView {

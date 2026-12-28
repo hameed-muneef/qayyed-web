@@ -24,6 +24,14 @@ export interface StatementTotal {
   readonly debt: string;
   readonly paid: string;
   readonly balance: string;
+  /**
+   * This row's own state, because one chip cannot be true for two accounts at once.
+   *
+   * The summary chip belongs to the net: on a statement with a receivable and a payable, printing «مستحق لك» beside a
+   * balance the shop owes says the opposite of the row it sits on.
+   */
+  readonly state: string;
+  readonly stateTone: 'ok' | 'due';
 }
 
 /** The three figures the reader wants before the rows: what was charged, what was paid, what is left. */
@@ -239,7 +247,7 @@ export async function statementPdf(file: StatementFile): Promise<Uint8Array> {
   const bands: SheetBand[] = file.totals.map((total) => ({
     label: total.label,
     cells: { 2: total.debt, 3: total.paid, 4: total.balance },
-    chip: file.summary.state === '' ? undefined : { text: file.summary.state, tone: file.summary.stateTone },
+    chip: total.state === '' ? undefined : { text: total.state, tone: total.stateTone },
   }));
   sheet.bands(bands);
   // A cancelled entry is already on the table, struck, with its reversal row beside it: it is not listed again

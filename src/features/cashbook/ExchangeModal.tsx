@@ -11,7 +11,12 @@ import { AmountInput } from '../../components/AmountInput';
 import { CURRENCIES, exponentOf } from '../../domain/currencies';
 import { formatIn } from '../../domain/money';
 import { useStored } from '../debts/useStored';
-import { cancelCurrencyExchange, currencyExchangesStore, recordCurrencyExchange } from './exchange';
+import {
+  EXCHANGE_REFUSAL,
+  cancelCurrencyExchange,
+  currencyExchangesStore,
+  recordCurrencyExchange,
+} from './exchange';
 import type { TransferChannel } from './extras';
 import { fullCurrencyName } from './flags';
 
@@ -66,7 +71,9 @@ export function ExchangeModal({ open, today, defaultFromCurrency, onClose, onDon
             ? 'أدخل المبلغ المصروف (المحوّل منه) بشكل صحيح.'
             : res.reason === 'toAmount'
               ? 'أدخل المبلغ المستلم (المحوّل إليه) بشكل صحيح.'
-              : 'تاريخ غير صالح.';
+              : res.reason === 'refused'
+                ? EXCHANGE_REFUSAL
+                : 'تاريخ غير صالح.';
       setNotice({ text: msg, tone: 'error' });
       return;
     }

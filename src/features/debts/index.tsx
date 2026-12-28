@@ -19,6 +19,7 @@ import {
 import { useRouter } from '../../app/router';
 import { UnifiedExportSheet } from '../../components/report/UnifiedExportSheet';
 import { addAmounts, minor, subtractAmounts, type Minor, formatDisplayIn } from '../../domain/money';
+import { balanceDirection } from './format';
 import type { Mode, Party } from '../../domain/types';
 import { todayIso } from '../../lib/dates';
 import { privacyStore } from '../../lib/privacy';
@@ -645,17 +646,26 @@ function DebtsList({
                                 <span
                                   key={row.side + row.currency}
                                   className={
-                                    row.side === 'RECEIVABLE'
+                                    row.balance >= 0
                                       ? 'qy-debts__money qy-debts__money-in'
                                       : 'qy-debts__money qy-debts__money-out'
                                   }
                                   data-testid="party-balance"
                                 >
+                                  {/* The words follow the sign of the balance, not the side of the entry that made it: a
+                                      payment in another currency leaves a negative line, and calling that «لك عنده»
+                                      says the opposite of the figure beside it. */}
                                   <span className="qy-caption">
-                                    {row.side === 'RECEIVABLE' ? S.owedToYou : S.owedByYou}
+                                    {balanceDirection(row.balance) === 'settled'
+                                      ? S.stateSettled
+                                      : balanceDirection(row.balance) === 'owedToYou'
+                                        ? S.owedToYou
+                                        : S.owedByYou}
                                   </span>
                                   <span className="qy-debts__money-val">
-                                    {hidden ? MASK : formatDisplayIn(row.currency, row.balance)}{' '}
+                                    {hidden
+                                      ? MASK
+                                      : formatDisplayIn(row.currency, Math.abs(row.balance) as Minor)}{' '}
                                     {currencyLabel(row.currency)}
                                   </span>
                                 </span>

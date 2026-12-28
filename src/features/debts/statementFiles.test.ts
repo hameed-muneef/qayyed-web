@@ -49,7 +49,17 @@ const file: StatementFile = {
   cancelledDebtLabel: 'دين ملغي',
   cancelledPaymentLabel: 'دفعة ملغاة',
   summaryLabels: ['إجمالي الديون', 'المدفوعات', 'صافي الدين'],
-  totals: [{ currency: 'YER', label: 'الرصيد النهائي', debt: '120,000', paid: '40,000', balance: '80,000' }],
+  totals: [
+    {
+      currency: 'YER',
+      label: 'الرصيد النهائي',
+      debt: '120,000',
+      paid: '40,000',
+      balance: '80,000',
+      state: 'مستحق لك',
+      stateTone: 'due' as const,
+    },
+  ],
   pageLabel: 'صفحة',
   pageOf: 'من',
   activeWord: 'مستحق',
