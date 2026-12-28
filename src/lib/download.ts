@@ -35,7 +35,17 @@ function toBase64(bytes: Uint8Array): string {
 }
 
 export async function saveBytes(bytes: Uint8Array, fileName: string, mimeType: string): Promise<SaveOutcome> {
-  if (Capacitor.isNativePlatform()) {
+  // The device's own filesystem is tried first, and the browser anchor is the fallback - not the other way round. Only a
+  // page that is really the web goes to the anchor, and if the write itself fails the caller is told, because an anchor
+  // download inside the WebView accepts the click and writes nothing.
+  const platform = ((): string => {
+    try {
+      return Capacitor.getPlatform();
+    } catch {
+      return 'web';
+    }
+  })();
+  if (platform !== 'web') {
     try {
       const { Filesystem, Directory } = await import('@capacitor/filesystem');
       await Filesystem.writeFile({
