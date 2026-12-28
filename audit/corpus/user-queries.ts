@@ -1,0 +1,658 @@
+/**
+ * His own query corpus, run line for line. 154 sentences he wrote, each labelled with the intent it must produce.
+ *
+ * Kept separate from the movements corpus, and not edited: the file audit/corpus/user-queries.json is byte-identical to
+ * the one he sent. Where a label looks wrong to me, the note goes in the report, never in the line.
+ *
+ * Run with: npx tsx audit/corpus/user-queries.ts
+ */
+import { readFileSync, writeFileSync } from 'node:fs';
+import { askLocally, matchAskQuery, type AskCashRow, type AskData } from '../../src/lib/ask';
+import { minor } from '../../src/domain/money';
+
+interface UserLine {
+  readonly text: string;
+  readonly intent: string;
+}
+
+const LINES: readonly UserLine[] = JSON.parse(readFileSync('audit/corpus/user-queries.json', 'utf8'));
+
+/** Which engine intent answers each of his ten labels. More than one is accepted where his label allows it. */
+const ACCEPTED: Record<string, readonly string[]> = {
+  GET_CASHBOX_BALANCE: ['CASHBOX'],
+  GET_PERIOD_SUMMARY: ['PERIOD_SUMMARY', 'NET'],
+  GET_TOP_EXPENSES: ['TOP_CATEGORY'],
+  COMPARE_PREVIOUS_PERIOD: ['COMPARE'],
+  GET_CUSTOMER_BALANCE: ['PARTY_BALANCE'],
+  GET_OVERDUE_DEBTS: ['DEBTS_OVERDUE'],
+  GET_DEBTS_AGING: ['DEBTS_AGING'],
+  GET_BUDGET_STATUS: ['BUDGET_STATUS'],
+  GET_LAST_TRANSACTIONS: ['LAST_MOVEMENT'],
+  GET_CLOSURE_DIFF: ['CLOSURE_DIFF'],
+};
+
+const TODAY = '2026-12-27';
+
+function askData(): AskData {
+  const parties = [
+    {
+      id: 'p0',
+      name: 'أحمد علي',
+      phone: null,
+      isCustomer: true,
+      isSupplier: false,
+      archivedAt: null,
+      createdAt: 1,
+    },
+    {
+      id: 'p1',
+      name: 'سالم',
+      phone: null,
+      isCustomer: true,
+      isSupplier: false,
+      archivedAt: null,
+      createdAt: 1,
+    },
+    {
+      id: 'p2',
+      name: 'أبو بكر',
+      phone: null,
+      isCustomer: false,
+      isSupplier: true,
+      archivedAt: null,
+      createdAt: 1,
+    },
+    {
+      id: 'x0',
+      name: 'محمد',
+      phone: null,
+      isCustomer: true,
+      isSupplier: false,
+      archivedAt: null,
+      createdAt: 1,
+    },
+    {
+      id: 'x1',
+      name: 'علي',
+      phone: null,
+      isCustomer: true,
+      isSupplier: false,
+      archivedAt: null,
+      createdAt: 1,
+    },
+    {
+      id: 'x2',
+      name: 'خالد',
+      phone: null,
+      isCustomer: true,
+      isSupplier: false,
+      archivedAt: null,
+      createdAt: 1,
+    },
+    {
+      id: 'x3',
+      name: 'فهد',
+      phone: null,
+      isCustomer: true,
+      isSupplier: false,
+      archivedAt: null,
+      createdAt: 1,
+    },
+    {
+      id: 'x4',
+      name: 'سعيد',
+      phone: null,
+      isCustomer: true,
+      isSupplier: false,
+      archivedAt: null,
+      createdAt: 1,
+    },
+    {
+      id: 'x5',
+      name: 'حسن',
+      phone: null,
+      isCustomer: true,
+      isSupplier: false,
+      archivedAt: null,
+      createdAt: 1,
+    },
+    {
+      id: 'x6',
+      name: 'عمر',
+      phone: null,
+      isCustomer: true,
+      isSupplier: false,
+      archivedAt: null,
+      createdAt: 1,
+    },
+    {
+      id: 'x7',
+      name: 'أبو صالح',
+      phone: null,
+      isCustomer: true,
+      isSupplier: false,
+      archivedAt: null,
+      createdAt: 1,
+    },
+    {
+      id: 'x8',
+      name: 'يوسف',
+      phone: null,
+      isCustomer: true,
+      isSupplier: false,
+      archivedAt: null,
+      createdAt: 1,
+    },
+    {
+      id: 'x9',
+      name: 'ناصر',
+      phone: null,
+      isCustomer: true,
+      isSupplier: false,
+      archivedAt: null,
+      createdAt: 1,
+    },
+    {
+      id: 'x10',
+      name: 'قاسم',
+      phone: null,
+      isCustomer: true,
+      isSupplier: false,
+      archivedAt: null,
+      createdAt: 1,
+    },
+    {
+      id: 'x11',
+      name: 'عبدالله',
+      phone: null,
+      isCustomer: true,
+      isSupplier: false,
+      archivedAt: null,
+      createdAt: 1,
+    },
+  ];
+  const cash = (over: Partial<AskCashRow>): AskCashRow => ({
+    kind: over.kind ?? 'EXPENSE',
+    category: over.category ?? 'بضاعة ومخزون',
+    currency: over.currency ?? 'YER',
+    amountMinor: over.amountMinor ?? minor(30_000),
+    dateIso: over.dateIso ?? TODAY,
+    note: null,
+    party: over.party ?? null,
+    cancelled: false,
+  });
+  return {
+    today: TODAY,
+    cashRows: [
+      cash({ kind: 'INCOME', category: 'مبيعات', amountMinor: minor(150_000) }),
+      cash({ amountMinor: minor(30_000) }),
+      cash({ kind: 'EXPENSE', category: 'مواصلات', amountMinor: minor(20_000), dateIso: '2026-12-20' }),
+      cash({ kind: 'INCOME', category: 'غير مصنّف من الديون', amountMinor: minor(50_000), party: 'سالم' }),
+    ],
+    entries: [
+      {
+        id: 'e1',
+        reference: 'D-000001',
+        type: 'DEBT',
+        partyId: 'p0',
+        side: 'RECEIVABLE',
+        currency: 'YER',
+        amountMinor: minor(1_500_000),
+        entryDate: '2026-11-01',
+        dueDate: '2026-12-01',
+        description: null,
+        createdAt: 1,
+        reversesEntryId: null,
+        correctionOfId: null,
+        actor: 'merchant',
+        purpose: '',
+      },
+      {
+        id: 'e2',
+        reference: 'P-000002',
+        type: 'PAYMENT',
+        partyId: 'p0',
+        side: 'RECEIVABLE',
+        currency: 'YER',
+        amountMinor: minor(300_000),
+        entryDate: '2026-12-10',
+        dueDate: null,
+        description: null,
+        createdAt: 2,
+        reversesEntryId: null,
+        correctionOfId: null,
+        actor: 'merchant',
+        purpose: '',
+      },
+      {
+        id: 'e3',
+        reference: 'D-000003',
+        type: 'DEBT',
+        partyId: 'p2',
+        side: 'PAYABLE',
+        currency: 'YER',
+        amountMinor: minor(500_000),
+        entryDate: '2026-11-20',
+        dueDate: '2026-12-20',
+        description: null,
+        createdAt: 3,
+        reversesEntryId: null,
+        correctionOfId: null,
+        actor: 'merchant',
+        purpose: '',
+      },
+    ].concat(
+      {
+        id: 'xe0',
+        reference: 'D-000100',
+        type: 'DEBT',
+        partyId: 'x0',
+        side: 'RECEIVABLE',
+        currency: 'YER',
+        amountMinor: minor(100000),
+        entryDate: '2026-11-15',
+        dueDate: null,
+        description: null,
+        createdAt: 10 + 0,
+        reversesEntryId: null,
+        correctionOfId: null,
+        actor: 'merchant',
+        purpose: '',
+      },
+      {
+        id: 'xe1',
+        reference: 'D-000101',
+        type: 'DEBT',
+        partyId: 'x1',
+        side: 'RECEIVABLE',
+        currency: 'YER',
+        amountMinor: minor(110000),
+        entryDate: '2026-11-15',
+        dueDate: null,
+        description: null,
+        createdAt: 10 + 1,
+        reversesEntryId: null,
+        correctionOfId: null,
+        actor: 'merchant',
+        purpose: '',
+      },
+      {
+        id: 'xe2',
+        reference: 'D-000102',
+        type: 'DEBT',
+        partyId: 'x2',
+        side: 'RECEIVABLE',
+        currency: 'YER',
+        amountMinor: minor(120000),
+        entryDate: '2026-11-15',
+        dueDate: null,
+        description: null,
+        createdAt: 10 + 2,
+        reversesEntryId: null,
+        correctionOfId: null,
+        actor: 'merchant',
+        purpose: '',
+      },
+      {
+        id: 'xe3',
+        reference: 'D-000103',
+        type: 'DEBT',
+        partyId: 'x3',
+        side: 'RECEIVABLE',
+        currency: 'YER',
+        amountMinor: minor(130000),
+        entryDate: '2026-11-15',
+        dueDate: null,
+        description: null,
+        createdAt: 10 + 3,
+        reversesEntryId: null,
+        correctionOfId: null,
+        actor: 'merchant',
+        purpose: '',
+      },
+      {
+        id: 'xe4',
+        reference: 'D-000104',
+        type: 'DEBT',
+        partyId: 'x4',
+        side: 'RECEIVABLE',
+        currency: 'YER',
+        amountMinor: minor(140000),
+        entryDate: '2026-11-15',
+        dueDate: null,
+        description: null,
+        createdAt: 10 + 4,
+        reversesEntryId: null,
+        correctionOfId: null,
+        actor: 'merchant',
+        purpose: '',
+      },
+      {
+        id: 'xe5',
+        reference: 'D-000105',
+        type: 'DEBT',
+        partyId: 'x5',
+        side: 'RECEIVABLE',
+        currency: 'YER',
+        amountMinor: minor(150000),
+        entryDate: '2026-11-15',
+        dueDate: null,
+        description: null,
+        createdAt: 10 + 5,
+        reversesEntryId: null,
+        correctionOfId: null,
+        actor: 'merchant',
+        purpose: '',
+      },
+      {
+        id: 'xe6',
+        reference: 'D-000106',
+        type: 'DEBT',
+        partyId: 'x6',
+        side: 'RECEIVABLE',
+        currency: 'YER',
+        amountMinor: minor(160000),
+        entryDate: '2026-11-15',
+        dueDate: null,
+        description: null,
+        createdAt: 10 + 6,
+        reversesEntryId: null,
+        correctionOfId: null,
+        actor: 'merchant',
+        purpose: '',
+      },
+      {
+        id: 'xe7',
+        reference: 'D-000107',
+        type: 'DEBT',
+        partyId: 'x7',
+        side: 'RECEIVABLE',
+        currency: 'YER',
+        amountMinor: minor(170000),
+        entryDate: '2026-11-15',
+        dueDate: null,
+        description: null,
+        createdAt: 10 + 7,
+        reversesEntryId: null,
+        correctionOfId: null,
+        actor: 'merchant',
+        purpose: '',
+      },
+      {
+        id: 'xe8',
+        reference: 'D-000108',
+        type: 'DEBT',
+        partyId: 'x8',
+        side: 'RECEIVABLE',
+        currency: 'YER',
+        amountMinor: minor(180000),
+        entryDate: '2026-11-15',
+        dueDate: null,
+        description: null,
+        createdAt: 10 + 8,
+        reversesEntryId: null,
+        correctionOfId: null,
+        actor: 'merchant',
+        purpose: '',
+      },
+      {
+        id: 'xe9',
+        reference: 'D-000109',
+        type: 'DEBT',
+        partyId: 'x9',
+        side: 'RECEIVABLE',
+        currency: 'YER',
+        amountMinor: minor(190000),
+        entryDate: '2026-11-15',
+        dueDate: null,
+        description: null,
+        createdAt: 10 + 9,
+        reversesEntryId: null,
+        correctionOfId: null,
+        actor: 'merchant',
+        purpose: '',
+      },
+      {
+        id: 'xe10',
+        reference: 'D-000110',
+        type: 'DEBT',
+        partyId: 'x10',
+        side: 'RECEIVABLE',
+        currency: 'YER',
+        amountMinor: minor(200000),
+        entryDate: '2026-11-15',
+        dueDate: null,
+        description: null,
+        createdAt: 10 + 10,
+        reversesEntryId: null,
+        correctionOfId: null,
+        actor: 'merchant',
+        purpose: '',
+      },
+      {
+        id: 'xe11',
+        reference: 'D-000111',
+        type: 'DEBT',
+        partyId: 'x11',
+        side: 'RECEIVABLE',
+        currency: 'YER',
+        amountMinor: minor(210000),
+        entryDate: '2026-11-15',
+        dueDate: null,
+        description: null,
+        createdAt: 10 + 11,
+        reversesEntryId: null,
+        correctionOfId: null,
+        actor: 'merchant',
+        purpose: '',
+      },
+    ) as unknown as AskData['entries'],
+    parties,
+    displayCurrency: 'YER',
+    openDebts: [
+      {
+        partyName: 'أحمد علي',
+        side: 'RECEIVABLE',
+        currency: 'YER',
+        remainingMinor: minor(1_200_000),
+        entryDate: '2026-11-01',
+        dueDate: '2026-12-01',
+      },
+      {
+        partyName: 'أبو بكر',
+        side: 'PAYABLE',
+        currency: 'YER',
+        remainingMinor: minor(500_000),
+        entryDate: '2026-11-20',
+        dueDate: '2026-12-20',
+      },
+    ],
+    budget: {
+      name: 'ميزانية الشهر',
+      currency: 'YER',
+      periodLabel: 'ديسمبر 2026',
+      plannedMinor: minor(100_000),
+      spentMinor: minor(50_000),
+      remainingMinor: minor(50_000),
+      percent: 50,
+      status: 'ok',
+      periodEndIso: '2026-12-31',
+      availableTodayMinor: minor(50_000 / 4),
+      ended: false,
+      lines: [
+        {
+          category: 'بضاعة ومخزون',
+          budgetedMinor: minor(60_000),
+          spentMinor: minor(30_000),
+          remainingMinor: minor(30_000),
+          percent: 50,
+          overLimit: false,
+        },
+        {
+          category: 'مواصلات',
+          budgetedMinor: minor(40_000),
+          spentMinor: minor(20_000),
+          remainingMinor: minor(20_000),
+          percent: 50,
+          overLimit: false,
+        },
+      ],
+    },
+    closing: {
+      dateIso: '2026-12-26',
+      currency: 'YER',
+      expectedMinor: minor(170_000),
+      countedMinor: minor(165_000),
+      differenceMinor: minor(-5_000),
+      revision: 1,
+    },
+  };
+}
+
+const CATEGORIES = ['بضاعة ومخزون', 'مبيعات', 'مواصلات', 'إيجار ومرافق', 'غير مصنّف من الديون'];
+
+type Bucket = 'correct' | 'asked' | 'wrong';
+
+interface Row {
+  readonly text: string;
+  readonly want: string;
+  readonly engine: string | null;
+  readonly direction: string | null;
+  readonly answerKind: string;
+  readonly headline: string;
+  readonly period: string;
+  readonly understoodAs: string | null;
+  readonly bucket: Bucket;
+  /** True when dropping one word of the sentence changes the intent: the match leans on that single cue. */
+  readonly fragileCue: string | null;
+}
+
+const data = askData();
+
+function judge(text: string, want: string): Row {
+  const matched = matchAskQuery(text, data.parties, CATEGORIES);
+  const answer = askLocally(text, data);
+  const engine = matched === null ? null : matched.intent;
+  const direction =
+    matched !== null && 'direction' in matched
+      ? String((matched as { direction?: string }).direction ?? '')
+      : null;
+  const accepted = ACCEPTED[want] ?? [];
+  let bucket: Bucket;
+  if (answer.kind === 'unknown') bucket = 'asked';
+  else if (engine !== null && accepted.includes(engine)) bucket = 'correct';
+  else bucket = 'wrong';
+
+  // Which single word, if dropped, changes the intent. A match that survives nothing is a keyword hit, not a reading.
+  let fragileCue: string | null = null;
+  if (bucket === 'correct') {
+    const tokens = text.split(/\s+/).filter((t) => t.length > 0);
+    if (tokens.length > 1) {
+      for (let index = 0; index < tokens.length; index += 1) {
+        const shorter = tokens.filter((_, i) => i !== index).join(' ');
+        const again = matchAskQuery(shorter, data.parties, CATEGORIES);
+        const shorterAnswer = askLocally(shorter, data);
+        if (again === null || again.intent !== engine || shorterAnswer.kind === 'unknown') {
+          fragileCue = tokens[index] ?? null;
+          break;
+        }
+      }
+    }
+  }
+
+  return {
+    text,
+    want,
+    engine,
+    direction,
+    answerKind: answer.kind,
+    headline: answer.headline,
+    period: answer.period,
+    understoodAs: answer.understoodAs,
+    bucket,
+    fragileCue,
+  };
+}
+
+const rows = LINES.map((line) => judge(line.text, line.intent));
+
+const byIntent = new Map<string, Row[]>();
+for (const row of rows) {
+  const list = byIntent.get(row.want) ?? [];
+  list.push(row);
+  byIntent.set(row.want, list);
+}
+
+const counts = (list: readonly Row[]) => ({
+  total: list.length,
+  correct: list.filter((r) => r.bucket === 'correct').length,
+  asked: list.filter((r) => r.bucket === 'asked').length,
+  wrong: list.filter((r) => r.bucket === 'wrong').length,
+});
+
+console.log('=== HIS LINES ===');
+for (const row of rows) {
+  console.log(
+    row.bucket.toUpperCase().padEnd(6) +
+      ' | ' +
+      row.want.padEnd(24) +
+      ' | engine ' +
+      String(row.engine).padEnd(16) +
+      ' ' +
+      String(row.direction ?? '').padEnd(12) +
+      ' | ' +
+      row.text +
+      (row.fragileCue === null ? '' : ' | leans on «' + row.fragileCue + '»') +
+      ' | ' +
+      row.headline,
+  );
+}
+console.log('=== BY INTENT ===');
+for (const [intent, list] of byIntent) {
+  const c = counts(list);
+  console.log(intent.padEnd(26) + JSON.stringify(c));
+}
+console.log('=== TOTAL ===');
+console.log(JSON.stringify(counts(rows)));
+
+const md: string[] = [];
+md.push('| bucket | his intent | engine intent | sentence | what the app said |');
+md.push('| --- | --- | --- | --- | --- |');
+for (const row of rows) {
+  md.push(
+    '| ' +
+      row.bucket +
+      ' | ' +
+      row.want +
+      ' | ' +
+      String(row.engine) +
+      ' | ' +
+      row.text +
+      ' | ' +
+      row.headline +
+      (row.period === '' ? '' : ' (' + row.period + ')') +
+      ' |',
+  );
+}
+writeFileSync('/tmp/user-queries-rows.md', md.join('\n'));
+writeFileSync(
+  '/tmp/user-queries-rows.json',
+  JSON.stringify(
+    { rows, byIntent: Object.fromEntries([...byIntent].map(([k, v]) => [k, counts(v)])) },
+    null,
+    2,
+  ),
+);
+
+// The gate. A wrong line is fatal: it prints a real figure to a question he did not ask. A refusal is a coverage
+// failure and is counted, never hidden, so the number can be watched falling without buying a pass with a wrong answer.
+const totals = counts(rows);
+if (totals.wrong > 0) {
+  console.error('WRONG lines: ' + String(totals.wrong));
+  for (const row of rows.filter((r) => r.bucket === 'wrong')) {
+    console.error(
+      '  ' + row.text + ' | he says ' + row.want + ' | engine ' + String(row.engine) + ' | ' + row.headline,
+    );
+  }
+  process.exit(1);
+}

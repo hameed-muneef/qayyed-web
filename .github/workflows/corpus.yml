@@ -23,3 +23,5 @@ jobs:
         run: npx tsx audit/corpus/run.ts
       - name: The corpus as a gate
         run: npx vitest run audit/corpus
+      - name: His own acceptance set (fails on a wrong answer, counts refusals)
+        run: npx tsx audit/corpus/user-queries.ts
