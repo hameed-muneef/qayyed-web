@@ -1,618 +1,618 @@
 [
-  {
-    "text": "كم عاد معي زلط في الصندوق",
-    "intent": "GET_CASHBOX_BALANCE"
-  },
-  {
-    "text": "كم قد بقى من الفلوس في الخزنة",
-    "intent": "GET_CASHBOX_BALANCE"
-  },
-  {
-    "text": "ايش رصيد الصندوق دحين",
-    "intent": "GET_CASHBOX_BALANCE"
-  },
-  {
-    "text": "كم معي بيس في المحفظة",
-    "intent": "GET_CASHBOX_BALANCE"
-  },
-  {
-    "text": "كم عاد في الكاش حق المحل",
-    "intent": "GET_CASHBOX_BALANCE"
-  },
-  {
-    "text": "وريني كم قد جمعنا في الصناديق",
-    "intent": "GET_CASHBOX_BALANCE"
-  },
-  {
-    "text": "كم الفلوس اللي بيدي الآن",
-    "intent": "GET_CASHBOX_BALANCE"
-  },
-  {
-    "text": "ايش عاد معانا سيولة في الخزنة",
-    "intent": "GET_CASHBOX_BALANCE"
-  },
-  {
-    "text": "كم في الحساب حق البنك",
-    "intent": "GET_CASHBOX_BALANCE"
-  },
-  {
-    "text": "الرصيد حق الكاش كم واصل",
-    "intent": "GET_CASHBOX_BALANCE"
-  },
-  {
-    "text": "كم عاد باقي لي من الراتب في الصندوق",
-    "intent": "GET_CASHBOX_BALANCE"
-  },
-  {
-    "text": "قد معي كم بالريال اليمني",
-    "intent": "GET_CASHBOX_BALANCE"
-  },
-  {
-    "text": "كم عندي فلوس بالسعودي",
-    "intent": "GET_CASHBOX_BALANCE"
-  },
-  {
-    "text": "ايش اللي معي في المحفظة كلها",
-    "intent": "GET_CASHBOX_BALANCE"
-  },
-  {
-    "text": "كم معي زلط نقد",
-    "intent": "GET_CASHBOX_BALANCE"
-  },
-  {
-    "text": "كم صرفت هذا الشهر يا خبير",
-    "intent": "GET_PERIOD_SUMMARY"
-  },
-  {
-    "text": "ايش خبر الدخل والمصروف اليوم",
-    "intent": "GET_PERIOD_SUMMARY"
-  },
-  {
-    "text": "كم قد دخلنا اليوم من مبيعات",
-    "intent": "GET_PERIOD_SUMMARY"
-  },
-  {
-    "text": "كم خرجت زلط هذا الأسبوع",
-    "intent": "GET_PERIOD_SUMMARY"
-  },
-  {
-    "text": "مصاريف امس كم طلعت",
-    "intent": "GET_PERIOD_SUMMARY"
-  },
-  {
-    "text": "كم قد قبضنا من بداية الشهر",
-    "intent": "GET_PERIOD_SUMMARY"
-  },
-  {
-    "text": "كم صرفت وكم دخل لي اليوم",
-    "intent": "GET_PERIOD_SUMMARY"
-  },
-  {
-    "text": "ملخص الشغل حق اليوم",
-    "intent": "GET_PERIOD_SUMMARY"
-  },
-  {
-    "text": "ايش صافي الربح حق الشهر هذا",
-    "intent": "GET_PERIOD_SUMMARY"
-  },
-  {
-    "text": "كم قد صرفنا خلال الأسبوع هذا",
-    "intent": "GET_PERIOD_SUMMARY"
-  },
-  {
-    "text": "كم بعنا اليوم في المحل",
-    "intent": "GET_PERIOD_SUMMARY"
-  },
-  {
-    "text": "مصاريف البيت لهذا الشهر كم وصلت",
-    "intent": "GET_PERIOD_SUMMARY"
-  },
-  {
-    "text": "كم دخلنا فلوس من الصباح",
-    "intent": "GET_PERIOD_SUMMARY"
-  },
-  {
-    "text": "صافي اللي بقى لي هذا الشهر كم",
-    "intent": "GET_PERIOD_SUMMARY"
-  },
-  {
-    "text": "ايش خلاصة الدخل والصرف",
-    "intent": "GET_PERIOD_SUMMARY"
-  },
-  {
-    "text": "على ايش قد طارت الزلط",
-    "intent": "GET_TOP_EXPENSES"
-  },
-  {
-    "text": "وين بتسير الفلوس حقي",
-    "intent": "GET_TOP_EXPENSES"
-  },
-  {
-    "text": "ايش اكثر شي صرفنا عليه هذا الشهر",
-    "intent": "GET_TOP_EXPENSES"
-  },
-  {
-    "text": "ماهو اكبر بند صرف عندي",
-    "intent": "GET_TOP_EXPENSES"
-  },
-  {
-    "text": "اكثر حاجة تاكل من الفلوس ايش هي",
-    "intent": "GET_TOP_EXPENSES"
-  },
-  {
-    "text": "رتب لي المصاريف من الكبير للصغير",
-    "intent": "GET_TOP_EXPENSES"
-  },
-  {
-    "text": "اعلى بنود الصرف اللي سحبت زلط",
-    "intent": "GET_TOP_EXPENSES"
-  },
-  {
-    "text": "ايش اكثر فئة صرفنا فيها",
-    "intent": "GET_TOP_EXPENSES"
-  },
-  {
-    "text": "وين راحت فلوس الشهر هذا",
-    "intent": "GET_TOP_EXPENSES"
-  },
-  {
-    "text": "اكبر خمسة مصاريف عندي",
-    "intent": "GET_TOP_EXPENSES"
-  },
-  {
-    "text": "ليش الزلط بتخلص على ايش بصرف",
-    "intent": "GET_TOP_EXPENSES"
-  },
-  {
-    "text": "اكثر بند يستهلك من الصندوق",
-    "intent": "GET_TOP_EXPENSES"
-  },
-  {
-    "text": "اعطني اعلى المصروفات",
-    "intent": "GET_TOP_EXPENSES"
-  },
-  {
-    "text": "ايش البند اللي قد اكل علينا الميزانية",
-    "intent": "GET_TOP_EXPENSES"
-  },
-  {
-    "text": "فين بتنصرَف فلوسي",
-    "intent": "GET_TOP_EXPENSES"
-  },
-  {
-    "text": "قارن لي هذا الشهر بالشهر الأول",
-    "intent": "COMPARE_PREVIOUS_PERIOD"
-  },
-  {
-    "text": "قدنا اصرف اكثر من الشهر اللي فات ولا اقل",
-    "intent": "COMPARE_PREVIOUS_PERIOD"
-  },
-  {
-    "text": "الشغل هذا الشهر احسن من الشهر الماضي",
-    "intent": "COMPARE_PREVIOUS_PERIOD"
-  },
-  {
-    "text": "كم الفرق بين مصاريف الشهر هذا والماضي",
-    "intent": "COMPARE_PREVIOUS_PERIOD"
-  },
-  {
-    "text": "الدخل قد زاد ولا نقص عن الشهر الفائت",
-    "intent": "COMPARE_PREVIOUS_PERIOD"
-  },
-  {
-    "text": "وضعي المالي تحسن عن اول ولا لا",
-    "intent": "COMPARE_PREVIOUS_PERIOD"
-  },
-  {
-    "text": "المبيعات زادت عن الشهر اللي مضى",
-    "intent": "COMPARE_PREVIOUS_PERIOD"
-  },
-  {
-    "text": "مقارنة بين الشهرين هذا واللي فات",
-    "intent": "COMPARE_PREVIOUS_PERIOD"
-  },
-  {
-    "text": "مصروفاتي طلعت ولا نزلت عن الشهر الماضي",
-    "intent": "COMPARE_PREVIOUS_PERIOD"
-  },
-  {
-    "text": "ايش الفرق في الصرف عن الشهر اللي عدى",
-    "intent": "COMPARE_PREVIOUS_PERIOD"
-  },
-  {
-    "text": "هل انا موفر اكثر من الشهر الأول",
-    "intent": "COMPARE_PREVIOUS_PERIOD"
-  },
-  {
-    "text": "كم نسبة الزيادة في المصروف عن الشهر الماضي",
-    "intent": "COMPARE_PREVIOUS_PERIOD"
-  },
-  {
-    "text": "قارن دخل المحل بالشهر الماضي",
-    "intent": "COMPARE_PREVIOUS_PERIOD"
-  },
-  {
-    "text": "الصرف حق الشهر هذا مقارنة باللي قبله",
-    "intent": "COMPARE_PREVIOUS_PERIOD"
-  },
-  {
-    "text": "كيف ادائي المالي هذا الشهر مقارنة بالسابق",
-    "intent": "COMPARE_PREVIOUS_PERIOD"
-  },
-  {
-    "text": "كم عاد عند احمد زلط",
-    "intent": "GET_CUSTOMER_BALANCE"
-  },
-  {
-    "text": "كم لي عند ابو حسين",
-    "intent": "GET_CUSTOMER_BALANCE"
-  },
-  {
-    "text": "محمد كم قد وصل دينه",
-    "intent": "GET_CUSTOMER_BALANCE"
-  },
-  {
-    "text": "كم باقي علينا للتاجر سالم",
-    "intent": "GET_CUSTOMER_BALANCE"
-  },
-  {
-    "text": "ايش خبر حساب علي",
-    "intent": "GET_CUSTOMER_BALANCE"
-  },
-  {
-    "text": "كم يطلبني المورد خالد",
-    "intent": "GET_CUSTOMER_BALANCE"
-  },
-  {
-    "text": "كم اطلب من الزبون فهد",
-    "intent": "GET_CUSTOMER_BALANCE"
-  },
-  {
-    "text": "وريني كشف حساب سعيد كامل",
-    "intent": "GET_CUSTOMER_BALANCE"
-  },
-  {
-    "text": "قد سدد حسن كم وعاد عليه كم",
-    "intent": "GET_CUSTOMER_BALANCE"
-  },
-  {
-    "text": "سقف الدين حق عمر قد امتلأ ولا عاده",
-    "intent": "GET_CUSTOMER_BALANCE"
-  },
-  {
-    "text": "ابو صالح قد تعدى السقف حق الآجل",
-    "intent": "GET_CUSTOMER_BALANCE"
-  },
-  {
-    "text": "هل عاد ينفع ابيع ليوسف بالآجل",
-    "intent": "GET_CUSTOMER_BALANCE"
-  },
-  {
-    "text": "كم حساب فلان اللي في الدفتر",
-    "intent": "GET_CUSTOMER_BALANCE"
-  },
-  {
-    "text": "علي عليه كم بالريال",
-    "intent": "GET_CUSTOMER_BALANCE"
-  },
-  {
-    "text": "المورد الفلاني كم عاد له عندنا",
-    "intent": "GET_CUSTOMER_BALANCE"
-  },
-  {
-    "text": "حساب صاحب البقالة كم وصل",
-    "intent": "GET_CUSTOMER_BALANCE"
-  },
-  {
-    "text": "كم متبقي على الزبون هذا",
-    "intent": "GET_CUSTOMER_BALANCE"
-  },
-  {
-    "text": "عبدالله له كم وعليه كم",
-    "intent": "GET_CUSTOMER_BALANCE"
-  },
-  {
-    "text": "فواتير العميل ناصر كم باقي منها",
-    "intent": "GET_CUSTOMER_BALANCE"
-  },
-  {
-    "text": "دين قاسم قد وصل كم",
-    "intent": "GET_CUSTOMER_BALANCE"
-  },
-  {
-    "text": "من اللي قد طول وما سدد",
-    "intent": "GET_OVERDUE_DEBTS"
-  },
-  {
-    "text": "من عليهم ديون من زمان",
-    "intent": "GET_OVERDUE_DEBTS"
-  },
-  {
-    "text": "الزباين اللي اتأخروا عن الدفع",
-    "intent": "GET_OVERDUE_DEBTS"
-  },
-  {
-    "text": "من اللي قد له شهر ما وفي",
-    "intent": "GET_OVERDUE_DEBTS"
-  },
-  {
-    "text": "من المفروض اتصل به يسلّم الزلط",
-    "intent": "GET_OVERDUE_DEBTS"
-  },
-  {
-    "text": "اعطني اسماء الناس المتأخرين",
-    "intent": "GET_OVERDUE_DEBTS"
-  },
-  {
-    "text": "الديون القديمة اللي ما قد انسددت",
-    "intent": "GET_OVERDUE_DEBTS"
-  },
-  {
-    "text": "من اللي ماطل وما دفع حقه",
-    "intent": "GET_OVERDUE_DEBTS"
-  },
-  {
-    "text": "من عاد عليه فواتير متأخرة",
-    "intent": "GET_OVERDUE_DEBTS"
-  },
-  {
-    "text": "قائمة العملاء اللي تجاوزوا وقت السداد",
-    "intent": "GET_OVERDUE_DEBTS"
-  },
-  {
-    "text": "الناس اللي عاد عندهم فلوس قديمة",
-    "intent": "GET_OVERDUE_DEBTS"
-  },
-  {
-    "text": "من لازم نطالبه بالسداد دحين",
-    "intent": "GET_OVERDUE_DEBTS"
-  },
-  {
-    "text": "الديون اللي قد تعثرت",
-    "intent": "GET_OVERDUE_DEBTS"
-  },
-  {
-    "text": "وريني من اتأخر عليا في التوريد أو السداد",
-    "intent": "GET_OVERDUE_DEBTS"
-  },
-  {
-    "text": "اسماء المتأخرين حق الشهر اللي فات",
-    "intent": "GET_OVERDUE_DEBTS"
-  },
-  {
-    "text": "كم الديون اللي قد لها اكثر من ثلاث شهور",
-    "intent": "GET_DEBTS_AGING"
-  },
-  {
-    "text": "قسم لي الديون على حسب مدتها",
-    "intent": "GET_DEBTS_AGING"
-  },
-  {
-    "text": "ايش قديم الديون وايش جديدها",
-    "intent": "GET_DEBTS_AGING"
-  },
-  {
-    "text": "الزلط اللي بره في السوق كم عمرها",
-    "intent": "GET_DEBTS_AGING"
-  },
-  {
-    "text": "الديون اللي قد عدت 90 يوم كم توصل",
-    "intent": "GET_DEBTS_AGING"
-  },
-  {
-    "text": "الديون اللي قد لها شهرين كم",
-    "intent": "GET_DEBTS_AGING"
-  },
-  {
-    "text": "تقرير اعمار الديون حق المحل",
-    "intent": "GET_DEBTS_AGING"
-  },
-  {
-    "text": "كم اجمالي الديون فوق الشهر",
-    "intent": "GET_DEBTS_AGING"
-  },
-  {
-    "text": "وزع لي الديون من 30 الى 90 يوم",
-    "intent": "GET_DEBTS_AGING"
-  },
-  {
-    "text": "كم نسبة الديون القديمة اللي عند الناس",
-    "intent": "GET_DEBTS_AGING"
-  },
-  {
-    "text": "تحليل عمر المديونيات",
-    "intent": "GET_DEBTS_AGING"
-  },
-  {
-    "text": "الآجل الجديد والآجل القديم كم كل واحد",
-    "intent": "GET_DEBTS_AGING"
-  },
-  {
-    "text": "كم ديوننا اللي قد فات عليها 60 يوم",
-    "intent": "GET_DEBTS_AGING"
-  },
-  {
-    "text": "اعطني ملخص اعمار الديون",
-    "intent": "GET_DEBTS_AGING"
-  },
-  {
-    "text": "فلوسنا اللي عند الزباين من متى وهي معلقة",
-    "intent": "GET_DEBTS_AGING"
-  },
-  {
-    "text": "كم عاد باقي لي في ميزانية الأكل",
-    "intent": "GET_BUDGET_STATUS"
-  },
-  {
-    "text": "الميزانية عادها تكفي لآخر الشهر ولا قد خلصت",
-    "intent": "GET_BUDGET_STATUS"
-  },
-  {
-    "text": "ايش خبر ميزانية المواصلات",
-    "intent": "GET_BUDGET_STATUS"
-  },
-  {
-    "text": "كم قد صرفنا من الميزانية حق الشهر",
-    "intent": "GET_BUDGET_STATUS"
-  },
-  {
-    "text": "بند الكهرباء قد تعدى حده ولا عاده",
-    "intent": "GET_BUDGET_STATUS"
-  },
-  {
-    "text": "كم مسموح اصرف في اليوم عشان تكفي الميزانية",
-    "intent": "GET_BUDGET_STATUS"
-  },
-  {
-    "text": "ميزانيتي هذا الشهر كيف وضعها",
-    "intent": "GET_BUDGET_STATUS"
-  },
-  {
-    "text": "عاد في مجال اصرف من بند المصروف الشخصي",
-    "intent": "GET_BUDGET_STATUS"
-  },
-  {
-    "text": "ايش البنود اللي قد تعدت الميزانية",
-    "intent": "GET_BUDGET_STATUS"
-  },
-  {
-    "text": "كم باقي في ميزانية البيت",
-    "intent": "GET_BUDGET_STATUS"
-  },
-  {
-    "text": "هل قد تجاوزنا الحد المسموح في الميزانية",
-    "intent": "GET_BUDGET_STATUS"
-  },
-  {
-    "text": "نسبة استهلاك الميزانية كم قد وصلت",
-    "intent": "GET_BUDGET_STATUS"
-  },
-  {
-    "text": "على هذا الصرف متى بتخلص الميزانية",
-    "intent": "GET_BUDGET_STATUS"
-  },
-  {
-    "text": "ملخص ميزانية الشهر الحالي",
-    "intent": "GET_BUDGET_STATUS"
-  },
-  {
-    "text": "بند القات أو الغاز قد خلصت ميزانيته ولا عادها",
-    "intent": "GET_BUDGET_STATUS"
-  },
-  {
-    "text": "كم عاد لي اصرف في بند الفواتير",
-    "intent": "GET_BUDGET_STATUS"
-  },
-  {
-    "text": "انا ماشي صح في الميزانية ولا قد خربتها",
-    "intent": "GET_BUDGET_STATUS"
-  },
-  {
-    "text": "متبقي ميزانية الايجار كم",
-    "intent": "GET_BUDGET_STATUS"
-  },
-  {
-    "text": "ايش وضع بنود الميزانية كلها",
-    "intent": "GET_BUDGET_STATUS"
-  },
-  {
-    "text": "قد بقي كم يوم والميزانية تغطي",
-    "intent": "GET_BUDGET_STATUS"
-  },
-  {
-    "text": "ايش آخر شي قيدته في التطبيق",
-    "intent": "GET_LAST_TRANSACTIONS"
-  },
-  {
-    "text": "وريني آخر الحركات اللي تمت",
-    "intent": "GET_LAST_TRANSACTIONS"
-  },
-  {
-    "text": "آخر خمس عمليات سجلناها",
-    "intent": "GET_LAST_TRANSACTIONS"
-  },
-  {
-    "text": "آخر مصروف دخلته ايش هو",
-    "intent": "GET_LAST_TRANSACTIONS"
-  },
-  {
-    "text": "آخر سداد دين سجلناه",
-    "intent": "GET_LAST_TRANSACTIONS"
-  },
-  {
-    "text": "آخر حركة دخل في الصندوق",
-    "intent": "GET_LAST_TRANSACTIONS"
-  },
-  {
-    "text": "ايش اللي قد تسجل اليوم",
-    "intent": "GET_LAST_TRANSACTIONS"
-  },
-  {
-    "text": "السجل الأخير حق القيود",
-    "intent": "GET_LAST_TRANSACTIONS"
-  },
-  {
-    "text": "آخر تحويل بين الكاش والبنك",
-    "intent": "GET_LAST_TRANSACTIONS"
-  },
-  {
-    "text": "اعطني آخر 10 عمليات",
-    "intent": "GET_LAST_TRANSACTIONS"
-  },
-  {
-    "text": "آخر شي سددناه للمورد",
-    "intent": "GET_LAST_TRANSACTIONS"
-  },
-  {
-    "text": "ايش آخر فاتورة انضافت",
-    "intent": "GET_LAST_TRANSACTIONS"
-  },
-  {
-    "text": "هل في عجز في الصندوق اليوم",
-    "intent": "GET_CLOSURE_DIFF"
-  },
-  {
-    "text": "ايش خبر آخر إغلاق يومي",
-    "intent": "GET_CLOSURE_DIFF"
-  },
-  {
-    "text": "كم طلع الفرق في الجرد",
-    "intent": "GET_CLOSURE_DIFF"
-  },
-  {
-    "text": "في نقص ولا زيادة في الصندوق",
-    "intent": "GET_CLOSURE_DIFF"
-  },
-  {
-    "text": "الحساب مطابق ولا في فرق بين الدفتري والفعلي",
-    "intent": "GET_CLOSURE_DIFF"
-  },
-  {
-    "text": "نتيجة تقفيلة اليومية كم",
-    "intent": "GET_CLOSURE_DIFF"
-  },
-  {
-    "text": "راجع لي آخر إغلاق للصندوق",
-    "intent": "GET_CLOSURE_DIFF"
-  },
-  {
-    "text": "متى كان آخر جرد مطابق بدون عجز",
-    "intent": "GET_CLOSURE_DIFF"
-  },
-  {
-    "text": "تقرير فروقات الصندوق والعجز",
-    "intent": "GET_CLOSURE_DIFF"
-  },
-  {
-    "text": "كم عجز اليوم في التقفيل",
-    "intent": "GET_CLOSURE_DIFF"
-  },
-  {
-    "text": "هل الجرد حق المحل سليم ومطابق",
-    "intent": "GET_CLOSURE_DIFF"
-  },
-  {
-    "text": "سجل الزيادة والنقص في الإغلاقات",
-    "intent": "GET_CLOSURE_DIFF"
-  }
+ {
+  "text": "كم عاد معي زلط في الصندوق",
+  "intent": "GET_CASHBOX_BALANCE"
+ },
+ {
+  "text": "كم قد بقى من الفلوس في الخزنة",
+  "intent": "GET_CASHBOX_BALANCE"
+ },
+ {
+  "text": "ايش رصيد الصندوق دحين",
+  "intent": "GET_CASHBOX_BALANCE"
+ },
+ {
+  "text": "كم معي بيس في المحفظة",
+  "intent": "GET_CASHBOX_BALANCE"
+ },
+ {
+  "text": "كم عاد في الكاش حق المحل",
+  "intent": "GET_CASHBOX_BALANCE"
+ },
+ {
+  "text": "وريني كم قد جمعنا في الصناديق",
+  "intent": "GET_CASHBOX_BALANCE"
+ },
+ {
+  "text": "كم الفلوس اللي بيدي الآن",
+  "intent": "GET_CASHBOX_BALANCE"
+ },
+ {
+  "text": "ايش عاد معانا سيولة في الخزنة",
+  "intent": "GET_CASHBOX_BALANCE"
+ },
+ {
+  "text": "كم في الحساب حق البنك",
+  "intent": "GET_CASHBOX_BALANCE"
+ },
+ {
+  "text": "الرصيد حق الكاش كم واصل",
+  "intent": "GET_CASHBOX_BALANCE"
+ },
+ {
+  "text": "كم عاد باقي لي من الراتب في الصندوق",
+  "intent": "GET_CASHBOX_BALANCE"
+ },
+ {
+  "text": "قد معي كم بالريال اليمني",
+  "intent": "GET_CASHBOX_BALANCE"
+ },
+ {
+  "text": "كم عندي فلوس بالسعودي",
+  "intent": "GET_CASHBOX_BALANCE"
+ },
+ {
+  "text": "ايش اللي معي في المحفظة كلها",
+  "intent": "GET_CASHBOX_BALANCE"
+ },
+ {
+  "text": "كم معي زلط نقد",
+  "intent": "GET_CASHBOX_BALANCE"
+ },
+ {
+  "text": "كم صرفت هذا الشهر يا خبير",
+  "intent": "GET_PERIOD_SUMMARY"
+ },
+ {
+  "text": "ايش خبر الدخل والمصروف اليوم",
+  "intent": "GET_PERIOD_SUMMARY"
+ },
+ {
+  "text": "كم قد دخلنا اليوم من مبيعات",
+  "intent": "GET_PERIOD_SUMMARY"
+ },
+ {
+  "text": "كم خرجت زلط هذا الأسبوع",
+  "intent": "GET_PERIOD_SUMMARY"
+ },
+ {
+  "text": "مصاريف امس كم طلعت",
+  "intent": "GET_PERIOD_SUMMARY"
+ },
+ {
+  "text": "كم قد قبضنا من بداية الشهر",
+  "intent": "GET_PERIOD_SUMMARY"
+ },
+ {
+  "text": "كم صرفت وكم دخل لي اليوم",
+  "intent": "GET_PERIOD_SUMMARY"
+ },
+ {
+  "text": "ملخص الشغل حق اليوم",
+  "intent": "GET_PERIOD_SUMMARY"
+ },
+ {
+  "text": "ايش صافي الربح حق الشهر هذا",
+  "intent": "GET_PERIOD_SUMMARY"
+ },
+ {
+  "text": "كم قد صرفنا خلال الأسبوع هذا",
+  "intent": "GET_PERIOD_SUMMARY"
+ },
+ {
+  "text": "كم بعنا اليوم في المحل",
+  "intent": "GET_PERIOD_SUMMARY"
+ },
+ {
+  "text": "مصاريف البيت لهذا الشهر كم وصلت",
+  "intent": "GET_PERIOD_SUMMARY"
+ },
+ {
+  "text": "كم دخلنا فلوس من الصباح",
+  "intent": "GET_PERIOD_SUMMARY"
+ },
+ {
+  "text": "صافي اللي بقى لي هذا الشهر كم",
+  "intent": "GET_PERIOD_SUMMARY"
+ },
+ {
+  "text": "ايش خلاصة الدخل والصرف",
+  "intent": "GET_PERIOD_SUMMARY"
+ },
+ {
+  "text": "على ايش قد طارت الزلط",
+  "intent": "GET_TOP_EXPENSES"
+ },
+ {
+  "text": "وين بتسير الفلوس حقي",
+  "intent": "GET_TOP_EXPENSES"
+ },
+ {
+  "text": "ايش اكثر شي صرفنا عليه هذا الشهر",
+  "intent": "GET_TOP_EXPENSES"
+ },
+ {
+  "text": "ماهو اكبر بند صرف عندي",
+  "intent": "GET_TOP_EXPENSES"
+ },
+ {
+  "text": "اكثر حاجة تاكل من الفلوس ايش هي",
+  "intent": "GET_TOP_EXPENSES"
+ },
+ {
+  "text": "رتب لي المصاريف من الكبير للصغير",
+  "intent": "GET_TOP_EXPENSES"
+ },
+ {
+  "text": "اعلى بنود الصرف اللي سحبت زلط",
+  "intent": "GET_TOP_EXPENSES"
+ },
+ {
+  "text": "ايش اكثر فئة صرفنا فيها",
+  "intent": "GET_TOP_EXPENSES"
+ },
+ {
+  "text": "وين راحت فلوس الشهر هذا",
+  "intent": "GET_TOP_EXPENSES"
+ },
+ {
+  "text": "اكبر خمسة مصاريف عندي",
+  "intent": "GET_TOP_EXPENSES"
+ },
+ {
+  "text": "ليش الزلط بتخلص على ايش بصرف",
+  "intent": "GET_TOP_EXPENSES"
+ },
+ {
+  "text": "اكثر بند يستهلك من الصندوق",
+  "intent": "GET_TOP_EXPENSES"
+ },
+ {
+  "text": "اعطني اعلى المصروفات",
+  "intent": "GET_TOP_EXPENSES"
+ },
+ {
+  "text": "ايش البند اللي قد اكل علينا الميزانية",
+  "intent": "GET_TOP_EXPENSES"
+ },
+ {
+  "text": "فين بتنصرَف فلوسي",
+  "intent": "GET_TOP_EXPENSES"
+ },
+ {
+  "text": "قارن لي هذا الشهر بالشهر الأول",
+  "intent": "COMPARE_PREVIOUS_PERIOD"
+ },
+ {
+  "text": "قدنا اصرف اكثر من الشهر اللي فات ولا اقل",
+  "intent": "COMPARE_PREVIOUS_PERIOD"
+ },
+ {
+  "text": "الشغل هذا الشهر احسن من الشهر الماضي",
+  "intent": "COMPARE_PREVIOUS_PERIOD"
+ },
+ {
+  "text": "كم الفرق بين مصاريف الشهر هذا والماضي",
+  "intent": "COMPARE_PREVIOUS_PERIOD"
+ },
+ {
+  "text": "الدخل قد زاد ولا نقص عن الشهر الفائت",
+  "intent": "COMPARE_PREVIOUS_PERIOD"
+ },
+ {
+  "text": "وضعي المالي تحسن عن اول ولا لا",
+  "intent": "COMPARE_PREVIOUS_PERIOD"
+ },
+ {
+  "text": "المبيعات زادت عن الشهر اللي مضى",
+  "intent": "COMPARE_PREVIOUS_PERIOD"
+ },
+ {
+  "text": "مقارنة بين الشهرين هذا واللي فات",
+  "intent": "COMPARE_PREVIOUS_PERIOD"
+ },
+ {
+  "text": "مصروفاتي طلعت ولا نزلت عن الشهر الماضي",
+  "intent": "COMPARE_PREVIOUS_PERIOD"
+ },
+ {
+  "text": "ايش الفرق في الصرف عن الشهر اللي عدى",
+  "intent": "COMPARE_PREVIOUS_PERIOD"
+ },
+ {
+  "text": "هل انا موفر اكثر من الشهر الأول",
+  "intent": "COMPARE_PREVIOUS_PERIOD"
+ },
+ {
+  "text": "كم نسبة الزيادة في المصروف عن الشهر الماضي",
+  "intent": "COMPARE_PREVIOUS_PERIOD"
+ },
+ {
+  "text": "قارن دخل المحل بالشهر الماضي",
+  "intent": "COMPARE_PREVIOUS_PERIOD"
+ },
+ {
+  "text": "الصرف حق الشهر هذا مقارنة باللي قبله",
+  "intent": "COMPARE_PREVIOUS_PERIOD"
+ },
+ {
+  "text": "كيف ادائي المالي هذا الشهر مقارنة بالسابق",
+  "intent": "COMPARE_PREVIOUS_PERIOD"
+ },
+ {
+  "text": "كم عاد عند احمد زلط",
+  "intent": "GET_CUSTOMER_BALANCE"
+ },
+ {
+  "text": "كم لي عند ابو حسين",
+  "intent": "GET_CUSTOMER_BALANCE"
+ },
+ {
+  "text": "محمد كم قد وصل دينه",
+  "intent": "GET_CUSTOMER_BALANCE"
+ },
+ {
+  "text": "كم باقي علينا للتاجر سالم",
+  "intent": "GET_CUSTOMER_BALANCE"
+ },
+ {
+  "text": "ايش خبر حساب علي",
+  "intent": "GET_CUSTOMER_BALANCE"
+ },
+ {
+  "text": "كم يطلبني المورد خالد",
+  "intent": "GET_CUSTOMER_BALANCE"
+ },
+ {
+  "text": "كم اطلب من الزبون فهد",
+  "intent": "GET_CUSTOMER_BALANCE"
+ },
+ {
+  "text": "وريني كشف حساب سعيد كامل",
+  "intent": "GET_CUSTOMER_BALANCE"
+ },
+ {
+  "text": "قد سدد حسن كم وعاد عليه كم",
+  "intent": "GET_CUSTOMER_BALANCE"
+ },
+ {
+  "text": "سقف الدين حق عمر قد امتلأ ولا عاده",
+  "intent": "GET_CUSTOMER_BALANCE"
+ },
+ {
+  "text": "ابو صالح قد تعدى السقف حق الآجل",
+  "intent": "GET_CUSTOMER_BALANCE"
+ },
+ {
+  "text": "هل عاد ينفع ابيع ليوسف بالآجل",
+  "intent": "GET_CUSTOMER_BALANCE"
+ },
+ {
+  "text": "كم حساب فلان اللي في الدفتر",
+  "intent": "GET_CUSTOMER_BALANCE"
+ },
+ {
+  "text": "علي عليه كم بالريال",
+  "intent": "GET_CUSTOMER_BALANCE"
+ },
+ {
+  "text": "المورد الفلاني كم عاد له عندنا",
+  "intent": "GET_CUSTOMER_BALANCE"
+ },
+ {
+  "text": "حساب صاحب البقالة كم وصل",
+  "intent": "GET_CUSTOMER_BALANCE"
+ },
+ {
+  "text": "كم متبقي على الزبون هذا",
+  "intent": "GET_CUSTOMER_BALANCE"
+ },
+ {
+  "text": "عبدالله له كم وعليه كم",
+  "intent": "GET_CUSTOMER_BALANCE"
+ },
+ {
+  "text": "فواتير العميل ناصر كم باقي منها",
+  "intent": "GET_CUSTOMER_BALANCE"
+ },
+ {
+  "text": "دين قاسم قد وصل كم",
+  "intent": "GET_CUSTOMER_BALANCE"
+ },
+ {
+  "text": "من اللي قد طول وما سدد",
+  "intent": "GET_OVERDUE_DEBTS"
+ },
+ {
+  "text": "من عليهم ديون من زمان",
+  "intent": "GET_OVERDUE_DEBTS"
+ },
+ {
+  "text": "الزباين اللي اتأخروا عن الدفع",
+  "intent": "GET_OVERDUE_DEBTS"
+ },
+ {
+  "text": "من اللي قد له شهر ما وفي",
+  "intent": "GET_OVERDUE_DEBTS"
+ },
+ {
+  "text": "من المفروض اتصل به يسلّم الزلط",
+  "intent": "GET_OVERDUE_DEBTS"
+ },
+ {
+  "text": "اعطني اسماء الناس المتأخرين",
+  "intent": "GET_OVERDUE_DEBTS"
+ },
+ {
+  "text": "الديون القديمة اللي ما قد انسددت",
+  "intent": "GET_OVERDUE_DEBTS"
+ },
+ {
+  "text": "من اللي ماطل وما دفع حقه",
+  "intent": "GET_OVERDUE_DEBTS"
+ },
+ {
+  "text": "من عاد عليه فواتير متأخرة",
+  "intent": "GET_OVERDUE_DEBTS"
+ },
+ {
+  "text": "قائمة العملاء اللي تجاوزوا وقت السداد",
+  "intent": "GET_OVERDUE_DEBTS"
+ },
+ {
+  "text": "الناس اللي عاد عندهم فلوس قديمة",
+  "intent": "GET_OVERDUE_DEBTS"
+ },
+ {
+  "text": "من لازم نطالبه بالسداد دحين",
+  "intent": "GET_OVERDUE_DEBTS"
+ },
+ {
+  "text": "الديون اللي قد تعثرت",
+  "intent": "GET_OVERDUE_DEBTS"
+ },
+ {
+  "text": "وريني من اتأخر عليا في التوريد أو السداد",
+  "intent": "GET_OVERDUE_DEBTS"
+ },
+ {
+  "text": "اسماء المتأخرين حق الشهر اللي فات",
+  "intent": "GET_OVERDUE_DEBTS"
+ },
+ {
+  "text": "كم الديون اللي قد لها اكثر من ثلاث شهور",
+  "intent": "GET_DEBTS_AGING"
+ },
+ {
+  "text": "قسم لي الديون على حسب مدتها",
+  "intent": "GET_DEBTS_AGING"
+ },
+ {
+  "text": "ايش قديم الديون وايش جديدها",
+  "intent": "GET_DEBTS_AGING"
+ },
+ {
+  "text": "الزلط اللي بره في السوق كم عمرها",
+  "intent": "GET_DEBTS_AGING"
+ },
+ {
+  "text": "الديون اللي قد عدت 90 يوم كم توصل",
+  "intent": "GET_DEBTS_AGING"
+ },
+ {
+  "text": "الديون اللي قد لها شهرين كم",
+  "intent": "GET_DEBTS_AGING"
+ },
+ {
+  "text": "تقرير اعمار الديون حق المحل",
+  "intent": "GET_DEBTS_AGING"
+ },
+ {
+  "text": "كم اجمالي الديون فوق الشهر",
+  "intent": "GET_DEBTS_AGING"
+ },
+ {
+  "text": "وزع لي الديون من 30 الى 90 يوم",
+  "intent": "GET_DEBTS_AGING"
+ },
+ {
+  "text": "كم نسبة الديون القديمة اللي عند الناس",
+  "intent": "GET_DEBTS_AGING"
+ },
+ {
+  "text": "تحليل عمر المديونيات",
+  "intent": "GET_DEBTS_AGING"
+ },
+ {
+  "text": "الآجل الجديد والآجل القديم كم كل واحد",
+  "intent": "GET_DEBTS_AGING"
+ },
+ {
+  "text": "كم ديوننا اللي قد فات عليها 60 يوم",
+  "intent": "GET_DEBTS_AGING"
+ },
+ {
+  "text": "اعطني ملخص اعمار الديون",
+  "intent": "GET_DEBTS_AGING"
+ },
+ {
+  "text": "فلوسنا اللي عند الزباين من متى وهي معلقة",
+  "intent": "GET_DEBTS_AGING"
+ },
+ {
+  "text": "كم عاد باقي لي في ميزانية الأكل",
+  "intent": "GET_BUDGET_STATUS"
+ },
+ {
+  "text": "الميزانية عادها تكفي لآخر الشهر ولا قد خلصت",
+  "intent": "GET_BUDGET_STATUS"
+ },
+ {
+  "text": "ايش خبر ميزانية المواصلات",
+  "intent": "GET_BUDGET_STATUS"
+ },
+ {
+  "text": "كم قد صرفنا من الميزانية حق الشهر",
+  "intent": "GET_BUDGET_STATUS"
+ },
+ {
+  "text": "بند الكهرباء قد تعدى حده ولا عاده",
+  "intent": "GET_BUDGET_STATUS"
+ },
+ {
+  "text": "كم مسموح اصرف في اليوم عشان تكفي الميزانية",
+  "intent": "GET_BUDGET_STATUS"
+ },
+ {
+  "text": "ميزانيتي هذا الشهر كيف وضعها",
+  "intent": "GET_BUDGET_STATUS"
+ },
+ {
+  "text": "عاد في مجال اصرف من بند المصروف الشخصي",
+  "intent": "GET_BUDGET_STATUS"
+ },
+ {
+  "text": "ايش البنود اللي قد تعدت الميزانية",
+  "intent": "GET_BUDGET_STATUS"
+ },
+ {
+  "text": "كم باقي في ميزانية البيت",
+  "intent": "GET_BUDGET_STATUS"
+ },
+ {
+  "text": "هل قد تجاوزنا الحد المسموح في الميزانية",
+  "intent": "GET_BUDGET_STATUS"
+ },
+ {
+  "text": "نسبة استهلاك الميزانية كم قد وصلت",
+  "intent": "GET_BUDGET_STATUS"
+ },
+ {
+  "text": "على هذا الصرف متى بتخلص الميزانية",
+  "intent": "GET_BUDGET_STATUS"
+ },
+ {
+  "text": "ملخص ميزانية الشهر الحالي",
+  "intent": "GET_BUDGET_STATUS"
+ },
+ {
+  "text": "بند القات أو الغاز قد خلصت ميزانيته ولا عادها",
+  "intent": "GET_BUDGET_STATUS"
+ },
+ {
+  "text": "كم عاد لي اصرف في بند الفواتير",
+  "intent": "GET_BUDGET_STATUS"
+ },
+ {
+  "text": "انا ماشي صح في الميزانية ولا قد خربتها",
+  "intent": "GET_BUDGET_STATUS"
+ },
+ {
+  "text": "متبقي ميزانية الايجار كم",
+  "intent": "GET_BUDGET_STATUS"
+ },
+ {
+  "text": "ايش وضع بنود الميزانية كلها",
+  "intent": "GET_BUDGET_STATUS"
+ },
+ {
+  "text": "قد بقي كم يوم والميزانية تغطي",
+  "intent": "GET_BUDGET_STATUS"
+ },
+ {
+  "text": "ايش آخر شي قيدته في التطبيق",
+  "intent": "GET_LAST_TRANSACTIONS"
+ },
+ {
+  "text": "وريني آخر الحركات اللي تمت",
+  "intent": "GET_LAST_TRANSACTIONS"
+ },
+ {
+  "text": "آخر خمس عمليات سجلناها",
+  "intent": "GET_LAST_TRANSACTIONS"
+ },
+ {
+  "text": "آخر مصروف دخلته ايش هو",
+  "intent": "GET_LAST_TRANSACTIONS"
+ },
+ {
+  "text": "آخر سداد دين سجلناه",
+  "intent": "GET_LAST_TRANSACTIONS"
+ },
+ {
+  "text": "آخر حركة دخل في الصندوق",
+  "intent": "GET_LAST_TRANSACTIONS"
+ },
+ {
+  "text": "ايش اللي قد تسجل اليوم",
+  "intent": "GET_LAST_TRANSACTIONS"
+ },
+ {
+  "text": "السجل الأخير حق القيود",
+  "intent": "GET_LAST_TRANSACTIONS"
+ },
+ {
+  "text": "آخر تحويل بين الكاش والبنك",
+  "intent": "GET_LAST_TRANSACTIONS"
+ },
+ {
+  "text": "اعطني آخر 10 عمليات",
+  "intent": "GET_LAST_TRANSACTIONS"
+ },
+ {
+  "text": "آخر شي سددناه للمورد",
+  "intent": "GET_LAST_TRANSACTIONS"
+ },
+ {
+  "text": "ايش آخر فاتورة انضافت",
+  "intent": "GET_LAST_TRANSACTIONS"
+ },
+ {
+  "text": "هل في عجز في الصندوق اليوم",
+  "intent": "GET_CLOSURE_DIFF"
+ },
+ {
+  "text": "ايش خبر آخر إغلاق يومي",
+  "intent": "GET_CLOSURE_DIFF"
+ },
+ {
+  "text": "كم طلع الفرق في الجرد",
+  "intent": "GET_CLOSURE_DIFF"
+ },
+ {
+  "text": "في نقص ولا زيادة في الصندوق",
+  "intent": "GET_CLOSURE_DIFF"
+ },
+ {
+  "text": "الحساب مطابق ولا في فرق بين الدفتري والفعلي",
+  "intent": "GET_CLOSURE_DIFF"
+ },
+ {
+  "text": "نتيجة تقفيلة اليومية كم",
+  "intent": "GET_CLOSURE_DIFF"
+ },
+ {
+  "text": "راجع لي آخر إغلاق للصندوق",
+  "intent": "GET_CLOSURE_DIFF"
+ },
+ {
+  "text": "متى كان آخر جرد مطابق بدون عجز",
+  "intent": "GET_CLOSURE_DIFF"
+ },
+ {
+  "text": "تقرير فروقات الصندوق والعجز",
+  "intent": "GET_CLOSURE_DIFF"
+ },
+ {
+  "text": "كم عجز اليوم في التقفيل",
+  "intent": "GET_CLOSURE_DIFF"
+ },
+ {
+  "text": "هل الجرد حق المحل سليم ومطابق",
+  "intent": "GET_CLOSURE_DIFF"
+ },
+ {
+  "text": "سجل الزيادة والنقص في الإغلاقات",
+  "intent": "GET_CLOSURE_DIFF"
+ }
 ]
