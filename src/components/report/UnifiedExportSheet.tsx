@@ -157,6 +157,15 @@ export function UnifiedExportSheet({
   const [customEnd, setCustomEnd] = useState<string>(today);
   const [format, setFormat] = useState<ExportFileFormat>('pdf');
 
+  // The preview's save button must name the file it will write. Choosing Excel and getting a PDF is the screen telling
+  // the merchant something untrue about what is in his hand.
+  const formatSaveLabel = (choice: ExportFileFormat): string => {
+    if (choice === 'xlsx') return 'حفظ Excel';
+    if (choice === 'csv') return 'حفظ CSV';
+    if (choice === 'png') return 'حفظ صورة';
+    return 'حفظ PDF';
+  };
+
   // Optional visual & accounting elements
   const [showSignature, setShowSignature] = useState<boolean>(true);
   const [showStamp, setShowStamp] = useState<boolean>(mode === 'business');
@@ -1266,7 +1275,8 @@ export function UnifiedExportSheet({
           doc={previewDoc}
           busy={busy}
           onClose={() => setPreviewDoc(null)}
-          onDownloadPdf={() => void executeExport('download', 'pdf', previewDoc)}
+          onDownloadPdf={() => void executeExport('download', format, previewDoc)}
+          saveLabel={formatSaveLabel(format)}
           onShareWhatsapp={() => void executeExport('whatsapp', 'pdf', previewDoc)}
         />
       ) : null}
