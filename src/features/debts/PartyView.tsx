@@ -475,9 +475,17 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       return;
     }
     if (outcome === 'cancelled') return;
-    saveBytes(bytes, baseName + '.pdf', 'application/pdf');
+    // The share was refused. Say where the file really is: on the phone it is written to a folder a file manager can
+    // open, and if even that failed the sentence says so instead of claiming a statement the merchant cannot find.
+    const saved = await saveBytes(bytes, baseName + '.pdf', 'application/pdf');
     setShareNote({
-      text: 'هاتفك لم يقبل مشاركة الملف مباشرة — حفظت الكشف PDF على جهازك. اضغط «فتح واتساب» لإرسال الملخص وإرفاق الملف.',
+      text: saved.ok
+        ? saved.where === null
+          ? 'هاتفك لم يقبل مشاركة الملف مباشرة — نزّل الكشف PDF. اضغط «فتح واتساب» لإرسال الملخص وإرفاق الملف.'
+          : 'هاتفك لم يقبل مشاركة الملف مباشرة — الكشف PDF محفوظ في مجلد «' +
+            saved.where +
+            '» في هاتفك، تقدر تفتحه من مدير الملفات. واضغط «فتح واتساب» لإرسال الملخص وإرفاق الملف.'
+        : 'هاتفك لم يقبل مشاركة الملف مباشرة، وتعذّر حفظ الكشف على جهازك — ما في نسخة تقدر تفتحها من ملفات الهاتف. اضغط «فتح واتساب» لإرسال الملخص.',
       whatsappUrl: whatsappLink(summary),
     });
   };
