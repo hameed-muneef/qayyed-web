@@ -299,8 +299,15 @@ strong {
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--qy-s-3);
-  /* Aligned with the text inside the card below, not with the card's edge. */
+  /* Aligned with the text inside the card below, not with the card's edge.
+   *
+   * Written as the two physical sides as well as the logical shorthand: on the emulator the WebView reported this head
+   * with computed padding-inline 0px while the shipped stylesheet carried `padding-inline: var(--qy-s-4)` and the page was
+   * parsing that very file - the logical declaration was not reaching the box. The inset is symmetric, so the physical
+   * longhands give the same result in both directions, and they are what the head actually gets its padding from. */
   padding-inline: var(--qy-s-4);
+  padding-left: var(--qy-s-4);
+  padding-right: var(--qy-s-4);
 }
 
 .qy-section__icon {

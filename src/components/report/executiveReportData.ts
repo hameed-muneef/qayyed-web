@@ -13,7 +13,7 @@ import { addAmounts, minor, subtractAmounts, type Minor, formatDisplayIn } from 
 import type { Budget, CashItem, Mode } from '../../domain/types';
 import { textKey } from '../../features/budgets/rules';
 import { fullCurrencyName } from '../../features/cashbook/flags';
-import { totalsFor } from '../../features/cashbook/selectors';
+import { isDebtCash, totalsFor } from '../../features/cashbook/selectors';
 import { formatArabicDate, type IndicatorTone } from './unifiedReportData';
 
 export type ExecutiveComparisonPeriod = 'mom' | 'last3' | 'last6';
@@ -308,12 +308,22 @@ function buildCurrencyAnalytics(
   const curWindowItems = activeItems.filter((it) => currentWindowKeys.has(it.dateIso.slice(0, 7)));
   const prevWindowItems = activeItems.filter((it) => previousWindowKeys.has(it.dateIso.slice(0, 7)));
 
-  const curIncome = sumMinor(curWindowItems.filter((i) => i.kind === 'INCOME').map((i) => i.amountMinor));
-  const curExpense = sumMinor(curWindowItems.filter((i) => i.kind === 'EXPENSE').map((i) => i.amountMinor));
+  // A collection is cash, not income: the sale was recorded when the debt was created, and the cashbook's own figures
+  // leave it out. The report says the same thing the screen says.
+  const curIncome = sumMinor(
+    curWindowItems.filter((i) => i.kind === 'INCOME' && !isDebtCash(i)).map((i) => i.amountMinor),
+  );
+  const curExpense = sumMinor(
+    curWindowItems.filter((i) => i.kind === 'EXPENSE' && !isDebtCash(i)).map((i) => i.amountMinor),
+  );
   const curNetFlow = subtractAmounts(curIncome, curExpense);
 
-  const prevIncome = sumMinor(prevWindowItems.filter((i) => i.kind === 'INCOME').map((i) => i.amountMinor));
-  const prevExpense = sumMinor(prevWindowItems.filter((i) => i.kind === 'EXPENSE').map((i) => i.amountMinor));
+  const prevIncome = sumMinor(
+    prevWindowItems.filter((i) => i.kind === 'INCOME' && !isDebtCash(i)).map((i) => i.amountMinor),
+  );
+  const prevExpense = sumMinor(
+    prevWindowItems.filter((i) => i.kind === 'EXPENSE' && !isDebtCash(i)).map((i) => i.amountMinor),
+  );
   const prevNetFlow = subtractAmounts(prevIncome, prevExpense);
 
   const badgeRef =
@@ -371,8 +381,12 @@ function buildCurrencyAnalytics(
   for (let idx = 0; idx < monthKeys.length; idx += 1) {
     const mk = monthKeys[idx]!;
     const itemsInMonth = activeItems.filter((it) => it.dateIso.slice(0, 7) === mk);
-    const inc = sumMinor(itemsInMonth.filter((i) => i.kind === 'INCOME').map((i) => i.amountMinor));
-    const exp = sumMinor(itemsInMonth.filter((i) => i.kind === 'EXPENSE').map((i) => i.amountMinor));
+    const inc = sumMinor(
+      itemsInMonth.filter((i) => i.kind === 'INCOME' && !isDebtCash(i)).map((i) => i.amountMinor),
+    );
+    const exp = sumMinor(
+      itemsInMonth.filter((i) => i.kind === 'EXPENSE' && !isDebtCash(i)).map((i) => i.amountMinor),
+    );
     const net = subtractAmounts(inc, exp);
 
     let changeText = '—';
@@ -464,12 +478,24 @@ function buildCurrencyAnalytics(
     currency,
   ).netMinor;
 
-  const dailyByDate = new Map<string, { inc: Minor; exp: Minor }>();
+  // Two pairs: what the shop earned and spent (the bars), and the cash that actually crossed the drawer (the line). A
+  // collection belongs to the second and not the first.
+  const dailyByDate = new Map<string, { inc: Minor; exp: Minor; cashIn: Minor; cashOut: Minor }>();
   for (const item of activeItems) {
     if (item.dateIso < monthStartIso || item.dateIso > input.today) continue;
-    const slot = dailyByDate.get(item.dateIso) ?? { inc: minor(0), exp: minor(0) };
-    if (item.kind === 'INCOME') slot.inc = addAmounts(slot.inc, item.amountMinor);
-    else slot.exp = addAmounts(slot.exp, item.amountMinor);
+    const slot = dailyByDate.get(item.dateIso) ?? {
+      inc: minor(0),
+      exp: minor(0),
+      cashIn: minor(0),
+      cashOut: minor(0),
+    };
+    if (item.kind === 'INCOME') {
+      slot.cashIn = addAmounts(slot.cashIn, item.amountMinor);
+      if (!isDebtCash(item)) slot.inc = addAmounts(slot.inc, item.amountMinor);
+    } else {
+      slot.cashOut = addAmounts(slot.cashOut, item.amountMinor);
+      if (!isDebtCash(item)) slot.exp = addAmounts(slot.exp, item.amountMinor);
+    }
     dailyByDate.set(item.dateIso, slot);
   }
 
@@ -478,8 +504,13 @@ function buildCurrencyAnalytics(
   let maxVal = Number.NEGATIVE_INFINITY;
   for (let d = 1; d <= todayDay; d += 1) {
     const iso = `${currentMonth}-${String(d).padStart(2, '0')}`;
-    const slot = dailyByDate.get(iso) ?? { inc: minor(0), exp: minor(0) };
-    runningBalance = subtractAmounts(addAmounts(runningBalance, slot.inc), slot.exp);
+    const slot = dailyByDate.get(iso) ?? {
+      inc: minor(0),
+      exp: minor(0),
+      cashIn: minor(0),
+      cashOut: minor(0),
+    };
+    runningBalance = subtractAmounts(addAmounts(runningBalance, slot.cashIn), slot.cashOut);
     const val = input.scope === 'budget' ? Number(slot.exp) : Number(runningBalance);
     if (val < minVal) minVal = val;
     if (val > maxVal) maxVal = val;
@@ -628,6 +659,7 @@ function buildCurrencyAnalytics(
   const windowDayMap = new Map<string, { inc: number; exp: number }>();
   for (const item of curWindowItems) {
     const slot = windowDayMap.get(item.dateIso) ?? { inc: 0, exp: 0 };
+    if (isDebtCash(item)) continue;
     if (item.kind === 'INCOME') slot.inc += Number(item.amountMinor);
     else slot.exp += Number(item.amountMinor);
     windowDayMap.set(item.dateIso, slot);

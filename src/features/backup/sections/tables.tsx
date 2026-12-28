@@ -45,6 +45,10 @@ export function TablesCard({
       table.title,
     );
     if (outcome === 'cancelled') return;
+    if (outcome === 'failed') {
+      setMessage({ tone: 'error', text: 'ما قدرت أحفظ الملف على جهازك. جرّب زر المشاركة بدلاً منه.' });
+      return;
+    }
     writeState(recordExport(state, now));
     setMessage({ tone: 'ok', text: s.exported + ' ' + table.title });
   };

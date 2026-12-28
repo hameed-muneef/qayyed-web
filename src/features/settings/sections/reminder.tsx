@@ -10,6 +10,13 @@ import { Bell, BellRing, CalendarPlus, CheckCircle2, ChevronDown, Play, Trash2 }
 import { useEffect, useState } from 'react';
 import { todayIso } from '../../../lib/dates';
 import {
+  deviceNotificationsAvailable,
+  devicePermission,
+  pendingReminderKeys,
+  requestDevicePermission,
+} from '../../../lib/deviceNotifications';
+import { syncReminderNotifications } from '../../../lib/reminderScheduler';
+import {
   addCustomReminder,
   completeCustomReminder,
   customRemindersStore,
@@ -46,6 +53,9 @@ export function ReminderSection() {
   const [time, setTime] = useState(prefs.reminder.time);
   const [message, setMessage] = useState<Message | null>(null);
   const [perm, setPerm] = useState<NotificationPermissionState>(() => getNotificationPermission());
+  // What the phone says about showing this app's notifications, read on open: a reminders screen that cannot say whether a
+  // banner will ever arrive lets a merchant believe his reminder is set when the OS is holding nothing.
+  const [devicePerm, setDevicePerm] = useState<'granted' | 'denied' | 'prompt' | 'unsupported' | null>(null);
 
   const today = todayIso();
   const [customTitle, setCustomTitle] = useState('');
@@ -61,9 +71,20 @@ export function ReminderSection() {
     setMessage(null);
   }, [prefs.reminder.enabled, prefs.reminder.time]);
 
+  useEffect(() => {
+    if (!deviceNotificationsAvailable()) return;
+    let live = true;
+    void devicePermission().then((answer) => {
+      if (live) setDevicePerm(answer);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
   const isBusiness = prefs.mode === 'business';
 
-  const save = (): void => {
+  const save = async (): Promise<void> => {
     const checked = checkReminderTime(time);
     if (!checked.ok) {
       setMessage({ tone: 'error', text: refusal[checked.reason] });
@@ -72,9 +93,52 @@ export function ReminderSection() {
     writePrefs({ ...prefs, reminder: { enabled, time: checked.value } });
     reminderRuntimeStore.update((cur) => ({ ...cur, dismissedDateIso: null, snoozedUntilMs: 0 }));
     setMessage({ tone: 'ok', text: s.reminderSaved });
+    if (!deviceNotificationsAvailable()) return;
+    // Switching reminders on is the moment to ask Android for POST_NOTIFICATIONS: the alarm will fire either way, but
+    // without the permission the phone shows nothing, which is the failure the merchant would blame on the app.
+    const before = await devicePermission();
+    const next = before === 'prompt' ? await requestDevicePermission() : before;
+    setPerm(next === 'granted' ? 'granted' : next === 'denied' ? 'denied' : 'default');
+    // The stores above changed, so the scheduler has already picked it up; this call is what makes the screen's own
+    // save the moment the alarm exists, rather than the next time the app opens.
+    await syncReminderNotifications();
+    if (next === 'denied') {
+      setMessage({
+        tone: 'info',
+        text: 'التنبيه محفوظ داخل التطبيق، لكن إشعارات التطبيق محظورة من إعدادات أندرويد — لن يظهر تنبيه على الجهاز حتى تسمح بها.',
+      });
+    } else {
+      // The sentence follows the device, not the intent: it says what is actually scheduled, and if nothing is, it says
+      // so instead of promising a notification that will never arrive.
+      const scheduled = await pendingReminderKeys();
+      setMessage(
+        scheduled.length > 0
+          ? { tone: 'ok', text: 'تم الحفظ، والتذكير مجدول على جهازك — سيصلك إشعار حتى لو كان التطبيق مغلقاً.' }
+          : {
+              tone: 'error',
+              text: 'حُفظ التذكير داخل التطبيق، لكن ما قدرت أجدول تنبيهاً على الجهاز — سيظهر داخل التطبيق فقط.',
+            },
+      );
+    }
   };
 
   const askPermission = async (): Promise<void> => {
+    // On the phone the OS permission is the one that matters: the WebView's own Notification API can never produce a
+    // notification from the app's alarm, so it is not what is asked for here.
+    if (deviceNotificationsAvailable()) {
+      const answer = await requestDevicePermission();
+      setPerm(answer === 'granted' ? 'granted' : answer === 'denied' ? 'denied' : 'default');
+      if (answer === 'granted') {
+        writeConfig({ ...config, browserNotify: true });
+        setMessage({ tone: 'ok', text: 'تم تفعيل إشعارات الجهاز بنجاح.' });
+      } else {
+        setMessage({
+          tone: 'info',
+          text: 'إشعارات التطبيق محظورة من إعدادات أندرويد — ستستمر التذكيرات داخل التطبيق، لكن لن يظهر تنبيه على الجهاز.',
+        });
+      }
+      return;
+    }
     const next = await requestNotificationPermission();
     setPerm(next);
     if (next === 'granted') {
@@ -132,7 +196,15 @@ export function ReminderSection() {
     }
     setCustomTitle('');
     setCustomNote('');
-    setCustomMsg({ tone: 'ok', text: `تمت إضافة التذكير «${res.value.title}».` });
+    // The reminder exists in the book either way; whether a banner ever arrives is the phone's answer, and the sentence
+    // says it instead of leaving the merchant to find out at the due minute.
+    const blocked = devicePerm !== null && devicePerm !== 'granted';
+    setCustomMsg({
+      tone: blocked ? 'info' : 'ok',
+      text: blocked
+        ? `تمت إضافة التذكير «${res.value.title}» داخل التطبيق، لكن إشعارات التطبيق محظورة — لن يصل تنبيه على الجهاز حتى تسمح بها من: الإعدادات ← التطبيقات ← قيّد ← الإشعارات.`
+        : `تمت إضافة التذكير «${res.value.title}».`,
+    });
   };
 
   const activeCustom = customList
@@ -173,6 +245,23 @@ export function ReminderSection() {
         hint={written === '' ? undefined : written}
         testId="settings-reminder-time"
       />
+
+      {devicePerm === null || devicePerm === 'granted' ? null : (
+        <div className="qy-notice" data-testid="settings-reminder-permission-state">
+          <div>
+            {devicePerm === 'denied'
+              ? 'إشعارات التطبيق محظورة من إعدادات أندرويد — لن يصل تذكير على الجهاز حتى تسمح بها من: الإعدادات ← التطبيقات ← قيّد ← الإشعارات.'
+              : 'لم يُسمح بإشعارات التطبيق بعد — لن يصل تذكير على الجهاز حتى تسمح بها.'}
+          </div>
+          <Button
+            tone="tonal"
+            onClick={() => void askPermission()}
+            testId="settings-reminder-permission-allow"
+          >
+            السماح بالإشعارات
+          </Button>
+        </div>
+      )}
 
       <MessageLine message={message} testId="settings-reminder-message" />
 

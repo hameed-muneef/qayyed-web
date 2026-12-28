@@ -219,20 +219,21 @@ describe('Executive Smart Analytics PDF Engine', () => {
 
     // KPI values for December 2026 (cancelled item excluded):
     // Balance = (10000-6000) + (12000-7000) + (15000-9500) = 4000 + 5000 + 5500 = 14,500
-    // Income = 15,000 vs Nov 12,000 -> +25% (ok)
+    // Income = 9,000: the 6,000 «تحصيل عملاء» row is a debt collected, not a sale, so it is cash and not income -
+    //   the cashbook and the budgets have always read it that way, and this report now agrees with them.
     // Expense = 9,500 vs Nov 7,000 -> +36% (danger since expense rose >10%)
-    // Netflow = +5,500 vs Nov +5,000 -> +10% (ok)
+    // Netflow = -500 vs Nov +5,000
     const [bal, inc, exp, net] = yer.kpis;
     expect(bal!.amountText).toBe('14,500');
-    expect(inc!.amountText).toBe('15,000');
-    expect(inc!.badge.text).toBe('+25%');
-    expect(inc!.badge.tone).toBe('ok');
+    expect(inc!.amountText).toBe('9,000');
+    expect(inc!.badge.text).toBe('-25%');
+    expect(inc!.badge.tone).toBe('danger');
     expect(exp!.amountText).toBe('9,500');
     expect(exp!.badge.text).toBe('+36%');
     expect(exp!.badge.tone).toBe('danger');
-    expect(net!.amountText).toBe('+5,500');
-    expect(net!.badge.text).toBe('+10%');
-    expect(net!.badge.tone).toBe('ok');
+    expect(net!.amountText).toBe('500 عجز');
+    expect(net!.badge.text).toBe('-110%');
+    expect(net!.badge.tone).toBe('danger');
 
     // Top 5 expenses sorted descending
     expect(yer.topExpenses).toHaveLength(5);

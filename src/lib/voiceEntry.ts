@@ -25,7 +25,13 @@ import {
 import { defineStore } from './storage';
 import {
   BILL_EXPENSE_WORDS,
+  COLLECTION_PHRASES,
+  CREDIT_MARKERS,
   DEBT_CONTEXT,
+  DEBT_REFERENCE_PHRASES,
+  PURCHASE_VERBS,
+  RECEIVE_VERBS,
+  SUPPLIER_PHRASES,
   EXPENSE_VERBS,
   HALF_WORDS,
   HANDOVER_OUT,
@@ -1005,6 +1011,37 @@ function findKnownParty(normalized: string, knownParties: readonly string[] | un
     .filter((p) => p.original !== '' && p.norm.length >= 2)
     .sort((a, b) => b.norm.length - a.norm.length);
 
+  const stripLi = (token: string): string =>
+    token.length > 3 && token.startsWith('ل') ? token.slice(1) : token;
+
+  /** One letter apart, same first letter: «ساليم» for «سالم», which the microphone and the speaker both produce. */
+  const oneLetterApart = (a: string, b: string): boolean => {
+    if (a === b) return true;
+    if (Math.abs(a.length - b.length) > 1) return false;
+    if (a.length < 4 || b.length < 4) return false;
+    if (a[0] !== b[0]) return false;
+    let i = 0;
+    let j = 0;
+    let edits = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] === b[j]) {
+        i += 1;
+        j += 1;
+        continue;
+      }
+      edits += 1;
+      if (edits > 1) return false;
+      if (a.length > b.length) i += 1;
+      else if (b.length > a.length) j += 1;
+      else {
+        i += 1;
+        j += 1;
+      }
+    }
+    return edits + (a.length - i) + (b.length - j) <= 1;
+  };
+
+  // First: the whole name, and the first word of a longer name («أحمد» for «أحمد علي»), exactly.
   for (const candidate of sorted) {
     const wanted = candidate.norm.split(' ').filter((w) => w !== '');
     if (wanted.length === 0) continue;
@@ -1014,13 +1051,22 @@ function findKnownParty(normalized: string, knownParties: readonly string[] | un
         const tok = tokens[at + i]!;
         const target = wanted[i]!;
         if (tok === target) continue;
-        // Allow attached Arabic preposition «لـ» on the first word: «لأحمد» -> «لاحمد» matches «احمد».
         if (i === 0 && tok.length > 2 && tok.startsWith('ل') && tok.slice(1) === target) continue;
         ok = false;
         break;
       }
       if (ok) return candidate.original;
     }
+    const first = wanted[0]!;
+    if (first.length >= 3 && tokens.some((tok) => stripLi(tok) === first)) return candidate.original;
+  }
+
+  // Then: one letter off. A name the book holds, said with a letter the recogniser or the speaker changed, must still
+  // reach that person's ledger rather than becoming a new customer or, worse, no party at all.
+  for (const candidate of sorted) {
+    const first = candidate.norm.split(' ').filter((w) => w !== '')[0] ?? '';
+    if (first.length < 4) continue;
+    if (tokens.some((tok) => oneLetterApart(stripLi(tok), first))) return candidate.original;
   }
   return null;
 }
@@ -1207,10 +1253,15 @@ function findParty(cleaned: string, normalized: string, knownParties?: readonly 
 function filterPartyWords(rawWords: readonly string[]): string | null {
   const words: string[] = [];
   for (const word of rawWords) {
+    // «أحمد بن علي» is one person: the kinship word inside the name is part of it, not a word to stop at.
+    if (NAME_HONORIFICS.includes(normalizeSpeech(word)) && words.length > 0) {
+      words.push(word);
+      continue;
+    }
     if (isNotAName(word)) break;
     if (words.length === 0 && NAME_MARKER_WORDS.includes(normalizeSpeech(word))) continue;
     words.push(word);
-    if (words.length === 2) break;
+    if (words.length === 2 + (words.includes('بن') || words.includes('ابن') ? 1 : 0)) break;
   }
   return words.length === 0 ? null : words.join(' ');
 }
@@ -1470,7 +1521,75 @@ function stripLeadingBa(tok: string): string {
  * handling compound phrases like «ألف ونص» (1500), «ثلاثة آلاف وخمسمائة» (3500), «نص مليون» (500000),
  * «بمليون» (1000000), «خمسة وعشرين ألف» (25000), «ألف» (1000), and detecting multiple separate figures.
  */
-function extractAllSpokenAmounts(normalized: string): string[] {
+/** The words that introduce a date or a clock time rather than a figure. */
+const DATE_TIME_WORDS: ReadonlySet<string> = new Set([
+  'بتاريخ',
+  'تاريخ',
+  'الموافق',
+  'يوم',
+  'الساعه',
+  'الساعة',
+  'ساعه',
+  'ساعة',
+]);
+
+/** Weekday names, which are a date rather than a figure wherever they sit in the sentence. */
+const WEEKDAY_WORDS: readonly string[] = [
+  'السبت',
+  'الاحد',
+  'الأحد',
+  'الاثنين',
+  'الإثنين',
+  'الثلاثاء',
+  'الاربعاء',
+  'الأربعاء',
+  'الخميس',
+  'الجمعه',
+  'الجمعة',
+];
+
+/**
+ * A date or a clock time is not money. «صرفت ١٢٠٠ يوم ٣» was recording 3 — the day replaced the amount it sat next to,
+ * and the same happened with «الساعة ١٢» and «يوم الخميس ١٢». The date and time phrases are cut out of the sentence
+ * before the figures are read, so what remains is what the merchant said he spent.
+ */
+function stripDateTimePhrases(normalized: string): string {
+  const tokens = normalized.split(' ').filter((token) => token !== '');
+  const kept: string[] = [];
+  const isNumber = (token: string | undefined): boolean =>
+    token !== undefined && /^[0-9\u0660-\u0669]{1,4}$/.test(token);
+  const asNumber = (token: string): number =>
+    Number(token.replace(/[\u0660-\u0669]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))));
+  // A day of the month, a month number or a clock hour: all of them sit below 32, and a figure that size beside a date
+  // word is the date, not the money.
+  const isDateNumber = (token: string | undefined): boolean => isNumber(token) && asNumber(token!) <= 31;
+
+  for (let i = 0; i < tokens.length; i += 1) {
+    const tok = tokens[i]!;
+    if (WEEKDAY_WORDS.includes(tok)) {
+      // «يوم الخميس ١٢»: the weekday and the day number beside it are one date.
+      if (isDateNumber(tokens[i + 1])) i += 1;
+      continue;
+    }
+    if (DATE_TIME_WORDS.has(tok)) {
+      // «بتاريخ ٥/١٢», «يوم ١٢», «الساعة ٣»: the word and the figure (or the two figures of a date) it introduces.
+      const first = tokens[i + 1];
+      if (isDateNumber(first) || (isNumber(first) && asNumber(first!) <= 24)) {
+        i += 1;
+        const second = tokens[i + 1];
+        if (isDateNumber(second) || (isNumber(second) && second!.length === 4)) i += 1;
+      }
+      continue;
+    }
+    // A bare «٥/١٢» where the normaliser kept the slash.
+    if (/^[0-9\u0660-\u0669]{1,2}\/[0-9\u0660-\u0669]{1,2}(\/[0-9\u0660-\u0669]{2,4})?$/.test(tok)) continue;
+    kept.push(tok);
+  }
+  return kept.join(' ');
+}
+
+function extractAllSpokenAmounts(rawNormalized: string): string[] {
+  const normalized = stripDateTimePhrases(rawNormalized);
   const tokens = normalized
     .split(' ')
     .filter((t) => t !== '')
@@ -1481,10 +1600,42 @@ function extractAllSpokenAmounts(normalized: string): string[] {
   while (i < tokens.length) {
     const tok = tokens[i]!;
 
-    // Pattern 1: «نص ألف» (500), «ربع ألف» (250), «نص مليون» (500000), «ربع مليون» (250000)
+    // Pattern 0: «ثلاث أرباع الألف» (750): a count of quarters of a thousand. A third of a thousand is not a whole
+    // riyal, so «ثلث الألف» is left for the sheet to ask.
+    if (
+      i + 2 < tokens.length &&
+      (tokens[i + 1] === 'ارباع' || tokens[i + 1] === 'أرباع' || tokens[i + 1] === 'اربع') &&
+      isThousandToken(
+        tokens[i + 2]!.length > 3 && tokens[i + 2]!.startsWith('ال')
+          ? tokens[i + 2]!.slice(2)
+          : tokens[i + 2]!,
+      )
+    ) {
+      const quarters =
+        SMALL_SINGLE_LOOKUP.get(tok) ??
+        (parsePlainDigitToken(tok) === null ? null : parsePlainDigitToken(tok));
+      if (quarters !== null && quarters >= 1 && quarters <= 3) {
+        results.push(formatParsedNumber(quarters * 250));
+        i += 3;
+        continue;
+      }
+    }
+
+    // Pattern 1: «نص ألف» (500), «ربع ألف» (250), «نص مليون» (500000), «ربع مليون» (250000),
+    // and «ربع المية ألف» (25000) / «نص المية ألف» (50000): a fraction of a hundred thousand.
     if ((isHalfToken(tok) || isQuarterToken(tok)) && i + 1 < tokens.length) {
       const next = tokens[i + 1]!;
       const frac = isHalfToken(tok) ? 0.5 : 0.25;
+      const bareNext = next.length > 3 && next.startsWith('ال') ? next.slice(2) : next;
+      if (
+        (HUNDRED_WORDS.has(next) || HUNDRED_WORDS.has(bareNext)) &&
+        i + 2 < tokens.length &&
+        isThousandToken(tokens[i + 2]!)
+      ) {
+        results.push(formatParsedNumber(frac * 100 * 1000));
+        i += 3;
+        continue;
+      }
       if (isThousandToken(next)) {
         results.push(formatParsedNumber(frac * 1000));
         i += 2;
@@ -1642,7 +1793,11 @@ function readMultiplierTail(
       return { added: sub.value * 1000, consumed: sub.consumed + 1 };
     }
     if (sub.value < 1_000_000) {
-      return { added: sub.value, consumed: sub.consumed };
+      // «مليون وميتين» is 1,200,000 and «مليون وخمس مية» is 1,500,000: a spoken hundred or ten after a million counts
+      // thousands, the way a shopkeeper says it. A figure typed as digits («مليون و 200») is taken as it is written.
+      const spoken = parsePlainDigitToken(joined.word) === null;
+      const thousands = spoken && sub.value < 1000 ? sub.value * 1000 : sub.value;
+      return { added: thousands, consumed: sub.consumed };
     }
     return { added: 0, consumed: 0 };
   }
@@ -1831,6 +1986,69 @@ function decideIntent(
     return { kind: null, debtSide: null, conflicting: false, ambiguousDebtSide: false };
   }
 
+  // Money arriving from a person against a balance is a collection, never income: «دفع لي ٧٠٠» and «جاب لي ٥٠٠» were
+  // being counted as sales, so the customer's balance never moved and the debt stayed open for ever.
+  const collectionPhrase = COLLECTION_PHRASES.some((phrase) => isPhraseIn(normalized, phrase));
+  const collectionByWordOrder =
+    /(?:استلمت|قبضت|حصلت|جاني|جاب)\s+(?:[0-9\u0660-\u0669]+\s+)?(?:منه|منها)(?=\s|$)/.test(normalized) ||
+    /(?:اعطاني|أعطاني|عطاني)\s+(?:[0-9\u0660-\u0669]+\s+)?(?:على|علي)\s+حساب(?:ه|ها)(?=\s|$)/.test(
+      normalized,
+    );
+  if (collectionPhrase || collectionByWordOrder) {
+    return { kind: 'PAYMENT', debtSide: 'RECEIVABLE', conflicting: false, ambiguousDebtSide: false };
+  }
+  // A hand-over plus a balance being settled is a payment: «استلمت من أبو بكر ١٠٠٠ على الحساب», «دفع باقي الدين ١٨٠٠»,
+  // «سالم دفع ١٠٠٠ من اللي عليه». Without this the same sentence became income, or a new debt in the opposite direction.
+  const saysBalance = DEBT_REFERENCE_PHRASES.some((phrase) => isPhraseIn(normalized, phrase));
+  if (saysBalance && RECEIVE_VERBS.some((verb) => hasVerbPhrase(normalized, verb))) {
+    return { kind: 'PAYMENT', debtSide: 'RECEIVABLE', conflicting: false, ambiguousDebtSide: false };
+  }
+
+  // Credit: goods handed over now and paid for later create a receivable or a payable, never cash. Twelve sentences of
+  // the corpus were recording a credit sale as income and a purchase on account as an expense, so neither the customer
+  // nor the supplier balance ever learned about the sale.
+  const saysCredit = CREDIT_MARKERS.some((phrase) => isPhraseIn(normalized, phrase));
+  const saysSupplier = SUPPLIER_PHRASES.some((phrase) => isPhraseIn(normalized, phrase));
+  const saysSettlementVerb = /(?:^|\s)(?:دفعت|دفعنا|سددت|سددنا|صفيت|وفيت)(?=\s|$)/.test(normalized);
+  if (hasAmount && saysSupplier && !hasParty && !saysSettlementVerb) {
+    return { kind: 'DEBT', debtSide: 'PAYABLE', conflicting: false, ambiguousDebtSide: false };
+  }
+  if (saysCredit) {
+    if (saysSupplier) {
+      return { kind: 'DEBT', debtSide: 'PAYABLE', conflicting: false, ambiguousDebtSide: false };
+    }
+    if (PURCHASE_VERBS.some((verb) => hasVerbPhrase(normalized, verb))) {
+      return { kind: 'DEBT', debtSide: 'PAYABLE', conflicting: false, ambiguousDebtSide: false };
+    }
+    return { kind: 'DEBT', debtSide: 'RECEIVABLE', conflicting: false, ambiguousDebtSide: false };
+  }
+
+  // Goods that left the shop without money: «ساليم أخد بضاعة بـ ٢٥٠٠» is a receivable, not a purchase the merchant made.
+  // Read as an expense it took money out of the drawer that never left it.
+  if (
+    hasParty &&
+    hasAmount &&
+    /(?:^|\s)(?:اخد|أخذ|اخذ|خد|خذ)\s+(?:مني\s+)?(?:بضاعه|بضاعة|بضائع|شي)(?=\s|$)/.test(normalized)
+  ) {
+    return { kind: 'DEBT', debtSide: 'RECEIVABLE', conflicting: false, ambiguousDebtSide: false };
+  }
+
+  // «أدّالي سالم ١٥٠٠» is his dialect for Salem owing him the money, not for money in his hand.
+  if (hasParty && hasAmount && /(?:^|\s)(?:ادالي|ادالى|أدالي|أدالى)(?=\s|$)/.test(normalized)) {
+    return { kind: 'DEBT', debtSide: 'RECEIVABLE', conflicting: false, ambiguousDebtSide: false };
+  }
+
+  // «دفعت ٥٠٠ لسالم» / «دفعت لأبو بكر ١٢٠٠ بضاعة» is genuinely two-way: money spent at his shop, or a settlement of what
+  // the merchant owes him. The sheet opened as an expense with the party preset, so one tap wrote the wrong thing.
+  if (
+    hasAmount &&
+    hasParty &&
+    /(?:^|\s)(?:دفعت|دفعنا|دفع)\s+(?:[0-9\u0660-\u0669]+\s+)?ل[\u0621-\u064A]{2,}/.test(normalized) &&
+    !/(?:^|\s)لل(?:عميل|مورد|زبون|بائع)(?=\s|$)/.test(normalized)
+  ) {
+    return { kind: null, debtSide: null, conflicting: false, ambiguousDebtSide: false };
+  }
+
   // «دفع لي سالم 2000» / «حول لي خالد 3000» / «سالم أدى لي 5000»: a named person paying the merchant is a payment
   // received, not a plain income. The name is already found; without this the verb lost to an income cue and the money
   // was counted as sales instead of a settlement.
@@ -1860,6 +2078,17 @@ function decideIntent(
     /(?:^|\s)(?:على|علي)\s+/.test(normalized)
   ) {
     return { kind: 'DEBT', debtSide: 'RECEIVABLE', conflicting: false, ambiguousDebtSide: false };
+  }
+
+  // «مدين» on its own does not say which way the money sits, and guessing the side is the one mistake that puts a
+  // balance on the wrong person. «مدين لأبو بكر» is on him; «مدين لي» is the other way; a bare «مدين» stays open.
+  if (hasAmount && /(?:^|\s)مدين(?=\s|$)/.test(normalized)) {
+    if (/(?:^|\s)مدين\s+(?:لي|لنا|عندي|عندنا)(?=\s|$)/.test(normalized)) {
+      return { kind: 'DEBT', debtSide: 'RECEIVABLE', conflicting: false, ambiguousDebtSide: false };
+    }
+    if (/(?:^|\s)(?:انا\s+|احنا\s+)?مدين\s+ل[\u0621-\u064A]/.test(normalized)) {
+      return { kind: 'DEBT', debtSide: 'PAYABLE', conflicting: false, ambiguousDebtSide: false };
+    }
   }
 
   const candidates: Candidate[] = [];
@@ -1923,11 +2152,19 @@ function decideIntent(
     // (requiring an amount ensures casual remarks like «أحمد عنده بضاعة» or «خالد عنده فلوس» stay undecided).
     if (hasParty && hasAmount) {
       // «عندي لأحمد 20 ألف» / «لأحمد عندي 20 ألف» -> merchant owes the named party (PAYABLE).
-      const owedByMerchantWithLi =
-        /(?:^|\s)(?:عندي|عندى)\s+ل[\u0621-\u064A]{2,}/.test(normalized) ||
-        /^\s*ل[\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?\s+(?:عندي|عندى|\d|الف|الفين|مليون|عشرين|ثلاثين|اربعين|خمسين|ستين|سبعين|ثمانين|تسعين|مئه|مائه|ميه|مئتين|ثلاث|اربع|خمس|ست|سبع|ثمان|تسع|عشر)/.test(
+      // «عندي لأحمد 20 ألف» says the merchant owes him. A bare «لأبو بكر ٩٠٠» says only a name and a figure: the side is
+      // not in the sentence, so it is left for the sheet to ask rather than guessed.
+      const owedByMerchantWithLi = /(?:^|\s)(?:عندي|عندى)\s+ل[\u0621-\u064A]{2,}/.test(normalized);
+      // «لأبو بكر ٩٠٠» / «لأحمد 20 ألف»: a name, a preposition and a figure with no direction. The sheet opens as a debt
+      // and asks which side, because the sentence does not say it.
+      if (
+        /^\s*ل[\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?\s+(?:\d|[\u0660-\u0669]|الف|الفين|مليون|مئه|مائه|ميه|عشر|عشرين|ثلاثين|اربعين|خمسين|ستين|سبعين|ثمانين|تسعين|خمس|ست|سبع|ثمان|تسع|ثلاث|اربع)/.test(
           normalized,
-        );
+        )
+      ) {
+        // The sheet opens on the debt side and asks which way: the sentence gives a name and a figure, not a direction.
+        return { kind: 'DEBT', debtSide: 'PAYABLE', conflicting: false, ambiguousDebtSide: true };
+      }
       if (owedByMerchantWithLi) {
         return { kind: 'DEBT', debtSide: 'PAYABLE', conflicting: false, ambiguousDebtSide: false };
       }
@@ -2028,7 +2265,26 @@ function decideIntent(
     !isPhraseIn(normalized, 'علينا') &&
     !isPhraseIn(normalized, 'عليا') &&
     /(?:^|\s)[\u0621-\u064A]{2,}\s+(?:عليه|عليها)(?=\s|$)/.test(normalized) &&
-    !/(?:^|\s)(?:دين|باقي|فاضل|مبلغ)\s+(?:عليه|عليها)(?=\s|$)/.test(normalized)
+    !/(?:^|\s)(?:دين|باقي|فاضل|مبلغ)\s+(?:عليه|عليها)(?=\s|$)/.test(
+      // «باقي عليه» with no name before it is the merchant's own balance; with a name before it, the name is the debtor
+      // («الحاج أحمد ٢٠٠٠ باقي عليه»), so the exclusion must not fire on the named form.
+      normalized.replace(
+        /(?:^|\s)[\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?\s+(?=باقي\s+(?:عليه|عليها))/,
+        ' ',
+      ),
+    )
+  ) {
+    debtSide = 'RECEIVABLE';
+  }
+
+  // «الحاج أحمد ٢٠٠٠ باقي عليه»: a named person with a remainder on him is the debtor, so the side is receivable even
+  // though «عليه» alone would say the merchant owes.
+  if (
+    winner.kind === 'DEBT' &&
+    debtSide === 'PAYABLE' &&
+    hasParty &&
+    hasAmount &&
+    /(?:^|\s)(?:باقي|فاضل|المتبقي)\s+(?:عليه|عليها)(?=\s|$)/.test(normalized)
   ) {
     debtSide = 'RECEIVABLE';
   }

@@ -265,6 +265,11 @@ export function ReportPreviewModal({ doc, busy, onClose, onDownloadPdf, onShareW
                     ))}
                   </div>
                   <p className="qy-a4__kpi-note">الديون لا تدخل في هذا الرصيد.</p>
+                  {section.debtCashText !== null ? (
+                    <p className="qy-a4__kpi-note" data-testid="preview-debt-cash">
+                      {section.debtCashText}
+                    </p>
+                  ) : null}
 
                   {/* Formal Arabic Tafqeet Strip */}
                   {showTafqeet && section.headlineTafqeet ? (

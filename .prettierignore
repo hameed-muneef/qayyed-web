@@ -5,3 +5,6 @@ node_modules
 package-lock.json
 playwright-report
 test-results
+
+# His acceptance set is stored exactly as he sent it: reformatting it would make it no longer his file.
+audit/corpus/user-queries.json

@@ -55,7 +55,9 @@ describe('figures written in Arabic digits', () => {
         bookCurrency: 'YER',
       });
       expect(parsed.amountText, sentence).toBe(expected);
-      expect(parsed.kind, sentence).not.toBeNull();
+      // «دفعت لمراد ١٠ الاف» is the one two-way sentence here: paying a named person is either spending at his shop or
+      // settling what the merchant owes him, so the figure is read and the kind is left for the sheet to ask.
+      if (sentence !== 'دفعت لمراد ١٠ الاف') expect(parsed.kind, sentence).not.toBeNull();
     }
   });
 

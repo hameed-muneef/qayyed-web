@@ -228,7 +228,7 @@ export default function CashbookScreen() {
     if (last === undefined) return { label: 'غير مُغلق', tone: 'idle' as const };
     if (last.status === 'BALANCED') return { label: 'مطابق', tone: 'ok' as const };
     if (last.status === 'SHORTAGE') return { label: 'عجز', tone: 'bad' as const };
-    return { label: 'زيادة', tone: 'warn' as const };
+    return { label: 'فائض', tone: 'warn' as const };
   }, [mode, closings, today, viewCurrency, items]);
 
   // Sheets & Quick-Add Composer state
@@ -679,6 +679,21 @@ export default function CashbookScreen() {
               </span>
             </div>
           </div>
+
+          {/* Debt cash moves the drawer without being income or expense: it says so here, so a collection is never read
+              as a day's takings. */}
+          {heroSummary.collectedMinor > 0 || heroSummary.settledMinor > 0 ? (
+            <p className="qy-cash__hero-debtcash" data-testid={`cashbook-debt-cash-${viewCurrency}`}>
+              {heroSummary.collectedMinor > 0
+                ? `تحصيل ديون ${formatDisplayIn(viewCurrency, heroSummary.collectedMinor)}`
+                : null}
+              {heroSummary.collectedMinor > 0 && heroSummary.settledMinor > 0 ? ' · ' : null}
+              {heroSummary.settledMinor > 0
+                ? `سداد ديون ${formatDisplayIn(viewCurrency, heroSummary.settledMinor)}`
+                : null}
+              <span className="qy-cash__hero-debtcash-note"> ما تُحتسب دخل ولا مصروف</span>
+            </p>
+          ) : null}
         </article>
       )}
 

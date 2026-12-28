@@ -8,7 +8,7 @@ import {
   formatDisplayIn,
 } from '../../domain/money';
 import { isFuture, isIsoDate } from '../../lib/dates';
-import { isReservedCategory } from './reserved';
+import { isDebtCashRow, isReservedCategory } from './reserved';
 import { isCashMethod, type CashMethod } from './store';
 
 /**
@@ -22,9 +22,29 @@ import { isCashMethod, type CashMethod } from './store';
 export interface CurrencyTotals {
   readonly currency: string;
   readonly netMinor: Minor;
+  /** Money that came in as income. A debt collection is not here: it is cash, but it is not income. */
   readonly inMinor: Minor;
+  /** Money that went out as an expense. A debt settlement is not here, for the same reason. */
   readonly outMinor: Minor;
+  /** Debt collections in the window: cash that arrived against a receivable. */
+  readonly collectedMinor: Minor;
+  /** Debt settlements in the window: cash that left against a payable. */
+  readonly settledMinor: Minor;
   readonly count: number;
+}
+
+/**
+ * True for a row that is a debt moving, not trade: a collection of a debt owed to the shop, or a settlement of one it
+ * owes. It is cash, but it is not income and it is not an expense, because the sale or the purchase was recorded when
+ * the debt was created.
+ *
+ * Two rows are like this, and both are recognised here so every screen asks the same question:
+ *  - the row the Kotlin app mirrors in, which carries one of the reserved category names (`reserved.ts`);
+ *  - the row this app synthesises from the ledger, which carries `transactionType: 'PAYMENT'`.
+ * A typed row can never take a reserved name, so this cannot swallow a category the merchant invented.
+ */
+export function isDebtCash(item: CashItem): boolean {
+  return isDebtCashRow(item) || item.transactionType === 'PAYMENT';
 }
 
 /** The rows a total may count: everything that was not cancelled. */
@@ -57,21 +77,37 @@ export function totalsFor(items: readonly CashItem[], currency: string): Currenc
   let net: Minor = minor(0);
   let inMinor: Minor = minor(0);
   let outMinor: Minor = minor(0);
+  let collected: Minor = minor(0);
+  let settled: Minor = minor(0);
   let count = 0;
 
   for (const item of liveItems(items)) {
     if (item.currency !== currency) continue;
     count += 1;
+    // A debt collection is money arriving, and a debt settlement is money leaving, but neither is income or expense: the
+    // sale or the purchase was recorded when the debt was created. They move the balance and they are counted on their
+    // own line, which is also how the budgets treat them.
+    const settlement = isDebtCash(item);
     if (item.kind === 'INCOME') {
-      inMinor = addAmounts(inMinor, item.amountMinor);
       net = addAmounts(net, item.amountMinor);
+      if (settlement) collected = addAmounts(collected, item.amountMinor);
+      else inMinor = addAmounts(inMinor, item.amountMinor);
     } else {
-      outMinor = addAmounts(outMinor, item.amountMinor);
       net = subtractAmounts(net, item.amountMinor);
+      if (settlement) settled = addAmounts(settled, item.amountMinor);
+      else outMinor = addAmounts(outMinor, item.amountMinor);
     }
   }
 
-  return { currency, netMinor: net, inMinor, outMinor, count };
+  return {
+    currency,
+    netMinor: net,
+    inMinor,
+    outMinor,
+    collectedMinor: collected,
+    settledMinor: settled,
+    count,
+  };
 }
 
 /** One line of the feed, printed the way the app prints money. */

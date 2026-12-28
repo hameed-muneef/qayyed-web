@@ -7,6 +7,7 @@
 import { addAmounts, type Minor } from '../../domain/money';
 import type { CashSource } from '../../domain/types';
 import { isIsoDate, periodContains } from '../../lib/dates';
+import { isDebtCashRow } from './reserved';
 import { cashbookStore, type CashRow } from './store';
 
 /** One line of the answer: a category as the book stores it, in its own currency, in that currency's minor unit. */
@@ -25,7 +26,7 @@ type StoredRow = CashRow & { readonly source?: CashSource };
 
 /** A debt payment is the ledger's money, not spending: it settles a debt the book already recorded. */
 function isDebtPayment(row: StoredRow): boolean {
-  return row.source === 'AUTO_CUSTOMER' || row.source === 'AUTO_SUPPLIER';
+  return isDebtCashRow(row);
 }
 
 /**

@@ -590,6 +590,21 @@ class UnifiedPdfWriter {
       this.margin,
     );
     this.y += 9;
+    // A collection is cash the shop did not earn this period: it is named here, under the figures, so the income above
+    // is not read as all the money that came in.
+    if (section.debtCashText !== null) {
+      this.ensureSpace(12);
+      this.drawRtl(
+        section.debtCashText,
+        this.rightEdge,
+        this.y + 3,
+        7.4,
+        PALETTE.muted,
+        'normal',
+        this.margin,
+      );
+      this.y += 9;
+    }
   }
 
   /** Draw formal Arabic Tafqeet bar right below KPIs when enabled. */

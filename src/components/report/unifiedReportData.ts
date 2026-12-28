@@ -16,7 +16,7 @@ import { budgetProgress, type SpendingRow } from '../../features/budgets/rules';
 import type { DailyClosing } from '../../features/cashbook/closing';
 import { liquidityFor, type InternalTransfer } from '../../features/cashbook/extras';
 import { fullCurrencyName } from '../../features/cashbook/flags';
-import { totalsFor } from '../../features/cashbook/selectors';
+import { isDebtCash, totalsFor } from '../../features/cashbook/selectors';
 import type { DebtInstallment } from '../../features/debts/installments';
 import type { OpenDebt } from '../../features/debts/selectors';
 import { agingBucketsForCurrency } from '../../features/home/dashboardHelpers';
@@ -188,6 +188,12 @@ export interface UnifiedCurrencySection {
   readonly currencyHeaderLabel: string;
   readonly kpisHeading: string;
   readonly kpis: readonly ExecutiveKpiCard[];
+  /**
+   * The debt cash the period carried, named on its own line under the cash figures. «إجمالي الدخل» no longer holds it
+   * (the sale was recorded when the debt was created), so a reader adding up the money that came in would be short by
+   * exactly this amount unless the report says where it went.
+   */
+  readonly debtCashText: string | null;
   readonly headlineTafqeet?: string;
   readonly watermarkText?: string;
   readonly cashDrawerText: string;
@@ -433,6 +439,16 @@ function buildCurrencySection(
   );
   const allCashTotals = totalsFor(allCurrencyCash, currency);
   const periodTotals = totalsFor(periodCash, currency);
+  const debtCashParts: string[] = [];
+  if (periodTotals.collectedMinor > 0) {
+    debtCashParts.push(`تحصيل ديون ${formatDisplayIn(currency, periodTotals.collectedMinor)} (ما تُحتسب دخل)`);
+  }
+  if (periodTotals.settledMinor > 0) {
+    debtCashParts.push(`سداد ديون ${formatDisplayIn(currency, periodTotals.settledMinor)} (ما تُحتسب مصروف)`);
+  }
+  // A party statement is about that party's debt: its payments are already its own «المدفوعات» line.
+  const debtCashText =
+    input.kind === 'statement' || debtCashParts.length === 0 ? null : debtCashParts.join(' · ');
   const liq = liquidityFor(allCurrencyCash, currency, input.transfers);
 
   // 2. Open debts & aging for this currency
@@ -752,7 +768,8 @@ function buildCurrencySection(
     const byCat = new Map<string, { amount: Minor; count: number }>();
     let totalExp = minor(0);
     for (const item of periodCash) {
-      if (item.cancelled || item.kind !== 'EXPENSE') continue;
+      // A settlement is not a spending category: it moves cash against a debt the book already recorded.
+      if (item.cancelled || item.kind !== 'EXPENSE' || isDebtCash(item)) continue;
       const cat = item.category.trim() !== '' ? item.category.trim() : 'غير مصنّف';
       const cur = byCat.get(cat) ?? { amount: minor(0), count: 0 };
       byCat.set(cat, { amount: addAmounts(cur.amount, item.amountMinor), count: cur.count + 1 });
@@ -1040,7 +1057,7 @@ function buildCurrencySection(
           note: '—',
         };
       }
-      const statusLabel = last.status === 'BALANCED' ? 'مطابق' : last.status === 'SHORTAGE' ? 'عجز' : 'زيادة';
+      const statusLabel = last.status === 'BALANCED' ? 'مطابق' : last.status === 'SHORTAGE' ? 'عجز' : 'فائض';
       const statusTone: IndicatorTone =
         last.status === 'BALANCED' ? 'ok' : last.status === 'SHORTAGE' ? 'danger' : 'warn';
       return {
@@ -1104,6 +1121,7 @@ function buildCurrencySection(
     cashDrawerText: formatDisplayIn(currency, liq.drawerMinor),
     cashBankText: formatDisplayIn(currency, liq.nonCashMinor),
     expenseBreakdown,
+    debtCashText,
     budgetSection,
     agingSection,
     partySummariesHeading,
@@ -1387,6 +1405,7 @@ export function buildUnifiedWhatsappSummary(doc: UnifiedReportDocument): string 
     }
     // Said once, right under the figures: the debts below are not part of the balance above.
     lines.push('• الديون لا تدخل في هذا الرصيد.');
+    if (section.debtCashText !== null) lines.push(`• ${section.debtCashText}`);
     if (section.agingSection !== null) {
       lines.push(
         `• ديون لك: ${section.agingSection.receivableTotalText} ${section.currencyName} | ديون عليك: ${section.agingSection.payableTotalText} ${section.currencyName}`,

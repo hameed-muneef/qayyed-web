@@ -3,8 +3,10 @@ import { minor } from '../../domain/money';
 import type { LedgerEntry, Party } from '../../domain/types';
 import { allocationsStore, entriesStore, partiesStore } from '../debts/store';
 import { ledgerItems, LEDGER_ID_PREFIX, readLedgerItems } from './ledgerRows';
+import { isDebtCash } from './selectors';
 import {
   isReservedCategory,
+  LEDGER_CATEGORIES,
   ledgerKindOf,
   ledgerSourceOf,
   NEUTRAL_LEDGER_CATEGORY,
@@ -56,7 +58,8 @@ describe('a payment the ledger recorded, seen through the cashbook', () => {
     const [row] = ledgerItems([entry({ type: 'PAYMENT', side: 'RECEIVABLE' })], [party()]);
     expect(row?.kind).toBe('INCOME');
     expect(row?.source).toBe('AUTO_CUSTOMER');
-    expect(row?.category).toBe(NEUTRAL_LEDGER_CATEGORY);
+    // The row says what it is: a debt collected, not the placeholder it used to carry.
+    expect(row?.category).toBe(LEDGER_CATEGORIES.RECEIVABLE);
     expect(row?.partyName).toBe('سالم');
     expect(row?.linkedEntryId).toBe(row?.id.replace(LEDGER_ID_PREFIX, ''));
   });
@@ -68,18 +71,24 @@ describe('a payment the ledger recorded, seen through the cashbook', () => {
     );
     expect(row?.kind).toBe('EXPENSE');
     expect(row?.source).toBe('AUTO_SUPPLIER');
-    expect(row?.category).toBe(NEUTRAL_LEDGER_CATEGORY);
+    expect(row?.category).toBe(LEDGER_CATEGORIES.PAYABLE);
     expect(row?.amountMinor).toBe(12_500);
     expect(row?.partyName).toBe('مورد الخضار');
   });
 
-  it('labels both sides with one neutral bucket, because the book mode is not readable yet', () => {
+  it('names each side for what it is, in a name the merchant may still type', () => {
     const rows = ledgerItems(
       [entry({ type: 'PAYMENT', side: 'RECEIVABLE' }), entry({ type: 'PAYMENT', side: 'PAYABLE' })],
       [party()],
     );
-    expect(rows.map((row) => row.category)).toEqual([NEUTRAL_LEDGER_CATEGORY, NEUTRAL_LEDGER_CATEGORY]);
+    expect(rows.map((row) => row.category)).toEqual([
+      LEDGER_CATEGORIES.RECEIVABLE,
+      LEDGER_CATEGORIES.PAYABLE,
+    ]);
+    // Not one of the app's reserved names: those belong to the book's mode, and the mode is not readable here.
     for (const reserved of RESERVED_NAMES) expect(rows.map((row) => row.category)).not.toContain(reserved);
+    // And each of them is still recognised as debt cash, so no total counts it as income or spending.
+    for (const row of rows) expect(isDebtCash(row)).toBe(true);
   });
 
   it('carries the entry date, currency, note and reference so the row can be placed', () => {

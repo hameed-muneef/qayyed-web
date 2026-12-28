@@ -1710,3 +1710,16 @@ body:has(.qy-cash) .qy-nav {
   background: rgba(180, 83, 9, 0.18);
   color: #fde68a;
 }
+
+/* Debt cash, under the drawer tiles: a collection moved the money without being a day's takings. */
+.qy-cash__hero-debtcash {
+  margin: 8px 2px 0;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.qy-cash__hero-debtcash-note {
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.62);
+}

@@ -435,8 +435,7 @@ function compareLines(
   lines.push(
     difference === 0
       ? 'الفرق: لا فرق.'
-      : (difference > 0 ? 'زيادة ' : 'نقصان ') +
-          moneyText(Math.abs(difference) as Minor, data.displayCurrency),
+      : (difference > 0 ? 'فائض ' : 'عجز ') + moneyText(Math.abs(difference) as Minor, data.displayCurrency),
   );
   return lines;
 }

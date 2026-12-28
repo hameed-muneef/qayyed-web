@@ -15,6 +15,7 @@ import { accountKeyOf, balanceOf } from '../domain/ledger';
 import { addAmounts, formatDisplayIn, formatMarkedIn, minor, type Minor } from '../domain/money';
 import type { Side } from '../domain/types';
 import type { AskCashRow, AskData } from './ask';
+import { isDebtCashName } from '../features/cashbook/reserved';
 import { addDays, monthPeriod } from './dates';
 
 /** An inclusive span of ISO days. */
@@ -37,6 +38,11 @@ export function cashRowsOf(data: AskData, filter: CashFilter = {}): readonly Ask
   return data.cashRows.filter((row) => {
     if (row.cancelled) return false;
     if (filter.kind !== undefined && row.kind !== filter.kind) return false;
+    // A collection is money in and a settlement is money out, but neither is income or expense: the sale or the purchase
+    // was recorded when the debt was created, and the cashbook, the reports and the budgets all leave it out. A question
+    // that names a category still reads the rows as they are, so asking about that category is never a refusal.
+    if (filter.kind !== undefined && filter.category === undefined && isDebtCashName(row.category))
+      return false;
     if (filter.currency !== undefined && row.currency !== filter.currency) return false;
     if (filter.category !== undefined && row.category !== filter.category) return false;
     if (filter.party !== undefined && row.party !== filter.party) return false;

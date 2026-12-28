@@ -7,7 +7,6 @@ import { generateStatementCardPng } from '../../components/report/statementCardP
 import { buildStatementXlsxBytes } from '../../components/report/xlsxBuilder';
 import { CURRENCIES, exponentOf } from '../../domain/currencies';
 import { amountTextPlain, parseAmount, type Minor, formatDisplayIn } from '../../domain/money';
-import { balanceDirection } from './format';
 import type { Side } from '../../domain/types';
 import { entriesStore, partiesStore } from './store';
 import { useStored } from './useStored';
@@ -400,8 +399,10 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
         debt: money(headCurrency, headDebt),
         paid: money(headCurrency, headPaid),
         balance: money(headCurrency, Math.abs(headBalance)),
-        state: headBalance === 0 ? S.stateSettled : headBalance > 0 ? S.stateDueOnYou : S.stateDueToYou,
-        stateTone: headBalance === 0 || headBalance < 0 ? ('ok' as const) : ('due' as const),
+        // A positive balance is money the customer still owes the shop (see headBalance: receivable closes are added,
+        // payable ones subtracted), so it is «مستحق لك» - the same word the receivable row above wears.
+        state: headBalance === 0 ? S.stateSettled : headBalance > 0 ? S.stateDueToYou : S.stateDueOnYou,
+        stateTone: headBalance > 0 ? ('ok' as const) : headBalance < 0 ? ('due' as const) : ('ok' as const),
         settled: headBalance === 0,
       },
       summaryLabels: [S.summaryDebt, S.summaryPaid, S.summaryBalance],
@@ -473,9 +474,17 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       return;
     }
     if (outcome === 'cancelled') return;
-    saveBytes(bytes, baseName + '.pdf', 'application/pdf');
+    // The share was refused. Say where the file really is: on the phone it is written to a folder a file manager can
+    // open, and if even that failed the sentence says so instead of claiming a statement the merchant cannot find.
+    const saved = await saveBytes(bytes, baseName + '.pdf', 'application/pdf');
     setShareNote({
-      text: 'هاتفك لم يقبل مشاركة الملف مباشرة — حفظت الكشف PDF على جهازك. اضغط «فتح واتساب» لإرسال الملخص وإرفاق الملف.',
+      text: saved.ok
+        ? saved.where === null
+          ? 'هاتفك لم يقبل مشاركة الملف مباشرة — نزّل الكشف PDF. اضغط «فتح واتساب» لإرسال الملخص وإرفاق الملف.'
+          : 'هاتفك لم يقبل مشاركة الملف مباشرة — الكشف PDF محفوظ في مجلد «' +
+            saved.where +
+            '» في هاتفك، تقدر تفتحه من مدير الملفات. واضغط «فتح واتساب» لإرسال الملخص وإرفاق الملف.'
+        : 'هاتفك لم يقبل مشاركة الملف مباشرة، وتعذّر حفظ الكشف على جهازك — ما في نسخة تقدر تفتحها من ملفات الهاتف. اضغط «فتح واتساب» لإرسال الملخص.',
       whatsappUrl: whatsappLink(summary),
     });
   };
@@ -592,15 +601,13 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
           <div className="qy-debts__grid">
             {balances.map((row) => (
               <div key={row.side + row.currency} className="qy-debts__money">
+                {/* The word comes from the side the balance is on, not from the sign of the number: balancesOf reports a
+                    payable balance as a positive figure too, so the sign alone called a debt the shop owes «لك عنده». */}
                 <span className="qy-caption">
-                  {balanceDirection(row.balance) === 'settled'
-                    ? S.stateSettled
-                    : balanceDirection(row.balance) === 'owedToYou'
-                      ? S.owedToYou
-                      : S.owedByYou}
+                  {row.balance === 0 ? S.stateSettled : row.side === 'RECEIVABLE' ? S.owedToYou : S.owedByYou}
                 </span>
                 <span
-                  className={row.balance >= 0 ? 'qy-debts__money-in' : 'qy-debts__money-out'}
+                  className={row.side === 'RECEIVABLE' ? 'qy-debts__money-in' : 'qy-debts__money-out'}
                   data-testid="party-total"
                 >
                   <span className="qy-amount">

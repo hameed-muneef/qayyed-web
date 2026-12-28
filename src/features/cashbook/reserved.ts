@@ -29,10 +29,18 @@ export const RESERVED_CATEGORIES: Readonly<Record<Mode, Readonly<Record<Side, st
 };
 
 /**
- * The category a mirrored payment carries until the book's mode is readable: one neutral bucket for every ledger
- * row, in either mode. It names where the row came from, not what kind of money it is, because the cashbook cannot
- * know that yet.
+ * What a mirrored payment is called in the cashbook.
+ *
+ * It used to be one neutral bucket, «غير مصنّف من الديون», which said nothing and read like a failure. These two names say
+ * what the row is in either book mode: a collection of a debt owed to the shop, or a settlement of a debt it owes. They are
+ * not in RESERVED_NAMES, so the merchant may still type them - they describe, they do not claim ownership.
  */
+export const LEDGER_CATEGORIES: Readonly<Record<Side, string>> = {
+  RECEIVABLE: 'تحصيل دين',
+  PAYABLE: 'سداد دين',
+};
+
+/** Kept for older books and for the migration path: the placeholder these rows used to carry. */
 export const NEUTRAL_LEDGER_CATEGORY = 'غير مصنّف من الديون';
 
 /** Every reserved name, in both modes. A typed row may not use any of them. */
@@ -56,6 +64,30 @@ export function normalizeCategory(text: string): string {
 export function isReservedCategory(text: string): boolean {
   const normalized = normalizeCategory(text);
   return RESERVED_NAMES.some((name) => normalizeCategory(name) === normalized);
+}
+
+/**
+ * True when the category is one of the names a debt-moving row carries. Every such name is written by the app, never by
+ * the merchant, so this cannot swallow a category he invented: a typed row may not store any of them (`RESERVED_NAMES`),
+ * and the placeholder and the two ledger names below are equally the app's.
+ */
+export function isDebtCashName(text: string): boolean {
+  const name = normalizeCategory(text);
+  if (name === normalizeCategory(NEUTRAL_LEDGER_CATEGORY)) return true;
+  if (name === normalizeCategory(LEDGER_CATEGORIES.RECEIVABLE)) return true;
+  if (name === normalizeCategory(LEDGER_CATEGORIES.PAYABLE)) return true;
+  return RESERVED_NAMES.some((reserved) => normalizeCategory(reserved) === name);
+}
+
+/**
+ * THE RULE: this row is a debt moving, not trade.
+ *
+ * A collection of a debt owed to the shop, or a settlement of one it owes, is cash, but it is not income and it is not an
+ * expense: the sale or the purchase was already recorded when the debt was created. Budgets, reports, the cashbook and
+ * the ask all ask this one function, so no two of them can disagree about what counts as income.
+ */
+export function isDebtCashRow(row: { readonly source?: CashSource; readonly category: string }): boolean {
+  return row.source === 'AUTO_CUSTOMER' || row.source === 'AUTO_SUPPLIER' || isDebtCashName(row.category);
 }
 
 /** A receivable payment is money in, a payable one is money out. */

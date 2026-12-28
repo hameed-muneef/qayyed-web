@@ -17,7 +17,8 @@
     "cap:sync": "npx cap sync android",
     "test:unit": "vitest run src",
     "test:unit:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "corpus": "tsx audit/corpus/run.ts"
   },
   "dependencies": {
     "@capacitor-community/speech-recognition": "^8.0.0",
@@ -25,6 +26,7 @@
     "@capacitor/android": "^8.6.2",
     "@capacitor/core": "^8.6.2",
     "@capacitor/filesystem": "^8.1.7",
+    "@capacitor/local-notifications": "^8.3.2",
     "@capacitor/share": "^8.0.4",
     "@fontsource/tajawal": "^5.2.5",
     "@google/genai": "^3.12.0",

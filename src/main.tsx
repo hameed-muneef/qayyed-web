@@ -10,6 +10,8 @@ import { prepareStorage } from './lib/sqlite';
 import { StorageBlocked } from './components/StorageBlocked';
 import { browserBookStorage, recoverInterruptedSwap } from './features/backup/book';
 import { autoBackupSupported, startAutoBackup } from './features/backup/autoRunner';
+import { Capacitor } from '@capacitor/core';
+import { startReminderScheduler } from './lib/reminderScheduler';
 import { reportSaveFailure } from './lib/saveHealth';
 import { isNativeVoicePlatform, logRecognitionLocaleDiagnostic } from './lib/voiceEntry';
 import { businessStore } from './features/settings/store';
@@ -69,8 +71,31 @@ function publishNavHeight(): void {
  * database is the one thing here that cannot be done synchronously. In a browser prepareStorage answers at once
  * and localStorage stays the backend, so the dev server, the browser tests and the web build are unchanged.
  */
+/**
+ * A phone that installed an older build may still have that build's service worker holding the old CSS and JS. The
+ * packaged app no longer ships one (scripts/build-android.mjs builds without the PWA), so anything left over is stale by
+ * definition: it is unregistered and its caches dropped before the first screen renders. In the browser nothing is
+ * touched - the PWA is how the web version works offline.
+ */
+async function dropStaleServiceWorker(): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    if ('serviceWorker' in navigator) {
+      const registrations = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(registrations.map((registration) => registration.unregister()));
+    }
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((key) => caches.delete(key)));
+    }
+  } catch {
+    // A WebView that refuses is not a reason to stop the app opening.
+  }
+}
+
 async function boot(): Promise<void> {
   let blocked: string | null = null;
+  await dropStaleServiceWorker();
   try {
     const report = await prepareStorage();
     // The device's database did not open: the book lives in memory for this session, and every row the merchant
@@ -101,6 +126,9 @@ async function boot(): Promise<void> {
   // On the phone, the book gets a dated encrypted file in the app's own folder at launch and as entries accumulate.
   // Nothing runs in the browser, and nothing runs at all while the merchant has it switched off.
   if (blocked === null && autoBackupSupported()) startAutoBackup();
+  // On the phone, the book's reminders become the OS's own alarms: they fire with the app closed, and this call is what
+  // puts them back after a reboot or an app update. In the browser it does nothing.
+  if (blocked === null) startReminderScheduler();
 }
 
 void boot();

@@ -515,13 +515,170 @@ export function createLegs({
     };
   }
 
+  /**
+   * Leg 6: why the section heading runs off the screen edge.
+   *
+   * The browser at 390px does not reproduce it, so the numbers have to come from the device: the viewport, the document's
+   * scroll width, the horizontal scroll offset, and the geometry and computed style of every section header on the backup
+   * screen. The leg reports them and nothing else - it is a measurement, not a guess.
+   */
+  async function legHeaderGeometry(cdp) {
+    await evaluate(cdp, `location.hash = '#/settings/backup'; true`);
+    await sleep(1500);
+    const geometry = await evaluate(
+      cdp,
+      `(() => {
+      const round = (value) => Math.round(value * 10) / 10;
+      const heads = [...document.querySelectorAll('.qy-section__head')].map((head) => {
+        const title = head.querySelector('.qy-section__title');
+        const icon = head.querySelector('.qy-section__icon');
+        const headBox = head.getBoundingClientRect();
+        const titleBox = title === null ? null : title.getBoundingClientRect();
+        const iconBox = icon === null ? null : icon.getBoundingClientRect();
+        const style = title === null ? null : getComputedStyle(title);
+        const headStyle = getComputedStyle(head);
+        return {
+          title: title === null ? null : (title.textContent || '').slice(0, 34),
+          head: { left: round(headBox.left), right: round(headBox.right), width: round(headBox.width) },
+          titleBox: titleBox === null ? null : { left: round(titleBox.left), right: round(titleBox.right), width: round(titleBox.width), scrollWidth: title.scrollWidth },
+          iconBox: iconBox === null ? null : { left: round(iconBox.left), right: round(iconBox.right) },
+          titleStyle: style === null ? null : { fontSize: style.fontSize, whiteSpace: style.whiteSpace, overflowWrap: style.overflowWrap, direction: style.direction, minWidth: style.minWidth },
+          headStyle: { paddingInlineStart: headStyle.paddingInlineStart, paddingInlineEnd: headStyle.paddingInlineEnd, direction: headStyle.direction },
+        };
+      });
+      const widest = [...document.querySelectorAll('body *')]
+        .map((el) => ({ el, box: el.getBoundingClientRect() }))
+        .filter((item) => item.box.width > 0 && (item.box.right > window.innerWidth + 1 || item.box.left < -1))
+        .slice(0, 6)
+        .map((item) => ({
+          tag: item.el.tagName.toLowerCase(),
+          cls: (item.el.className || '').toString().slice(0, 40),
+          text: (item.el.textContent || '').trim().slice(0, 30),
+          left: round(item.box.left),
+          right: round(item.box.right),
+          width: round(item.box.width),
+        }));
+      const scroller = document.scrollingElement;
+      return {
+        innerWidth: window.innerWidth,
+        clientWidth: document.documentElement.clientWidth,
+        scrollWidth: document.documentElement.scrollWidth,
+        bodyScrollWidth: document.body.scrollWidth,
+        scrollLeft: scroller === null ? null : scroller.scrollLeft,
+        windowScrollX: window.scrollX,
+        rootFontSize: getComputedStyle(document.documentElement).fontSize,
+        bodyDirection: getComputedStyle(document.body).direction,
+        overflow: widest,
+        heads,
+      };
+    })()`,
+    );
+    const shot = typeof screenshot === 'function' ? await screenshot(cdp, '6-header-geometry.png') : null;
+    log('leg6-header', { shot, geometry });
+    return {
+      overflows: geometry.scrollWidth > geometry.clientWidth,
+      scrollWidth: geometry.scrollWidth,
+      clientWidth: geometry.clientWidth,
+    };
+  }
+
+  /**
+   * Why the card head is not inset like the card under it.
+   *
+   * The geometry leg proved the page does not overflow and that the title box ends exactly at the screen edge, but the
+   * computed padding of the head came back 0px while the stylesheet's `.qy-section__head` carries the spacing token. So
+   * the question is which rule wins on that element, and where it sits in the tree. This prints both: every stylesheet
+   * rule whose selector matches the head and that touches padding or direction, and the box of every ancestor up to the
+   * screen, with its computed padding - which is what tells "outside the card's inset" from "inside it".
+   */
+  async function legHeadRules(cdp) {
+    await evaluate(cdp, `location.hash = '#/settings/backup'; true`);
+    await sleep(1500);
+    const report = await evaluate(
+      cdp,
+      `(() => {
+      const round = (value) => Math.round(value * 10) / 10;
+      const head = document.querySelector('.qy-section__head');
+      if (head === null) return { found: false };
+      const rules = [];
+      const walk = (list, sheet) => {
+        for (const rule of Array.from(list)) {
+          if (rule.cssRules !== undefined && rule.selectorText === undefined) {
+            walk(rule.cssRules, sheet);
+            continue;
+          }
+          if (typeof rule.selectorText !== 'string') continue;
+          let matches = false;
+          try {
+            matches = head.matches(rule.selectorText);
+          } catch {
+            matches = false;
+          }
+          if (!matches) continue;
+          const style = rule.style;
+          const padding = ['padding', 'padding-inline', 'padding-inline-start', 'padding-inline-end', 'padding-left', 'padding-right']
+            .map((name) => (style.getPropertyValue(name) === '' ? null : name + ':' + style.getPropertyValue(name)))
+            .filter((entry) => entry !== null);
+          const layout = ['direction', 'display', 'justify-content', 'margin-inline', 'margin']
+            .map((name) => (style.getPropertyValue(name) === '' ? null : name + ':' + style.getPropertyValue(name)))
+            .filter((entry) => entry !== null);
+          if (padding.length === 0 && layout.length === 0) continue;
+          rules.push({
+            href: sheet !== null && sheet.href !== null ? sheet.href.split('/').pop() : 'inline',
+            selector: rule.selectorText,
+            padding,
+            layout,
+          });
+        }
+      };
+      for (const sheet of Array.from(document.styleSheets)) {
+        try {
+          walk(sheet.cssRules, sheet);
+        } catch {
+          rules.push({ href: sheet.href, selector: '(cross-origin)', padding: [], layout: [] });
+        }
+      }
+      const chain = [];
+      let node = head;
+      for (let depth = 0; depth < 6 && node !== null; depth += 1) {
+        const box = node.getBoundingClientRect();
+        const style = getComputedStyle(node);
+        chain.push({
+          tag: node.tagName.toLowerCase(),
+          cls: typeof node.className === 'string' ? node.className.slice(0, 60) : '',
+          box: { left: round(box.left), right: round(box.right), width: round(box.width) },
+          paddingInline: style.paddingInlineStart + '/' + style.paddingInlineEnd,
+          direction: style.direction,
+          justify: style.justifyContent,
+        });
+        node = node.parentElement;
+      }
+      const style = getComputedStyle(head);
+      return {
+        found: true,
+        head: {
+          paddingInlineStart: style.paddingInlineStart,
+          paddingInlineEnd: style.paddingInlineEnd,
+          direction: style.direction,
+          justify: style.justifyContent,
+        },
+        matched: rules,
+        chain,
+      };
+    })()`,
+    );
+    log('leg7-head-rules', report);
+  }
+
   async function runLegs(cdp) {
     const voice = await legVoiceSentence(cdp);
     const panel = await legVoicePanel(cdp);
     const chat = await legChatSentence(cdp);
     const share = await legShare(cdp);
     const backup = await legAutoBackup(cdp);
-    log('legs-summary', { voice, panel, chat, share, backup });
+    const header = await legHeaderGeometry(cdp);
+    await legHeadRules(cdp);
+    log('legs-summary', { voice, panel, chat, share, backup, header });
   }
 
   return { runLegs };

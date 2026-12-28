@@ -79,6 +79,16 @@ const PAYMENT = words(
   'وفيت',
   'سداد قسط',
   'سددت قسط',
+  // The words he uses for a balance being cleared, none of which the sheet recognised: «وفى ١٥٠٠», «خلّص حسابه ٢٥٠٠»,
+  // «استوفيت ٣٠٠٠ من سالم», «تحصلت من أحمد ١٢٠٠». «خلص حسابه» needs «حسابه» beside it - «خلص» alone is «finished».
+  'وفى',
+  'خلص حسابه',
+  'خلصت حسابه',
+  'خلص الحساب',
+  'استوفيت',
+  'استوفينا',
+  'تحصلت من',
+  'تحصلنا من',
 );
 
 /** A debt he owes: the money sits on him. */
@@ -102,6 +112,10 @@ const DEBT_OWED_BY_HIM = words(
   'علينا',
   'سجل علي',
   'قيد علي',
+  // «أنا مدين لأبو بكر ٥٠٠٠» is money on him. The direction is the preposition's, not the word's: «مدين لي» is the
+  // opposite side, so only the «ل» form is listed here and decideIntent refuses a bare «مدين» with no preposition.
+  'انا مدين',
+  'احنا مدينين',
 );
 
 /** A debt owed to him: the money sits with the customer. */
@@ -186,6 +200,11 @@ const INCOME = words(
   'عطوني',
   'دفعولي',
   'جابوا لي',
+  // Cash named by the direction it moved, which is how a shopkeeper talks about the drawer.
+  'كاش داخل',
+  'داخل الصندوق',
+  'وصل حواله',
+  'وصلت حواله',
 );
 
 /** Money going out. */
@@ -238,6 +257,9 @@ const EXPENSE = words(
   'مصاريف',
   'خدت',
   'خدنا',
+  // «خرج ١٢٠٠ مواصلات»: the money left. With an amount in the sentence this is an expense, not a name.
+  'خرج',
+  'خرجت',
   'كلفه',
   'رحت للسوق',
   'من السوق',
@@ -692,6 +714,36 @@ export const PARTY_STOP_WORDS: readonly string[] = [
   'محل',
   'الدكان',
   'دكان',
+  // Words that sit beside a name and were being taken for one: «دفع لي أحمد ٥٠٠ من دينه» was recorded against a person
+  // called «دينه», and «عطيته بضاعة ... وما دفع» against a person called «وما».
+  'دينه',
+  'دينها',
+  'دينهم',
+  'ديني',
+  'خرج',
+  'خرجت',
+  'وفى',
+  'وفيت',
+  'استوفيت',
+  'استوفينا',
+  'تحصلت',
+  'تحصلنا',
+  'داخل',
+  'مدين',
+  'مدينين',
+  'خلص',
+  'خلصت',
+  'اللي',
+  'وما',
+  'و',
+  'ما',
+  'شي',
+  'باقي',
+  'المبلغ',
+  'البيعه',
+  'بيعه',
+  'البيعة',
+  'بيعة',
   'البيت',
   'بيت',
   'الشركه',
@@ -1136,3 +1188,98 @@ export function isPhraseIn(haystack: string, phrase: string): boolean {
 export function phraseWeight(phrase: string): number {
   return phrase.split(' ').length;
 }
+
+/** Selling or buying on credit: no cash moves, a receivable or a payable is created instead. */
+export const CREDIT_MARKERS: readonly string[] = [
+  'بالتقسيط',
+  'تقسيط',
+  'بالاجل',
+  'بالتاجيل',
+  'على الحساب',
+  'علي الحساب',
+  'على حسابه',
+  'على حسابها',
+  'وما دفع',
+  'ما دفع',
+  'وما سدد',
+  'ما سدد',
+  'وما دفعوا',
+];
+
+/** The verbs that say the merchant bought, so a credit sentence is a payable rather than a receivable. */
+export const PURCHASE_VERBS: readonly string[] = ['شريت', 'اشتريت', 'اشترينا', 'شرينا'];
+
+/** The verbs that say the merchant sold or handed goods over, so a credit sentence is a receivable. */
+export const SALE_VERBS: readonly string[] = [
+  'بعت',
+  'بعنا',
+  'سلمته',
+  'سلمت له',
+  'عطيته',
+  'عطيت',
+  'اعطيته',
+  'أعطيته',
+  'أخذ مني',
+  'اخد مني',
+  'خذ مني',
+];
+
+/** The supplier is the other side of a purchase on account, whether or not a buying verb was said. */
+export const SUPPLIER_PHRASES: readonly string[] = ['للمورد', 'من المورد', 'على المورد', 'المورد'];
+
+/** Money arriving from a person against a balance: a collection, never income. */
+export const COLLECTION_PHRASES: readonly string[] = [
+  'دفع لي',
+  'دفعلى',
+  'دفعلي',
+  'جاب لي',
+  'جابلي',
+  'جاني منه',
+  'جانى منه',
+  'جاني منها',
+  'استلمت منه',
+  'استلمت منها',
+  'قبضت منه',
+  'قبضت منها',
+  'حصلت منه',
+  'حصلت منها',
+  'عطاني على حسابه',
+  'أعطاني على حسابه',
+  'اعطاني على حسابه',
+];
+
+/** The words that point at a balance being settled, which turn a hand-over into a payment rather than income. */
+export const DEBT_REFERENCE_PHRASES: readonly string[] = [
+  'على الحساب',
+  'علي الحساب',
+  'على حسابه',
+  'على حسابها',
+  'من دينه',
+  'من دينها',
+  'من دينهم',
+  'من اللي عليه',
+  'من اللي عليها',
+  'باقي الدين',
+  'باقي عليه',
+  'باقي عليها',
+  'وخلص الحساب',
+  'خلص الحساب',
+  'سداد',
+  'تسديد',
+];
+
+/** The verbs of money arriving in his hand, which with a balance reference is a collection. */
+export const RECEIVE_VERBS: readonly string[] = [
+  'سلمني',
+  'سلمنى',
+  'استلمت',
+  'استلمنا',
+  'قبضت',
+  'قبضنا',
+  'حصلت',
+  'حصلنا',
+  'جاني',
+  'جانا',
+  'دفع',
+  'سدد',
+];

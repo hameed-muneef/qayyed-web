@@ -153,7 +153,20 @@ export function RestoreCard({ refresh }: { readonly refresh: () => void }) {
         <span className="qy-field__hint">{s.chooseFileHint}</span>
       </div>
 
-      {summary === null ? null : (
+      {/* The counts in a backup's header are a claim about a file nobody has read yet: a download cut to 60% still has a
+          header, and printing «جداول 11 صفوف 47» for it makes a dead file look promising for a screen. They appear only
+          after the body has been opened and checked; until then the card says what is actually known. */}
+      {summary === null ? null : payload === null ? (
+        <div className="qy-card qy-card--flat qy-stack" data-testid="backup-summary-unverified">
+          <div className="qy-row">
+            <span className="qy-muted">{s.fileDate}</span>
+            <span className="qy-amount">{isoDayOf(summary.createdAt)}</span>
+          </div>
+          <p className="qy-caption">
+            الملف مقروء من الخارج فقط. اضغط «تحقق» ليُفتح ويُتأكد أنه كامل — بعدها أعرض لك عدد الجداول والصفوف.
+          </p>
+        </div>
+      ) : (
         <div className="qy-card qy-card--flat qy-stack" data-testid="backup-summary">
           <div className="qy-row">
             <span className="qy-muted">{s.fileStores}</span>
