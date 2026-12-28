@@ -1205,7 +1205,9 @@ function findParty(cleaned: string, normalized: string, knownParties?: readonly 
 
   // 3) Direct object after person-taking verbs without «لـ»: «سلفت أحمد 20 ألف», «سدد أحمد 5000», «دفع أحمد 20 ألف».
   const verbObjMatch = cleaned.match(
-    /(?:^|\s)(?:سلفت|سلفنا|أقرضت|اقرضت|استلف|سدد|دفع|حول|حولت|حولنا|أخذ|اخذ|خد|أعطاني|اعطاني|أداني|اداني|عطاني|سلمني)\s+([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)/,
+    // «اديت العالي ٣٠ الف»: the first real transcript from his phone, and the name after the verb was being dropped, so
+    // the row could not say who the money went to. A hand-over verb takes the person it went to as its object.
+    /(?:^|\s)(?:سلفت|سلفنا|أقرضت|اقرضت|استلف|سدد|دفع|حول|حولت|حولنا|أخذ|اخذ|خد|أعطاني|اعطاني|أداني|اداني|عطاني|سلمني|اديت|أديت|ادينا|أدينا|عطيت|سلمت|دفعته)\s+([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)/,
   );
   if (verbObjMatch?.[1] !== undefined) {
     const extracted = filterPartyWords(verbObjMatch[1].split(' '));
@@ -1839,6 +1841,17 @@ function decideHandover(
   // «أديت لسالم 5000» is left open on purpose: the sentence does not say whether the named person is a customer holding
   // the merchant's money or a supplier being paid, and that difference is the balance. The party ledger answers it when
   // the person is known (inspectPartyLedgerContext); otherwise the sheet asks.
+  return null;
+}
+
+/**
+ * Which way a hand-over went, when the sentence says it at all: «اديت العالي ٣٠ الف» is money out of his hand, and the
+ * sheet should say so rather than offer him four equal buttons. Null when the sentence carries no hand-over.
+ */
+export function handoverDirection(raw: string): 'OUT' | 'IN' | null {
+  const normalized = normalizeSpeech(raw);
+  if (HANDOVER_OUT.some((phrase) => isPhraseIn(normalized, phrase))) return 'OUT';
+  if (HANDOVER_TO_ME.some((phrase) => isPhraseIn(normalized, phrase))) return 'IN';
   return null;
 }
 
