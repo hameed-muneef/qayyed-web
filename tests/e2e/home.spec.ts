@@ -151,7 +151,8 @@ test('the export hub opens as a dialog sheet and shows all report options', asyn
     await expect(modal.getByTestId(pill)).toBeVisible();
   }
 
-  await modal.getByRole('button', { name: 'إغلاق' }).click();
+  // exact, because Playwright's name matching is substring: «الجرد والإغلاق» also contains «إغلاق».
+  await modal.getByRole('button', { name: 'إغلاق', exact: true }).click();
   await expect(page.getByTestId('export-hub-modal')).toHaveCount(0);
 });
 

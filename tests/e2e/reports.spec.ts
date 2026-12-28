@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { todayIso } from '../../src/lib/dates';
 
 /**
  * The two documents the app prints: a party's statement and a budget report.
@@ -272,7 +273,10 @@ test.describe('the exports', () => {
     const pdf = page.waitForEvent('download');
     await page.getByTestId('statement-action-download').click();
     const pdfFile = await pdf;
-    expect(pdfFile.suggestedFilename()).toBe('kshf-hsab-bqanh-albrkh-2026-12-28.pdf');
+    // The file on the phone is Arabic; the browser download gets the same stem in ASCII, because Chrome drops a name it
+    // cannot render and calls the file "download".
+    // The date is the device's today, read the same way the app reads it: a hardcoded day rots at midnight.
+    expect(pdfFile.suggestedFilename()).toBe('kshf-hsab-bqanh-albrkh-' + todayIso() + '.pdf');
     const pdfPath = await pdfFile.path();
     expect(pdfPath).not.toBeNull();
     const { readFileSync } = await import('node:fs');
