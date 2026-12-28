@@ -157,6 +157,15 @@ export function UnifiedExportSheet({
   const [customEnd, setCustomEnd] = useState<string>(today);
   const [format, setFormat] = useState<ExportFileFormat>('pdf');
 
+  // The preview's save button must name the file it will write. Choosing Excel and getting a PDF is the screen telling
+  // the merchant something untrue about what is in his hand.
+  const formatSaveLabel = (choice: ExportFileFormat): string => {
+    if (choice === 'xlsx') return 'حفظ Excel';
+    if (choice === 'csv') return 'حفظ CSV';
+    if (choice === 'png') return 'حفظ صورة';
+    return 'حفظ PDF';
+  };
+
   // Optional visual & accounting elements
   const [showSignature, setShowSignature] = useState<boolean>(true);
   const [showStamp, setShowStamp] = useState<boolean>(mode === 'business');
@@ -438,11 +447,11 @@ export function UnifiedExportSheet({
     summaryText: string,
   ): Promise<void> => {
     if (delivery === 'download') {
-      const ok = downloadBlob(blob, fileName);
+      const ok = await downloadBlob(blob, fileName);
       setNote(
         ok
           ? { text: `تم حفظ التقرير التحليلي PDF في جهازك (${reportNumber}).`, tone: 'ok' }
-          : { text: 'تعذّر حفظ الملف في هذا المتصفح.', tone: 'error' },
+          : { text: 'تعذّر حفظ الملف على الجهاز، فما في ملف محفوظ.', tone: 'error' },
       );
       return;
     }
@@ -458,12 +467,16 @@ export function UnifiedExportSheet({
     } else if (outcome === 'cancelled') {
       setNote(null);
     } else {
-      downloadBlob(blob, fileName);
-      setNote({
-        text: 'تم حفظ التقرير التحليلي PDF على جهازك — اضغط «فتح واتساب» لإرسال الملخص وإرفاق الملف.',
-        tone: 'info',
-        whatsappUrl: whatsappLink(summaryText),
-      });
+      const saved = await downloadBlob(blob, fileName);
+      setNote(
+        saved
+          ? {
+              text: 'تم حفظ التقرير التحليلي PDF على جهازك — اضغط «فتح واتساب» لإرسال الملخص وإرفاق الملف.',
+              tone: 'info',
+              whatsappUrl: whatsappLink(summaryText),
+            }
+          : { text: 'تعذّر حفظ الملف على الجهاز، فما في ملف جاهز للإرفاق.', tone: 'error' },
+      );
     }
   };
 
@@ -587,11 +600,11 @@ export function UnifiedExportSheet({
       const fileName = `${doc.fileStem}.${ext}`;
 
       if (delivery === 'download') {
-        const ok = downloadBlob(blob, fileName);
+        const ok = await downloadBlob(blob, fileName);
         setNote(
           ok
             ? { text: `تم حفظ ملف ${label} في جهازك (${doc.reportNumber}).`, tone: 'ok' }
-            : { text: 'تعذّر حفظ الملف في هذا المتصفح.', tone: 'error' },
+            : { text: 'تعذّر حفظ الملف على الجهاز، فما في ملف محفوظ.', tone: 'error' },
         );
         return;
       }
@@ -607,12 +620,16 @@ export function UnifiedExportSheet({
       } else if (outcome === 'cancelled') {
         setNote(null);
       } else {
-        downloadBlob(blob, fileName);
-        setNote({
-          text: `تم حفظ ملف ${label} على جهازك — اضغط «فتح واتساب» لإرسال الملخص وإرفاق الملف.`,
-          tone: 'info',
-          whatsappUrl: whatsappLink(summaryText),
-        });
+        const saved = await downloadBlob(blob, fileName);
+        setNote(
+          saved
+            ? {
+                text: `تم حفظ ملف ${label} على جهازك — اضغط «فتح واتساب» لإرسال الملخص وإرفاق الملف.`,
+                tone: 'info',
+                whatsappUrl: whatsappLink(summaryText),
+              }
+            : { text: 'تعذّر حفظ الملف على الجهاز، فما في ملف جاهز للإرفاق.', tone: 'error' },
+        );
       }
     } catch {
       setNote({ text: 'تعذّر تجهيز التقرير، حاول مرة أخرى.', tone: 'error' });
@@ -1258,7 +1275,8 @@ export function UnifiedExportSheet({
           doc={previewDoc}
           busy={busy}
           onClose={() => setPreviewDoc(null)}
-          onDownloadPdf={() => void executeExport('download', 'pdf', previewDoc)}
+          onDownloadPdf={() => void executeExport('download', format, previewDoc)}
+          saveLabel={formatSaveLabel(format)}
           onShareWhatsapp={() => void executeExport('whatsapp', 'pdf', previewDoc)}
         />
       ) : null}

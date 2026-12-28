@@ -12,6 +12,7 @@
  * The rows are the feed's own order and the feed's own rows, so the file and the screen can never disagree.
  */
 
+import { saveBytes } from '../../lib/download';
 import { exponentOf } from '../../domain/currencies';
 import { amountTextPlain } from '../../domain/money';
 import type { CashItem } from '../../domain/types';
@@ -98,18 +99,8 @@ export function csvFileName(today: string): string {
  * Hand the file to the browser. Returns false when there is no document to hand it to (a unit test, or a build
  * with no DOM), so the screen can say the export did not happen instead of claiming it did.
  */
-export function downloadCsv(text: string, fileName: string): boolean {
-  if (typeof document === 'undefined' || typeof URL.createObjectURL !== 'function') return false;
-  const blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  link.rel = 'noopener';
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  // Revoked on the next turn of the loop: revoking at once cancels the download in some browsers.
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  return true;
+export async function downloadCsv(text: string, fileName: string): Promise<boolean> {
+  const bytes = new TextEncoder().encode(text);
+  const outcome = await saveBytes(bytes, fileName, 'text/csv;charset=utf-8');
+  return outcome.ok;
 }

@@ -16,6 +16,8 @@ interface Props {
   readonly busy: boolean;
   readonly onClose: () => void;
   readonly onDownloadPdf: () => void;
+  /** What the save button will actually write. It is not always a PDF: the sheet's format choice decides. */
+  readonly saveLabel?: string;
   readonly onShareWhatsapp: () => void;
 }
 
@@ -56,7 +58,7 @@ function InlineQrSvg({ payload }: { readonly payload: string }) {
   );
 }
 
-export function ReportPreviewModal({ doc, busy, onClose, onDownloadPdf, onShareWhatsapp }: Props) {
+export function ReportPreviewModal({ doc, busy, onClose, onDownloadPdf, saveLabel, onShareWhatsapp }: Props) {
   const totalPages = doc.sections.length;
   const showStamp = doc.mode === 'business' && doc.options.showStamp;
   const showAuthBlock = doc.options.showQr || doc.options.showSignature || showStamp;
@@ -101,7 +103,7 @@ export function ReportPreviewModal({ doc, busy, onClose, onDownloadPdf, onShareW
             onClick={onDownloadPdf}
           >
             <Download size={15} aria-hidden="true" />
-            <span>{busy ? 'جارٍ الحفظ...' : 'حفظ PDF'}</span>
+            <span>{busy ? 'جارٍ الحفظ...' : (saveLabel ?? 'حفظ PDF')}</span>
           </button>
           <button
             type="button"

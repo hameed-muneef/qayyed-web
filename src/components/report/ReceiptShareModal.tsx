@@ -14,17 +14,6 @@ interface ReceiptShareModalProps {
   readonly onClose: () => void;
 }
 
-function downloadPngBlob(blob: Blob, fileName: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
-
 async function tryNativeShareFile(
   blob: Blob,
   fileName: string,
@@ -89,10 +78,12 @@ export function ReceiptShareModal({ open, data, onClose }: ReceiptShareModalProp
     `الطرف: ${data.partyName}\n` +
     `المبلغ: ${formatIn(data.currency, data.paidMinor)} ${curName}`;
 
-  const handleSave = (): void => {
+  const handleSave = async (): Promise<void> => {
     if (blob === null) return;
-    downloadPngBlob(blob, fileName);
-    setFeedback('تم حفظ صورة السند في الجهاز.');
+    const outcome = await saveBytes(new Uint8Array(await blob.arrayBuffer()), fileName, 'image/png');
+    setFeedback(
+      outcome.ok ? 'تم حفظ صورة السند في الجهاز.' : 'تعذّر حفظ صورة السند على الجهاز، فما في ملف محفوظ.',
+    );
   };
 
   const handleSavePdf = async (): Promise<void> => {
@@ -117,8 +108,12 @@ export function ReceiptShareModal({ open, data, onClose }: ReceiptShareModalProp
       setFeedback('تم فتح المشاركة بنجاح.');
       return;
     }
-    downloadPngBlob(blob, fileName);
-    setFeedback('تم حفظ الصورة في الجهاز؛ يمكنك إرفاقها الآن في واتساب أو الضغط أدناه لإرسال النص.');
+    const outcome = await saveBytes(new Uint8Array(await blob.arrayBuffer()), fileName, 'image/png');
+    setFeedback(
+      outcome.ok
+        ? 'تم حفظ الصورة في الجهاز؛ يمكنك إرفاقها الآن في واتساب أو الضغط أدناه لإرسال النص.'
+        : 'تعذّر حفظ الصورة على الجهاز، فما في ملف جاهز للإرفاق.',
+    );
   };
 
   return (
