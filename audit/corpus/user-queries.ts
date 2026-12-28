@@ -738,6 +738,66 @@ console.log(
     cueExamples: fragileCue.slice(0, 5).map((row) => row.fragileCue),
   }),
 );
+// The synonym swap. The deletion test says a line needs its subject, which is true of every sentence ever written. This
+// asks the question that predicts the next 154: does the reader know that «الصندوق» and «الخزنة» are the same thing in
+// his mouth? The swaps come from his own corpus — «الزلط», «البيس», «دحين» are words he wrote — not from a dictionary.
+const SYNONYM_GROUPS: Readonly<Record<string, readonly string[]>> = {
+  // A swap only makes sense inside the intent the word belongs to: «الزلط» is money in a spending question, and swapping
+  // it for «الصندوق» there produces «على ايش قد طارت الصندوق», which is not a sentence he would say.
+  GET_CASHBOX_BALANCE: [
+    'الصندوق',
+    'الخزنة',
+    'الخزنه',
+    'الصناديق',
+    'الكاش',
+    'الفلوس',
+    'البيس',
+    'المحفظة',
+    'المحفظه',
+    'الدرج',
+  ],
+  GET_TOP_EXPENSES: ['المصروف', 'المصروفات', 'مصاريف', 'الصرف', 'الخرج', 'الزلط', 'الفلوس'],
+  GET_PERIOD_SUMMARY: ['الدخل', 'الوارد', 'المبيعات', 'الايراد', 'الإيراد', 'المصروف', 'مصاريف', 'الصرف'],
+  GET_DEBTS_AGING: ['الديون', 'دين', 'المديونيات', 'الآجل', 'الاجل'],
+  GET_OVERDUE_DEBTS: ['الديون', 'دين', 'المديونيات', 'الآجل', 'الاجل'],
+  GET_BUDGET_STATUS: ['الميزانية', 'الميزانيه', 'البودجت', 'بند', 'بنود'],
+  GET_LAST_TRANSACTIONS: ['حركة', 'حركه', 'عملية', 'عمليه', 'حركات', 'عمليات'],
+};
+const swapResults = rows
+  .filter((row) => row.bucket === 'correct')
+  .flatMap((row) => {
+    const group = SYNONYM_GROUPS[row.want];
+    if (group === undefined) return [];
+    // Whole words only, and the same definiteness: replacing «المصروف» inside «المصروفات» produced «المصروفاتات», which
+    // is not a sentence anyone said, and «الديون» → «دين» changes the grammar rather than the word.
+    const words = row.text.split(/\s+/);
+    const used = group.find((word) => words.includes(word));
+    if (used === undefined) return [];
+    const alternative = group.find(
+      (word) => word !== used && word.startsWith('ال') === used.startsWith('ال'),
+    );
+    if (alternative === undefined) return [];
+    const swapped = words.map((word) => (word === used ? alternative : word)).join(' ');
+    const answer = askLocally(swapped, data);
+    const matched = matchAskQuery(swapped, data.parties, CATEGORIES);
+    const engine = matched === null ? null : matched.intent;
+    const accepted = ACCEPTED[row.want] ?? [];
+    const survives = answer.kind !== 'unknown' && engine !== null && accepted.includes(engine);
+    return [{ text: row.text, swapped, used, alternative, survives }];
+  });
+const swapSurvives = swapResults.filter((row) => row.survives);
+console.log('=== SYNONYM SWAP (his words for the same thing) ===');
+console.log(
+  JSON.stringify({
+    swapped: swapResults.length,
+    survives: swapSurvives.length,
+    rate: Math.round((swapSurvives.length / Math.max(1, swapResults.length)) * 100) + '%',
+    failures: swapResults
+      .filter((row) => !row.survives)
+      .slice(0, 6)
+      .map((row) => row.used + ' → ' + row.alternative + ' : ' + row.swapped),
+  }),
+);
 console.log('=== LABEL DISPUTES (not counted) ===');
 console.log(JSON.stringify({ disputed: disputes.length, sentences: disputes.map((row) => row.text) }));
 if (countedWrong.length > 0) {
