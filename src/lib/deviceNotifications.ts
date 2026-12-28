@@ -156,6 +156,10 @@ export async function syncDeviceReminders(plan: readonly PlannedNotification[]):
         schedule: {
           at: new Date(item.atMs),
           allowWhileIdle: true,
+          // Inexact on purpose. An exact alarm on Android 12+ needs the «Alarms & reminders» special access, which is a
+          // separate switch the merchant never sees, and asking for it throws when it is not granted - a reminder that
+          // silently never exists. An inexact alarm still arrives while the app is closed and needs no extra permission.
+          exact: false,
           ...(item.every === null ? {} : { every: item.every }),
         },
         extra: { reminderKey: item.key },
