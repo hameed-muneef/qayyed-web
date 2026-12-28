@@ -205,12 +205,17 @@ function setDaily(enable, clock) {
     const time = section.querySelector('[data-testid="settings-reminder-time"]');
     if (time === null) return { ok: false, reason: 'time field missing' };
     setValue(time, ${JSON.stringify(clock)});
-    const save = section.querySelector('[data-testid="settings-reminder-save"]');
-    if (save === null) return { ok: false, reason: 'save button missing' };
-    save.click();
     return { ok: true, checked: box.checked, time: time.value };
   })()`;
 }
+
+const CLICK_SAVE = `(() => {
+  const save = document.querySelector('[data-testid="settings-reminder-save"]');
+  if (save === null) return { ok: false, reason: 'save button missing' };
+  if (save.disabled === true) return { ok: false, reason: 'save button disabled' };
+  save.click();
+  return { ok: true };
+})()`;
 
 const ADD_CUSTOM = (title, iso, clock) => `(() => {
   ${SET_VALUE}
@@ -312,6 +317,10 @@ async function main() {
       );
     });
     log('notify-set', await evaluate(cdp, setDaily(COMMAND === 'enable', clock)));
+    // A person sets the switch and the time, then presses save. Doing all three in one tick hands the save the render
+    // that was on screen before the switch moved, which is a save of the old state - so each step gets its own turn.
+    await sleep(900);
+    log('notify-save', await evaluate(cdp, CLICK_SAVE));
     await sleep(3000);
     log('notify-console', consoleLines.slice(0, 12));
     log('notify-message', await evaluate(cdp, REMINDER_MESSAGE));
