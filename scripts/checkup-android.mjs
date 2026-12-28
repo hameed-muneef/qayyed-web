@@ -13,6 +13,22 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createLegs } from './checkup-legs.mjs';
 
+/** The device's own numbers: what density and font scale the WebView is laying out under. */
+function deviceInfo() {
+  const read = (args) => {
+    try {
+      return execFileSync('adb', args, { encoding: 'utf8', timeout: 15000 }).trim();
+    } catch {
+      return null;
+    }
+  };
+  return {
+    size: read(['shell', 'wm', 'size']),
+    density: read(['shell', 'wm', 'density']),
+    fontScale: read(['shell', 'settings', 'get', 'system', 'font_scale']),
+  };
+}
+
 /** The packaged app's id, from android/app/build.gradle. */
 const PACKAGE = 'app.qayyid.web';
 
@@ -388,6 +404,7 @@ async function main() {
     process.exit(2);
   }
   log('page', { url: page.url, title: page.title });
+  log('device', deviceInfo());
   const cdp = await connect(page.webSocketDebuggerUrl);
   await cdp.send('Runtime.enable');
 
