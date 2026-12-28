@@ -673,7 +673,6 @@ writeFileSync(
 
 // The gate. A wrong line is fatal: it prints a real figure to a question he did not ask. A refusal is a coverage
 // failure and is counted, never hidden, so the number can be watched falling without buying a pass with a wrong answer.
-const totals = counts(rows);
 // The fragility measure: a correct line that stops matching when one word is removed was matched by that word, not by
 // the shape of the question. This is the number that says whether the reader survives the next 154 sentences.
 const fragile = rows.filter((row) => row.bucket === 'correct' && row.fragileCue !== null);
@@ -699,7 +698,7 @@ console.log(
 console.log('=== LABEL DISPUTES (not counted) ===');
 console.log(JSON.stringify({ disputed: disputes.length, sentences: disputes.map((row) => row.text) }));
 if (countedWrong.length > 0) {
-  console.error('WRONG lines: ' + String(countedWrong.length));
+  console.error('WRONG lines: ' + String(countedWrong.length) + ' of ' + String(rows.length));
   for (const row of countedWrong) {
     console.error(
       '  ' + row.text + ' | he says ' + row.want + ' | engine ' + String(row.engine) + ' | ' + row.headline,
