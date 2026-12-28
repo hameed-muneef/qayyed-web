@@ -17,7 +17,7 @@ interface FilesBridge {
     fileName: string;
     mimeType: string;
     data: string;
-  }): Promise<{ uri: string; where: string }>;
+  }): Promise<{ uri: string; where: string; fileName?: string }>;
 }
 
 /** The app's own tiny native plugin: MediaStore Downloads, where another app may actually open the file. */
@@ -26,6 +26,8 @@ const QayyedFiles = registerPlugin<FilesBridge>('QayyedFiles');
 /** Where a saved file ended up: a folder the merchant can open, or nowhere. */
 export interface SaveOutcome {
   readonly ok: boolean;
+  /** The name the file carries on disk, exactly as the merchant will see it in his file manager. */
+  readonly fileName: string;
   /** The folder, in words a person can act on: «Documents/qayyed». Null in the browser, where the browser owns it. */
   readonly where: string | null;
   /** Why it did not land, when it did not. */
@@ -67,7 +69,8 @@ export async function saveBytes(bytes: Uint8Array, fileName: string, mimeType: s
     // nothing, one layer deeper.
     try {
       const saved = await QayyedFiles.saveToDownloads({ fileName, mimeType, data: encoded });
-      return { ok: true, where: saved.where, reason: null };
+      // The name the phone actually gave the file, which is what the merchant will see and search for.
+      return { ok: true, fileName: saved.fileName ?? fileName, where: saved.where, reason: null };
     } catch (error) {
       firstReason = error instanceof Error ? error.message : String(error);
     }
@@ -86,12 +89,13 @@ export async function saveBytes(bytes: Uint8Array, fileName: string, mimeType: s
       if (stat.size !== bytes.length) {
         throw new Error('the file on disk is ' + String(stat.size) + ' bytes, not ' + String(bytes.length));
       }
-      return { ok: true, where: EXPORT_FOLDER, reason: null };
+      return { ok: true, fileName, where: EXPORT_FOLDER, reason: null };
     } catch (error) {
       const secondReason = error instanceof Error ? error.message : String(error);
       // Never fall through to the app's private folder: a file the merchant cannot open is not a saved file.
       return {
         ok: false,
+        fileName,
         where: null,
         reason: firstReason === '' ? secondReason : firstReason + ' / ' + secondReason,
       };
@@ -109,5 +113,25 @@ export async function saveBytes(bytes: Uint8Array, fileName: string, mimeType: s
   link.remove();
   // Revoked later: revoking immediately cancels the download on some browsers.
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  return { ok: true, where: null, reason: null };
+  return { ok: true, fileName, where: null, reason: null };
+}
+
+/**
+ * The sentence a save reports, built from what the device actually said.
+ *
+ * He could not find a file the app had told him about, because the sentence named an internal reference (#QYD-…) and
+ * not the file. So the sentence names the file by the name it carries on disk and the folder it is in, and when the
+ * write failed it says it failed instead of naming a folder that holds nothing.
+ */
+export function saveNote(saved: SaveOutcome, label: string): { text: string; tone: 'ok' | 'error' } {
+  if (!saved.ok) {
+    return { text: `تعذّر حفظ ${label}: ${saved.reason ?? 'ما في ملف محفوظ'}.`, tone: 'error' };
+  }
+  return {
+    text:
+      saved.where !== null
+        ? `تم حفظ «${saved.fileName}» في مجلد ${saved.where} في هاتفك.`
+        : `تم تنزيل «${saved.fileName}».`,
+    tone: 'ok',
+  };
 }

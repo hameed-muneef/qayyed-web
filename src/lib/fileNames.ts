@@ -63,3 +63,24 @@ export function asciiFileStem(name: string, fallback = 'qayyed'): string {
   const cleaned = out.replace(/-+/g, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 48);
   return cleaned === '' ? fallback : cleaned;
 }
+
+/**
+ * A file name in Arabic, for the file that lands on the phone.
+ *
+ * He asked for it in his own words: «المفروض يكون الاسم بالعربي». The ASCII stem above exists for the browser, where
+ * Chrome drops a name it cannot render and calls the file «download»; on the phone the name is written through
+ * MediaStore by the app itself, so Arabic is what the merchant sees in his file manager and what he can search for.
+ * Letters, digits, spaces and dashes are kept; everything else becomes a dash; the stem is trimmed to a sane length.
+ */
+export function arabicFileStem(text: string, fallback = 'قيّد'): string {
+  const kept = [...text.trim()]
+    .map((character) => (/[\u0621-\u064A0-9A-Za-z]/.test(character) ? character : ' '))
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/ /g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 64);
+  return kept === '' ? fallback : kept;
+}

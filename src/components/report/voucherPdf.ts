@@ -257,6 +257,7 @@ export async function generateVoucherPdf(data: ReceiptCardData): Promise<Voucher
 
   const out = doc.output('arraybuffer');
   const safeRef = data.reference.replace(/[^a-zA-Z0-9_-]/g, '');
-  const fileName = `qayyed-voucher-${safeRef || Date.now()}.pdf`;
+  // Arabic on the phone: the name he reads in his file manager, next to the statement and the report.
+  const fileName = `${data.receiptType === 'receipt' ? 'سند-قبض' : 'سند-صرف'}-${safeRef || String(Date.now())}.pdf`;
   return { bytes: new Uint8Array(out), fileName };
 }

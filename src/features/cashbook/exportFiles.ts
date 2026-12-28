@@ -6,7 +6,7 @@
  * full Arabic currency names, summary cards, and transaction tables cleanly without external dependencies.
  */
 
-import { saveBytes } from '../../lib/download';
+import { saveBytes, type SaveOutcome } from '../../lib/download';
 import {
   Sheet,
   type SheetBand,
@@ -216,10 +216,7 @@ export async function buildCashbookPdfBlob(input: CashbookPdfInput): Promise<Blo
   return new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' });
 }
 
-export async function downloadBlobWithReason(
-  blob: Blob,
-  fileName: string,
-): Promise<{ ok: boolean; where: string | null; reason: string | null }> {
+export async function downloadBlobWithReason(blob: Blob, fileName: string): Promise<SaveOutcome> {
   const bytes = new Uint8Array(await blob.arrayBuffer());
   return saveBytes(bytes, fileName, blob.type === '' ? 'application/octet-stream' : blob.type);
 }

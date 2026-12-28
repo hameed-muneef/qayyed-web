@@ -37,7 +37,7 @@ import { whatsappLink } from '../../lib/share';
 import { budgetAlertsStore } from '../../features/budgets/helpers';
 import { budgetsStore } from '../../features/budgets/store';
 import { downloadBlobWithReason, shareExportFile } from '../../features/cashbook/exportFiles';
-import { EXPORT_FOLDER } from '../../lib/download';
+import { saveNote } from '../../lib/download';
 import { internalTransfersStore } from '../../features/cashbook/extras';
 import { fullCurrencyName } from '../../features/cashbook/flags';
 import { useCashbook } from '../../features/cashbook/useCashbook';
@@ -190,6 +190,9 @@ export function UnifiedExportSheet({
   const [debtsPreviewDoc, setDebtsPreviewDoc] = useState<DebtsIntelligenceDocument | null>(null);
   const [closurePreviewDoc, setClosurePreviewDoc] = useState<ClosureIntelligenceDocument | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
+  // What the phone is doing right now. He asked to see the download happen: a state that says it is working, then the
+  // finished state with the real name and folder. A spinner with no words is not that.
+  const [busyLabel, setBusyLabel] = useState<string | null>(null);
   const [note, setNote] = useState<{
     readonly text: string;
     readonly tone: 'ok' | 'info' | 'error';
@@ -444,16 +447,13 @@ export function UnifiedExportSheet({
     blob: Blob,
     fileName: string,
     title: string,
-    reportNumber: string,
     summaryText: string,
   ): Promise<void> => {
     if (delivery === 'download') {
+      setBusyLabel('جارٍ حفظ «' + fileName + '» في مجلد Download/qayyed…');
       const saved = await downloadBlobWithReason(blob, fileName);
-      setNote(
-        saved.ok
-          ? { text: `تم حفظ التقرير التحليلي PDF في ${EXPORT_FOLDER} (${reportNumber}).`, tone: 'ok' }
-          : { text: `تعذّر حفظ الملف: ${saved.reason ?? 'ما في ملف محفوظ'}.`, tone: 'error' },
-      );
+      setBusyLabel(null);
+      setNote(saveNote(saved, 'التقرير التحليلي PDF'));
       return;
     }
 
@@ -472,7 +472,9 @@ export function UnifiedExportSheet({
       setNote(
         kept.ok
           ? {
-              text: `تم حفظ التقرير التحليلي PDF في ${EXPORT_FOLDER} — اضغط «فتح واتساب» لإرسال الملخص وإرفاق الملف.`,
+              text:
+                saveNote(kept, 'التقرير التحليلي PDF').text +
+                ' اضغط «فتح واتساب» لإرسال الملخص وإرفاق الملف.',
               tone: 'info',
               whatsappUrl: whatsappLink(summaryText),
             }
@@ -495,13 +497,13 @@ export function UnifiedExportSheet({
         blob,
         `${execDoc.fileStem}.pdf`,
         execDoc.title,
-        execDoc.reportNumber,
         buildExecutiveWhatsappSummary(execDoc),
       );
     } catch {
       setNote({ text: 'تعذّر تجهيز التقرير التحليلي، حاول مرة أخرى.', tone: 'error' });
     } finally {
       setBusy(false);
+      setBusyLabel(null);
     }
   };
 
@@ -519,13 +521,13 @@ export function UnifiedExportSheet({
         blob,
         `${dDoc.fileStem}.pdf`,
         dDoc.title,
-        dDoc.reportNumber,
         buildDebtsIntelligenceWhatsappSummary(dDoc),
       );
     } catch {
       setNote({ text: 'تعذّر تجهيز تقرير تحليل الديون، حاول مرة أخرى.', tone: 'error' });
     } finally {
       setBusy(false);
+      setBusyLabel(null);
     }
   };
 
@@ -543,13 +545,13 @@ export function UnifiedExportSheet({
         blob,
         `${cDoc.fileStem}.pdf`,
         cDoc.title,
-        cDoc.reportNumber,
         buildClosureIntelligenceWhatsappSummary(cDoc),
       );
     } catch {
       setNote({ text: 'تعذّر تجهيز تقرير الجرد والإغلاق، حاول مرة أخرى.', tone: 'error' });
     } finally {
       setBusy(false);
+      setBusyLabel(null);
     }
   };
 
@@ -601,12 +603,10 @@ export function UnifiedExportSheet({
       const fileName = `${doc.fileStem}.${ext}`;
 
       if (delivery === 'download') {
+        setBusyLabel('جارٍ حفظ «' + fileName + '» في مجلد Download/qayyed…');
         const saved = await downloadBlobWithReason(blob, fileName);
-        setNote(
-          saved.ok
-            ? { text: `تم حفظ ملف ${label} في ${EXPORT_FOLDER} (${doc.reportNumber}).`, tone: 'ok' }
-            : { text: `تعذّر حفظ الملف: ${saved.reason ?? 'ما في ملف محفوظ'}.`, tone: 'error' },
-        );
+        setBusyLabel(null);
+        setNote(saveNote(saved, `ملف ${label}`));
         return;
       }
 
@@ -625,7 +625,7 @@ export function UnifiedExportSheet({
         setNote(
           kept.ok
             ? {
-                text: `تم حفظ ملف ${label} في ${EXPORT_FOLDER} — اضغط «فتح واتساب» لإرسال الملخص وإرفاق الملف.`,
+                text: saveNote(kept, `ملف ${label}`).text + ' اضغط «فتح واتساب» لإرسال الملخص وإرفاق الملف.',
                 tone: 'info',
                 whatsappUrl: whatsappLink(summaryText),
               }
@@ -636,6 +636,7 @@ export function UnifiedExportSheet({
       setNote({ text: 'تعذّر تجهيز التقرير، حاول مرة أخرى.', tone: 'error' });
     } finally {
       setBusy(false);
+      setBusyLabel(null);
     }
   };
 
@@ -1251,9 +1252,19 @@ export function UnifiedExportSheet({
                 onClick={() => void executeExport('whatsapp')}
               >
                 <MessageCircle size={16} aria-hidden="true" />
-                <span>{busy ? 'جارٍ...' : 'مشاركة واتساب'}</span>
+                <span>{busyLabel !== null ? busyLabel : busy ? 'جارٍ...' : 'مشاركة واتساب'}</span>
               </button>
             </div>
+
+            {busyLabel !== null ? (
+              <div
+                className="qy-uexp__note qy-uexp__note--info"
+                role="status"
+                data-testid="unified-export-progress"
+              >
+                <span>{busyLabel}</span>
+              </div>
+            ) : null}
 
             {note !== null ? (
               <div className={`qy-uexp__note qy-uexp__note--${note.tone}`} role="status">

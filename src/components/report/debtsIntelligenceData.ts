@@ -634,7 +634,7 @@ export function buildDebtsIntelligenceDocument(
     ownerName: input.ownerName.trim(),
     showQr: input.showQr,
     qrPayload,
-    fileStem: `qayyed-debts-intelligence-${curSlug}-${input.today}`,
+    fileStem: `تقرير-الديون-${curSlug}-${input.today}`,
     sections,
   };
 }

@@ -1214,7 +1214,20 @@ export function buildUnifiedReportDocument(input: BuildUnifiedReportInput): Unif
       ? sections[0]!.currencyHeaderLabel
       : `متعدد العملات (${targetCurrencies.join(' · ')})`;
 
-  const fileStem = `qayyed-${input.kind}-${targetCurrencies.length === 1 ? targetCurrencies[0] : 'MULTI'}-${input.today}`;
+  // Arabic on the phone, because that is the name the merchant reads in his own file manager.
+  const kindStem =
+    input.kind === 'comprehensive'
+      ? 'كشف-حساب-شامل'
+      : input.kind === 'statement'
+        ? 'كشف-حساب'
+        : input.kind === 'cashbook'
+          ? 'دفتر-الصندوق'
+          : input.kind === 'budget'
+            ? 'تقرير-الميزانية'
+            : input.kind === 'aging'
+              ? 'أعمار-الديون'
+              : 'تقرير';
+  const fileStem = `${kindStem}-${targetCurrencies.length === 1 ? targetCurrencies[0] : 'MULTI'}-${input.today}`;
 
   return {
     reportNumber,

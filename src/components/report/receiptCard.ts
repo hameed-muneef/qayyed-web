@@ -247,6 +247,7 @@ export async function renderReceiptCardPng(data: ReceiptCardData): Promise<{
   });
 
   const safeRef = data.reference.replace(/[^a-zA-Z0-9_-]/g, '');
-  const fileName = `qayyed-receipt-${safeRef || Date.now()}.png`;
+  // Arabic on the phone, same reason as the PDF: the merchant searches for the file by the name he recognises.
+  const fileName = `صورة-سند-${safeRef || String(Date.now())}.png`;
   return { blob, dataUrl, fileName };
 }
