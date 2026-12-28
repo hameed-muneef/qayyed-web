@@ -108,7 +108,15 @@ async function connect(url) {
       pending.set(id, { resolve, reject });
       socket.send(JSON.stringify({ id, method, params }));
     });
-  return { send, close: () => socket.close() };
+  const listeners = new Map();
+  socket.addEventListener('message', (event) => {
+    const message = JSON.parse(event.data);
+    if (message.method === undefined) return;
+    const handler = listeners.get(message.method);
+    if (handler !== undefined) handler(message.params);
+  });
+  const on = (method, handler) => listeners.set(method, handler);
+  return { send, on, close: () => socket.close() };
 }
 
 async function evaluate(cdp, expression) {
@@ -231,6 +239,20 @@ const READ_CUSTOM = `(() => {
   return { message: message?.textContent ?? null, items: items.slice(0, 5) };
 })()`;
 
+const BRIDGE_FACTS = `(() => {
+  const cap = window.Capacitor;
+  if (cap === undefined) return { capacitor: null };
+  const plugins = cap.Plugins ?? {};
+  return {
+    platform: typeof cap.getPlatform === 'function' ? cap.getPlatform() : null,
+    native: typeof cap.isNativePlatform === 'function' ? cap.isNativePlatform() : null,
+    localNotifications: typeof cap.isPluginAvailable === 'function' ? cap.isPluginAvailable('LocalNotifications') : null,
+    exactAlarm: typeof cap.isPluginAvailable === 'function' ? cap.isPluginAvailable('ExactAlarm') : null,
+    qayyedFiles: typeof cap.isPluginAvailable === 'function' ? cap.isPluginAvailable('QayyedFiles') : null,
+    pluginKeys: Object.keys(plugins).slice(0, 20),
+  };
+})()`;
+
 const REMINDER_MESSAGE = `(() => {
   const el = document.querySelector('[data-testid="settings-reminder-message"]');
   return el?.textContent ?? null;
@@ -273,8 +295,25 @@ async function main() {
     const clock = clockIn(Number.isFinite(MINUTES) ? MINUTES : 2);
     const before = alarmLines();
     log('notify-before', { clock, alarms: before });
+    // What the page is made of at this moment, and what it says when the save runs: a save that throws, or a bridge that
+    // is not there, is otherwise invisible from the outside.
+    log('notify-bridge', await evaluate(cdp, BRIDGE_FACTS));
+    const consoleLines = [];
+    cdp.on('Runtime.consoleAPICalled', (params) => {
+      const text = (params?.args ?? [])
+        .map((arg) => (arg.value === undefined ? (arg.description ?? arg.type) : String(arg.value)))
+        .join(' ');
+      consoleLines.push(String(params?.type ?? 'log') + ': ' + text);
+    });
+    cdp.on('Runtime.exceptionThrown', (params) => {
+      const detail = params?.exceptionDetails;
+      consoleLines.push(
+        'exception: ' + String(detail?.exception?.description ?? detail?.text ?? 'unknown').slice(0, 300),
+      );
+    });
     log('notify-set', await evaluate(cdp, setDaily(COMMAND === 'enable', clock)));
-    await sleep(2500);
+    await sleep(3000);
+    log('notify-console', consoleLines.slice(0, 12));
     log('notify-message', await evaluate(cdp, REMINDER_MESSAGE));
     await sleep(1500);
     log('notify-after', {
