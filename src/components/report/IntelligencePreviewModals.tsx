@@ -256,6 +256,7 @@ export function DebtsIntelligencePreviewModal({
           <button
             type="button"
             className="qy-prev__bar-btn qy-prev__bar-btn--ghost"
+            data-testid="preview-close-btn"
             onClick={onClose}
             aria-label="إغلاق المعاينة"
           >
@@ -270,6 +271,7 @@ export function DebtsIntelligencePreviewModal({
             type="button"
             className="qy-prev__bar-btn qy-prev__bar-btn--navy"
             disabled={busy}
+            data-testid="preview-download-btn"
             onClick={onDownloadPdf}
           >
             <Download size={15} aria-hidden="true" />
@@ -279,6 +281,7 @@ export function DebtsIntelligencePreviewModal({
             type="button"
             className="qy-prev__bar-btn qy-prev__bar-btn--purple"
             disabled={busy}
+            data-testid="preview-whatsapp-btn"
             onClick={onShareWhatsapp}
           >
             <MessageCircle size={15} aria-hidden="true" />
@@ -552,6 +555,7 @@ export function ClosureIntelligencePreviewModal({
           <button
             type="button"
             className="qy-prev__bar-btn qy-prev__bar-btn--ghost"
+            data-testid="preview-close-btn"
             onClick={onClose}
             aria-label="إغلاق المعاينة"
           >
@@ -566,6 +570,7 @@ export function ClosureIntelligencePreviewModal({
             type="button"
             className="qy-prev__bar-btn qy-prev__bar-btn--navy"
             disabled={busy}
+            data-testid="preview-download-btn"
             onClick={onDownloadPdf}
           >
             <Download size={15} aria-hidden="true" />
@@ -575,6 +580,7 @@ export function ClosureIntelligencePreviewModal({
             type="button"
             className="qy-prev__bar-btn qy-prev__bar-btn--purple"
             disabled={busy}
+            data-testid="preview-whatsapp-btn"
             onClick={onShareWhatsapp}
           >
             <MessageCircle size={15} aria-hidden="true" />
