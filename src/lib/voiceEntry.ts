@@ -892,11 +892,6 @@ function scanAmounts(normalized: string, raw: string): AmountScanResult {
   if (/[%٪]/.test(raw) || isPhraseIn(normalized, 'بالميه') || isPhraseIn(normalized, 'في الميه')) {
     return { primary: null, all: [], isPartial: true };
   }
-  // «نص المية ألف» is half of a hundred thousand, and the corpus asks for a question here rather than a figure: the
-  // number is a share of a sum the sentence never states.
-  if (/(?:^|\s)(?:نص|نصف)\s+(?:ال)?(?:ميه|مئة|مائة|مية)\s+(?:الف|ألف)(?=\s|$)/.test(normalized)) {
-    return { primary: null, all: [], isPartial: true };
-  }
   const all = extractAllSpokenAmounts(normalized);
   const partial = PARTIAL_WORDS.some((word) => isPhraseIn(normalized, word));
   if (partial && all.length === 0) {
@@ -1604,6 +1599,27 @@ function extractAllSpokenAmounts(rawNormalized: string): string[] {
 
   while (i < tokens.length) {
     const tok = tokens[i]!;
+
+    // Pattern 0: «ثلاث أرباع الألف» (750): a count of quarters of a thousand. A third of a thousand is not a whole
+    // riyal, so «ثلث الألف» is left for the sheet to ask.
+    if (
+      i + 2 < tokens.length &&
+      (tokens[i + 1] === 'ارباع' || tokens[i + 1] === 'أرباع' || tokens[i + 1] === 'اربع') &&
+      isThousandToken(
+        tokens[i + 2]!.length > 3 && tokens[i + 2]!.startsWith('ال')
+          ? tokens[i + 2]!.slice(2)
+          : tokens[i + 2]!,
+      )
+    ) {
+      const quarters =
+        SMALL_SINGLE_LOOKUP.get(tok) ??
+        (parsePlainDigitToken(tok) === null ? null : parsePlainDigitToken(tok));
+      if (quarters !== null && quarters >= 1 && quarters <= 3) {
+        results.push(formatParsedNumber(quarters * 250));
+        i += 3;
+        continue;
+      }
+    }
 
     // Pattern 1: «نص ألف» (500), «ربع ألف» (250), «نص مليون» (500000), «ربع مليون» (250000),
     // and «ربع المية ألف» (25000) / «نص المية ألف» (50000): a fraction of a hundred thousand.

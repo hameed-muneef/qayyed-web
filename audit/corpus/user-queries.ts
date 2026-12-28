@@ -673,9 +673,47 @@ writeFileSync(
 
 // The gate. A wrong line is fatal: it prints a real figure to a question he did not ask. A refusal is a coverage
 // failure and is counted, never hidden, so the number can be watched falling without buying a pass with a wrong answer.
-// The fragility measure: a correct line that stops matching when one word is removed was matched by that word, not by
-// the shape of the question. This is the number that says whether the reader survives the next 154 sentences.
+// The fragility measure, split in two. Removing «الصندوق» from «كم عاد معي زلط في الصندوق» leaves no question at all:
+// that word is the subject, and a reader that answered without it would be inventing one. Removing «وريني» leaves the
+// question intact, so a line that stops matching there was matched by the phrasing rather than the shape. Only the second
+// number says anything about whether the reader survives the next 154 sentences he writes.
+
+/**
+ * The words that carry no meaning of their own in his dialect: remove one and the question is still the question. A line
+ * that stops matching when one of THESE is removed was matched by the phrasing. Everything else the measure flags is a
+ * content word — the subject, the asking word, the verb — and a reader that answered without it would be inventing.
+ */
+const FILLER_WORDS: ReadonlySet<string> = new Set([
+  'يا',
+  'خبير',
+  'دحين',
+  'عاد',
+  'عاده',
+  'حق',
+  'حقي',
+  'هذا',
+  'هذه',
+  'هذي',
+  'اللي',
+  'يعني',
+  'والله',
+  'طيب',
+  'بس',
+  'كذا',
+  'هنا',
+  'الان',
+  'الآن',
+  'لي',
+  'لنا',
+  'عندنا',
+  'عندي',
+  'معي',
+  'بيدي',
+]);
 const fragile = rows.filter((row) => row.bucket === 'correct' && row.fragileCue !== null);
+const isShapeWord = (word: string | null): boolean => !FILLER_WORDS.has((word ?? '').trim());
+const fragileSubject = fragile.filter((row) => isShapeWord(row.fragileCue));
+const fragileCue = fragile.filter((row) => !isShapeWord(row.fragileCue));
 console.log('=== COMPARISONS, AGAINST A BOOK WITH LAST MONTH IN IT ===');
 console.log(
   JSON.stringify({
@@ -689,10 +727,15 @@ console.log(
   JSON.stringify({
     correct: rows.filter((row) => row.bucket === 'correct').length,
     fragile: fragile.length,
-    share:
+    // A subject word carries the question and an asking word is the shape of it; what is left is a cue he happens to use,
+    // and only that number says whether the reader is reading the shape rather than memorising his phrasing.
+    subject: fragileSubject.length,
+    cue: fragileCue.length,
+    cueShare:
       Math.round(
-        (fragile.length / Math.max(1, rows.filter((row) => row.bucket === 'correct').length)) * 100,
+        (fragileCue.length / Math.max(1, rows.filter((row) => row.bucket === 'correct').length)) * 100,
       ) + '%',
+    cueExamples: fragileCue.slice(0, 5).map((row) => row.fragileCue),
   }),
 );
 console.log('=== LABEL DISPUTES (not counted) ===');

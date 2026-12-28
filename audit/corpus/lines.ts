@@ -204,7 +204,11 @@ export const MOVEMENTS: readonly MovementLine[] = [
   { text: 'قبضت ٢٠٠٠ من يوم ٥ لين اليوم', want: 'INCOME', amount: '2000' },
   // ===== cluster 2: fractions and amounts written in words =================================
   { text: 'صرفت ربع المية ألف', want: 'EXPENSE', amount: '25000', why: 'a quarter of a hundred thousand' },
-  { text: 'صرفت نص المية ألف', want: 'ASK', why: 'half of a hundred thousand: ask rather than invent 1000' },
+  // The owner settled this one: «نص المية ألف» is fifty thousand, the same family as «ربع المية ألف». Its earlier ASK
+  // label was the corpus writer's mistake, not a doubt about the sentence.
+  { text: 'صرفت نص المية ألف', want: 'EXPENSE', amount: '50000', why: 'half of a hundred thousand' },
+  { text: 'صرفت ثلاث أرباع الألف', want: 'EXPENSE', amount: '750', why: 'three quarters of a thousand' },
+  { text: 'صرفت ثلث الألف', want: 'ASK', why: 'a third of a thousand has no whole riyal' },
   { text: 'صرفت ثلاث أرباع الألف', want: 'EXPENSE', amount: '750' },
   { text: 'صرفت ألفين وخمس مية', want: 'EXPENSE', amount: '2500' },
   { text: 'صرفت عشرين ألف', want: 'EXPENSE', amount: '20000' },
