@@ -945,6 +945,105 @@ export function matchAskQuery(
     // stated direction and partyBalance reads the sign.
     return { intent: 'PARTY_BALANCE', direction: 'OWED_TO_ME', partyName: resolved.name };
   }
+
+  // Nothing in the lists matched. Before refusing, read the shape of the question: the asking word, what it is about, and
+  // the span it names. The lists carry the phrasings he happens to use; the shape carries the ones he has not used yet,
+  // which is what a refusal on a clear sentence means.
+  return shapeQuery(normalized, resolved, span);
+}
+
+/**
+ * The shape of a question: an asking word, an object (the drawer, the spending, a person, the debts) and a span. This is
+ * the reader that turns «وين راحت فلوس الشهر هذا» into the top-expense question it is without a phrase list entry, and
+ * it runs only where the lists found nothing, so it can add an answer but never override one.
+ */
+function shapeQuery(
+  normalized: string,
+  resolved: Party | null,
+  span: AskPeriod | null | undefined,
+): AskQuery | null {
+  const has = (pattern: RegExp): boolean => pattern.test(normalized);
+  const period: { readonly period?: AskPeriod } = span === undefined || span === null ? {} : { period: span };
+
+  // A list of what happened: «آخر خمس عمليات», «اعطني آخر 10 عمليات», «ايش آخر فاتورة انضافت».
+  if (
+    has(/(?:^|\s)(?:اخر|آخر|اخيرة|اخيره)(?=\s|$)/) &&
+    has(/(?:عمليات|عملية|عمليه|حركات|حركه|حركة|تسجيل|سجلنا|فاتورة|فاتوره|انضافت)(?=\s|$)/)
+  ) {
+    return { intent: 'LAST_MOVEMENT' };
+  }
+  // A trend against another period: «احسن من الشهر الماضي», «المبيعات زادت عن الشهر اللي مضى», «نسبة الزيادة».
+  if (
+    has(/(?:احسن|أحسن|افضل|أفضل|اكثر|أكثر|اقل|أقل|زادت|زاد|طلعت|نزلت|موفر|نسبة|نسبه|تحسن|تحسنت)(?:\s|$)/) &&
+    has(
+      /(?:عن|من)(?:\s+)(?:الشهر|شهر|الاسبوع|الفتره|الفترة)(?:\s|$)|الشهر الماضي|الشهر اللي فات|الشهر الاول|الشهر الأول|الماضي|اللي مضى|اللي فات/,
+    )
+  ) {
+    return { intent: 'COMPARE', ...period };
+  }
+  // Where the money went: «وين راحت فلوس الشهر هذا», «على ايش قد طارت الزلط», «رتب لي المصاريف», «اكبر خمسة مصاريف».
+  if (
+    has(
+      /(?:وين|فين|على ايش|ايش اكثر|اكثر|أكثر|اكبر|أكبر|اعلى|أعلى|رتب|اعطني|بتسير|بتنصرف|راحت|طارت|تاكل|يستهلك)(?:\s|$)/,
+    ) &&
+    has(/(?:صرف|صرفنا|صرفت|مصاريف|مصروف|مصروفات|فلوس|زلط|بند|حاجة|حاجه)(?:\s|$)/) &&
+    !has(/(?:صندوق|خزنه|خزنة|كاش)(?:\s|$)/)
+  ) {
+    return { intent: 'TOP_CATEGORY', ...period };
+  }
+  // A summary: «ملخص الشغل حق اليوم», «ايش خلاصة الدخل والصرف», and a plain income question with a span, which his own
+  // labels call a period summary because it carries the same span.
+  if (
+    has(/(?:ملخص|خلاصه|خلاصة|صافي|صافى)(?:\s|$)/) ||
+    (has(/(?:دخل|دخلنا|وارد|ايراد|إيراد|مبيعات|بعنا|قبضنا|كسبنا)(?:\s|$)/) &&
+      has(/(?:صرف|صرفنا|مصاريف|مصروف|خرج|خرجنا)(?:\s|$)/)) ||
+    (has(/(?:دخل|دخلنا|وارد|ايراد|إيراد|مبيعات|بعنا|قبضنا|كسبنا)(?:\s|$)/) && span !== undefined) ||
+    (has(/(?:صرفنا|صرفت|مصاريف|مصروف|مصروفات|خرجنا|خرجت)(?:\s|$)/) && span !== undefined)
+  ) {
+    return { intent: 'PERIOD_SUMMARY', ...period };
+  }
+  // The drawer, in his words: «كم الفلوس اللي بيدي الآن», «كم في الحساب حق البنك», «كم عندي فلوس بالسعودي».
+  if (
+    resolved === null &&
+    // A cash noun is required: «كم له عندي» and «كم دين عندي» are a person's balance and the debts, not the drawer.
+    has(/(?:فلوس|كاش|صندوق|خزنه|خزنة|محفظه|محفظة|بنك|البنك)(?:\s|$)/) &&
+    has(/(?:كم|قد|ايش|إيش)(?:\s|$)/)
+  ) {
+    return { intent: 'CASHBOX' };
+  }
+  // A budget line, and a budget asked about the days it still covers: «بند القات قد خلصت ميزانيته», «قد بقي كم يوم
+  // والميزانية تغطي».
+  if (
+    has(/(?:ميزانيه|ميزانية)(?:\s|$)/) &&
+    (has(/(?:بند|بنود|فئه|فئة|غطي|تغطي|بقي|باقي|خلصت|خلاص|تكفي)(?:\s|$)/) || has(/(?:كم|قد)(?:\s|$)/))
+  ) {
+    return { intent: 'BUDGET_STATUS' };
+  }
+  // A closing, said as the closing: «نتيجة تقفيلة اليومية كم».
+  if (has(/(?:تقفيله|تقفيلة|تقفيل|اغلاق|إغلاق|الاغلاقات|الإغلاقات|الزياده والنقص|الزيادة والنقص)(?:\s|$)/)) {
+    return { intent: 'CLOSURE_DIFF' };
+  }
+  // The debts by their age: «فوق الشهر», «من 30 الى 90 يوم», «عمر المديونيات», «من متى وهي معلقة».
+  if (
+    has(/(?:عمر|اعمار|أعمار)(?:\s|$)/) ||
+    has(/من\s+\d+\s*(?:الى|إلى)\s*\d+/) ||
+    has(/(?:فوق الشهر|اكثر من شهر|أكثر من شهر|شهرين|ثلاث شهور|معلقه|معلقة)(?:\s|$)/) ||
+    has(/(?:ال)?(?:اجل|آجل)\s+(?:الجديد|القديم)(?:\s|$)/)
+  ) {
+    return { intent: 'DEBTS_AGING' };
+  }
+  // Who is late: «من اللي قد طول وما سدد», «من ماطل», «اللي تجاوزوا وقت السداد».
+  if (
+    has(
+      /(?:ماطل|تعثرت|تجاوزوا|تجاوز|طول وما سدد|شهر ما وفي|لازم نطالبه|المفروض اتصل|متاخرين|متأخرين)(?:\s|$)/,
+    )
+  ) {
+    return { intent: 'DEBTS_OVERDUE' };
+  }
+  // A person's account, when the sentence names one: «كم لي عند ابو حسين», «حساب صاحب البقالة كم وصل».
+  if (resolved !== null && has(/(?:كم|هل|قد|ايش|إيش)(?:\s|$)/)) {
+    return { intent: 'PARTY_BALANCE', direction: 'OWED_TO_ME', partyName: resolved.name };
+  }
   return null;
 }
 
@@ -2209,7 +2308,11 @@ export function askLocally(raw: string, data: AskData): AskAnswer {
   // «كم صرفت على البقالة» names a category the book does not keep: the month's whole spending is not the answer to it,
   // and printing that figure is a wrong answer that looks right. The app says it cannot break spending down by that
   // category and names the ones the book does have.
-  const namedCategory = categoryAskedAbout(normalizeSpeech(raw), knownCategories);
+  const namedCategory = /(?:ميزانيه|ميزانية|بند|اخر|آخر|صندوق|خزنه|خزنة|كاش)(?:\s|$)/.test(
+    normalizeSpeech(raw),
+  )
+    ? null
+    : categoryAskedAbout(normalizeSpeech(raw), knownCategories);
   if (namedCategory !== null && namedCategory.resolved === null) {
     return {
       kind: 'unknown',
