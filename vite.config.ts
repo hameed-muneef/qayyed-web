@@ -13,6 +13,11 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
+      // The packaged app has no service worker: inside the Android WebView a service worker precaches the app shell, so a
+      // phone that updated the app could keep running the previous build's CSS and JS from cache - a rule that is in the
+      // APK but not in the page the merchant is looking at. QY_NO_PWA is set by scripts/build-android.mjs, and the
+      // browser build (the dev server and the Playwright runs) keeps its PWA.
+      disable: process.env.QY_NO_PWA === '1',
       registerType: 'autoUpdate',
       includeAssets: [
         'favicon.svg',
