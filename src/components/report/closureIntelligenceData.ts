@@ -161,8 +161,17 @@ function buildReportCode(dateIso: string, currencies: readonly string[], revisio
   return `#QYD-CL-${dateIso.slice(0, 4)}-${num}`;
 }
 
-function latestRev(closing: DailyClosing): ClosingRevision {
-  return closing.revisions[closing.revisions.length - 1]!;
+/**
+ * The last revision of a closing, or null when the closing carries none.
+ *
+ * A closing is meant to carry at least one revision, but a book saved by an older build can hold one without the list at
+ * all, and reading `revisions.length` on it threw: the closure report could not be produced at all, and the screen said
+ * only that it had failed. A missing list is treated as a closing with no revision figures, which the section already
+ * knows how to render from the day's own cash rows.
+ */
+function latestRev(closing: DailyClosing): ClosingRevision | null {
+  const revisions = closing.revisions ?? [];
+  return revisions.length === 0 ? null : revisions[revisions.length - 1]!;
 }
 
 /**
@@ -218,7 +227,7 @@ function buildCurrencySection(
 
   // Closings for this currency sorted newest first
   const currencyClosings = input.closings
-    .filter((c) => c.currency === currency && c.revisions.length > 0)
+    .filter((c) => c.currency === currency)
     .slice()
     .sort((a, b) => (a.dateIso < b.dateIso ? 1 : a.dateIso > b.dateIso ? -1 : 0));
 
@@ -267,6 +276,7 @@ function buildCurrencySection(
     let totalExpNum = 0;
     for (const prev of priorClosings) {
       const r = latestRev(prev);
+      if (r === null) continue;
       if (input.cadence === 'weekly') {
         const pStart = shiftDaysIso(prev.dateIso, -6);
         const pf = periodSalesAndExpenses(input.cashItems, currency, pStart, prev.dateIso);
@@ -464,10 +474,11 @@ function buildCurrencySection(
   ];
 
   // Find last balanced closing
-  const lastBalanced = currencyClosings.find((c) => latestRev(c).status === 'BALANCED');
+  const lastBalanced = currencyClosings.find((c) => latestRev(c)?.status === 'BALANCED');
+  const lastBalancedRevision = lastBalanced === undefined ? null : latestRev(lastBalanced);
   const lastBalancedInfo =
-    lastBalanced !== undefined
-      ? `آخر إغلاق متطابق: ${formatArabicDate(lastBalanced.dateIso)} (#CL-${lastBalanced.dateIso.replace(/-/g, '')}-R${String(latestRev(lastBalanced).revision)})`
+    lastBalanced !== undefined && lastBalancedRevision !== null
+      ? `آخر إغلاق متطابق: ${formatArabicDate(lastBalanced.dateIso)} (#CL-${lastBalanced.dateIso.replace(/-/g, '')}-R${String(lastBalancedRevision.revision)})`
       : 'لا يوجد إغلاق متطابق سابق مسجّل لهذه العملة.';
 
   const noteParts: string[] = [];
@@ -509,7 +520,7 @@ function buildCurrencySection(
   // 1. Recurring monthly shortage detection
   const closingMonth = closingDateIso.slice(0, 7);
   const monthlyShortageCount = currencyClosings.filter(
-    (c) => c.dateIso.startsWith(closingMonth) && latestRev(c).status === 'SHORTAGE',
+    (c) => c.dateIso.startsWith(closingMonth) && latestRev(c)?.status === 'SHORTAGE',
   ).length;
 
   if (monthlyShortageCount >= 2) {
