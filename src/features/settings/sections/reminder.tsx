@@ -9,7 +9,11 @@
 import { Bell, BellRing, CalendarPlus, CheckCircle2, ChevronDown, Play, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { todayIso } from '../../../lib/dates';
-import { deviceNotificationsAvailable, devicePermission, requestDevicePermission } from '../../../lib/deviceNotifications';
+import {
+  deviceNotificationsAvailable,
+  devicePermission,
+  requestDevicePermission,
+} from '../../../lib/deviceNotifications';
 import { syncReminderNotifications } from '../../../lib/reminderScheduler';
 import {
   addCustomReminder,
@@ -89,7 +93,10 @@ export function ReminderSection() {
         text: 'التنبيه محفوظ داخل التطبيق، لكن إشعارات التطبيق محظورة من إعدادات أندرويد — لن يظهر تنبيه على الجهاز حتى تسمح بها.',
       });
     } else if (next === 'granted') {
-      setMessage({ tone: 'ok', text: 'تم الحفظ، والتذكير مجدول على جهازك — سيصلك إشعار حتى لو كان التطبيق مغلقاً.' });
+      setMessage({
+        tone: 'ok',
+        text: 'تم الحفظ، والتذكير مجدول على جهازك — سيصلك إشعار حتى لو كان التطبيق مغلقاً.',
+      });
     }
   };
 

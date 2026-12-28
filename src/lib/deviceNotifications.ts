@@ -37,7 +37,9 @@ export function deviceNotificationsAvailable(): boolean {
 }
 
 /** The plugin, loaded only when the app is really on a phone, so a browser build never touches it. */
-async function plugin(): Promise<typeof import('@capacitor/local-notifications')['LocalNotifications'] | null> {
+async function plugin(): Promise<
+  (typeof import('@capacitor/local-notifications'))['LocalNotifications'] | null
+> {
   if (!deviceNotificationsAvailable()) return null;
   try {
     const mod = await import('@capacitor/local-notifications');
@@ -116,18 +118,16 @@ export async function requestDevicePermission(): Promise<DevicePermission> {
  * edited reminder move, a deleted one disappear, and a reminder restored after a reboot or an app update sit exactly
  * where the book says it should.
  */
-export async function syncDeviceReminders(
-  plan: readonly PlannedNotification[],
-): Promise<DeviceSyncResult> {
+export async function syncDeviceReminders(plan: readonly PlannedNotification[]): Promise<DeviceSyncResult> {
   const api = await plugin();
-  if (api === null) return { ok: false, scheduled: 0, reason: 'الجهاز لا يدعم جدولة التنبيهات من هذا التطبيق.' };
+  if (api === null)
+    return { ok: false, scheduled: 0, reason: 'الجهاز لا يدعم جدولة التنبيهات من هذا التطبيق.' };
 
   // The alarm is registered whatever the permission says: Android holds it, and the moment the merchant allows
   // notifications the reminder starts arriving. A permission that is missing is reported in words, never by silently
   // scheduling nothing.
   const permission = await devicePermission();
-  const permissionReason =
-    permission === 'denied' ? 'إشعارات التطبيق محظورة من إعدادات أندرويد.' : null;
+  const permissionReason = permission === 'denied' ? 'إشعارات التطبيق محظورة من إعدادات أندرويد.' : null;
 
   try {
     await ensureChannel();

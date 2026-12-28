@@ -18,7 +18,9 @@ let started = false;
 let inFlight: Promise<void> | null = null;
 
 /** The plan the book implies right now. Read fresh on every sync: the stores are the source of truth, not a copy. */
-export function currentReminderPlan(nowMs: number = Date.now()): ReturnType<typeof planReminderNotifications> {
+export function currentReminderPlan(
+  nowMs: number = Date.now(),
+): ReturnType<typeof planReminderNotifications> {
   const prefs = prefsStore.get();
   return planReminderNotifications({
     enabled: prefs.reminder.enabled,
