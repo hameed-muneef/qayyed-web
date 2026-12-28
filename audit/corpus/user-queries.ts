@@ -583,6 +583,23 @@ function judge(text: string, want: string): Row {
 const KNOWN_LABEL_DISPUTES: readonly string[] = ['كم صرفت هذا الشهر يا خبير', 'كم خرجت زلط هذا الأسبوع'];
 
 const rows = LINES.map((line) => judge(line.text, line.intent));
+
+// The comparison lines are refused because this book has no earlier period, which is the correct answer. To prove the
+// answering path too, the same sentences run against the same book with last month's rows in it.
+const lastMonthData: AskData = (() => {
+  const base = askData();
+  const previous = base.cashRows.map((row) => ({
+    ...row,
+    dateIso: '2026-11-15',
+    amountMinor: minor(Math.round(row.amountMinor / 2)),
+  }));
+  return { ...base, cashRows: [...base.cashRows, ...previous] };
+})();
+const comparisonLines = rows.filter((row) => row.want === 'COMPARE_PREVIOUS_PERIOD');
+const comparisonWithHistory = comparisonLines.map((row) => {
+  const answer = askLocally(row.text, lastMonthData);
+  return { text: row.text, kind: answer.kind, headline: answer.headline };
+});
 const disputes = rows.filter((row) => row.bucket === 'wrong' && KNOWN_LABEL_DISPUTES.includes(row.text));
 const countedWrong = rows.filter((row) => row.bucket === 'wrong' && !KNOWN_LABEL_DISPUTES.includes(row.text));
 
@@ -657,6 +674,28 @@ writeFileSync(
 // The gate. A wrong line is fatal: it prints a real figure to a question he did not ask. A refusal is a coverage
 // failure and is counted, never hidden, so the number can be watched falling without buying a pass with a wrong answer.
 const totals = counts(rows);
+// The fragility measure: a correct line that stops matching when one word is removed was matched by that word, not by
+// the shape of the question. This is the number that says whether the reader survives the next 154 sentences.
+const fragile = rows.filter((row) => row.bucket === 'correct' && row.fragileCue !== null);
+console.log('=== COMPARISONS, AGAINST A BOOK WITH LAST MONTH IN IT ===');
+console.log(
+  JSON.stringify({
+    total: comparisonWithHistory.length,
+    answered: comparisonWithHistory.filter((row) => row.kind === 'answer').length,
+    sample: comparisonWithHistory.filter((row) => row.kind === 'answer').slice(0, 2),
+  }),
+);
+console.log('=== FRAGILE (a correct line that leans on one word) ===');
+console.log(
+  JSON.stringify({
+    correct: rows.filter((row) => row.bucket === 'correct').length,
+    fragile: fragile.length,
+    share:
+      Math.round(
+        (fragile.length / Math.max(1, rows.filter((row) => row.bucket === 'correct').length)) * 100,
+      ) + '%',
+  }),
+);
 console.log('=== LABEL DISPUTES (not counted) ===');
 console.log(JSON.stringify({ disputed: disputes.length, sentences: disputes.map((row) => row.text) }));
 if (countedWrong.length > 0) {
