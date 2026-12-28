@@ -19,7 +19,7 @@
 import { reversedEntryIds } from '../../domain/ledger';
 import type { CashItem, LedgerEntry, Party } from '../../domain/types';
 import { debtsReadState, readEntries, readParties } from '../debts/public';
-import { ledgerKindOf, ledgerSourceOf, NEUTRAL_LEDGER_CATEGORY } from './reserved';
+import { LEDGER_CATEGORIES, ledgerKindOf, ledgerSourceOf } from './reserved';
 
 /** A mirrored row's id in the cashbook: the entry's own id, marked so it can never collide with a typed row. */
 export const LEDGER_ID_PREFIX = 'ledger:';
@@ -36,7 +36,7 @@ export function ledgerItems(entries: readonly LedgerEntry[], parties: readonly P
       id: LEDGER_ID_PREFIX + entry.id,
       kind: ledgerKindOf(entry.side),
       source: ledgerSourceOf(entry.side),
-      category: NEUTRAL_LEDGER_CATEGORY,
+      category: LEDGER_CATEGORIES[entry.side],
       currency: entry.currency,
       amountMinor: entry.amountMinor,
       dateIso: entry.entryDate,

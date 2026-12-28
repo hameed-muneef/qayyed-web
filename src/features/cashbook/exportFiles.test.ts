@@ -22,6 +22,8 @@ describe('cashbook exportFiles', () => {
       currency: 'YER',
       today: '2026-04-12',
       netMinor: 5100 as Minor,
+      collectedMinor: 0 as Minor,
+      settledMinor: 0 as Minor,
       inMinor: 5450 as Minor,
       outMinor: 350 as Minor,
       drawerMinor: 3600 as Minor,

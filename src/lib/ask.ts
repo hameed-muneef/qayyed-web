@@ -10,6 +10,7 @@ import { formatDisplayIn, type Minor } from '../domain/money';
 import { balanceOf, accountKeyOf } from '../domain/ledger';
 import { minor } from '../domain/money';
 import type { LedgerEntry, Party, Side } from '../domain/types';
+import { isDebtCashName } from '../features/cashbook/reserved';
 import { addDays, monthPeriod, todayIso } from './dates';
 import {
   cashboxSums,
@@ -1006,6 +1007,13 @@ function periodSummary(query: AskQuery, data: AskData, raw = ''): AskAnswer {
   const income = sumsOf(cashRowsOf(data, { kind: 'INCOME', span })).get(data.displayCurrency) ?? minor(0);
   const expense = sumsOf(cashRowsOf(data, { kind: 'EXPENSE', span })).get(data.displayCurrency) ?? minor(0);
   const net = netOf(cashRowsOf(data, { span })).get(data.displayCurrency) ?? minor(0);
+  // The cash that arrived against debts: not income, so it is named beside the income figure rather than inside it.
+  const collected =
+    sumsOf(
+      cashRowsOf(data, { span }).filter((row) => row.kind === 'INCOME' && isDebtCashName(row.category)),
+    ).get(data.displayCurrency) ?? minor(0);
+  const debtLines =
+    collected > 0 ? ['تحصيل ديون: ' + money(collected, data.displayCurrency) + ' (ما تُحتسب دخل)'] : [];
 
   if (/(?:^|\s)(?:نسبه|نسبة|النسبه|النسبة)(?=\s|$)/.test(normalizeSpeech(raw))) {
     // Both figures are the book's own, so the share between them is arithmetic; a zero income has no share.
@@ -1040,6 +1048,7 @@ function periodSummary(query: AskQuery, data: AskData, raw = ''): AskAnswer {
       lines: [
         'الدخل: ' + money(income, data.displayCurrency),
         'المصروف: ' + money(expense, data.displayCurrency),
+        ...debtLines,
       ],
       understoodAs: 'نسبة ' + word,
     };
@@ -1055,7 +1064,7 @@ function periodSummary(query: AskQuery, data: AskData, raw = ''): AskAnswer {
       money(expense, data.displayCurrency) +
       '.',
     period: span.label,
-    lines: ['الصافي: ' + markedMoney(net, data.displayCurrency)],
+    lines: ['الصافي: ' + markedMoney(net, data.displayCurrency), ...debtLines],
     understoodAs: 'الدخل والمصروف ' + word,
   };
 }
@@ -1074,6 +1083,23 @@ function monthTotal(query: AskQuery, data: AskData, kind: 'INCOME' | 'EXPENSE'):
         ? 'صرفت ' + word
         : 'صرفت على «' + query.category + '» ' + word;
   if (lines.length === 0) {
+    // No trade income in the span - but if a debt was collected in it, "nothing happened" would be a wrong answer: the
+    // money did arrive, it just is not income. The figure is a real zero and the collection is named beside it.
+    const collected =
+      kind === 'INCOME'
+        ? (sumsOf(
+            cashRowsOf(data, { span }).filter((row) => row.kind === 'INCOME' && isDebtCashName(row.category)),
+          ).get(data.displayCurrency) ?? minor(0))
+        : minor(0);
+    if (collected > 0) {
+      return {
+        kind: 'answer',
+        headline: label + ' ' + money(minor(0), data.displayCurrency) + '.',
+        period: span.label,
+        lines: ['تحصيل ديون: ' + money(collected, data.displayCurrency) + ' (ما تُحتسب دخل)'],
+        understoodAs: label,
+      };
+    }
     return {
       kind: 'answer',
       headline: label + ': ما في حركة مسجّلة.',

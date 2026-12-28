@@ -115,6 +115,8 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
       netMinor: t.netMinor,
       inMinor: t.inMinor,
       outMinor: t.outMinor,
+      collectedMinor: t.collectedMinor,
+      settledMinor: t.settledMinor,
       drawerMinor: liq.drawerMinor,
       nonCashMinor: liq.nonCashMinor,
     });
@@ -133,6 +135,8 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
       netMinor: t.netMinor,
       inMinor: t.inMinor,
       outMinor: t.outMinor,
+      collectedMinor: t.collectedMinor,
+      settledMinor: t.settledMinor,
       drawerMinor: liq.drawerMinor,
       nonCashMinor: liq.nonCashMinor,
       activeCount: t.count,

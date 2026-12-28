@@ -897,6 +897,12 @@ export default function HomeScreen() {
                       <span>
                         المصروف <strong className="qy-dash__num">{fmt(cashTotals.outMinor)}</strong>
                       </span>
+                      {cashTotals.collectedMinor > 0 ? (
+                        <span data-testid="dashboard-collected">
+                          تحصيل ديون{' '}
+                          <strong className="qy-dash__num">{fmt(cashTotals.collectedMinor)}</strong>
+                        </span>
+                      ) : null}
                     </div>
                     <div className="qy-dash__ui-bar" aria-hidden="true">
                       <span className="qy-dash__ui-bar-in" style={{ width: `${String(inPct)}%` }} />

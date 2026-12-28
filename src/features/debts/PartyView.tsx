@@ -400,8 +400,10 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
         debt: money(headCurrency, headDebt),
         paid: money(headCurrency, headPaid),
         balance: money(headCurrency, Math.abs(headBalance)),
-        state: headBalance === 0 ? S.stateSettled : headBalance > 0 ? S.stateDueOnYou : S.stateDueToYou,
-        stateTone: headBalance === 0 || headBalance < 0 ? ('ok' as const) : ('due' as const),
+        // A positive balance is money the customer still owes the shop (see headBalance: receivable closes are added,
+        // payable ones subtracted), so it is «مستحق لك» - the same word the receivable row above wears.
+        state: headBalance === 0 ? S.stateSettled : headBalance > 0 ? S.stateDueToYou : S.stateDueOnYou,
+        stateTone: headBalance > 0 ? ('ok' as const) : headBalance < 0 ? ('due' as const) : ('ok' as const),
         settled: headBalance === 0,
       },
       summaryLabels: [S.summaryDebt, S.summaryPaid, S.summaryBalance],

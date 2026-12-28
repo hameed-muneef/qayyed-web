@@ -31,6 +31,10 @@ export interface CashbookPdfInput {
   readonly netMinor: Minor;
   readonly inMinor: Minor;
   readonly outMinor: Minor;
+  /** Debt collections in the window: cash that arrived, and not income. */
+  readonly collectedMinor: Minor;
+  /** Debt settlements in the window: cash that left, and not an expense. */
+  readonly settledMinor: Minor;
   readonly drawerMinor: Minor;
   readonly nonCashMinor: Minor;
   readonly activeCount: number;
@@ -74,18 +78,33 @@ export function buildCashbookSummaryText(input: {
   readonly netMinor: Minor;
   readonly inMinor: Minor;
   readonly outMinor: Minor;
+  readonly collectedMinor: Minor;
+  readonly settledMinor: Minor;
   readonly drawerMinor: Minor;
   readonly nonCashMinor: Minor;
 }): string {
   const curName = fullCurrencyName(input.currency);
-  return [
+  const lines = [
     `ملخص الصندوق (${curName}) — ${input.today}`,
     `الصافي: ${formatMarkedIn(input.currency, input.netMinor)} ${curName}`,
     `الدخل: ${formatDisplayIn(input.currency, input.inMinor)} ${curName}`,
     `المصروف: ${formatDisplayIn(input.currency, input.outMinor)} ${curName}`,
-    `نقداً: ${formatDisplayIn(input.currency, input.drawerMinor)} ${curName}`,
-    `بنك: ${formatDisplayIn(input.currency, input.nonCashMinor)} ${curName}`,
-  ].join('\n');
+  ];
+  // The drawer moved by this much without the shop earning or spending it: said next to the two figures it is missing
+  // from, so the summary adds up for whoever reads it.
+  if (input.collectedMinor > 0) {
+    lines.push(
+      `تحصيل ديون: ${formatDisplayIn(input.currency, input.collectedMinor)} ${curName} (ما تُحتسب دخل)`,
+    );
+  }
+  if (input.settledMinor > 0) {
+    lines.push(
+      `سداد ديون: ${formatDisplayIn(input.currency, input.settledMinor)} ${curName} (ما تُحتسب مصروف)`,
+    );
+  }
+  lines.push(`نقداً: ${formatDisplayIn(input.currency, input.drawerMinor)} ${curName}`);
+  lines.push(`بنك: ${formatDisplayIn(input.currency, input.nonCashMinor)} ${curName}`);
+  return lines.join('\n');
 }
 
 export async function buildCashbookPdfBlob(input: CashbookPdfInput): Promise<Blob> {
@@ -103,6 +122,13 @@ export async function buildCashbookPdfBlob(input: CashbookPdfInput): Promise<Blo
         { label: 'التاريخ:', value: input.today },
         { label: 'العملة:', value: curName },
         { label: 'عدد الحركات:', value: String(input.activeCount) },
+        // The header grows for these two: a collection is not income, and the sheet says so where the figures are.
+        ...(input.collectedMinor > 0
+          ? [{ label: 'تحصيل ديون:', value: formatDisplayIn(input.currency, input.collectedMinor) }]
+          : []),
+        ...(input.settledMinor > 0
+          ? [{ label: 'سداد ديون:', value: formatDisplayIn(input.currency, input.settledMinor) }]
+          : []),
       ],
     },
     {

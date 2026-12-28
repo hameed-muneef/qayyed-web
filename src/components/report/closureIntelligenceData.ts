@@ -22,6 +22,7 @@ import {
 } from '../../features/cashbook/closing';
 import type { InternalTransfer } from '../../features/cashbook/extras';
 import { fullCurrencyName } from '../../features/cashbook/flags';
+import { isDebtCash } from '../../features/cashbook/selectors';
 import type { ExecutiveDeltaBadge, ExecutiveInsight } from './executiveReportData';
 import { formatArabicDate, type IndicatorTone } from './unifiedReportData';
 
@@ -179,6 +180,9 @@ function periodSalesAndExpenses(
   for (const item of items) {
     if (item.cancelled || item.currency !== currency) continue;
     if (item.dateIso < startIso || item.dateIso > endIso) continue;
+    // A collection is cash that arrived against a debt, and a settlement is cash that left against one: the sale and the
+    // purchase were recorded when the debt was created. The drawer still counts them; these two lines do not.
+    if (isDebtCash(item)) continue;
     if (item.kind === 'INCOME') {
       sales = addAmounts(sales, item.amountMinor);
     } else {
@@ -236,14 +240,12 @@ function buildCurrencySection(
   const periodFlows = periodSalesAndExpenses(input.cashItems, currency, periodStartIso, closingDateIso);
   const dayFigures = figuresFor(input.cashItems, closingDateIso, currency, undefined, input.transfers);
 
+  // The closing's own figures already keep the two apart (see closing.ts): income is trade, and the collections are
+  // cash the drawer gained. Adding them back here is what made this report call a collected debt a sale.
   const salesMinor =
-    input.cadence === 'daily' && revision !== null
-      ? addAmounts(revision.incomeMinor, revision.customerCollectionsMinor)
-      : periodFlows.sales;
+    input.cadence === 'daily' && revision !== null ? revision.incomeMinor : periodFlows.sales;
   const expenseMinor =
-    input.cadence === 'daily' && revision !== null
-      ? addAmounts(revision.expenseMinor, revision.supplierPaymentsMinor)
-      : periodFlows.expenses;
+    input.cadence === 'daily' && revision !== null ? revision.expenseMinor : periodFlows.expenses;
   const expectedMinor = revision !== null ? revision.expectedMinor : dayFigures.expectedMinor;
   const countedMinor = revision !== null ? revision.countedMinor : dayFigures.expectedMinor;
   const differenceMinor = revision !== null ? revision.differenceMinor : minor(0);
@@ -271,8 +273,8 @@ function buildCurrencySection(
         totalSalesNum += Number(pf.sales);
         totalExpNum += Number(pf.expenses);
       } else {
-        totalSalesNum += Number(addAmounts(r.incomeMinor, r.customerCollectionsMinor));
-        totalExpNum += Number(addAmounts(r.expenseMinor, r.supplierPaymentsMinor));
+        totalSalesNum += Number(r.incomeMinor);
+        totalExpNum += Number(r.expenseMinor);
       }
     }
     avgSalesMinor = minor(Math.round(totalSalesNum / priorClosings.length));
