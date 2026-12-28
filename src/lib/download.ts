@@ -11,6 +11,7 @@
  */
 
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { asciiFileName } from './fileNames';
 
 interface FilesBridge {
   saveToDownloads(options: {
@@ -106,7 +107,8 @@ export async function saveBytes(bytes: Uint8Array, fileName: string, mimeType: s
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = fileName;
+  // The browser gets an ASCII name, because Chrome drops a name it cannot render; the phone keeps the Arabic one.
+  link.download = asciiFileName(fileName);
   link.rel = 'noopener';
   document.body.appendChild(link);
   link.click();

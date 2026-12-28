@@ -84,3 +84,19 @@ export function arabicFileStem(text: string, fallback = 'قيّد'): string {
     .slice(0, 64);
   return kept === '' ? fallback : kept;
 }
+
+/**
+ * The same name, ready for a browser download.
+ *
+ * The phone keeps the Arabic name; the anchor download gets an ASCII one, because Chrome drops a name it cannot render.
+ * Both name the same document: the stem is transliterated, the extension is kept.
+ */
+export function asciiFileName(fileName: string, fallback = 'qayyed'): string {
+  const dot = fileName.lastIndexOf('.');
+  if (dot <= 0) return asciiFileStem(fileName, fallback);
+  const extension = fileName.slice(dot + 1);
+  return (
+    asciiFileStem(fileName.slice(0, dot), fallback) +
+    (/^[A-Za-z0-9]+$/.test(extension) ? '.' + extension : '')
+  );
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arabicFileStem, asciiFileStem } from './fileNames';
+import { arabicFileStem, asciiFileName, asciiFileStem } from './fileNames';
 import { saveNote, type SaveOutcome } from './download';
 
 describe('a file name he can read in his own file manager', () => {
@@ -15,6 +15,16 @@ describe('a file name he can read in his own file manager', () => {
 
   it('still transliterates for the browser, where Chrome drops a name it cannot render', () => {
     expect(asciiFileStem('محمد الصبري')).toMatch(/^[A-Za-z0-9-]+$/);
+  });
+
+  it('gives the browser the same document under an ASCII name, extension kept', () => {
+    expect(asciiFileName('كشف-حساب-بقانة-البركة-2026-12-28.pdf')).toBe(
+      'kshf-hsab-bqanh-albrkh-2026-12-28.pdf',
+    );
+    expect(asciiFileName('تقرير-الجرد-والإغلاق-EGP-2026-12-28.pdf')).toBe(
+      'tqryr-aljrd-walaghlaq-egp-2026-12-28.pdf',
+    );
+    expect(asciiFileName('notes')).toBe('notes');
   });
 });
 
