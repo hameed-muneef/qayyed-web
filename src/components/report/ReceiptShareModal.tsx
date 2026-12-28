@@ -2,7 +2,7 @@ import { Download, FileText, MessageCircle, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { currencyOf } from '../../domain/currencies';
 import { formatIn } from '../../domain/money';
-import { saveBytes } from '../../lib/download';
+import { EXPORT_FOLDER, saveBytes, saveNote } from '../../lib/download';
 import { whatsappLink } from '../../lib/share';
 import { renderReceiptCardPng, type ReceiptCardData } from './receiptCard';
 import { generateVoucherPdf } from './voucherPdf';
@@ -40,7 +40,7 @@ async function tryNativeShareFile(
 export function ReceiptShareModal({ open, data, onClose }: ReceiptShareModalProps) {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [blob, setBlob] = useState<Blob | null>(null);
-  const [fileName, setFileName] = useState<string>('qayyed-receipt.png');
+  const [fileName, setFileName] = useState<string>('صورة-سند.png');
   const [busy, setBusy] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -80,10 +80,9 @@ export function ReceiptShareModal({ open, data, onClose }: ReceiptShareModalProp
 
   const handleSave = async (): Promise<void> => {
     if (blob === null) return;
+    setFeedback('جارٍ حفظ «' + fileName + '» في مجلد ' + EXPORT_FOLDER + '…');
     const outcome = await saveBytes(new Uint8Array(await blob.arrayBuffer()), fileName, 'image/png');
-    setFeedback(
-      outcome.ok ? 'تم حفظ صورة السند في الجهاز.' : 'تعذّر حفظ صورة السند على الجهاز، فما في ملف محفوظ.',
-    );
+    setFeedback(saveNote(outcome, 'صورة السند').text);
   };
 
   const handleSavePdf = async (): Promise<void> => {
@@ -91,9 +90,14 @@ export function ReceiptShareModal({ open, data, onClose }: ReceiptShareModalProp
     setPdfBusy(true);
     setFeedback(null);
     try {
+      setFeedback('جارٍ تجهيز السند وحفظه في مجلد ' + EXPORT_FOLDER + '…');
       const pdf = await generateVoucherPdf(data);
-      saveBytes(pdf.bytes, pdf.fileName, 'application/pdf');
-      setFeedback('تم حفظ السند بصيغة PDF (A5) جاهز للطباعة والمشاركة.');
+      const saved = await saveBytes(pdf.bytes, pdf.fileName, 'application/pdf');
+      setFeedback(
+        saved.ok
+          ? saveNote(saved, 'السند بصيغة PDF (A5)').text + ' جاهز للطباعة والمشاركة.'
+          : `تعذّر حفظ السند: ${saved.reason ?? 'ما في ملف محفوظ'}.`,
+      );
     } catch {
       setFeedback('تعذّر إنشاء ملف PDF للسند حالياً.');
     } finally {
@@ -111,8 +115,8 @@ export function ReceiptShareModal({ open, data, onClose }: ReceiptShareModalProp
     const outcome = await saveBytes(new Uint8Array(await blob.arrayBuffer()), fileName, 'image/png');
     setFeedback(
       outcome.ok
-        ? 'تم حفظ الصورة في الجهاز؛ يمكنك إرفاقها الآن في واتساب أو الضغط أدناه لإرسال النص.'
-        : 'تعذّر حفظ الصورة على الجهاز، فما في ملف جاهز للإرفاق.',
+        ? saveNote(outcome, 'الصورة').text + ' يمكنك إرفاقها الآن في واتساب أو الضغط أدناه لإرسال النص.'
+        : `تعذّر حفظ الصورة: ${outcome.reason ?? 'ما في ملف جاهز للإرفاق'}.`,
     );
   };
 

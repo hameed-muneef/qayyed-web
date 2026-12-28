@@ -768,7 +768,7 @@ export function buildExecutiveReportDocument(input: BuildExecutiveReportInput): 
     ownerName,
     showQr: input.showQr,
     qrPayload,
-    fileStem: `qayyed-executive-${input.scope}-${curPart}-${input.today}`,
+    fileStem: `تقرير-تنفيذي-${input.scope}-${curPart}-${input.today}`,
     sections,
   };
 }

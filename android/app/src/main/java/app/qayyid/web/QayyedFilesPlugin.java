@@ -2,6 +2,7 @@ package app.qayyid.web;
 
 import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -83,7 +84,23 @@ public class QayyedFilesPlugin extends Plugin {
     JSObject result = new JSObject();
     result.put("uri", uri.toString());
     result.put("where", "Download/qayyed");
+    // The name the file really carries: MediaStore renames on a collision («name (1).pdf»), and the screen must say
+    // the name that is on disk, not the name we asked for.
+    result.put("fileName", displayNameOf(resolver, uri, fileName));
     return result;
+  }
+
+  /** The DISPLAY_NAME MediaStore ended up with, falling back to the name we asked for when it cannot be read. */
+  private String displayNameOf(ContentResolver resolver, Uri uri, String fallback) {
+    try (Cursor cursor = resolver.query(uri, new String[] { MediaStore.Downloads.DISPLAY_NAME }, null, null, null)) {
+      if (cursor != null && cursor.moveToFirst()) {
+        String name = cursor.getString(0);
+        if (name != null && !name.isEmpty()) return name;
+      }
+    } catch (Exception ignored) {
+      // A name we cannot read is not worth failing the save over; the caller still names the file it asked for.
+    }
+    return fallback;
   }
 
   @SuppressWarnings("deprecation")
@@ -107,6 +124,7 @@ public class QayyedFilesPlugin extends Plugin {
     JSObject result = new JSObject();
     result.put("uri", Uri.fromFile(file).toString());
     result.put("where", "Download/qayyed");
+    result.put("fileName", file.getName());
     return result;
   }
 }

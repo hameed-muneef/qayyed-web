@@ -658,7 +658,7 @@ export function buildClosureIntelligenceDocument(
     showStamp: input.showStamp,
     showQr: input.showQr,
     qrPayload,
-    fileStem: `qayyed-closure-intelligence-${curSlug}-${primarySection.closingDateIso}`,
+    fileStem: `تقرير-الجرد-والإغلاق-${curSlug}-${primarySection.closingDateIso}`,
     sections,
   };
 }

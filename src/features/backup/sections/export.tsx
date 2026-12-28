@@ -20,6 +20,7 @@ import {
   type BackupRefusalCode,
 } from '../container';
 import { saveBytes } from '../download';
+import { saveNote } from '../../../lib/download';
 import { backupStateStore, recordBackup, type BackupState } from '../state';
 import { refusal, s } from '../strings';
 import { canShareFilesNatively, shareFileNatively } from '../../../lib/nativeShare';
@@ -78,7 +79,9 @@ export function ExportCard({ refresh }: { readonly refresh: () => void }) {
         stores: book.stores,
       };
       const written = await writeBackup(payload, { password, producer: 'qayyed-web/' + __APP_VERSION__ });
-      saveBytes(written.bytes, written.fileName, 'application/octet-stream');
+      // Awaited, because «نُزّلت النسخة» is a claim about the device: if the write failed, the screen says so and the
+      // share button stays the way to get the file out.
+      const saved = await saveBytes(written.bytes, written.fileName, 'application/octet-stream');
       setLastFile({ bytes: written.bytes, fileName: written.fileName });
       const next: BackupState = recordBackup(
         state,
@@ -94,7 +97,17 @@ export function ExportCard({ refresh }: { readonly refresh: () => void }) {
       setRecoveryKey(written.recoveryKeyText);
       setPassword('');
       setRepeat('');
-      setMessage({ tone: 'ok', text: s.made });
+      setMessage(
+        saved.ok
+          ? { tone: 'ok', text: s.made + ' ' + saveNote(saved, 'ملف النسخة الاحتياطية').text }
+          : {
+              tone: 'error',
+              text:
+                'تعذّر حفظ ملف النسخة الاحتياطية على هذا الجهاز: ' +
+                (saved.reason ?? 'ما في ملف محفوظ') +
+                '. الملف جاهز للمشاركة أو الرفع من الأزرار أدناه.',
+            },
+      );
       refresh();
     } catch (error) {
       setMessage({ tone: 'error', text: refusal[codeOf(error)] });

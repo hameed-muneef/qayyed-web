@@ -28,8 +28,8 @@ import {
 import { brandingStore } from '../settings/branding';
 import { bookIdentity } from '../settings/public';
 import { prefsStore } from '../settings/store';
-import { saveBytes } from '../../lib/download';
-import { asciiFileStem } from '../../lib/fileNames';
+import { EXPORT_FOLDER, saveBytes, saveNote } from '../../lib/download';
+import { arabicFileStem } from '../../lib/fileNames';
 import { shareExportFile } from '../cashbook/exportFiles';
 import { whatsappLink, whatsappPhoneLink } from '../../lib/share';
 import { todayIso } from '../../lib/dates';
@@ -443,7 +443,7 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
   const shareStatementPdf = async (): Promise<void> => {
     if (party === undefined) return;
     const file = statementFile();
-    const baseName = 'qayyed-statement-' + asciiFileStem(party.name);
+    const baseName = 'كشف-حساب-' + arabicFileStem(party.name) + '-' + todayIso();
     const summary =
       S.statementTitle +
       ' — ' +
@@ -476,14 +476,16 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
     if (outcome === 'cancelled') return;
     // The share was refused. Say where the file really is: on the phone it is written to a folder a file manager can
     // open, and if even that failed the sentence says so instead of claiming a statement the merchant cannot find.
+    setShareNote({
+      text: 'هاتفك لم يقبل مشاركة الملف مباشرة — جارٍ حفظ «' + baseName + '.pdf»…',
+      whatsappUrl: null,
+    });
     const saved = await saveBytes(bytes, baseName + '.pdf', 'application/pdf');
     setShareNote({
       text: saved.ok
-        ? saved.where === null
-          ? 'هاتفك لم يقبل مشاركة الملف مباشرة — نزّل الكشف PDF. اضغط «فتح واتساب» لإرسال الملخص وإرفاق الملف.'
-          : 'هاتفك لم يقبل مشاركة الملف مباشرة — الكشف PDF محفوظ في مجلد «' +
-            saved.where +
-            '» في هاتفك، تقدر تفتحه من مدير الملفات. واضغط «فتح واتساب» لإرسال الملخص وإرفاق الملف.'
+        ? 'هاتفك لم يقبل مشاركة الملف مباشرة — ' +
+          saveNote(saved, 'كشف الحساب PDF').text +
+          ' تقدر تفتحه من مدير الملفات، واضغط «فتح واتساب» لإرسال الملخص وإرفاق الملف.'
         : 'هاتفك لم يقبل مشاركة الملف مباشرة، وتعذّر حفظ الكشف على جهازك — ما في نسخة تقدر تفتحها من ملفات الهاتف. اضغط «فتح واتساب» لإرسال الملخص.',
       whatsappUrl: whatsappLink(summary),
     });
@@ -491,10 +493,14 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
 
   const exportStatement = (format: 'csv' | 'txt' | 'pdf' | 'xlsx' | 'png'): void => {
     const file = statementFile();
-    // Chrome drops a download name it cannot render: the stem is ASCII, the Arabic name stays inside the file.
-    const name = 'qayyed-statement-' + asciiFileStem(party.name);
+    // Arabic on the phone, which is the name he reads in his file manager and the name he asked for.
+    const name = 'كشف-حساب-' + arabicFileStem(party.name) + '-' + todayIso();
     if (format === 'pdf') {
-      void statementPdf(file).then((bytes) => saveBytes(bytes, name + '.pdf', 'application/pdf'));
+      setShareNote({ text: 'جارٍ حفظ «' + name + '.pdf» في مجلد ' + EXPORT_FOLDER + '…', whatsappUrl: null });
+      void statementPdf(file).then(async (bytes) => {
+        const saved = await saveBytes(bytes, name + '.pdf', 'application/pdf');
+        setShareNote({ text: saveNote(saved, 'كشف الحساب PDF').text, whatsappUrl: null });
+      });
       return;
     }
     if (format === 'xlsx') {
