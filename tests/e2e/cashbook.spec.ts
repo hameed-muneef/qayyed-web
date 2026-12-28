@@ -521,11 +521,14 @@ test('the ledger payments show in the feed, read-only, and a reversed one is can
   await expect(page.getByTestId('cashbook-row-ledger:e1')).toHaveCount(0);
   await expect(page.getByTestId('cashbook-row-ledger:e4')).toHaveCount(0);
 
-  // Totals: 500 in, nothing out, because the only outgoing payment was cancelled.
+  // The balance moved by 500 and nothing was spent, but a collected debt is not income: it is named on its own line
+  // under the tiles, and «الدخل» stays 0 because the sale was recorded when the debt was created.
   await expect(page.getByTestId('cashbook-balance-SAR')).toHaveText('500');
-  await expect(page.getByTestId('cashbook-in-SAR')).toHaveText('500');
+  await expect(page.getByTestId('cashbook-in-SAR')).toHaveText('0');
   await expect(page.getByTestId('cashbook-out-SAR')).toHaveText('0');
   await expect(page.getByTestId('cashbook-count-SAR')).toHaveText('1');
+  await expect(page.getByTestId('cashbook-debt-cash-SAR')).toContainText('500');
+  await expect(page.getByTestId('cashbook-debt-cash-SAR')).toContainText('تحصيل ديون');
 
   // The caption and the figure are two boxes that never touch, and the caption has its own line.
   for (const rowId of ['ledger:e2', 'ledger:e3']) {
