@@ -38,7 +38,12 @@
   gap: var(--qy-s-3);
   min-height: 76px;
   padding-block: 14px;
+  /* The logical shorthand and the two physical sides: the same declaration the card head needed. Without it the bar's own
+     inset does not reach the box in this WebView, and the back button - which carries a negative inline-start margin for
+     optical alignment - then hangs 8px past the right edge, half its tap target off screen. */
   padding-inline: clamp(var(--qy-s-3), 4vw, var(--qy-s-5));
+  padding-left: clamp(var(--qy-s-3), 4vw, var(--qy-s-5));
+  padding-right: clamp(var(--qy-s-3), 4vw, var(--qy-s-5));
   background: var(--qy-bar);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
@@ -79,7 +84,10 @@
   width: var(--qy-tap);
   height: var(--qy-tap);
   flex: none;
+  /* Optical alignment: the icon sits 8px into the bar's own inset, never past the screen edge. Written physically too,
+     because this is the property that put the control off screen. */
   margin-inline-start: calc(var(--qy-s-2) * -1);
+  margin-right: calc(var(--qy-s-2) * -1);
   border: 0;
   border-radius: var(--qy-r-pill);
   background: transparent;
