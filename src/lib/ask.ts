@@ -68,6 +68,8 @@ export interface AskQuery {
   readonly intent: AskIntent;
   readonly partyName?: string;
   readonly direction?: AskDirection;
+  /** True when the sentence itself said which way the money goes («له عندي», «باقي عليه»); false when it was defaulted. */
+  readonly directionStated?: boolean;
   readonly category?: string;
   readonly period?: AskPeriod;
 }
@@ -845,10 +847,20 @@ export function matchAskQuery(
     return { intent: 'PARTY_NEEDED' };
   }
   if (resolved !== null && says(normalized, BALANCE_OWED_BY_ME)) {
-    return { intent: 'PARTY_BALANCE', direction: 'OWED_BY_ME', partyName: resolved.name };
+    return {
+      intent: 'PARTY_BALANCE',
+      direction: 'OWED_BY_ME',
+      directionStated: true,
+      partyName: resolved.name,
+    };
   }
   if (resolved !== null && says(normalized, BALANCE_OWED_TO_ME)) {
-    return { intent: 'PARTY_BALANCE', direction: 'OWED_TO_ME', partyName: resolved.name };
+    return {
+      intent: 'PARTY_BALANCE',
+      direction: 'OWED_TO_ME',
+      directionStated: true,
+      partyName: resolved.name,
+    };
   }
 
   // This month is what a question with no span means, so naming it adds nothing.
@@ -892,6 +904,8 @@ export function matchAskQuery(
 
   // A bare «كم باقي عند أحمد» with no verb still asks about the party.
   if (resolved !== null && QUESTION_OPENERS.some((word) => words(trimmed).includes(word))) {
+    // «كم باقي عند أحمد» names the person but not the way: the figure decides, not this default, so the query carries no
+    // stated direction and partyBalance reads the sign.
     return { intent: 'PARTY_BALANCE', direction: 'OWED_TO_ME', partyName: resolved.name };
   }
   return null;
@@ -956,18 +970,43 @@ function partyBalance(query: AskQuery, data: AskData): AskAnswer {
       understoodAs: null,
     };
   }
-  const side: Side = query.direction === 'OWED_BY_ME' ? 'PAYABLE' : 'RECEIVABLE';
-  // One balance per account: a party with a debt and a payment on it has one account, not two (compute.ts).
-  const totals = partyAccountSums(data, party.id, side);
-  const lines = byCurrency(totals, data.displayCurrency);
-  const owed = query.direction === 'OWED_BY_ME' ? 'له عندك' : 'باقي عليه';
-  if (lines.length === 0) {
+  // A sentence that said the way («كم له عندي») is answered on that side, exactly as it asked. A sentence that named
+  // only the person («كم باقي علينا للتاجر سالم», «كم يطلبني المورد خالد») gets the way the figure points: the account
+  // already knows which way it goes, so no phrasing can turn a balance around.
+  const receivable = partyAccountSums(data, party.id, 'RECEIVABLE');
+  const payable = partyAccountSums(data, party.id, 'PAYABLE');
+  const currencies = new Set<string>([...receivable.keys(), ...payable.keys()]);
+  const net = new Map<string, Minor>();
+  for (const currency of currencies) {
+    net.set(currency, minor((receivable.get(currency) ?? 0) - (payable.get(currency) ?? 0)));
+  }
+  const carrying = [...net.entries()].filter(([, amount]) => amount !== 0);
+  const netTotal = [...net.values()].reduce((sum, amount) => sum + amount, 0);
+  const direction: AskDirection =
+    query.directionStated === true
+      ? (query.direction ?? 'OWED_TO_ME')
+      : netTotal > 0
+        ? 'OWED_TO_ME'
+        : netTotal < 0
+          ? 'OWED_BY_ME'
+          : (query.direction ?? 'OWED_TO_ME');
+  const side: Side = direction === 'OWED_BY_ME' ? 'PAYABLE' : 'RECEIVABLE';
+  // The figure is the one that answers the question: the side the sentence named, or the side the balance points to.
+  const totals =
+    query.directionStated === true
+      ? partyAccountSums(data, party.id, side)
+      : new Map<string, Minor>(carrying.length > 0 ? carrying : net);
+  const lines = byCurrency(totals, data.displayCurrency, (amount, currency) =>
+    money(minor(Math.abs(amount)), currency),
+  );
+  const owed = direction === 'OWED_BY_ME' ? 'له عندك' : 'باقي عليه';
+  if (lines.length === 0 || carrying.length === 0) {
     return {
       kind: 'answer',
-      headline: query.direction === 'OWED_BY_ME' ? 'ما له عندك شيء.' : 'ما بقي على ' + party.name + ' شيء.',
+      headline: direction === 'OWED_BY_ME' ? 'ما له عندك شيء.' : 'ما بقي على ' + party.name + ' شيء.',
       period: 'حتى اليوم',
       lines: [],
-      understoodAs: (query.direction === 'OWED_BY_ME' ? 'كم له عندي — ' : 'كم باقي عند ') + party.name,
+      understoodAs: (direction === 'OWED_BY_ME' ? 'كم له عندي — ' : 'كم باقي عند ') + party.name,
     };
   }
   return {
@@ -975,7 +1014,7 @@ function partyBalance(query: AskQuery, data: AskData): AskAnswer {
     headline: party.name + ' ' + owed + ' ' + lines[0]!,
     period: 'حتى اليوم',
     lines: lines.slice(1),
-    understoodAs: (query.direction === 'OWED_BY_ME' ? 'كم له عندي — ' : 'كم باقي عند ') + party.name,
+    understoodAs: (direction === 'OWED_BY_ME' ? 'كم له عندي — ' : 'كم باقي عند ') + party.name,
   };
 }
 

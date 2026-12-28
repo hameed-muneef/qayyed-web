@@ -77,14 +77,18 @@ const DATA: AskData = {
 
 describe('what the screen understands without a network', () => {
   it('reads each of the six shapes', () => {
+    // Both of these say the way, so the answer is the side they asked about. A sentence that names only the person
+    // («كم يطلبني المورد خالد») carries no stated direction, and the figure decides which way it goes.
     expect(matchAskQuery('كم باقي عند أحمد؟', PARTIES)).toEqual({
       intent: 'PARTY_BALANCE',
       direction: 'OWED_TO_ME',
+      directionStated: true,
       partyName: 'أحمد',
     });
     expect(matchAskQuery('كم له عندي أحمد؟', PARTIES)).toEqual({
       intent: 'PARTY_BALANCE',
       direction: 'OWED_BY_ME',
+      directionStated: true,
       partyName: 'أحمد',
     });
     expect(matchAskQuery('كم صرفت الشهر ده؟', PARTIES)).toEqual({ intent: 'MONTH_SPENT' });
