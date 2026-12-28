@@ -952,6 +952,12 @@ export function matchAskQuery(
   return shapeQuery(normalized, resolved, span);
 }
 
+/*
+ * A note on how this file decides: the phrase lists below carry the phrasings the merchant has actually used, and the
+ * shape reader at the end carries the ones he has not used yet. The shape reader runs only where the lists found
+ * nothing, so it can turn a refusal into an answer but can never override a match. The next pass makes it primary for
+ * the intents it describes; until then, this is the order, and the corpus in audit/corpus is what holds it honest.
+ */
 /**
  * The shape of a question: an asking word, an object (the drawer, the spending, a person, the debts) and a span. This is
  * the reader that turns «وين راحت فلوس الشهر هذا» into the top-expense question it is without a phrase list entry, and
