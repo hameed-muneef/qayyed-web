@@ -7,8 +7,10 @@ import {
   buildUnifiedCsvBlob,
   buildUnifiedReportDocument,
   buildUnifiedWhatsappSummary,
+  formatArabicCount,
   formatArabicDate,
   formatArabicPeriod,
+  formatReadableArabicPeriod,
   resolveExportPeriod,
   type BuildUnifiedReportInput,
 } from './unifiedReportData';
@@ -610,5 +612,162 @@ describe('Unified Export System', () => {
     // Enhanced print-friendly PDF with watermark, Tafqeet, installments, and confirmation box compiles cleanly
     const pdf = await generateUnifiedReportPdf(doc);
     expect(pdf.size).toBeGreaterThan(1000);
+  });
+
+  it('keeps aging segments and totals accurate while omitting partyRows when hidePartyNames is true', () => {
+    const visibleDoc = buildUnifiedReportDocument(
+      baseInput({
+        kind: 'aging',
+        currencies: ['YER'],
+        options: { showSignature: false, showStamp: false, showQr: true, hidePartyNames: false },
+      }),
+    );
+    const hiddenDoc = buildUnifiedReportDocument(
+      baseInput({
+        kind: 'aging',
+        currencies: ['YER'],
+        options: { showSignature: false, showStamp: false, showQr: true, hidePartyNames: true },
+      }),
+    );
+
+    const visibleAging = visibleDoc.sections[0]!.agingSection!;
+    const hiddenAging = hiddenDoc.sections[0]!.agingSection!;
+
+    expect(visibleAging.hidePartyNames).toBeFalsy();
+    expect(visibleAging.partyRows.length).toBeGreaterThan(0);
+
+    expect(hiddenAging.hidePartyNames).toBe(true);
+    expect(hiddenAging.partyRows).toEqual([]);
+    expect(hiddenAging.receivableTotalText).toBe(visibleAging.receivableTotalText);
+    expect(hiddenAging.payableTotalText).toBe(visibleAging.payableTotalText);
+    expect(hiddenAging.segments).toEqual(visibleAging.segments);
+  });
+
+  it('formats Arabic singular, dual, and plural counts and readable same-month periods', () => {
+    expect(formatArabicCount(0, 'أشخاص')).toBe('0 أشخاص');
+    expect(formatArabicCount(1, 'أشخاص')).toBe('شخص واحد');
+    expect(formatArabicCount(2, 'أشخاص')).toBe('شخصان');
+    expect(formatArabicCount(3, 'أشخاص')).toBe('3 أشخاص');
+    expect(formatArabicCount(11, 'أشخاص')).toBe('11 شخصاً');
+    expect(formatArabicCount(1, 'عملاء')).toBe('عميل واحد');
+    expect(formatArabicCount(2, 'موردين')).toBe('موردان');
+    expect(formatArabicCount(1, 'ذمم')).toBe('ذمة واحدة');
+
+    expect(formatReadableArabicPeriod('01 - 28 ديسمبر 2026')).toBe('من 1 إلى 28 ديسمبر 2026');
+    expect(formatReadableArabicPeriod('28 ديسمبر 2026')).toBe('28 ديسمبر 2026');
+  });
+
+  it('omits offline status jargon, deduplicates party names in descriptions, totals party summaries, and scopes cash note', () => {
+    const personalParties: readonly Party[] = [
+      {
+        id: 'ahmad',
+        name: 'أحمد',
+        phone: null,
+        isCustomer: true,
+        isSupplier: false,
+        archivedAt: null,
+        createdAt: 1000,
+      },
+      {
+        id: 'omar',
+        name: 'عمر',
+        phone: null,
+        isCustomer: false,
+        isSupplier: true,
+        archivedAt: null,
+        createdAt: 2000,
+      },
+    ];
+    const personalEntries: readonly LedgerEntry[] = [
+      {
+        id: 'd1',
+        reference: 'D-000001',
+        partyId: 'ahmad',
+        side: 'RECEIVABLE',
+        type: 'DEBT',
+        amountMinor: minor(2000000),
+        currency: 'EGP',
+        entryDate: '2026-12-20',
+        dueDate: null,
+        description: 'عند أحمد 20,000 جنيه',
+        reversesEntryId: null,
+        correctionOfId: null,
+        actor: 'local',
+        purpose: '',
+        createdAt: 1000,
+      },
+      {
+        id: 'd2',
+        reference: 'D-000002',
+        partyId: 'omar',
+        side: 'PAYABLE',
+        type: 'DEBT',
+        amountMinor: minor(3000000),
+        currency: 'EGP',
+        entryDate: '2026-12-21',
+        dueDate: null,
+        description: 'سلفة',
+        reversesEntryId: null,
+        correctionOfId: null,
+        actor: 'local',
+        purpose: '',
+        createdAt: 2000,
+      },
+    ];
+
+    const personalOpenDebts: readonly OpenDebt[] = [
+      {
+        entry: personalEntries[0]!,
+        allocated: minor(0),
+        remaining: minor(2000000),
+        overdue: false,
+        ageDays: 4,
+      },
+      {
+        entry: personalEntries[1]!,
+        allocated: minor(0),
+        remaining: minor(3000000),
+        overdue: false,
+        ageDays: 3,
+      },
+    ];
+
+    const stmt = buildUnifiedReportDocument(
+      baseInput({
+        kind: 'statement',
+        mode: 'personal',
+        currencies: ['EGP'],
+        partyId: '',
+        parties: personalParties,
+        entries: personalEntries,
+        openDebts: personalOpenDebts,
+        cashItems: [],
+      }),
+    );
+
+    expect(stmt.beneficiary.statusLabel).toBe('');
+    const sec = stmt.sections[0]!;
+    // KPI count badges use natural Arabic singular instead of "1 أشخاص"
+    expect(sec.kpis[0]!.badge?.label).toBe('شخص واحد');
+    expect(sec.kpis[1]!.badge?.label).toBe('شخص واحد');
+    // Description containing party name is not suffixed with a duplicate party name
+    expect(sec.movements[0]!.description).toBe('عند أحمد 20,000 جنيه');
+    expect(sec.movements[1]!.description).toBe('سلفة — عمر');
+    // Party summary totals row is computed in exact Minor units
+    expect(sec.partySummariesTotal).toEqual({
+      totalDebtsText: '50,000',
+      totalPaidText: '0',
+      netBalanceText: '10,000',
+      directionLabel: 'عليك',
+      tone: 'danger',
+    });
+
+    // Debt-only WhatsApp summary omits the cash-balance disclaimer
+    const stmtWa = buildUnifiedWhatsappSummary(stmt);
+    expect(stmtWa).not.toContain('الديون لا تدخل في هذا الرصيد.');
+
+    // Cash/comprehensive WhatsApp summary keeps the cash-balance disclaimer
+    const compWa = buildUnifiedWhatsappSummary(buildUnifiedReportDocument(baseInput()));
+    expect(compWa).toContain('الديون لا تدخل في هذا الرصيد.');
   });
 });

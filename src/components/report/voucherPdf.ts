@@ -14,21 +14,21 @@ import QRCode from 'qrcode';
 import { currencyOf } from '../../domain/currencies';
 import { formatIn, type Minor } from '../../domain/money';
 import type { ReceiptCardData } from './receiptCard';
-import { loadPdfAssets, tokenizeRtlPdfLine } from './unifiedPdf';
+import { loadPdfAssets, normalizeArabicForTajawal, tokenizeRtlPdfLine } from './unifiedPdf';
 
 type Rgb = readonly [number, number, number];
 
 const C = {
   navy: [30, 58, 95] as Rgb,
-  purple: [109, 40, 217] as Rgb,
   ink: [15, 23, 42] as Rgb,
+  slate700: [51, 65, 85] as Rgb,
   muted: [100, 116, 139] as Rgb,
   border: [226, 232, 240] as Rgb,
   slateBg: [248, 250, 252] as Rgb,
   white: [255, 255, 255] as Rgb,
-  ok: [16, 185, 129] as Rgb,
-  warn: [245, 158, 11] as Rgb,
-  danger: [239, 68, 68] as Rgb,
+  // Color strictly reserved for monetary figures (receipt positive vs payment negative)
+  ok: [15, 118, 110] as Rgb,
+  danger: [159, 18, 57] as Rgb,
 } as const;
 
 function formatArabicDate(iso: string): string {
@@ -72,15 +72,18 @@ export async function generateVoucherPdf(data: ReceiptCardData): Promise<Voucher
   }
 
   const setRunFont = (kind: 'arabic' | 'latin', weight: 'normal' | 'bold', size: number): void => {
-    if (kind === 'arabic' && hasNoto) {
-      doc.setFont('NotoArabic', 'normal');
-    } else if (hasTajawal) {
+    if (hasTajawal) {
       doc.setFont('Tajawal', weight === 'bold' && hasBold ? 'bold' : 'normal');
+    } else if (kind === 'arabic' && hasNoto) {
+      doc.setFont('NotoArabic', 'normal');
     } else {
       doc.setFont('helvetica', weight);
     }
     doc.setFontSize(size);
   };
+
+  const renderTok = (tok: { readonly kind: 'arabic' | 'latin' | 'space'; readonly text: string }): string =>
+    tok.kind === 'arabic' && hasTajawal ? normalizeArabicForTajawal(tok.text) : tok.text;
 
   const measureLine = (text: string, size: number, weight: 'normal' | 'bold'): number => {
     const tokens = tokenizeRtlPdfLine(text);
@@ -91,7 +94,7 @@ export async function generateVoucherPdf(data: ReceiptCardData): Promise<Voucher
         total += doc.getTextWidth(' ');
       } else {
         setRunFont(tok.kind, weight, size);
-        total += doc.getTextWidth(tok.text);
+        total += doc.getTextWidth(renderTok(tok));
       }
     }
     return total;
@@ -118,9 +121,10 @@ export async function generateVoucherPdf(data: ReceiptCardData): Promise<Voucher
         continue;
       }
       setRunFont(tok.kind, weight, size);
-      const w = doc.getTextWidth(tok.text);
+      const rendered = renderTok(tok);
+      const w = doc.getTextWidth(rendered);
       cursor -= w;
-      doc.text(tok.text, cursor, y);
+      doc.text(rendered, cursor, y);
     }
   };
 
@@ -133,18 +137,15 @@ export async function generateVoucherPdf(data: ReceiptCardData): Promise<Voucher
   doc.setFillColor(C.white[0], C.white[1], C.white[2]);
   doc.rect(0, 0, pageW, pageH, 'F');
 
-  // Header Gradient Banner (#1E3A5F -> #6D28D9 via smooth vertical bands)
+  // Calm Executive White Header with thin navy top strip
   const bannerH = 92;
-  const steps = 28;
-  const bandW = pageW / steps;
-  for (let i = 0; i < steps; i += 1) {
-    const t = i / (steps - 1);
-    const r = Math.round(C.purple[0] * (1 - t) + C.navy[0] * t);
-    const g = Math.round(C.purple[1] * (1 - t) + C.navy[1] * t);
-    const b = Math.round(C.purple[2] * (1 - t) + C.navy[2] * t);
-    doc.setFillColor(r, g, b);
-    doc.rect(i * bandW, 0, bandW + 0.8, bannerH, 'F');
-  }
+  doc.setFillColor(C.white[0], C.white[1], C.white[2]);
+  doc.rect(0, 0, pageW, bannerH, 'F');
+  doc.setFillColor(C.navy[0], C.navy[1], C.navy[2]);
+  doc.rect(0, 0, pageW, 4, 'F');
+  doc.setDrawColor(C.border[0], C.border[1], C.border[2]);
+  doc.setLineWidth(1);
+  doc.line(margin, bannerH, rightEdge, bannerH);
 
   // Logo mark if available
   let brandRightX = rightEdge;
@@ -157,22 +158,19 @@ export async function generateVoucherPdf(data: ReceiptCardData): Promise<Voucher
     }
   }
 
-  drawRtl('قيّد · Qayyed', brandRightX, 34, 15, 'bold', C.white, 'right');
-  drawRtl(shopName, brandRightX, 52, 10, 'normal', [226, 232, 240], 'right');
+  drawRtl('قيّد · Qayyed', brandRightX, 34, 15, 'bold', C.navy, 'right');
+  drawRtl(shopName, brandRightX, 52, 10, 'normal', C.muted, 'right');
 
-  // Badge on left side of banner
-  const badgeW = 92;
+  // Clean neutral voucher type badge on left side of header
+  const badgeW = 88;
   const badgeH = 26;
-  doc.setFillColor(255, 255, 255);
-  doc.roundedRect(margin, 20, badgeW, badgeH, 13, 13, 'F');
-  const dotCol = isReceipt ? C.ok : C.danger;
-  doc.setFillColor(dotCol[0], dotCol[1], dotCol[2]);
-  doc.circle(margin + badgeW - 14, 20 + badgeH / 2, 3.2, 'F');
-  drawRtl(titleText, margin + badgeW / 2 - 5, 37, 11, 'bold', C.navy, 'center');
+  doc.setFillColor(C.navy[0], C.navy[1], C.navy[2]);
+  doc.roundedRect(margin, 20, badgeW, badgeH, 6, 6, 'F');
+  drawRtl(titleText, margin + badgeW / 2, 37, 11, 'bold', C.white, 'center');
 
-  // Reference & Date strip inside bottom of banner
-  drawRtl(`رقم السند: ${data.reference}`, rightEdge, 78, 8.5, 'normal', [241, 245, 249], 'right');
-  drawRtl(`التاريخ: ${formatArabicDate(data.dateIso)}`, margin, 78, 8.5, 'normal', [241, 245, 249], 'left');
+  // Reference & Date strip inside bottom of header
+  drawRtl(`رقم السند: ${data.reference}`, rightEdge, 78, 8.5, 'normal', C.muted, 'right');
+  drawRtl(`التاريخ: ${formatArabicDate(data.dateIso)}`, margin, 78, 8.5, 'normal', C.muted, 'left');
 
   // Highlighted Amount Box
   let y = bannerH + 22;
@@ -183,20 +181,22 @@ export async function generateVoucherPdf(data: ReceiptCardData): Promise<Voucher
   doc.roundedRect(margin, y, usableW, amtBoxH, 10, 10, 'FD');
 
   drawRtl(isReceipt ? 'المبلغ المستلم' : 'المبلغ المدفوع', pageW / 2, y + 20, 9.5, 'bold', C.muted, 'center');
-  drawRtl(formatIn(data.currency, data.paidMinor), pageW / 2, y + 48, 22, 'bold', C.navy, 'center');
-  drawRtl(`${curName} (${data.currency})`, pageW / 2, y + 64, 9.5, 'bold', C.purple, 'center');
+  drawRtl(
+    formatIn(data.currency, data.paidMinor),
+    pageW / 2,
+    y + 48,
+    22,
+    'bold',
+    isReceipt ? C.ok : C.danger,
+    'center',
+  );
+  drawRtl(`${curName} (${data.currency})`, pageW / 2, y + 64, 9.5, 'normal', C.muted, 'center');
 
   // Detail rows table
   y += amtBoxH + 20;
-  const drawDetailRow = (label: string, value: string, dotColor?: Rgb): void => {
-    let lx = rightEdge - 6;
-    if (dotColor !== undefined) {
-      doc.setFillColor(dotColor[0], dotColor[1], dotColor[2]);
-      doc.circle(lx - 3, y - 3.5, 3, 'F');
-      lx -= 12;
-    }
-    drawRtl(label, lx, y, 9.5, 'normal', C.muted, 'right');
-    drawRtl(value, margin + 6, y, 10, 'bold', C.navy, 'left');
+  const drawDetailRow = (label: string, value: string, valueColor: Rgb = C.navy): void => {
+    drawRtl(label, rightEdge - 6, y, 9.5, 'normal', C.muted, 'right');
+    drawRtl(value, margin + 6, y, 10, 'bold', valueColor, 'left');
 
     doc.setDrawColor(241, 245, 249);
     doc.setLineWidth(0.8);
@@ -214,7 +214,7 @@ export async function generateVoucherPdf(data: ReceiptCardData): Promise<Voucher
     const remAbs = Math.abs(data.remainingMinor) as Minor;
     const remText =
       data.remainingMinor === 0 ? '0 (مسدّد بالكامل)' : `${formatIn(data.currency, remAbs)} ${curName}`;
-    drawDetailRow('الرصيد المتبقي', remText, data.remainingMinor === 0 ? C.ok : C.warn);
+    drawDetailRow('الرصيد المتبقي', remText, data.remainingMinor === 0 ? C.ok : C.navy);
   }
 
   if (data.note && data.note.trim() !== '') {

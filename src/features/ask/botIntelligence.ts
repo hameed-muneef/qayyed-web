@@ -40,9 +40,16 @@ import {
   sumsOf,
 } from '../../lib/compute';
 import { normalizeSpeech } from '../../lib/voiceLexicon';
-import { dialectPeriodIn, matchDialectOrPlanLocally, normalizeDialect } from './dialectEngine';
+import {
+  buildAllDebtsOverviewAnswer,
+  dialectPeriodIn,
+  matchDialectOrPlanLocally,
+  normalizeDialect,
+} from './dialectEngine';
 import { lookupLearnedPhrase } from './phraseMemory';
 import { runSemanticNlu } from './semanticNlu';
+import { classifyAskIntent, extractItemQueryFromAsk, matchesItemInBookText } from '../../lib/nlu';
+import { computePlan } from '../../lib/plan';
 
 export type BotTopic =
   | 'cashbox'
@@ -1160,6 +1167,49 @@ export function answerBotLocally(
     }
   }
 
+  // 8b. Dynamic open-ended item / new-category spending search (searches real book `category` & `note` rows
+  //     BEFORE generic `MONTH_SPENT` so «كم صرفت على علف غنم؟» never wrongly returns all expenses!).
+  if (resolvedParty === null) {
+    const searchedItem = extractItemQueryFromAsk(resolved);
+    if (searchedItem !== null) {
+      const p = namedPeriod ?? 'THIS_MONTH';
+      const span = resolvePeriod(p, data.today);
+      const inPeriod = cashRowsOf(data, { kind: 'EXPENSE', span });
+      const matched = inPeriod.filter((row) => matchesItemInBookText(searchedItem, row.category, row.note));
+      if (matched.length > 0) {
+        const totalsByCurrency = new Map<string, Minor>();
+        for (const row of matched) {
+          const prev = totalsByCurrency.get(row.currency) ?? minor(0);
+          totalsByCurrency.set(row.currency, addAmounts(prev, row.amountMinor));
+        }
+        const primaryCur = totalsByCurrency.has(data.displayCurrency)
+          ? data.displayCurrency
+          : (matched[0]?.currency ?? data.displayCurrency);
+        const primaryTotal = totalsByCurrency.get(primaryCur) ?? minor(0);
+        const extraCurrencyLines = [...totalsByCurrency.entries()]
+          .filter(([cur]) => cur !== primaryCur)
+          .map(([cur, amt]) => `وبعملة ${cur}: ${moneyText(amt, cur)}`);
+        const rowLines = matched.slice(0, 4).map((row) => {
+          const desc = row.note !== null && row.note.trim() !== '' ? row.note.trim() : row.category;
+          return `${row.dateIso}: ${moneyText(row.amountMinor, row.currency)} — ${desc}`;
+        });
+        return {
+          answer: {
+            kind: 'answer',
+            headline: `صرفت على «${searchedItem}» ${spanWord(p)}: ${moneyText(primaryTotal, primaryCur)}`,
+            period: `${span.start} — ${span.end}`,
+            lines: [...extraCurrencyLines, `عدد الحركات المطابقة: ${matched.length}`, ...rowLines],
+            understoodAs: `بحث في التصنيفات والملاحظات عن «${searchedItem}»`,
+          },
+          topic: 'category',
+          matchedParty: null,
+          resolvedQuestion: resolved,
+          period: p,
+        };
+      }
+    }
+  }
+
   const directLocal = askLocally(resolved, data);
   if (directLocal.kind === 'answer') {
     const topic = detectBotTopic(resolved, directLocal, resolvedParty);
@@ -1287,6 +1337,180 @@ export function answerBotLocally(
       resolvedQuestion: resolved,
       period: semantic.period,
     };
+  }
+
+  // 13. Trained offline ML intent classifier (compact quantized softmax model, < 0.5 ms, 100% offline).
+  //     Refuses OUT_OF_DOMAIN, low-confidence, unknown-party, and bare-pronoun queries rather than guessing.
+  const unknownAfterEnd =
+    /(^|\s)عند\s+(?!الناس(?:\s|$)|العملاء(?:\s|$)|الموردين(?:\s|$)|الغير(?:\s|$)|مين(?:\s|$))/.test(n);
+  const barePronounPayable = /(^|\s)(له عندي|لها عندي|لهم عندي)(?=\s|$)/.test(n) && !/(مين|من)/.test(n);
+
+  if (!unknownAfterEnd && !barePronounPayable) {
+    const ml = classifyAskIntent(resolved);
+    if (ml !== null && ml.label !== 'OUT_OF_DOMAIN' && ml.confidence >= 0.5 && ml.margin >= 0.12) {
+      const p = namedPeriod ?? 'THIS_MONTH';
+      const eff = namedPeriod === null || namedPeriod === 'THIS_MONTH' ? undefined : namedPeriod;
+      switch (ml.label) {
+        case 'CASHBOX':
+          return {
+            answer: answerAsk({ intent: 'CASHBOX' }, data),
+            topic: 'cashbox',
+            matchedParty: null,
+            resolvedQuestion: resolved,
+            period: null,
+          };
+        case 'SPENT':
+          return {
+            answer: answerAsk({ intent: 'MONTH_SPENT', period: eff }, data),
+            topic: 'expenses',
+            matchedParty: null,
+            resolvedQuestion: resolved,
+            period: p,
+          };
+        case 'INCOME':
+          return {
+            answer: answerAsk({ intent: 'MONTH_INCOME', period: eff }, data),
+            topic: 'income',
+            matchedParty: null,
+            resolvedQuestion: resolved,
+            period: p,
+          };
+        case 'NET':
+          return {
+            answer: buildNetSummaryAnswer(eff, data, true),
+            topic: 'net_summary',
+            matchedParty: null,
+            resolvedQuestion: resolved,
+            period: p,
+          };
+        case 'TOP_CATEGORY':
+          return {
+            answer: buildTopSpendingBreakdownAnswer(eff, data),
+            topic: 'top_expense',
+            matchedParty: null,
+            resolvedQuestion: resolved,
+            period: p,
+          };
+        case 'COMPARE': {
+          const cmp = computePlan(
+            {
+              metric: /(دخل|مبيع|ايراد)/.test(n) ? 'INCOME' : /(ربح|صافي)/.test(n) ? 'NET' : 'SPENT',
+              entity: 'BOOK',
+              name: null,
+              period: p === 'TODAY' || p === 'THIS_WEEK' || p === 'THIS_MONTH' ? p : 'THIS_MONTH',
+              group_by: 'NONE',
+              order: 'DESC',
+              limit: 5,
+              compare: 'PREVIOUS_PERIOD',
+            },
+            data,
+          );
+          if (cmp.kind === 'plan') {
+            return {
+              answer: {
+                kind: 'answer',
+                headline: cmp.headline,
+                period: cmp.period,
+                lines: [...cmp.lines, ...cmp.compare],
+                understoodAs: cmp.understoodAs,
+              },
+              topic: 'expenses',
+              matchedParty: null,
+              resolvedQuestion: resolved,
+              period: p,
+            };
+          }
+          break;
+        }
+        case 'DEBTS_OVERDUE':
+          return {
+            answer: buildOverdueDebtsAnswer(data),
+            topic: 'overdue',
+            matchedParty: null,
+            resolvedQuestion: resolved,
+            period: null,
+          };
+        case 'DEBTS_AGING': {
+          const aging = answerAsk({ intent: 'DEBTS_AGING' }, data);
+          if (aging.kind === 'answer') {
+            return {
+              answer: aging,
+              topic: 'debts',
+              matchedParty: null,
+              resolvedQuestion: resolved,
+              period: null,
+            };
+          }
+          break;
+        }
+        case 'BUDGET_STATUS': {
+          const budget = answerAsk({ intent: 'BUDGET_STATUS', period: eff }, data);
+          if (budget.kind === 'answer') {
+            return {
+              answer: budget,
+              topic: 'expenses',
+              matchedParty: null,
+              resolvedQuestion: resolved,
+              period: p,
+            };
+          }
+          break;
+        }
+        case 'CLOSURE_DIFF': {
+          const closing = answerAsk({ intent: 'CLOSURE_DIFF' }, data);
+          if (closing.kind === 'answer') {
+            return {
+              answer: closing,
+              topic: 'cashbox',
+              matchedParty: null,
+              resolvedQuestion: resolved,
+              period: null,
+            };
+          }
+          break;
+        }
+        case 'LAST_MOVEMENT':
+          return {
+            answer: answerAsk({ intent: 'LAST_MOVEMENT' }, data),
+            topic: 'last',
+            matchedParty: null,
+            resolvedQuestion: resolved,
+            period: null,
+          };
+        case 'ALL_DEBTS':
+          return {
+            answer: buildAllDebtsOverviewAnswer(data),
+            topic: 'debts',
+            matchedParty: null,
+            resolvedQuestion: resolved,
+            period: null,
+          };
+        case 'PAYABLES':
+          return {
+            answer: buildPayablesAnswer(data),
+            topic: 'payables',
+            matchedParty: null,
+            resolvedQuestion: resolved,
+            period: null,
+          };
+        case 'DAILY_AVERAGE': {
+          const avg = runSemanticNlu(resolved, data);
+          if (avg !== null) {
+            return {
+              answer: avg.answer,
+              topic: avg.topic,
+              matchedParty: avg.matchedParty,
+              resolvedQuestion: resolved,
+              period: avg.period,
+            };
+          }
+          break;
+        }
+        case 'PARTY_BALANCE':
+          // Never guess a party balance without an actual matched party in the book
+          break;
+      }
+    }
   }
 
   // Truly unrecognized — let caller fall back cleanly to ASK_EXAMPLES

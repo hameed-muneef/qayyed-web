@@ -586,6 +586,15 @@ export function buildUnifiedXlsxBlob(doc: UnifiedReportDocument): Blob {
           { value: p.directionLabel, style: s },
         ]);
       });
+      if (section.partySummariesTotal !== undefined && section.partySummariesTotal !== null) {
+        rows.push([
+          { value: 'الإجمالي', style: 7 },
+          numericOrTextCell(section.partySummariesTotal.totalDebtsText, 7),
+          numericOrTextCell(section.partySummariesTotal.totalPaidText, 7),
+          numericOrTextCell(section.partySummariesTotal.netBalanceText, 7),
+          { value: section.partySummariesTotal.directionLabel, style: 7 },
+        ]);
+      }
       rows.push([]);
     }
 

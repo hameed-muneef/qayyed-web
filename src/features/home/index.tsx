@@ -22,7 +22,6 @@ import {
   EyeOff,
   FileBarChart2,
   FileText,
-  Landmark,
   MessageCircle,
   Minus,
   PieChart,
@@ -30,7 +29,6 @@ import {
   Search,
   Settings,
   Store,
-  TrendingUp,
   User,
   Wallet,
   X,
@@ -39,7 +37,7 @@ import { useRouter } from '../../app/router';
 import { takeBookOpenedLine } from '../onboarding/public';
 import { AmountInput } from '../../components/AmountInput';
 import { UnifiedExportSheet } from '../../components/report/UnifiedExportSheet';
-import type { UnifiedReportKind } from '../../components/report/unifiedReportData';
+import { formatArabicCount, type UnifiedReportKind } from '../../components/report/unifiedReportData';
 import { VoiceEntryButton } from '../../components/VoiceEntryButton';
 import { CURRENCIES, currencyOf, exponentOf } from '../../domain/currencies';
 import {
@@ -92,14 +90,10 @@ import {
   type DashboardAgingBand,
 } from './dashboardHelpers';
 import { SmartSearchModal } from './SmartSearchModal';
-import {
-  computeCashflowForecast,
-  computeConsolidatedNetWorth,
-  computeSmartNotifications,
-} from './insightsEngines';
+import { computeSmartNotifications } from './insightsEngines';
 import './home.css';
 
-type ActiveModal = null | 'search' | 'notifications' | 'aging' | 'export' | 'debt';
+type ActiveModal = null | 'search' | 'notifications' | 'aging' | 'exportHub' | 'export' | 'debt';
 
 const MASK = '•••••';
 
@@ -210,8 +204,13 @@ export default function HomeScreen() {
     [budgets, cashbook.items, viewCurrency, today, alertSettings.nearPercent],
   );
 
+  const [agingSide, setAgingSide] = useState<'RECEIVABLE' | 'PAYABLE'>('RECEIVABLE');
   const agingBuckets = useMemo(
-    () => agingBucketsForCurrency(open, parties, viewCurrency, today),
+    () => agingBucketsForCurrency(open, parties, viewCurrency, today, agingSide),
+    [open, parties, viewCurrency, today, agingSide],
+  );
+  const homeAgingReceivableBuckets = useMemo(
+    () => agingBucketsForCurrency(open, parties, viewCurrency, today, 'RECEIVABLE'),
     [open, parties, viewCurrency, today],
   );
 
@@ -224,31 +223,6 @@ export default function HomeScreen() {
   const existingCategories = useMemo(() => categoriesOf(cashbook.items), [cashbook.items]);
 
   // Smart Financial Planning & Alerts Engines
-  const cashflowForecast = useMemo(
-    () =>
-      computeCashflowForecast({
-        currency: viewCurrency,
-        today,
-        currentBalanceMinor: cashTotals.netMinor,
-        templates,
-        installments,
-      }),
-    [viewCurrency, today, cashTotals.netMinor, templates, installments],
-  );
-
-  const consolidatedNet = useMemo(
-    () =>
-      computeConsolidatedNetWorth({
-        currencies: currencyOptions,
-        baseCurrency: fallbackCurrency,
-        rates,
-        cashItems: cashbook.items,
-        exchanges,
-        openDebts: open,
-      }),
-    [currencyOptions, fallbackCurrency, rates, cashbook.items, exchanges, open],
-  );
-  const baseCurShort = currencyOf(consolidatedNet.baseCurrency)?.short ?? consolidatedNet.baseCurrency;
 
   const dueInstallments = useMemo(
     () => upcomingInstallments(installments, today, reminderConfig.leadDays),
@@ -329,9 +303,8 @@ export default function HomeScreen() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // Unified Export Hub selected report kind + collapsed-by-default accordion state
+  // Unified Export Hub selected report kind
   const [exportKind, setExportKind] = useState<UnifiedReportKind>('comprehensive');
-  const [exportOpen, setExportOpen] = useState(false);
 
   // Quick Debt modal state ("+ دين")
   const [debtEntryType, setDebtEntryType] = useState<'DEBT' | 'PAYMENT'>('DEBT');
@@ -477,8 +450,33 @@ export default function HomeScreen() {
     showToast('تم تسجيل الدين بنجاح.');
   };
 
+  const homeAgingTotalMinor = useMemo(
+    () => homeAgingReceivableBuckets.reduce((acc, b) => addAmounts(acc, b.totalMinor), minor(0)),
+    [homeAgingReceivableBuckets],
+  );
+  const homeAgingTotalParties = useMemo(() => {
+    const ids = new Set<string>();
+    for (const b of homeAgingReceivableBuckets) {
+      for (const p of b.parties) ids.add(p.partyId);
+    }
+    return ids.size;
+  }, [homeAgingReceivableBuckets]);
+  const homeAgingOver60Minor = useMemo(
+    () =>
+      homeAgingReceivableBuckets
+        .filter((b) => b.id === 'd60' || b.id === 'd90')
+        .reduce((acc, b) => addAmounts(acc, b.totalMinor), minor(0)),
+    [homeAgingReceivableBuckets],
+  );
   const agingTotalMinor = useMemo(
     () => agingBuckets.reduce((acc, b) => addAmounts(acc, b.totalMinor), minor(0)),
+    [agingBuckets],
+  );
+  const agingOver60Minor = useMemo(
+    () =>
+      agingBuckets
+        .filter((b) => b.id === 'd60' || b.id === 'd90')
+        .reduce((acc, b) => addAmounts(acc, b.totalMinor), minor(0)),
     [agingBuckets],
   );
   const agingTotalParties = useMemo(() => {
@@ -491,29 +489,43 @@ export default function HomeScreen() {
   const selectedAgingBucket =
     selectedAgingBand === 'all' ? null : (agingBuckets.find((b) => b.id === selectedAgingBand) ?? null);
   const visibleAgingParties = useMemo(() => {
-    if (selectedAgingBucket !== null) {
-      return selectedAgingBucket.parties.map((p) => ({
-        ...p,
-        bandId: selectedAgingBucket.id,
-        bandLabel: selectedAgingBucket.label,
-      }));
-    }
-    const list: {
+    const collect = (
+      bucketList: readonly (typeof agingBuckets)[number][],
+    ): {
       readonly partyId: string;
       readonly partyName: string;
       readonly phone: string | null;
       readonly remainingMinor: Minor;
       readonly debtCount: number;
       readonly overdueCount: number;
+      readonly oldestAgeDays: number;
       readonly bandId: DashboardAgingBand;
       readonly bandLabel: string;
-    }[] = [];
-    for (const b of agingBuckets) {
-      for (const p of b.parties) {
-        list.push({ ...p, bandId: b.id, bandLabel: b.label });
+      readonly statusLabel: string;
+    }[] => {
+      const list: {
+        readonly partyId: string;
+        readonly partyName: string;
+        readonly phone: string | null;
+        readonly remainingMinor: Minor;
+        readonly debtCount: number;
+        readonly overdueCount: number;
+        readonly oldestAgeDays: number;
+        readonly bandId: DashboardAgingBand;
+        readonly bandLabel: string;
+        readonly statusLabel: string;
+      }[] = [];
+      for (const b of bucketList) {
+        for (const p of b.parties) {
+          list.push({ ...p, bandId: b.id, bandLabel: b.label, statusLabel: b.statusLabel });
+        }
       }
-    }
-    return list;
+      return list;
+    };
+    if (selectedAgingBucket !== null) return collect([selectedAgingBucket]);
+    return collect(agingBuckets).sort(
+      (a, b) => b.oldestAgeDays - a.oldestAgeDays || b.remainingMinor - a.remainingMinor,
+    );
   }, [agingBuckets, selectedAgingBucket]);
 
   const handleQuickModeSwitch = (target: Mode): void => {
@@ -554,8 +566,7 @@ export default function HomeScreen() {
           <div className="qy-dash__brand-text">
             <h1 className="qy-dash__title">قيّد</h1>
             <span className="qy-dash__subtitle">
-              {business.name.trim() !== '' ? business.name.trim() : 'لوحة التحكم'} ·{' '}
-              {mode === 'personal' ? 'شخصي' : 'تجاري'}
+              {business.name.trim() !== '' ? business.name.trim() : 'لوحة التحكم'}
             </span>
           </div>
         </div>
@@ -564,21 +575,11 @@ export default function HomeScreen() {
           <button
             type="button"
             className="qy-dash__icon-btn"
-            aria-label={hidden ? 'إظهار الأرقام' : 'إخفاء الأرقام'}
-            aria-pressed={hidden}
-            data-testid="home-privacy-toggle"
-            onClick={() => privacyStore.set(!hidden)}
-          >
-            {hidden ? <EyeOff size={20} aria-hidden="true" /> : <Eye size={20} aria-hidden="true" />}
-          </button>
-          <button
-            type="button"
-            className="qy-dash__icon-btn"
             aria-label="بحث ذكي"
             data-testid="home-search-btn"
             onClick={() => setActiveModal('search')}
           >
-            <Search size={20} aria-hidden="true" />
+            <Search size={19} aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -587,7 +588,7 @@ export default function HomeScreen() {
             data-testid="home-notifications-btn"
             onClick={() => setActiveModal('notifications')}
           >
-            <Bell size={20} aria-hidden="true" />
+            <Bell size={19} aria-hidden="true" />
             {notificationCount > 0 ? (
               <span className="qy-dash__bell-badge" aria-label={`${String(notificationCount)} تنبيهات`}>
                 {notificationCount > 9 ? '9+' : String(notificationCount)}
@@ -601,35 +602,13 @@ export default function HomeScreen() {
             data-testid="home-settings-btn"
             onClick={() => navigate('/settings')}
           >
-            <Settings size={20} aria-hidden="true" />
+            <Settings size={19} aria-hidden="true" />
           </button>
         </div>
       </header>
 
-      {/* 2. Workspace Control Bar: Currency Filter + 1-Tap Personal/Business Mode Switcher */}
+      {/* 2. Unified Single-Row Control Bar: Mode Switcher + Compact Currency Selector */}
       <div className="qy-dash__currency-bar">
-        <div className="qy-dash__pill">
-          <span className="qy-dash__pill-prefix">عرض:</span>
-          <span className="qy-dash__pill-flag" aria-hidden="true">
-            {currencyFlag(viewCurrency)}
-          </span>
-          <span>{curName}</span>
-          <ChevronDown size={15} className="qy-dash__pill-chev" aria-hidden="true" />
-          <select
-            className="qy-dash__pill-select"
-            aria-label="عرض العملة"
-            data-testid="dashboard-currency"
-            value={viewCurrency}
-            onChange={(event) => setPickedCurrency(event.target.value)}
-          >
-            {currencyOptions.map((code) => (
-              <option key={code} value={code}>
-                {fullCurrencyName(code)}
-              </option>
-            ))}
-          </select>
-        </div>
-
         <div className="qy-dash__mode-switch" role="group" aria-label="التبديل بين الوضع التجاري والشخصي">
           <button
             type="button"
@@ -652,6 +631,27 @@ export default function HomeScreen() {
             <span>شخصي</span>
           </button>
         </div>
+
+        <div className="qy-dash__pill">
+          <span className="qy-dash__pill-flag" aria-hidden="true">
+            {currencyFlag(viewCurrency)}
+          </span>
+          <span className="qy-dash__pill-name">{curName}</span>
+          <ChevronDown size={14} className="qy-dash__pill-chev" aria-hidden="true" />
+          <select
+            className="qy-dash__pill-select"
+            aria-label="عرض العملة"
+            data-testid="dashboard-currency"
+            value={viewCurrency}
+            onChange={(event) => setPickedCurrency(event.target.value)}
+          >
+            {currencyOptions.map((code) => (
+              <option key={code} value={code}>
+                {fullCurrencyName(code)}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {/* The dashboard reads three books. If any of them could not be read, it shows the state instead of figures:
@@ -666,6 +666,16 @@ export default function HomeScreen() {
               <Wallet size={18} aria-hidden="true" />
               <span>الرصيد</span>
             </span>
+            <button
+              type="button"
+              className="qy-dash__hero-eye"
+              aria-label={hidden ? 'إظهار الأرقام' : 'إخفاء الأرقام'}
+              aria-pressed={hidden}
+              data-testid="home-privacy-toggle"
+              onClick={() => privacyStore.set(!hidden)}
+            >
+              {hidden ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+            </button>
           </div>
 
           <div className="qy-dash__hero-value-wrap">
@@ -828,93 +838,7 @@ export default function HomeScreen() {
             </div>
           </section>
 
-          {/* 7. Unified Insights Card (Forecast + Consolidated Net Worth + Cashflow Ratio) */}
-          <section className="qy-dash__section">
-            <h2 className="qy-dash__section-title">مؤشرات</h2>
-            <div className="qy-dash__card qy-dash__unified-insights" data-testid="dashboard-smart-insights">
-              <div className="qy-dash__ui-row">
-                <div className="qy-dash__ui-cell" data-testid="insight-cashflow-forecast">
-                  <span className="qy-dash__ui-label">
-                    <TrendingUp size={14} className="qy-dash__ui-ico" aria-hidden="true" />
-                    <span>توقّع الشهر</span>
-                  </span>
-                  <strong
-                    className="qy-dash__ui-val"
-                    data-negative={cashflowForecast.projectedBalanceMinor < 0}
-                  >
-                    <bdi className="qy-dash__num">{fmt(cashflowForecast.projectedBalanceMinor)}</bdi>
-                    <BalanceWord
-                      amount={cashflowForecast.projectedBalanceMinor}
-                      testId="stat-card-forecast-word"
-                    />
-                  </strong>
-                  <span className="qy-dash__ui-meta">
-                    {curShort} ·{' '}
-                    {cashflowForecast.itemCount === 0
-                      ? 'وفق الحالي'
-                      : `${String(cashflowForecast.itemCount)} استحقاقات`}
-                  </span>
-                </div>
-
-                <div className="qy-dash__ui-divider" aria-hidden="true" />
-
-                <div className="qy-dash__ui-cell" data-testid="insight-consolidated-net">
-                  <span className="qy-dash__ui-label">
-                    <Landmark
-                      size={14}
-                      className="qy-dash__ui-ico qy-dash__ui-ico--navy"
-                      aria-hidden="true"
-                    />
-                    <span>الصافي الكلي</span>
-                  </span>
-                  <strong className="qy-dash__ui-val">
-                    <bdi className="qy-dash__num">
-                      {hidden
-                        ? MASK
-                        : formatDisplayIn(consolidatedNet.baseCurrency, consolidatedNet.totalNetBaseMinor)}
-                    </bdi>
-                    <BalanceWord amount={consolidatedNet.totalNetBaseMinor} />
-                  </strong>
-                  <span className="qy-dash__ui-meta">
-                    {baseCurShort}
-                    {consolidatedNet.missingRateCurrencies.length > 0
-                      ? ` · بلا سعر ${consolidatedNet.missingRateCurrencies.join('، ')}`
-                      : ' · شامل الديون'}
-                  </span>
-                </div>
-              </div>
-
-              {(() => {
-                const flowTotal = addAmounts(cashTotals.inMinor, cashTotals.outMinor);
-                const inPct = flowTotal > 0 ? Math.round((cashTotals.inMinor / flowTotal) * 100) : 0;
-                const outPct = flowTotal > 0 ? 100 - inPct : 0;
-                return (
-                  <div className="qy-dash__ui-foot">
-                    <div className="qy-dash__ui-foot-nums">
-                      <span>
-                        الدخل <strong className="qy-dash__num">{fmt(cashTotals.inMinor)}</strong>
-                      </span>
-                      <span>
-                        المصروف <strong className="qy-dash__num">{fmt(cashTotals.outMinor)}</strong>
-                      </span>
-                      {cashTotals.collectedMinor > 0 ? (
-                        <span data-testid="dashboard-collected">
-                          تحصيل ديون{' '}
-                          <strong className="qy-dash__num">{fmt(cashTotals.collectedMinor)}</strong>
-                        </span>
-                      ) : null}
-                    </div>
-                    <div className="qy-dash__ui-bar" aria-hidden="true">
-                      <span className="qy-dash__ui-bar-in" style={{ width: `${String(inPct)}%` }} />
-                      <span className="qy-dash__ui-bar-out" style={{ width: `${String(outPct)}%` }} />
-                    </div>
-                  </div>
-                );
-              })()}
-            </div>
-          </section>
-
-          {/* 8. Due Today & This Week Installments Card */}
+          {/* 7. Due Today & This Week Installments Card */}
           {dueInstallments.length > 0 ? (
             <section className="qy-dash__section" data-testid="dashboard-due-installments">
               <div className="qy-row">
@@ -981,166 +905,102 @@ export default function HomeScreen() {
             </section>
           ) : null}
 
-          {/* 9. Compact Debt Aging Trigger Card ("أعمار الديون" -> opens calm Aging Dashboard) */}
-          <section className="qy-dash__section" data-testid="dashboard-aging">
-            <button
-              type="button"
-              className="qy-dash__card qy-dash__aging-trigger"
-              data-testid="aging-dashboard-open"
-              onClick={() => openAgingDashboard('all')}
-            >
-              <span className="qy-dash__aging-trigger-top">
-                <span className="qy-dash__export-toggle-lead">
-                  <span className="qy-dash__stat-ico-box" aria-hidden="true">
-                    <CalendarClock size={17} />
-                  </span>
-                  <span className="qy-dash__export-toggle-text">
-                    <strong className="qy-dash__export-toggle-title">أعمار الديون</strong>
-                    <span className="qy-dash__export-toggle-sub">
-                      {agingTotalMinor > 0 ? (
-                        <>
-                          <bdi className="qy-dash__num">{fmt(agingTotalMinor)}</bdi> {curShort} ·{' '}
-                          {String(agingTotalParties)} {mode === 'business' ? 'عملاء' : 'أشخاص'}
-                        </>
-                      ) : (
-                        'لا توجد مستحقات مفتوحة'
-                      )}
+          {/* 9 & 10. Balanced 2-Column Square Cards: Debt Aging + Export Reports */}
+          <section className="qy-dash__section qy-dash__tools-section">
+            <div className="qy-dash__square-grid">
+              {/* Square Card 1: Debt Aging */}
+              <div className="qy-dash__square-slot" data-testid="dashboard-aging">
+                <button
+                  type="button"
+                  className="qy-dash__card qy-dash__square-card qy-dash__aging-trigger"
+                  data-testid="aging-dashboard-open"
+                  onClick={() => {
+                    setAgingSide('RECEIVABLE');
+                    openAgingDashboard('all');
+                  }}
+                >
+                  <span className="qy-dash__square-top">
+                    <span className="qy-dash__square-ico" aria-hidden="true">
+                      <CalendarClock size={19} />
                     </span>
+                    <ChevronLeft size={17} className="qy-dash__aging-chev" aria-hidden="true" />
                   </span>
-                </span>
-                <ChevronLeft size={18} className="qy-dash__aging-chev" aria-hidden="true" />
-              </span>
 
-              <span className="qy-dash__aging-mini-bar" aria-hidden="true">
-                {agingTotalMinor > 0 ? (
-                  agingBuckets.map((bucket) => {
-                    const pct = (bucket.totalMinor / agingTotalMinor) * 100;
-                    if (pct <= 0) return null;
-                    return (
+                  <span className="qy-dash__square-body">
+                    <strong className="qy-dash__square-title">أعمار الديون</strong>
+                    {homeAgingTotalMinor > 0 ? (
+                      <>
+                        <span className="qy-dash__square-val">
+                          <bdi className="qy-dash__num">{fmt(homeAgingTotalMinor)}</bdi>{' '}
+                          <span className="qy-dash__square-cur">{curShort}</span>
+                        </span>
+                        <span className="qy-dash__square-meta">
+                          {formatArabicCount(homeAgingTotalParties, mode === 'business' ? 'عملاء' : 'أشخاص')}
+                          {homeAgingOver60Minor > 0 ? (
+                            <span className="qy-dash__square-warn">
+                              {' '}
+                              · متأخر <bdi className="qy-dash__num">{fmt(homeAgingOver60Minor)}</bdi>
+                            </span>
+                          ) : null}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="qy-dash__square-meta">لا توجد مستحقات مفتوحة</span>
+                    )}
+                  </span>
+
+                  <span className="qy-dash__aging-mini-bar" aria-hidden="true">
+                    {homeAgingTotalMinor > 0 ? (
+                      homeAgingReceivableBuckets.map((bucket) => {
+                        const pct = (bucket.totalMinor / homeAgingTotalMinor) * 100;
+                        if (pct <= 0) return null;
+                        return (
+                          <span
+                            key={bucket.id}
+                            className={`qy-dash__aging-seg qy-dash__aging-seg--${bucket.id}`}
+                            style={{ width: `${String(pct)}%` }}
+                          />
+                        );
+                      })
+                    ) : (
                       <span
-                        key={bucket.id}
-                        className={`qy-dash__aging-seg qy-dash__aging-seg--${bucket.id}`}
-                        style={{ width: `${String(pct)}%` }}
+                        className="qy-dash__aging-seg qy-dash__aging-seg--empty"
+                        style={{ width: '100%' }}
                       />
-                    );
-                  })
-                ) : (
-                  <span className="qy-dash__aging-seg qy-dash__aging-seg--empty" style={{ width: '100%' }} />
-                )}
-              </span>
-            </button>
-          </section>
-
-          {/* 10. Collapsible Export Hub ("تصدير التقارير" — collapsed by default) */}
-          <section className="qy-dash__section" data-testid="dashboard-export-hub">
-            <div className="qy-dash__card qy-dash__export-card" data-open={exportOpen ? 'true' : 'false'}>
-              <button
-                type="button"
-                className="qy-dash__export-toggle"
-                data-testid="export-hub-toggle"
-                aria-expanded={exportOpen}
-                aria-controls="home-export-hub-panel"
-                onClick={() => setExportOpen((prev) => !prev)}
-              >
-                <span className="qy-dash__export-toggle-lead">
-                  <span className="qy-dash__stat-ico-box" aria-hidden="true">
-                    <FileBarChart2 size={17} />
+                    )}
                   </span>
-                  <span className="qy-dash__export-toggle-text">
-                    <strong className="qy-dash__export-toggle-title">تصدير التقارير</strong>
-                    <span className="qy-dash__export-toggle-sub">PDF · Excel · كشوفات</span>
+                </button>
+              </div>
+
+              {/* Square Card 2: Export Reports */}
+              <div className="qy-dash__square-slot" data-testid="dashboard-export-hub">
+                <button
+                  type="button"
+                  className="qy-dash__card qy-dash__square-card qy-dash__aging-trigger"
+                  data-testid="export-hub-toggle"
+                  onClick={() => setActiveModal('exportHub')}
+                >
+                  <span className="qy-dash__square-top">
+                    <span className="qy-dash__square-ico" aria-hidden="true">
+                      <FileBarChart2 size={19} />
+                    </span>
+                    <ChevronLeft size={17} className="qy-dash__aging-chev" aria-hidden="true" />
                   </span>
-                </span>
-                <ChevronDown
-                  size={18}
-                  className={`qy-dash__export-chev${exportOpen ? ' is-open' : ''}`}
-                  aria-hidden="true"
-                />
-              </button>
 
-              {exportOpen ? (
-                <div id="home-export-hub-panel" className="qy-dash__export-body">
-                  <div className="qy-dash__export-featured">
-                    <button
-                      type="button"
-                      className="qy-dash__export-pill qy-dash__export-pill--primary"
-                      data-testid="export-pill-comprehensive"
-                      onClick={() => openExportHub('comprehensive')}
-                    >
-                      <FileBarChart2 size={15} aria-hidden="true" />
-                      <span>شامل</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="qy-dash__export-pill qy-dash__export-pill--primary"
-                      data-testid="export-pill-executive"
-                      onClick={() => openExportHub('executive')}
-                    >
-                      <BarChart3 size={15} aria-hidden="true" />
-                      <span>تحليل ذكي</span>
-                    </button>
-                  </div>
+                  <span className="qy-dash__square-body">
+                    <strong className="qy-dash__square-title">تصدير التقارير</strong>
+                    <span className="qy-dash__square-meta">كشوفات وتقارير فورية</span>
+                  </span>
 
-                  <div className="qy-dash__export-grid">
-                    <button
-                      type="button"
-                      className="qy-dash__export-pill"
-                      data-testid="export-pill-statement"
-                      onClick={() => openExportHub('statement')}
-                    >
-                      <FileText size={14} aria-hidden="true" />
-                      <span>كشف حساب</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="qy-dash__export-pill"
-                      data-testid="export-pill-cashbook"
-                      onClick={() => openExportHub('cashbook')}
-                    >
-                      <Wallet size={14} aria-hidden="true" />
-                      <span>الصندوق</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="qy-dash__export-pill"
-                      data-testid="export-pill-budget"
-                      onClick={() => openExportHub('budget')}
-                    >
-                      <PieChart size={14} aria-hidden="true" />
-                      <span>الميزانية</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="qy-dash__export-pill"
-                      data-testid="export-pill-aging"
-                      onClick={() => openExportHub('aging')}
-                    >
-                      <CalendarClock size={14} aria-hidden="true" />
-                      <span>أعمار الديون</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="qy-dash__export-pill"
-                      data-testid="export-pill-debts-intelligence"
-                      onClick={() => openExportHub('debts_intelligence')}
-                    >
-                      <BarChart3 size={14} aria-hidden="true" />
-                      <span>تحليل الديون</span>
-                    </button>
-                    {mode === 'business' ? (
-                      <button
-                        type="button"
-                        className="qy-dash__export-pill"
-                        data-testid="export-pill-closure-intelligence"
-                        onClick={() => openExportHub('closure_intelligence')}
-                      >
-                        <FileBarChart2 size={14} aria-hidden="true" />
-                        <span>الجرد والإغلاق</span>
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-              ) : null}
+                  <span className="qy-dash__square-foot">
+                    <span>PDF</span>
+                    <span aria-hidden="true">·</span>
+                    <span>Excel</span>
+                    <span aria-hidden="true">·</span>
+                    <span>صورة</span>
+                  </span>
+                </button>
+              </div>
             </div>
           </section>
         </>
@@ -1209,20 +1069,78 @@ export default function HomeScreen() {
               </button>
             </div>
 
-            {/* Calm Navy-Purple Summary Header + Proportional Bar */}
+            {/* Segmented Side Switcher: ديون لك vs ديون عليك */}
+            <div className="qy-dash__aging-side-seg" role="tablist" aria-label="اتجاه الديون">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={agingSide === 'RECEIVABLE'}
+                className="qy-dash__aging-side-btn"
+                data-testid="aging-side-receivable"
+                onClick={() => {
+                  setAgingSide('RECEIVABLE');
+                  setSelectedAgingBand('all');
+                }}
+              >
+                {mode === 'business' ? 'ديون لك (عند العملاء)' : 'ديون لك (عند الناس)'}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={agingSide === 'PAYABLE'}
+                className="qy-dash__aging-side-btn"
+                data-testid="aging-side-payable"
+                onClick={() => {
+                  setAgingSide('PAYABLE');
+                  setSelectedAgingBand('all');
+                }}
+              >
+                {mode === 'business' ? 'ديون عليك (للموردين)' : 'ديون عليك'}
+              </button>
+            </div>
+
+            {/* Calm Navy-Purple Summary Header + Recent/Overdue Split + Proportional Bar */}
             <div className="qy-dash__aging-hero">
               <div className="qy-dash__aging-hero-row">
                 <div className="qy-dash__aging-hero-metric">
-                  <span className="qy-dash__aging-hero-label">إجمالي المستحقات</span>
+                  <span className="qy-dash__aging-hero-label">
+                    {agingSide === 'RECEIVABLE' ? 'إجمالي المستحقات لك' : 'إجمالي المستحق عليك'}
+                  </span>
                   <strong className="qy-dash__aging-hero-val">
                     <bdi className="qy-dash__num">{fmt(agingTotalMinor)}</bdi>{' '}
                     <span className="qy-dash__aging-hero-cur">{curShort}</span>
                   </strong>
                 </div>
                 <span className="qy-dash__aging-hero-count">
-                  {String(agingTotalParties)} {mode === 'business' ? 'عملاء' : 'أشخاص'}
+                  {String(agingTotalParties)}{' '}
+                  {agingSide === 'RECEIVABLE'
+                    ? mode === 'business'
+                      ? 'عملاء'
+                      : 'أشخاص'
+                    : mode === 'business'
+                      ? 'موردين'
+                      : 'أشخاص'}
                 </span>
               </div>
+
+              {agingTotalMinor > 0 ? (
+                <div className="qy-dash__aging-split-meta">
+                  <span>
+                    أقل من 60 يوم:{' '}
+                    <bdi className="qy-dash__num">
+                      {String(Math.round(((agingTotalMinor - agingOver60Minor) / agingTotalMinor) * 100))}%
+                    </bdi>
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    +60 يوم: <bdi className="qy-dash__num">{fmt(agingOver60Minor)}</bdi> {curShort} (
+                    <bdi className="qy-dash__num">
+                      {String(Math.round((agingOver60Minor / agingTotalMinor) * 100))}%
+                    </bdi>
+                    )
+                  </span>
+                </div>
+              ) : null}
 
               <div className="qy-dash__aging-track" aria-hidden="true">
                 {agingTotalMinor > 0 ? (
@@ -1243,11 +1161,19 @@ export default function HomeScreen() {
               </div>
             </div>
 
-            {/* 2x2 Monochromatic Band Selector Tiles */}
+            {/* 2x2 Band Selector Tiles with explicit text status (never colour alone) */}
             <div className="qy-dash__aging-dash-grid" role="group" aria-label="تصفية حسب عمر الدين">
               {agingBuckets.map((bucket) => {
                 const isSelected = selectedAgingBand === bucket.id;
                 const pct = agingTotalMinor > 0 ? Math.round((bucket.totalMinor / agingTotalMinor) * 100) : 0;
+                const unitWord =
+                  agingSide === 'RECEIVABLE'
+                    ? mode === 'business'
+                      ? 'عميل'
+                      : 'شخص'
+                    : mode === 'business'
+                      ? 'مورد'
+                      : 'شخص';
                 return (
                   <button
                     key={bucket.id}
@@ -1258,18 +1184,23 @@ export default function HomeScreen() {
                     data-testid={`aging-bucket-${bucket.id}`}
                     onClick={() => setSelectedAgingBand((prev) => (prev === bucket.id ? 'all' : bucket.id))}
                   >
-                    <span className="qy-dash__aging-tile-head">
-                      <span
-                        className={`qy-dash__aging-swatch qy-dash__aging-swatch--${bucket.id}`}
-                        aria-hidden="true"
-                      />
-                      <span className="qy-dash__aging-tile-label">{bucket.label}</span>
+                    <span className="qy-dash__aging-tile-top">
+                      <span className="qy-dash__aging-tile-head">
+                        <span
+                          className={`qy-dash__aging-swatch qy-dash__aging-swatch--${bucket.id}`}
+                          aria-hidden="true"
+                        />
+                        <span className="qy-dash__aging-tile-label">{bucket.label}</span>
+                      </span>
+                      <span className={`qy-dash__aging-status qy-dash__aging-status--${bucket.id}`}>
+                        {bucket.statusLabel}
+                      </span>
                     </span>
                     <strong className="qy-dash__aging-tile-val">
                       <bdi className="qy-dash__num">{fmt(bucket.totalMinor)}</bdi>
                     </strong>
                     <span className="qy-dash__aging-tile-meta">
-                      {String(pct)}% · {String(bucket.parties.length)} {mode === 'business' ? 'عميل' : 'شخص'}
+                      {String(pct)}% · {String(bucket.parties.length)} {unitWord}
                     </span>
                   </button>
                 );
@@ -1279,7 +1210,11 @@ export default function HomeScreen() {
             {/* Filter indicator + reset to all */}
             <div className="qy-dash__aging-list-head">
               <span className="qy-dash__aging-list-title">
-                {selectedAgingBucket !== null ? `فئة ${selectedAgingBucket.label}` : 'كل المستحقات المفتوحة'}
+                {selectedAgingBucket !== null
+                  ? `فئة ${selectedAgingBucket.label} · ${selectedAgingBucket.statusLabel}`
+                  : agingSide === 'RECEIVABLE'
+                    ? 'الأقدم أولاً — كل المستحقات لك'
+                    : 'الأقدم أولاً — كل المستحق عليك'}
               </span>
               {selectedAgingBand !== 'all' ? (
                 <button
@@ -1316,28 +1251,219 @@ export default function HomeScreen() {
                       : whatsappLink(reminder);
                   return (
                     <div key={`${party.bandId}-${party.partyId}`} className="qy-dash__sheet-row">
-                      <div className="qy-dash__row-info">
+                      <button
+                        type="button"
+                        className="qy-dash__aging-party-btn"
+                        onClick={() => {
+                          setPendingDebtsFilter(agingSide === 'RECEIVABLE' ? 'customers' : 'suppliers');
+                          setActiveModal(null);
+                          navigate('/debts');
+                        }}
+                      >
                         <strong className="qy-dash__row-title">{party.partyName}</strong>
                         <span className="qy-dash__row-sub">
                           <bdi className="qy-dash__num">{fmt(party.remainingMinor)}</bdi> {curShort} ·{' '}
-                          {party.bandLabel}
+                          {party.statusLabel}
+                          {party.oldestAgeDays > 0 ? ` · منذ ${String(party.oldestAgeDays)} يوم` : ''}
                         </span>
-                      </div>
-                      <a
-                        href={waHref}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="qy-dash__wa-btn"
-                        data-testid={`aging-wa-${party.partyId}`}
-                      >
-                        <MessageCircle size={15} aria-hidden="true" />
-                        <span>واتساب</span>
-                      </a>
+                      </button>
+                      {agingSide === 'RECEIVABLE' ? (
+                        <a
+                          href={waHref}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="qy-dash__wa-btn"
+                          data-testid={`aging-wa-${party.partyId}`}
+                        >
+                          <MessageCircle size={15} aria-hidden="true" />
+                          <span>واتساب</span>
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          className="qy-dash__aging-open-btn"
+                          onClick={() => {
+                            setPendingDebtsFilter('suppliers');
+                            setActiveModal(null);
+                            navigate('/debts');
+                          }}
+                        >
+                          <span>عرض</span>
+                          <ChevronLeft size={14} aria-hidden="true" />
+                        </button>
+                      )}
                     </div>
                   );
                 })}
               </div>
             )}
+
+            <div className="qy-dash__aging-footer">
+              <button
+                type="button"
+                className="qy-dash__aging-export-btn"
+                data-testid="aging-export-direct"
+                onClick={() => openExportHub('aging')}
+              >
+                <FileText size={16} aria-hidden="true" />
+                <span>تصدير تقرير أو بطاقة أعمار الديون</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* SHEET 1B: Export Reports Hub Modal (matches Debt Aging sheet behavior) */}
+      {activeModal === 'exportHub' ? (
+        <div
+          className="qy-cash__sheet"
+          role="dialog"
+          aria-modal="true"
+          aria-label="تصدير التقارير"
+          data-testid="export-hub-modal"
+          onClick={() => setActiveModal(null)}
+        >
+          <div className="qy-cash__sheet-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="qy-cash__sheet-head">
+              <div>
+                <h2 className="qy-cash__sheet-title">تصدير التقارير</h2>
+                <span className="qy-dash__aging-modal-sub">اختر نوع التقرير · PDF · Excel · صورة</span>
+              </div>
+              <button
+                type="button"
+                className="qy-cash__close-btn"
+                aria-label="إغلاق"
+                onClick={() => setActiveModal(null)}
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="qy-dash__export-sheet-group">
+              <span className="qy-dash__export-sheet-label">التقارير الرئيسية</span>
+              <div className="qy-dash__export-sheet-grid">
+                <button
+                  type="button"
+                  className="qy-dash__export-sheet-tile qy-dash__export-sheet-tile--primary"
+                  data-testid="export-pill-comprehensive"
+                  onClick={() => openExportHub('comprehensive')}
+                >
+                  <span className="qy-dash__export-sheet-ico" aria-hidden="true">
+                    <FileBarChart2 size={18} />
+                  </span>
+                  <span className="qy-dash__export-sheet-text">
+                    <strong className="qy-dash__export-sheet-title">شامل</strong>
+                    <span className="qy-dash__export-sheet-sub">كل الأرصدة والحركات</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="qy-dash__export-sheet-tile qy-dash__export-sheet-tile--primary"
+                  data-testid="export-pill-executive"
+                  onClick={() => openExportHub('executive')}
+                >
+                  <span className="qy-dash__export-sheet-ico" aria-hidden="true">
+                    <BarChart3 size={18} />
+                  </span>
+                  <span className="qy-dash__export-sheet-text">
+                    <strong className="qy-dash__export-sheet-title">تحليل ذكي</strong>
+                    <span className="qy-dash__export-sheet-sub">مقارنات ومؤشرات الأداء</span>
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            <div className="qy-dash__export-sheet-group">
+              <span className="qy-dash__export-sheet-label">تقارير متخصصة</span>
+              <div className="qy-dash__export-sheet-grid">
+                <button
+                  type="button"
+                  className="qy-dash__export-sheet-tile"
+                  data-testid="export-pill-statement"
+                  onClick={() => openExportHub('statement')}
+                >
+                  <span className="qy-dash__export-sheet-ico" aria-hidden="true">
+                    <FileText size={16} />
+                  </span>
+                  <span className="qy-dash__export-sheet-text">
+                    <strong className="qy-dash__export-sheet-title">كشف حساب</strong>
+                    <span className="qy-dash__export-sheet-sub">للديون أو لشخص محدد</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="qy-dash__export-sheet-tile"
+                  data-testid="export-pill-cashbook"
+                  onClick={() => openExportHub('cashbook')}
+                >
+                  <span className="qy-dash__export-sheet-ico" aria-hidden="true">
+                    <Wallet size={16} />
+                  </span>
+                  <span className="qy-dash__export-sheet-text">
+                    <strong className="qy-dash__export-sheet-title">الصندوق</strong>
+                    <span className="qy-dash__export-sheet-sub">الدخل والمصروف والرصيد</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="qy-dash__export-sheet-tile"
+                  data-testid="export-pill-budget"
+                  onClick={() => openExportHub('budget')}
+                >
+                  <span className="qy-dash__export-sheet-ico" aria-hidden="true">
+                    <PieChart size={16} />
+                  </span>
+                  <span className="qy-dash__export-sheet-text">
+                    <strong className="qy-dash__export-sheet-title">الميزانية</strong>
+                    <span className="qy-dash__export-sheet-sub">المخصص مقابل الفعلي</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="qy-dash__export-sheet-tile"
+                  data-testid="export-pill-aging"
+                  onClick={() => openExportHub('aging')}
+                >
+                  <span className="qy-dash__export-sheet-ico" aria-hidden="true">
+                    <CalendarClock size={16} />
+                  </span>
+                  <span className="qy-dash__export-sheet-text">
+                    <strong className="qy-dash__export-sheet-title">أعمار الديون</strong>
+                    <span className="qy-dash__export-sheet-sub">توزيع التأخير حسب المدة</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="qy-dash__export-sheet-tile"
+                  data-testid="export-pill-debts-intelligence"
+                  onClick={() => openExportHub('debts_intelligence')}
+                >
+                  <span className="qy-dash__export-sheet-ico" aria-hidden="true">
+                    <BarChart3 size={16} />
+                  </span>
+                  <span className="qy-dash__export-sheet-text">
+                    <strong className="qy-dash__export-sheet-title">تحليل الديون</strong>
+                    <span className="qy-dash__export-sheet-sub">الأطراف والتركّز والتحصيل</span>
+                  </span>
+                </button>
+                {mode === 'business' ? (
+                  <button
+                    type="button"
+                    className="qy-dash__export-sheet-tile"
+                    data-testid="export-pill-closure-intelligence"
+                    onClick={() => openExportHub('closure_intelligence')}
+                  >
+                    <span className="qy-dash__export-sheet-ico" aria-hidden="true">
+                      <FileBarChart2 size={16} />
+                    </span>
+                    <span className="qy-dash__export-sheet-text">
+                      <strong className="qy-dash__export-sheet-title">الجرد والإغلاق</strong>
+                      <span className="qy-dash__export-sheet-sub">مطابقة الصندوق والوردية</span>
+                    </span>
+                  </button>
+                ) : null}
+              </div>
+            </div>
           </div>
         </div>
       ) : null}

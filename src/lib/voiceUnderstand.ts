@@ -9,6 +9,7 @@
 
 import { loadGroqApiKey, parseArabicVoiceEntry, isVoiceQuestion, type ParsedVoiceEntry } from './voiceEntry';
 import { VOICE_CURRENCIES, isPhraseIn, normalizeSpeech } from './voiceLexicon';
+import { classifyVoiceIntent } from './nlu';
 
 /** Where the checked model answers live, so a phrasing he repeats costs nothing the second time. */
 export const VOICE_ASSIST_KEY = 'qy.voice.assist';
@@ -47,6 +48,52 @@ export interface AssistDeps {
   readonly knownParties?: readonly string[];
   /** The book's currency, so a sentence in another currency is flagged rather than recorded silently. */
   readonly bookCurrency?: string;
+  /** When false, skip the server proxy `/api/ai/voice-entry` and only use local/BYOK parsing. */
+  readonly serverProxy?: boolean;
+  /** Override whether to run the embedded offline ML intent classifier when server/BYOK are unavailable. */
+  readonly offlineMl?: boolean;
+}
+
+function canUseServerProxy(deps: AssistDeps): boolean {
+  if (deps.serverProxy === false) return false;
+  if (deps.serverProxy === true) return true;
+  if (deps.apiKey !== undefined) return false;
+  try {
+    return typeof window !== 'undefined' && window.location.protocol.startsWith('http');
+  } catch {
+    return false;
+  }
+}
+
+async function callServerVoiceEntry(
+  text: string,
+  knownParties: readonly string[],
+  bookCurrency: string | undefined,
+  fetchImpl: typeof fetch,
+): Promise<unknown | 'quota' | 'not_configured' | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 9_000);
+  try {
+    const res = await fetchImpl('/api/ai/voice-entry', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        text,
+        partyNames: knownParties.slice(0, 60),
+        bookCurrency: bookCurrency ?? null,
+      }),
+      signal: controller.signal,
+    });
+    if (res.status === 503) return 'not_configured';
+    if (res.status === 429) return 'quota';
+    if (!res.ok) return null;
+    const payload = (await res.json()) as { ok?: unknown; data?: unknown };
+    return payload.ok === true ? (payload.data ?? null) : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function defaultStorage(): AssistStorage | null {
@@ -313,37 +360,78 @@ export async function understandVoiceEntry(text: string, deps: AssistDeps = {}):
   }
 
   const today = dayKey(now());
-  if (store.quotaDay === today) return base;
-  if (deps.online === false) return base;
+  const tryOfflineMl = (): ParsedVoiceEntry | null => {
+    const allowed = deps.offlineMl === true || (deps.offlineMl !== false && deps.apiKey === undefined);
+    if (!allowed) return null;
+    // Never fabricate a movement kind without a numeric amount already grounded in the sentence
+    if (base.amountText === null) return null;
+    const ml = classifyVoiceIntent(text);
+    if (ml === null || ml.confidence < 0.65 || ml.margin < 0.2) return null;
+    return validateAssist(
+      {
+        kind: ml.kind,
+        debtSide: ml.debtSide,
+        amount: base.amountText,
+        party: base.partyName,
+      },
+      text,
+      base,
+    );
+  };
 
-  const apiKey = deps.apiKey === undefined ? await loadGroqApiKey() : deps.apiKey;
-  if (apiKey === null || apiKey === '') return base;
-
-  const fetchImpl = deps.fetchImpl ?? (typeof fetch === 'function' ? fetch : null);
-  if (fetchImpl === null) return base;
-
-  const raw = await askModel(text, apiKey, fetchImpl);
-  if (raw === 'quota') {
-    writeStore(storage, { ...store, quotaDay: today });
-    return base;
+  if (deps.online === false) {
+    return tryOfflineMl() ?? base;
   }
 
-  const improved = validateAssist(raw, text, base);
-  if (improved === null) return base;
+  const fetchImpl = deps.fetchImpl ?? (typeof fetch === 'function' ? fetch : null);
+  if (fetchImpl === null) {
+    return tryOfflineMl() ?? base;
+  }
 
-  writeStore(storage, {
-    ...store,
-    entries: {
-      ...store.entries,
-      [key]: {
-        kind: improved.kind as AssistEntry['kind'],
-        debtSide: improved.debtSide,
-        amountText: improved.amountText,
-        currency: improved.currency,
-        partyName: improved.partyName,
-        at: now(),
+  const saveAndReturn = (improved: ParsedVoiceEntry): ParsedVoiceEntry => {
+    writeStore(storage, {
+      ...store,
+      entries: {
+        ...store.entries,
+        [key]: {
+          kind: improved.kind as AssistEntry['kind'],
+          debtSide: improved.debtSide,
+          amountText: improved.amountText,
+          currency: improved.currency,
+          partyName: improved.partyName,
+          at: now(),
+        },
       },
-    },
-  });
-  return improved;
+    });
+    return improved;
+  };
+
+  // 1. Prefer the server-side AI translator chain (Gemini Flash -> Groq -> OpenRouter).
+  if (canUseServerProxy(deps)) {
+    const serverRaw = await callServerVoiceEntry(text, deps.knownParties ?? [], deps.bookCurrency, fetchImpl);
+    if (serverRaw !== null && serverRaw !== 'quota' && serverRaw !== 'not_configured') {
+      const improved = validateAssist(serverRaw, text, base);
+      if (improved !== null) return saveAndReturn(improved);
+    }
+  }
+
+  // 2. Optional user-supplied BYOK Groq key fallback.
+  if (store.quotaDay !== today) {
+    const apiKey = deps.apiKey === undefined ? await loadGroqApiKey() : deps.apiKey;
+    if (apiKey !== null && apiKey !== '') {
+      const raw = await askModel(text, apiKey, fetchImpl);
+      if (raw === 'quota') {
+        writeStore(storage, { ...store, quotaDay: today });
+      } else {
+        const improved = validateAssist(raw, text, base);
+        if (improved !== null) return saveAndReturn(improved);
+      }
+    }
+  }
+
+  // 3. Embedded offline ML intent classifier (works with zero server & zero API key in Web and Android APK).
+  const mlImproved = tryOfflineMl();
+  if (mlImproved !== null) return mlImproved;
+
+  return base;
 }

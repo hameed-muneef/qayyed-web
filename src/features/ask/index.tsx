@@ -342,6 +342,7 @@ export default function AskScreen(): React.ReactElement {
         const parsedMovement = await understandVoiceEntry(trimmed, {
           knownParties,
           bookCurrency: data.displayCurrency,
+          serverProxy: false,
         });
         const offer = movementOfferFor(parsedMovement, { bookCurrency: data.displayCurrency, knownParties });
         if (offer !== null && !parsedMovement.isQuestion) {
@@ -382,7 +383,14 @@ export default function AskScreen(): React.ReactElement {
         // 2. Optional closed-vocabulary planner when the local engine didn't match
         const snapshot = buildAskSnapshot(data);
         const knownCategories = [...new Set(data.cashRows.map((row) => row.category))];
-        const outcome = await askQuestion(resolved, snapshot, data.parties, knownCategories);
+        const outcome = await askQuestion(resolved, snapshot, data.parties, knownCategories, {
+          recentContext: {
+            topic: contextRef.current.topic,
+            partyName: contextRef.current.partyName,
+            category: contextRef.current.category,
+            period: contextRef.current.period,
+          },
+        });
         if (outcome === null) {
           pushReply(local, resolved, ctxParty);
           return;

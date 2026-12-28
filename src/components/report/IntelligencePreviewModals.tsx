@@ -14,20 +14,10 @@ import type {
   ClosureIntelligenceDocument,
   LiquidityChannelSlice,
 } from './closureIntelligenceData';
+import { formatIn, minor } from '../../domain/money';
 import type { DebtsIntelligenceDocument, DebtsMonthlyFlowRow } from './debtsIntelligenceData';
 
-function agingBandColorHex(id: 'd0' | 'd30' | 'd60' | 'd90'): string {
-  switch (id) {
-    case 'd0':
-      return '#C4B5FD';
-    case 'd30':
-      return '#8B5CF6';
-    case 'd60':
-      return '#6D28D9';
-    case 'd90':
-      return '#1E3A5F';
-  }
-}
+const MONO_CHANNEL_HEX = ['#1E3A5F', '#475569', '#94A3B8'] as const;
 
 function useQrDataUrl(enabled: boolean, payload: string): string {
   const [dataUrl, setDataUrl] = useState('');
@@ -102,7 +92,7 @@ function DebtsMonthlySvgChart({ rows }: { readonly rows: readonly DebtsMonthlyFl
               width={barW}
               height={Math.max(0, hColl)}
               rx="3"
-              fill="#6D28D9"
+              fill="#94A3B8"
             />
             <text x={cx} y={H - 7} textAnchor="middle" fontSize="11" fontWeight="700" fill="#334155">
               {m.shortLabel}
@@ -177,12 +167,12 @@ function ClosureComparisonSvgChart({ cmp }: { readonly cmp: ClosureComparisonMet
               width={barW}
               height={Math.max(0, hAvg)}
               rx="3"
-              fill="#6D28D9"
+              fill="#94A3B8"
             />
             <text x={cx} y={H - 18} textAnchor="middle" fontSize="11" fontWeight="700" fill="#334155">
               {grp.label}
             </text>
-            <text x={cx} y={H - 4} textAnchor="middle" fontSize="10" fontWeight="800" fill="#6D28D9">
+            <text x={cx} y={H - 4} textAnchor="middle" fontSize="10" fontWeight="800" fill="#334155">
               {grp.delta}
             </text>
           </g>
@@ -200,7 +190,7 @@ function LiquidityDonutSvg({ channels }: { readonly channels: readonly Liquidity
   return (
     <svg viewBox="0 0 86 86" className="qy-intel__donut-svg" role="img" aria-label="توزيع السيولة">
       <circle cx="43" cy="43" r={r} fill="none" stroke="#E2E8F0" strokeWidth="12" />
-      {channels.map((ch) => {
+      {channels.map((ch, idx) => {
         if (ch.percent <= 0) return null;
         const dash = (ch.percent / 100) * circ;
         const offset = -acc;
@@ -212,7 +202,7 @@ function LiquidityDonutSvg({ channels }: { readonly channels: readonly Liquidity
             cy="43"
             r={r}
             fill="none"
-            stroke={ch.colorHex}
+            stroke={MONO_CHANNEL_HEX[idx % MONO_CHANNEL_HEX.length]}
             strokeWidth="12"
             strokeDasharray={`${String(dash)} ${String(circ)}`}
             strokeDashoffset={offset}
@@ -263,7 +253,9 @@ export function DebtsIntelligencePreviewModal({
             <X size={16} aria-hidden="true" />
             <span>إغلاق</span>
           </button>
-          <strong>معاينة تحليل الديون • {doc.reportNumber}</strong>
+          <strong>
+            معاينة تحليل الديون • <bdi dir="ltr">{doc.reportNumber}</bdi>
+          </strong>
         </div>
 
         <div className="qy-prev__bar-actions">
@@ -305,18 +297,22 @@ export function DebtsIntelligencePreviewModal({
                 </div>
               </div>
               <div className="qy-a4__meta">
-                <div>
-                  <strong>رقم التقرير:</strong> <bdi dir="ltr">{doc.reportNumber}</bdi>
-                </div>
-                <div>
-                  <strong>تاريخ الإصدار:</strong> {doc.issueDateArabic}
-                </div>
-                <div>
-                  <strong>فترة المقارنة:</strong> {doc.comparisonLabel}
-                </div>
-                <div>
-                  <strong>العملة:</strong> {section.currencyHeaderLabel}
-                </div>
+                <span className="qy-a4__meta-row qy-a4__meta-id">
+                  <span className="qy-a4__meta-lbl">رقم التقرير:</span>
+                  <bdi dir="ltr">{doc.reportNumber}</bdi>
+                </span>
+                <span className="qy-a4__meta-row">
+                  <span className="qy-a4__meta-lbl">تاريخ الإصدار:</span>
+                  <span className="qy-a4__meta-val">{doc.issueDateArabic}</span>
+                </span>
+                <span className="qy-a4__meta-row">
+                  <span className="qy-a4__meta-lbl">فترة المقارنة:</span>
+                  <span className="qy-a4__meta-val">{doc.comparisonLabel}</span>
+                </span>
+                <span className="qy-a4__meta-row">
+                  <span className="qy-a4__meta-lbl">العملة:</span>
+                  <span className="qy-a4__meta-val">{section.currencyHeaderLabel}</span>
+                </span>
               </div>
             </header>
 
@@ -324,7 +320,7 @@ export function DebtsIntelligencePreviewModal({
               {/* 4 KPI Cards */}
               <section className="qy-a4__section">
                 <h2 className="qy-a4__section-title">
-                  <span className="qy-a4__dot qy-a4__dot--purple" aria-hidden="true" />
+                  <span className="qy-a4__sec-bar" aria-hidden="true" />
                   <span>الملخص التنفيذي للديون</span>
                 </h2>
                 <div className="qy-a4__kpis">
@@ -337,8 +333,7 @@ export function DebtsIntelligencePreviewModal({
                           <span className="qy-a4__kpi-cur">{kpi.subText}</span>
                         )}
                       </strong>
-                      <span className={`qy-exec__delta qy-exec__delta--${kpi.badge.tone}`}>
-                        <span className={`qy-a4__dot qy-a4__dot--${kpi.badge.tone}`} aria-hidden="true" />
+                      <span className="qy-exec__delta">
                         <span>
                           {kpi.badge.arrow === 'up' ? '▲ ' : kpi.badge.arrow === 'down' ? '▼ ' : ''}
                           {kpi.badge.text}
@@ -352,7 +347,7 @@ export function DebtsIntelligencePreviewModal({
               {/* Monthly New Debts vs Actual Collections */}
               <section className="qy-a4__section">
                 <h2 className="qy-a4__section-title">
-                  <span className="qy-a4__dot qy-a4__dot--purple" aria-hidden="true" />
+                  <span className="qy-a4__sec-bar" aria-hidden="true" />
                   <span>مقارنة السيولة: الديون الجديدة مقابل التحصيل الفعلي</span>
                 </h2>
 
@@ -367,7 +362,7 @@ export function DebtsIntelligencePreviewModal({
                           <i style={{ background: '#1E3A5F' }} /> ديون جديدة
                         </span>
                         <span>
-                          <i style={{ background: '#6D28D9' }} /> تحصيل فعلي
+                          <i style={{ background: '#94A3B8' }} /> تحصيل فعلي
                         </span>
                       </div>
                     </div>
@@ -376,66 +371,74 @@ export function DebtsIntelligencePreviewModal({
                 )}
               </section>
 
-              {/* Debt Aging Distribution */}
+              {/* Structured Monochrome Debt Aging Schedule Table */}
               <section className="qy-a4__section">
                 <h2 className="qy-a4__section-title">
-                  <span className="qy-a4__dot qy-a4__dot--purple" aria-hidden="true" />
-                  <span>توزيع أعمار الديون</span>
+                  <span className="qy-a4__sec-bar" aria-hidden="true" />
+                  <span>جدول أعمار الديون</span>
                 </h2>
-                <div className="qy-exec__chart-card">
-                  <div className="qy-intel__segbar" aria-hidden="true">
-                    {section.agingBands.map((b) =>
-                      b.percent > 0 ? (
-                        <div
-                          key={b.id}
-                          className="qy-intel__segbar-part"
-                          style={{ width: `${String(b.percent)}%`, background: agingBandColorHex(b.id) }}
-                        />
-                      ) : null,
-                    )}
-                  </div>
-                  <div className="qy-a4__table-wrap">
-                    <table className="qy-a4__table">
-                      <thead>
-                        <tr>
-                          <th>الشريحة والحالة</th>
-                          <th>عدد الذمم</th>
-                          <th>المبلغ</th>
-                          <th>النسبة</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {section.agingBands.map((band) => (
-                          <tr key={band.id}>
+                {(() => {
+                  const totalCount = section.agingBands.reduce((acc, b) => acc + b.count, 0);
+                  const totalMinor = section.agingBands.reduce((acc, b) => acc + b.amountMinor, 0);
+                  return (
+                    <div className="qy-a4__table-wrap">
+                      <table className="qy-a4__table">
+                        <thead>
+                          <tr>
+                            <th>الفئة الزمنية والحالة</th>
+                            <th>عدد الذمم</th>
+                            <th>المبلغ ({section.currencyName})</th>
+                            <th>النسبة من الإجمالي</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {section.agingBands.map((band) => (
+                            <tr key={band.id}>
+                              <td className="qy-a4__td-strong">{band.fullLabel}</td>
+                              <td>{band.count}</td>
+                              <td className={band.amountMinor > 0 ? 'qy-a4__td-strong' : 'qy-a4__td-muted'}>
+                                <bdi dir="ltr">{band.amountText}</bdi>
+                              </td>
+                              <td>
+                                <div className="qy-a4__share-cell">
+                                  <div className="qy-a4__share-track" aria-hidden="true">
+                                    {band.percent > 0 ? (
+                                      <div
+                                        className="qy-a4__share-fill"
+                                        style={{ width: `${String(Math.min(100, band.percent))}%` }}
+                                      />
+                                    ) : null}
+                                  </div>
+                                  <span className="qy-a4__share-pct">
+                                    <bdi dir="ltr">{band.percentText}</bdi>
+                                  </span>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                        <tfoot>
+                          <tr>
+                            <td>الإجمالي</td>
+                            <td>{String(totalCount)}</td>
                             <td>
-                              <span className="qy-a4__status-cell">
-                                <span
-                                  className="qy-a4__aging-swatch"
-                                  style={{ background: agingBandColorHex(band.id) }}
-                                  aria-hidden="true"
-                                />
-                                <span>{band.fullLabel}</span>
-                              </span>
-                            </td>
-                            <td>{band.count}</td>
-                            <td className="qy-a4__td-strong">
-                              <bdi dir="ltr">{band.amountText}</bdi> {section.currencyName}
+                              <bdi dir="ltr">{formatIn(section.currency, minor(totalMinor))}</bdi>
                             </td>
                             <td>
-                              <bdi dir="ltr">{band.percentText}</bdi>
+                              <bdi dir="ltr">{totalMinor > 0 ? '100%' : '0%'}</bdi>
                             </td>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
+                        </tfoot>
+                      </table>
+                    </div>
+                  );
+                })()}
               </section>
 
               {/* Immediate Follow-up List */}
               <section className="qy-a4__section">
                 <h2 className="qy-a4__section-title">
-                  <span className="qy-a4__dot qy-a4__dot--purple" aria-hidden="true" />
+                  <span className="qy-a4__sec-bar" aria-hidden="true" />
                   <span>قائمة المتابعة الفورية</span>
                 </h2>
                 {section.followUpList.length === 0 ? (
@@ -458,7 +461,15 @@ export function DebtsIntelligencePreviewModal({
                             <td>
                               <strong>{row.partyName}</strong>
                             </td>
-                            <td>
+                            <td
+                              className={
+                                row.statusTone === 'danger'
+                                  ? 'qy-a4__td-minus'
+                                  : row.statusTone === 'ok'
+                                    ? 'qy-a4__td-plus'
+                                    : ''
+                              }
+                            >
                               <bdi dir="ltr">{row.remainingText}</bdi>
                             </td>
                             <td>
@@ -467,15 +478,7 @@ export function DebtsIntelligencePreviewModal({
                             <td>
                               <bdi dir="ltr">{row.oldestDateIso}</bdi>
                             </td>
-                            <td>
-                              <span className="qy-a4__status">
-                                <span
-                                  className={`qy-a4__dot qy-a4__dot--${row.statusTone}`}
-                                  aria-hidden="true"
-                                />
-                                <span>{row.statusLabel}</span>
-                              </span>
-                            </td>
+                            <td>{row.statusLabel}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -487,13 +490,13 @@ export function DebtsIntelligencePreviewModal({
               {/* Auto-Insights */}
               <section className="qy-exec__insights">
                 <div className="qy-exec__insights-head">
-                  <span className="qy-a4__dot qy-a4__dot--purple" aria-hidden="true" />
+                  <span className="qy-a4__sec-bar" aria-hidden="true" />
                   <span>قراءة ذكية وتنبيهات</span>
                 </div>
                 <ul className="qy-exec__insights-list">
                   {section.insights.map((ins) => (
                     <li key={ins.id} className="qy-exec__insight-item">
-                      <span className={`qy-a4__dot qy-a4__dot--${ins.tone}`} aria-hidden="true" />
+                      <span className="qy-a4__dot" aria-hidden="true" />
                       <span>{ins.text}</span>
                     </li>
                   ))}
@@ -562,7 +565,9 @@ export function ClosureIntelligencePreviewModal({
             <X size={16} aria-hidden="true" />
             <span>إغلاق</span>
           </button>
-          <strong>معاينة الجرد والإغلاق • {doc.reportNumber}</strong>
+          <strong>
+            معاينة الجرد والإغلاق • <bdi dir="ltr">{doc.reportNumber}</bdi>
+          </strong>
         </div>
 
         <div className="qy-prev__bar-actions">
@@ -604,18 +609,22 @@ export function ClosureIntelligencePreviewModal({
                 </div>
               </div>
               <div className="qy-a4__meta">
-                <div>
-                  <strong>رقم الإغلاق:</strong> <bdi dir="ltr">{section.closingRef}</bdi>
-                </div>
-                <div>
-                  <strong>تاريخ الإغلاق:</strong> {section.closingDateArabic}
-                </div>
-                <div>
-                  <strong>النوع:</strong> {doc.cadenceLabel}
-                </div>
-                <div>
-                  <strong>العملة:</strong> {section.currencyHeaderLabel}
-                </div>
+                <span className="qy-a4__meta-row qy-a4__meta-id">
+                  <span className="qy-a4__meta-lbl">رقم الإغلاق:</span>
+                  <bdi dir="ltr">{section.closingRef}</bdi>
+                </span>
+                <span className="qy-a4__meta-row">
+                  <span className="qy-a4__meta-lbl">تاريخ الإغلاق:</span>
+                  <span className="qy-a4__meta-val">{section.closingDateArabic}</span>
+                </span>
+                <span className="qy-a4__meta-row">
+                  <span className="qy-a4__meta-lbl">النوع:</span>
+                  <span className="qy-a4__meta-val">{doc.cadenceLabel}</span>
+                </span>
+                <span className="qy-a4__meta-row">
+                  <span className="qy-a4__meta-lbl">العملة:</span>
+                  <span className="qy-a4__meta-val">{section.currencyHeaderLabel}</span>
+                </span>
               </div>
             </header>
 
@@ -623,7 +632,7 @@ export function ClosureIntelligencePreviewModal({
               {/* 4 Closure Summary Cards */}
               <section className="qy-a4__section">
                 <h2 className="qy-a4__section-title">
-                  <span className="qy-a4__dot qy-a4__dot--purple" aria-hidden="true" />
+                  <span className="qy-a4__sec-bar" aria-hidden="true" />
                   <span>ملخص الجرد والإغلاق</span>
                 </h2>
                 <div className="qy-a4__kpis">
@@ -634,8 +643,7 @@ export function ClosureIntelligencePreviewModal({
                         <bdi dir="ltr">{kpi.amountText}</bdi>{' '}
                         <span className="qy-a4__kpi-cur">{kpi.currencyName}</span>
                       </strong>
-                      <span className={`qy-exec__delta qy-exec__delta--${kpi.badge.tone}`}>
-                        <span className={`qy-a4__dot qy-a4__dot--${kpi.badge.tone}`} aria-hidden="true" />
+                      <span className="qy-exec__delta">
                         <span>
                           {kpi.badge.arrow === 'up' ? '▲ ' : kpi.badge.arrow === 'down' ? '▼ ' : ''}
                           {kpi.badge.text}
@@ -664,7 +672,7 @@ export function ClosureIntelligencePreviewModal({
                           <i style={{ background: '#1E3A5F' }} /> الحالي
                         </span>
                         <span>
-                          <i style={{ background: '#6D28D9' }} /> المتوسط
+                          <i style={{ background: '#94A3B8' }} /> المتوسط
                         </span>
                       </div>
                       <ClosureComparisonSvgChart cmp={section.comparison} />
@@ -680,7 +688,7 @@ export function ClosureIntelligencePreviewModal({
                   <div className="qy-intel__donut-wrap">
                     <LiquidityDonutSvg channels={section.liquidityChannels} />
                     <div className="qy-intel__donut-legend">
-                      {section.liquidityChannels.map((ch) => (
+                      {section.liquidityChannels.map((ch, idx) => (
                         <div key={ch.id} className="qy-exec__bar-row">
                           <div className="qy-exec__bar-meta">
                             <strong>{ch.label}</strong>
@@ -691,7 +699,10 @@ export function ClosureIntelligencePreviewModal({
                           <div className="qy-exec__bar-track">
                             <div
                               className="qy-exec__bar-fill"
-                              style={{ width: `${String(ch.percent)}%`, background: ch.colorHex }}
+                              style={{
+                                width: `${String(ch.percent)}%`,
+                                background: MONO_CHANNEL_HEX[idx % MONO_CHANNEL_HEX.length],
+                              }}
                             />
                           </div>
                         </div>
@@ -704,10 +715,6 @@ export function ClosureIntelligencePreviewModal({
               {/* Variance Banner */}
               <div className={`qy-intel__variance qy-intel__variance--${section.varianceBanner.tone}`}>
                 <div className="qy-intel__variance-head">
-                  <span
-                    className={`qy-a4__dot qy-a4__dot--${section.varianceBanner.tone}`}
-                    aria-hidden="true"
-                  />
                   <span>{section.varianceBanner.headline}</span>
                 </div>
                 <p className="qy-intel__variance-meta">{section.varianceBanner.reasonNote}</p>
@@ -717,13 +724,13 @@ export function ClosureIntelligencePreviewModal({
               {/* Insights */}
               <section className="qy-exec__insights">
                 <div className="qy-exec__insights-head">
-                  <span className="qy-a4__dot qy-a4__dot--purple" aria-hidden="true" />
+                  <span className="qy-a4__sec-bar" aria-hidden="true" />
                   <span>سجل الفروقات والتنبيهات</span>
                 </div>
                 <ul className="qy-exec__insights-list">
                   {section.insights.map((ins) => (
                     <li key={ins.id} className="qy-exec__insight-item">
-                      <span className={`qy-a4__dot qy-a4__dot--${ins.tone}`} aria-hidden="true" />
+                      <span className="qy-a4__dot" aria-hidden="true" />
                       <span>{ins.text}</span>
                     </li>
                   ))}

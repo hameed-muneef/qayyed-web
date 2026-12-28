@@ -30,6 +30,7 @@ import {
 } from './voiceLexicon';
 import { normalizeAmountDigits } from '../components/amountFormat';
 import { partyBalances } from '../features/debts/selectors';
+import { classifyExpenseCategory, extractUnknownItemLabel, type CategoryNluLabel } from './nlu';
 
 /* ------------------------------------------------------------------------------------------------
  * 1. Debt Due-Date Extraction («بكرة», «بعد أسبوع», «بعد 5 أيام», «آخر الشهر»)
@@ -983,20 +984,62 @@ const BUSINESS_INCOME_CATEGORY_RULES: readonly ModeCategoryRule[] = [
   { target: 'مبيعات يومية', phrases: ['مبيعات', 'بيع', 'بعت', 'نقديه', 'ايراد', 'ايرادات'] },
 ];
 
+const ML_CATEGORY_ALIASES: Readonly<Record<CategoryNluLabel, readonly string[]>> = {
+  'طعام وشراب': ['طعام وشراب', 'طعام', 'أكل ومقاضي', 'أكل', 'مقاضي', 'مطاعم', 'ضيافة'],
+  'مواصلات ووقود': ['مواصلات ووقود', 'مواصلات', 'وقود', 'بنزين', 'سيارة', 'تنقل'],
+  'إيجار وسكن': ['إيجار وسكن', 'إيجار', 'إيجار ومرافق', 'سكن'],
+  'فواتير وخدمات': ['فواتير وخدمات', 'فواتير', 'كهرباء ومياه', 'إيجار ومرافق', 'مرافق', 'خدمات'],
+  'اتصالات وإنترنت': ['اتصالات وإنترنت', 'اتصالات', 'إنترنت', 'فواتير'],
+  'بضاعة ومخزون': ['بضاعة ومخزون', 'بضاعة', 'مخزون', 'مشتريات'],
+  'صيانة وتجهيزات': ['صيانة وتجهيزات', 'صيانة', 'تجهيزات', 'معدات', 'أجهزة'],
+  'رواتب وعمالة': ['رواتب وعمالة', 'رواتب وأجور', 'رواتب', 'أجور', 'عمالة'],
+  'تسويق وتغليف': ['تسويق وتغليف', 'تسويق', 'تغليف', 'إعلانات', 'دعاية'],
+  'شحن وتوصيل': ['شحن وتوصيل', 'شحن', 'توصيل', 'نقل'],
+  'صحة وعلاج': ['صحة وعلاج', 'صحة', 'علاج', 'طب', 'أدوية'],
+  'تعليم واشتراكات': ['تعليم واشتراكات', 'تعليم', 'اشتراكات', 'قرطاسية'],
+  مبيعات: ['مبيعات', 'دخل', 'إيرادات'],
+  أخرى: ['مصروفات عامة', 'مصاريف عامة', 'أخرى', 'نثريات', 'متفرقات'],
+};
+
+function findMatchingAvailableAlias(label: CategoryNluLabel, available: readonly string[]): string | null {
+  const aliases = ML_CATEGORY_ALIASES[label];
+  for (const alias of aliases) {
+    const normAlias = normalizeSpeech(alias);
+    const match = available.find((cat) => {
+      const nc = normalizeSpeech(cat);
+      return (
+        nc === normAlias ||
+        (nc.length >= 3 && normAlias.length >= 3 && (nc.includes(normAlias) || normAlias.includes(nc)))
+      );
+    });
+    if (match !== undefined) return match;
+  }
+  return null;
+}
+
+export interface SmartCategorySuggestion {
+  readonly category: string;
+  readonly source: 'direct' | 'rule' | 'learned' | 'ml' | 'extracted' | 'none';
+  readonly isNew: boolean;
+  readonly infoNote: string | null;
+}
+
 /**
- * Resolves the best visible UI category for a spoken cashbook entry:
+ * Full 5-stage offline category resolver handling BOTH known categories and brand-new items:
  * 1) Exact / longest direct match against the user's own budget lines, custom categories, or active chips.
- * 2) Mode-aware semantic mapping (so «صرفت 2000 فواتير كهرباء» highlights «فواتير» in personal mode and
- *    «كهرباء ومياه» in business mode).
- * 3) Fallback to the parser's canonical category (e.g., locally learned or secondary categories).
+ * 2) Mode-aware semantic rules.
+ * 3) On-device learned keyword mapping (`parsedCategory` from `applyLocalVoiceLearning`).
+ * 4) Embedded offline ML semantic category classifier (`categoryIntentModel.json`).
+ * 5) Open-ended unknown-item label extractor (`extractUnknownItemLabel`) so brand-new items
+ *    like «كاميرا مراقبة» or «علف غنم» still get a clean suggested category and are learned once saved.
  */
-export function resolveVoiceCategoryForUI(input: {
+export function suggestSmartCategory(input: {
   readonly rawText: string;
   readonly parsedCategory: string | null;
   readonly kind: CashKind;
   readonly mode: 'personal' | 'business';
   readonly availableCategories?: readonly string[];
-}): string {
+}): SmartCategorySuggestion {
   const normalized = normalizeSpeech(normalizeAmountDigits(input.rawText));
   const available = input.availableCategories ?? [];
 
@@ -1014,7 +1057,9 @@ export function resolveVoiceCategoryForUI(input: {
       }
     }
   }
-  if (directMatch !== null) return directMatch.name;
+  if (directMatch !== null) {
+    return { category: directMatch.name, source: 'direct', isNew: false, infoNote: null };
+  }
 
   // 2) Mode-aware semantic rules mapped directly to the active mode's preset chips.
   const rules =
@@ -1036,8 +1081,66 @@ export function resolveVoiceCategoryForUI(input: {
       }
     }
   }
-  if (bestRule !== null) return bestRule.target;
+  if (bestRule !== null) {
+    return { category: bestRule.target, source: 'rule', isNew: false, infoNote: null };
+  }
 
-  // 3) Fallback to parser's canonical category or learned category.
-  return input.parsedCategory ?? '';
+  // 3) User's own on-device learned preference or parser's canonical category.
+  if (input.parsedCategory !== null && input.parsedCategory.trim() !== '') {
+    const cleanParsed = input.parsedCategory.trim();
+    const isAlreadyKnown = available.some((c) => normalizeSpeech(c) === normalizeSpeech(cleanParsed));
+    return { category: cleanParsed, source: 'learned', isNew: !isAlreadyKnown, infoNote: null };
+  }
+
+  // 4) Embedded offline ML semantic category classifier (generalizes to unseen Arabic/English items).
+  const mlCat = classifyExpenseCategory(input.rawText);
+  if (mlCat !== null && mlCat.label !== 'أخرى' && mlCat.confidence >= 0.42 && mlCat.margin >= 0.1) {
+    // Avoid classifying an EXPENSE as «مبيعات» or an INCOME into an expense bucket on weak signal
+    const kindCompatible = input.kind === 'INCOME' ? mlCat.label === 'مبيعات' : mlCat.label !== 'مبيعات';
+    if (kindCompatible) {
+      const mapped = findMatchingAvailableAlias(mlCat.label, available);
+      if (mapped !== null) {
+        return {
+          category: mapped,
+          source: 'ml',
+          isNew: false,
+          infoNote: `تم تصنيفها تلقائياً ضمن «${mapped}».`,
+        };
+      }
+      return {
+        category: mlCat.label,
+        source: 'ml',
+        isNew: true,
+        infoNote: `تصنيف جديد مقترح: «${mlCat.label}» — سيُحفظ تلقائياً عند التأكيد.`,
+      };
+    }
+  }
+
+  // 5) Open-ended unknown-item extractor («صرفت 600 على علف غنم» -> «علف غنم»).
+  const extracted = extractUnknownItemLabel(input.rawText);
+  if (extracted !== null) {
+    const isKnown = available.some((c) => normalizeSpeech(c) === normalizeSpeech(extracted));
+    return {
+      category: extracted,
+      source: 'extracted',
+      isNew: !isKnown,
+      infoNote: isKnown ? null : `بند جديد مقترح: «${extracted}» — سيُحفظ ويتذكّره التطبيق للمرة القادمة.`,
+    };
+  }
+
+  return { category: '', source: 'none', isNew: false, infoNote: null };
+}
+
+/**
+ * Resolves the best visible UI category for a spoken cashbook entry across direct matches,
+ * mode-aware rules, personal learning, offline ML classification, and open-ended item extraction.
+ */
+export function resolveVoiceCategoryForUI(input: {
+  readonly rawText: string;
+  readonly parsedCategory: string | null;
+  readonly kind: CashKind;
+  readonly mode: 'personal' | 'business';
+  readonly availableCategories?: readonly string[];
+}): string {
+  return suggestSmartCategory(input).category;
 }

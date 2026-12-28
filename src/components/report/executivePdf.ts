@@ -2,20 +2,24 @@
  * Offline Executive Analytics A4 Portrait RTL PDF Engine ("التقرير التحليلي الذكي — Executive PDF").
  *
  * Pure vector charts drawn directly onto A4 PDF coordinates via jsPDF (zero internet, zero external images):
- *  - Section A: Deep Navy (#1E3A5F) -> Primary Purple (#6D28D9) gradient banner with Qayyed logo, entity name, metadata.
- *  - Section B: 4 Executive KPI cards (#F8FAFC, #E2E8F0) with uncolored deep-navy numbers + small colored-dot delta badges.
- *  - Section C: Monthly Trend Grouped Bar Chart (Income #1E3A5F vs Expense #6D28D9) + compact 5-column summary table
- *               (with automatic low-history card when fewer than 2 months of data exist).
- *  - Section D: Side-by-side Offline Vector Charts: Top 5 Expense Horizontal Bars + Daily Liquidity/Spending Line Chart.
- *  - Section E: "قراءة ذكية وتنبيهات" white card with 3–5 local rule-based insights and small colored dots.
- *  - Section F: Scannable QR verification code (right) + Offline/Encrypted page numbering footer (left).
+ *  - Section A: Calm white executive header with thin Deep Navy (#1E3A5F) top strip.
+ *  - Section B: 4 Executive KPI cards (#F8FAFC, #E2E8F0) with crisp Deep Navy figures + calm neutral delta text.
+ *  - Section C: Monthly Trend Grouped Bar Chart (Income #1E3A5F vs Expense #94A3B8) + Navy-header 5-column summary table.
+ *  - Section D: Side-by-side Offline Vector Charts: Top 5 Expense Horizontal Bars (monochrome Navy/Slate) + Daily Line Chart.
+ *  - Section E: "قراءة ذكية وتنبيهات" white card with calm concise insights.
+ *  - Section F: Scannable QR verification code (right) + Offline page numbering footer (left).
  */
 
 import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
 import { formatIn, minor } from '../../domain/money';
 import type { ExecutiveCurrencySection, ExecutiveReportDocument } from './executiveReportData';
-import { loadPdfAssets, tokenizeRtlPdfLine, type CachedAssets } from './unifiedPdf';
+import {
+  loadPdfAssets,
+  normalizeArabicForTajawal,
+  tokenizeRtlPdfLine,
+  type CachedAssets,
+} from './unifiedPdf';
 import type { IndicatorTone } from './unifiedReportData';
 import { exportPageFooter } from './exportFooter';
 
@@ -23,69 +27,39 @@ type Rgb = readonly [number, number, number];
 
 const PALETTE = {
   navy: [30, 58, 95] as Rgb,
-  purple: [109, 40, 217] as Rgb,
-  indigo: [79, 70, 229] as Rgb,
   ink: [15, 23, 42] as Rgb,
   slate700: [51, 65, 85] as Rgb,
+  slate500: [100, 116, 139] as Rgb,
+  slate400: [148, 163, 184] as Rgb,
   muted: [100, 116, 139] as Rgb,
   border: [226, 232, 240] as Rgb,
   gridLine: [236, 241, 248] as Rgb,
   slateBg: [248, 250, 252] as Rgb,
   headBg: [241, 245, 249] as Rgb,
-  areaWash: [238, 242, 255] as Rgb,
+  areaWash: [241, 245, 249] as Rgb,
   white: [255, 255, 255] as Rgb,
+  // Color strictly reserved for monetary figures (positive vs negative)
   ok: [15, 118, 110] as Rgb,
-  okDark: [15, 118, 110] as Rgb,
-  okSoft: [240, 253, 250] as Rgb,
-  warn: [139, 92, 246] as Rgb,
-  warnDark: [91, 33, 182] as Rgb,
-  warnSoft: [245, 243, 255] as Rgb,
   danger: [159, 18, 57] as Rgb,
-  dangerDark: [159, 18, 57] as Rgb,
-  dangerSoft: [255, 241, 242] as Rgb,
 } as const;
 
 const BAR_SWATCHES: readonly Rgb[] = [
   [30, 58, 95],
-  [109, 40, 217],
-  [79, 70, 229],
   [51, 65, 85],
+  [71, 85, 105],
   [100, 116, 139],
+  [148, 163, 184],
 ];
 
-function toneDotRgb(tone: IndicatorTone): Rgb {
+function toneNumberRgb(tone: IndicatorTone): Rgb {
   switch (tone) {
     case 'ok':
       return PALETTE.ok;
-    case 'warn':
-    case 'orange':
-      return PALETTE.warn;
     case 'danger':
       return PALETTE.danger;
-  }
-}
-
-function toneTextRgb(tone: IndicatorTone): Rgb {
-  switch (tone) {
-    case 'ok':
-      return PALETTE.okDark;
     case 'warn':
     case 'orange':
-      return PALETTE.warnDark;
-    case 'danger':
-      return PALETTE.dangerDark;
-  }
-}
-
-function toneSoftRgb(tone: IndicatorTone): Rgb {
-  switch (tone) {
-    case 'ok':
-      return PALETTE.okSoft;
-    case 'warn':
-    case 'orange':
-      return PALETTE.warnSoft;
-    case 'danger':
-      return PALETTE.dangerSoft;
+      return PALETTE.slate700;
   }
 }
 
@@ -138,14 +112,21 @@ class ExecutivePdfWriter {
   }
 
   private setRunFont(kind: 'arabic' | 'latin', weight: 'normal' | 'bold', size: number): void {
-    if (kind === 'arabic' && this.hasNotoArabic) {
-      this.doc.setFont('NotoArabic', 'normal');
-    } else if (this.hasTajawal) {
+    if (this.hasTajawal) {
       this.doc.setFont('Tajawal', weight === 'bold' && this.hasBold ? 'bold' : 'normal');
+    } else if (kind === 'arabic' && this.hasNotoArabic) {
+      this.doc.setFont('NotoArabic', 'normal');
     } else {
       this.doc.setFont('helvetica', weight);
     }
     this.doc.setFontSize(size);
+  }
+
+  private renderTokenText(tok: {
+    readonly kind: 'arabic' | 'latin' | 'space';
+    readonly text: string;
+  }): string {
+    return tok.kind === 'arabic' && this.hasTajawal ? normalizeArabicForTajawal(tok.text) : tok.text;
   }
 
   private fill(c: Rgb): void {
@@ -161,7 +142,7 @@ class ExecutivePdfWriter {
   }
 
   private spaceWidth(size: number): number {
-    return size * 0.26;
+    return size * 0.25;
   }
 
   private measureRtl(text: string, size: number, weight: 'normal' | 'bold' = 'normal'): number {
@@ -173,7 +154,7 @@ class ExecutivePdfWriter {
       if (tok.kind === 'space') total += sp;
       else {
         this.setRunFont(tok.kind, weight, size);
-        total += this.doc.getTextWidth(tok.text);
+        total += this.doc.getTextWidth(this.renderTokenText(tok));
       }
     }
     return total;
@@ -200,19 +181,14 @@ class ExecutivePdfWriter {
         continue;
       }
       this.setRunFont(tok.kind, weight, size);
-      const w = this.doc.getTextWidth(tok.text);
+      const rendered = this.renderTokenText(tok);
+      const w = this.doc.getTextWidth(rendered);
       if (minLeftX > 0 && cursor - w < minLeftX) {
         this.setRunFont('latin', weight, size);
         this.doc.text('…', cursor, baselineY, { align: 'right' });
         return;
       }
-      if (tok.kind === 'arabic' && weight === 'bold' && this.hasNotoArabic) {
-        this.stroke(colour);
-        this.doc.setLineWidth(size * 0.025);
-        this.doc.text(tok.text, cursor, baselineY, { align: 'right', renderingMode: 'fillThenStroke' });
-      } else {
-        this.doc.text(tok.text, cursor, baselineY, { align: 'right' });
-      }
+      this.doc.text(rendered, cursor, baselineY, { align: 'right' });
       cursor -= w;
     }
   }
@@ -261,10 +237,13 @@ class ExecutivePdfWriter {
   }
 
   private drawSectionHeading(title: string, rightX = this.rightEdge): void {
-    this.fill(PALETTE.purple);
-    this.doc.circle(rightX - 3, this.y + 5, 2.5, 'F');
-    this.drawRtl(title, rightX - 10, this.y + 8, 9.8, PALETTE.navy, 'bold');
-    this.y += 15;
+    this.fill(PALETTE.navy);
+    this.doc.roundedRect(rightX - 3, this.y - 1, 3, 11, 1, 1, 'F');
+    this.drawRtl(title, rightX - 9, this.y + 8, 9.8, PALETTE.navy, 'bold');
+    this.stroke(PALETTE.border);
+    this.doc.setLineWidth(0.6);
+    this.doc.line(this.margin, this.y + 13, rightX, this.y + 13);
+    this.y += 19;
   }
 
   /** Draw tiny crisp vector triangle for delta badges (up/down) so arrows never depend on font glyphs. */
@@ -279,22 +258,16 @@ class ExecutivePdfWriter {
     }
   }
 
-  /** A. Gradient Header Banner (#1E3A5F -> #6D28D9). */
+  /** A. Calm Executive White Header with thin navy top strip. */
   private drawHeaderBanner(docData: ExecutiveReportDocument, currencyLabel: string): void {
     const bannerH = 84;
-    const steps = 48;
-    const sliceW = this.pageW / steps;
-    for (let i = 0; i < steps; i += 1) {
-      const t = i / (steps - 1);
-      const r = Math.round(PALETTE.purple[0] + (PALETTE.navy[0] - PALETTE.purple[0]) * t);
-      const g = Math.round(PALETTE.purple[1] + (PALETTE.navy[1] - PALETTE.purple[1]) * t);
-      const b = Math.round(PALETTE.purple[2] + (PALETTE.navy[2] - PALETTE.purple[2]) * t);
-      this.doc.setFillColor(r, g, b);
-      this.doc.rect(i * sliceW, 0, sliceW + 0.6, bannerH, 'F');
-    }
-
-    this.fill([139, 92, 246]);
-    this.doc.rect(0, bannerH, this.pageW, 2.5, 'F');
+    this.fill(PALETTE.white);
+    this.doc.rect(0, 0, this.pageW, bannerH, 'F');
+    this.fill(PALETTE.navy);
+    this.doc.rect(0, 0, this.pageW, 4, 'F');
+    this.stroke(PALETTE.border);
+    this.doc.setLineWidth(1);
+    this.doc.line(this.margin, bannerH, this.rightEdge, bannerH);
 
     // Right side: Logo + Qayyed brand + entity/user + Executive Title
     let brandRight = this.rightEdge;
@@ -310,29 +283,31 @@ class ExecutivePdfWriter {
       brandRight = lx - 11;
     }
 
-    this.drawRtl('قيّد • Qayyed', brandRight, 31, 16, PALETTE.white, 'bold');
-    this.drawRtl(docData.title, brandRight, 49, 10.5, PALETTE.white, 'bold', this.margin + 210);
-    this.drawRtl(docData.entityName, brandRight, 65, 8.8, [226, 232, 240], 'normal', this.margin + 210);
+    this.drawRtl('قيّد • Qayyed', brandRight, 31, 16, PALETTE.navy, 'bold');
+    this.drawRtl(docData.title, brandRight, 49, 10.5, PALETTE.navy, 'bold', this.margin + 210);
+    this.drawRtl(docData.entityName, brandRight, 65, 8.8, PALETTE.muted, 'normal', this.margin + 210);
 
-    // Left side: Metadata lines
-    const metaRight = this.margin + 205;
-    const metaLines = [
-      `رقم التقرير: ${docData.reportNumber}`,
-      `تاريخ الإصدار: ${docData.issueDateArabic}`,
-      `الفترة: ${docData.comparisonLabel}`,
-      `العملة: ${currencyLabel}`,
+    // Left side: Metadata lines flush to the far-left margin (muted label + crisp navy value)
+    const maxMetaW = 205;
+    const metaRows: readonly { readonly label: string; readonly value: string }[] = [
+      { label: 'رقم التقرير:', value: docData.reportNumber },
+      { label: 'تاريخ الإصدار:', value: docData.issueDateArabic },
+      { label: 'الفترة:', value: docData.comparisonLabel },
+      { label: 'العملة:', value: currencyLabel },
     ];
     let my = 22;
-    for (let i = 0; i < metaLines.length; i += 1) {
-      this.drawRtl(
-        metaLines[i]!,
-        metaRight,
-        my,
-        8.2,
-        i === 0 ? PALETTE.white : [226, 232, 240],
-        i === 0 ? 'bold' : 'normal',
-        this.margin,
-      );
+    for (let i = 0; i < metaRows.length; i += 1) {
+      const row = metaRows[i]!;
+      const size = i === 0 ? 8.6 : 8.1;
+      const weight = i === 0 ? 'bold' : 'normal';
+      const lblSize = Math.max(7.4, size - 0.3);
+      const lblW = this.measureRtl(row.label, lblSize, 'normal');
+      const sp = this.spaceWidth(size);
+      const valW = this.measureRtl(row.value, size, weight);
+      const totalW = Math.min(lblW + sp + valW, maxMetaW);
+      const rightX = this.margin + totalW;
+      this.drawRtl(row.label, rightX, my, lblSize, PALETTE.muted, 'normal', this.margin);
+      this.drawRtl(row.value, rightX - lblW - sp, my, size, PALETTE.navy, weight, this.margin);
       my += 15;
     }
 
@@ -368,35 +343,27 @@ class ExecutivePdfWriter {
         cardW - 8,
       );
 
-      // Comparison badge with small colored dot + optional vector arrow + percent text
+      // Clean neutral comparison note (no pastel pill or colored dot)
       const bText = kpi.badge.text;
-      const bTextW = this.measureRtl(bText, 7.3, 'bold');
+      const bTextW = this.measureRtl(bText, 7.2, 'bold');
       const hasArrow = kpi.badge.arrow !== 'flat';
-      const innerW = bTextW + (hasArrow ? 18 : 11);
-      const pillW = Math.min(cardW - 12, innerW + 10);
-      const px = cx - pillW / 2;
-      const py = this.y + 42;
+      const innerW = bTextW + (hasArrow ? 10 : 0);
+      const startRight = cx + Math.min(cardW - 14, innerW) / 2;
+      const py = this.y + 49;
+      const noteColor = PALETTE.slate700;
 
-      this.fill(toneSoftRgb(kpi.badge.tone));
-      this.doc.roundedRect(px, py, pillW, 13, 6.5, 6.5, 'F');
-
-      const dotX = px + pillW - 6.5;
-      const dotY = py + 6.5;
-      this.fill(toneDotRgb(kpi.badge.tone));
-      this.doc.circle(dotX, dotY, 2.2, 'F');
-
-      let textRight = dotX - 5;
+      let textRight = startRight;
       if (hasArrow) {
         this.drawDeltaTriangle(
           textRight - 2.5,
-          dotY,
+          py - 2.4,
           kpi.badge.arrow === 'up' ? 'up' : 'down',
-          toneTextRgb(kpi.badge.tone),
+          noteColor,
         );
         textRight -= 8;
       }
 
-      this.drawRtl(bText, textRight, py + 9.2, 7.3, toneTextRgb(kpi.badge.tone), 'bold', px + 4);
+      this.drawRtl(bText, textRight, py, 7.2, noteColor, 'bold', x + 6);
     });
 
     this.y += cardH + 12;
@@ -413,8 +380,8 @@ class ExecutivePdfWriter {
       this.doc.setLineWidth(0.75);
       this.doc.roundedRect(this.margin, this.y, this.usableW, boxH, 8, 8, 'FD');
 
-      this.fill(PALETTE.purple);
-      this.doc.circle(this.pageW / 2, this.y + 16, 3.2, 'F');
+      this.fill(PALETTE.navy);
+      this.doc.circle(this.pageW / 2, this.y + 16, 2.5, 'F');
       this.drawRtlCentered(
         section.emptyTrendMessage,
         this.pageW / 2,
@@ -441,9 +408,9 @@ class ExecutivePdfWriter {
     this.doc.roundedRect(this.margin + 12, legY - 5.5, 7, 7, 1.5, 1.5, 'F');
     this.drawRtl('الدخل', this.margin + 46, legY + 0.5, 7.5, PALETTE.navy, 'bold');
 
-    this.fill(PALETTE.purple);
+    this.fill(PALETTE.slate400);
     this.doc.roundedRect(this.margin + 58, legY - 5.5, 7, 7, 1.5, 1.5, 'F');
-    this.drawRtl('المصروف', this.margin + 104, legY + 0.5, 7.5, PALETTE.purple, 'bold');
+    this.drawRtl('المصروف', this.margin + 104, legY + 0.5, 7.5, PALETTE.slate700, 'bold');
 
     this.drawRtl(
       'مقارنة الدخل مقابل المصروف',
@@ -494,9 +461,9 @@ class ExecutivePdfWriter {
         this.fill(PALETTE.navy);
         this.doc.roundedRect(gx - barW - pairGap / 2, plotBottom - incH, barW, incH, 2.5, 2.5, 'F');
       }
-      // Expense bar (Purple)
+      // Expense bar (Slate)
       if (expH > 0) {
-        this.fill(PALETTE.purple);
+        this.fill(PALETTE.slate400);
         this.doc.roundedRect(gx + pairGap / 2, plotBottom - expH, barW, expH, 2.5, 2.5, 'F');
       }
 
@@ -517,15 +484,20 @@ class ExecutivePdfWriter {
       rEdge -= width;
     }
 
-    const headH = 20;
-    this.fill(PALETTE.headBg);
-    this.stroke(PALETTE.border);
-    this.doc.setLineWidth(0.55);
-    this.doc.rect(this.margin, this.y, this.usableW, headH, 'FD');
+    const headH = 22;
+    this.fill(PALETTE.navy);
+    this.doc.rect(this.margin, this.y, this.usableW, headH, 'F');
     const headers = ['الشهر', 'الدخل', 'المصروف', 'الصافي', 'نسبة التغير'];
     boxes.forEach((box, idx) => {
-      if (idx > 0) this.doc.line(box.right, this.y, box.right, this.y + headH);
-      this.drawRtlCentered(headers[idx]!, box.center, this.y + 13, 7.8, PALETTE.navy, 'bold', box.width - 6);
+      this.drawRtlCentered(
+        headers[idx]!,
+        box.center,
+        this.y + 14.5,
+        7.8,
+        PALETTE.white,
+        'bold',
+        box.width - 6,
+      );
     });
     this.y += headH;
 
@@ -548,7 +520,7 @@ class ExecutivePdfWriter {
         boxes[1]!.center,
         base,
         7.6,
-        PALETTE.navy,
+        row.incomeMinor > 0 ? PALETTE.ok : PALETTE.muted,
         'normal',
         boxes[1]!.width - 6,
       );
@@ -557,7 +529,7 @@ class ExecutivePdfWriter {
         boxes[2]!.center,
         base,
         7.6,
-        PALETTE.navy,
+        row.expenseMinor > 0 ? PALETTE.danger : PALETTE.muted,
         'normal',
         boxes[2]!.width - 6,
       );
@@ -566,29 +538,25 @@ class ExecutivePdfWriter {
         boxes[3]!.center,
         base,
         7.6,
-        PALETTE.navy,
+        row.netMinor > 0 ? PALETTE.ok : row.netMinor < 0 ? PALETTE.danger : PALETTE.navy,
         'bold',
         boxes[3]!.width - 6,
       );
 
-      // Change column with tiny colored dot
+      // Change column: colored numeric percentage only (no decorative dot)
       const changeClean = row.changeText.replace(/[▲▼]\s*/g, '');
       const chBox = boxes[4]!;
       if (row.changeText === '—') {
         this.drawRtlCentered('—', chBox.center, base, 7.6, PALETTE.muted);
       } else {
-        const tw = this.measureRtl(changeClean, 7.4, 'bold');
-        const rightStart = chBox.center + (tw + 8) / 2;
-        this.fill(toneDotRgb(row.changeTone));
-        this.doc.circle(rightStart - 2.2, base - 2.4, 2, 'F');
-        this.drawRtl(
+        this.drawRtlCentered(
           changeClean,
-          rightStart - 7,
+          chBox.center,
           base,
-          7.4,
-          toneTextRgb(row.changeTone),
+          7.5,
+          toneNumberRgb(row.changeTone),
           'bold',
-          chBox.left + 3,
+          chBox.width - 6,
         );
       }
       this.y += rowH;
@@ -611,8 +579,8 @@ class ExecutivePdfWriter {
     this.doc.setLineWidth(0.75);
     this.doc.roundedRect(rightCardX, this.y, cardW, cardH, 8, 8, 'FD');
 
-    this.fill(PALETTE.purple);
-    this.doc.circle(rightCardX + cardW - 12, this.y + 15, 2.3, 'F');
+    this.fill(PALETTE.navy);
+    this.doc.roundedRect(rightCardX + cardW - 13, this.y + 10, 2.5, 9, 1, 1, 'F');
     this.drawRtl(
       'توزيع المصروفات (أعلى 5 بنود)',
       rightCardX + cardW - 18,
@@ -675,7 +643,7 @@ class ExecutivePdfWriter {
     this.doc.roundedRect(leftCardX, this.y, cardW, cardH, 8, 8, 'FD');
 
     this.fill(PALETTE.navy);
-    this.doc.circle(leftCardX + cardW - 12, this.y + 15, 2.3, 'F');
+    this.doc.roundedRect(leftCardX + cardW - 13, this.y + 10, 2.5, 9, 1, 1, 'F');
     this.drawRtl(
       section.dailySeriesTitle,
       leftCardX + cardW - 18,
@@ -747,7 +715,7 @@ class ExecutivePdfWriter {
 
       // Highlight dot on latest day
       const lastPt = coords[coords.length - 1]!;
-      this.fill(PALETTE.purple);
+      this.fill(PALETTE.navy);
       this.doc.circle(lastPt.x, lastPt.y, 2.8, 'F');
       this.fill(PALETTE.white);
       this.doc.circle(lastPt.x, lastPt.y, 1.1, 'F');
@@ -765,7 +733,7 @@ class ExecutivePdfWriter {
       this.stroke(PALETTE.navy);
       this.doc.setLineWidth(1.5);
       this.doc.line(pLeft, midY, pRight, midY);
-      this.fill(PALETTE.purple);
+      this.fill(PALETTE.navy);
       this.doc.circle(pRight - 4, midY, 2.8, 'F');
       this.drawRtlCentered(`يوم ${String(points[0]!.day)}`, pLeft + pW / 2, pBottom + 12, 6.8, PALETTE.muted);
     }
@@ -804,14 +772,14 @@ class ExecutivePdfWriter {
     this.doc.setLineWidth(0.5);
     this.doc.line(this.margin, this.y + 22, this.rightEdge, this.y + 22);
 
-    this.fill(PALETTE.purple);
-    this.doc.circle(this.rightEdge - 12, this.y + 11, 2.5, 'F');
+    this.fill(PALETTE.navy);
+    this.doc.roundedRect(this.rightEdge - 13, this.y + 6.5, 2.5, 9, 1, 1, 'F');
     this.drawRtl('قراءة ذكية وتنبيهات', this.rightEdge - 19, this.y + 14.5, 9, PALETTE.navy, 'bold');
 
     let iy = this.y + 35;
     for (const item of wrapped) {
-      this.fill(toneDotRgb(item.ins.tone));
-      this.doc.circle(this.rightEdge - 13, iy - 2.6, 2.7, 'F');
+      this.fill(PALETTE.slate400);
+      this.doc.circle(this.rightEdge - 13, iy - 2.6, 2, 'F');
       for (const line of item.lines) {
         this.drawRtl(line, this.rightEdge - 22, iy, 8.2, PALETTE.ink, 'normal', this.margin + 10);
         iy += lineH;

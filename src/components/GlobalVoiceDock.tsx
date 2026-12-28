@@ -27,6 +27,7 @@ import {
   parseBatchVoiceEntries,
   recordVoiceLearning,
   resolveVoiceCategoryForUI,
+  suggestSmartCategory,
   type VoiceBatchItem,
   type VoiceSplitProposal,
 } from '../lib/voiceSmart';
@@ -379,13 +380,15 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
     if (landed.sheet === 'cashbook' || askKind) {
       const resolvedKind: CashKind = landed.sheet === 'cashbook' ? landed.kind : 'EXPENSE';
       const rawCat = landed.sheet === 'cashbook' ? landed.category : (parsed.category ?? '');
-      const resolvedCategory = resolveVoiceCategoryForUI({
+      const categorySuggestion = suggestSmartCategory({
         rawText: parsed.rawText,
         parsedCategory: rawCat !== '' ? rawCat : null,
         kind: resolvedKind,
         mode,
         availableCategories: availableCatsFor(resolvedKind),
       });
+      const resolvedCategory = categorySuggestion.category;
+      const categoryInfoNote = categorySuggestion.infoNote;
       const resolvedMethod: CashMethod =
         landed.sheet === 'cashbook' ? landed.method : (parsed.method ?? 'cash');
       const resolvedDate = resolveSpokenDate(landed.dateOffsetDays);
@@ -420,7 +423,7 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
           party: landed.party,
           note: landed.note,
           transcript: parsed.rawText,
-          infoNote: learned.learnedNote ?? ledgerInsight?.contextNote ?? null,
+          infoNote: learned.learnedNote ?? ledgerInsight?.contextNote ?? categoryInfoNote,
           dateWasSaid: parsed.dateWasSaid,
         });
         return;
@@ -439,7 +442,7 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
         transcript: parsed.rawText,
         warnings: voiceWarningsFor(parsed),
         detectedAmounts: parsed.detectedAmounts,
-        infoNote: learned.learnedNote ?? ledgerInsight?.contextNote ?? null,
+        infoNote: learned.learnedNote ?? ledgerInsight?.contextNote ?? categoryInfoNote,
         splitProposal: null,
       });
       setCashModalOpen(true);

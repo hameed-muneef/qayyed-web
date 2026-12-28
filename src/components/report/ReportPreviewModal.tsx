@@ -8,7 +8,12 @@
 import { useMemo } from 'react';
 import { Download, MessageCircle, X } from 'lucide-react';
 import QRCode from 'qrcode';
-import type { AgingSegmentData, UnifiedReportDocument } from './unifiedReportData';
+import { formatIn, minor } from '../../domain/money';
+import {
+  formatArabicCount,
+  formatReadableArabicPeriod,
+  type UnifiedReportDocument,
+} from './unifiedReportData';
 import './unifiedExport.css';
 
 interface Props {
@@ -20,13 +25,6 @@ interface Props {
   readonly saveLabel?: string;
   readonly onShareWhatsapp: () => void;
 }
-
-const AGING_STEP_COLORS: Readonly<Record<AgingSegmentData['id'], string>> = {
-  d0: '#C4B5FD',
-  d30: '#8B5CF6',
-  d60: '#6D28D9',
-  d90: '#1E3A5F',
-};
 
 function InlineQrSvg({ payload }: { readonly payload: string }) {
   const { size, cells } = useMemo(() => {
@@ -91,7 +89,9 @@ export function ReportPreviewModal({ doc, busy, onClose, onDownloadPdf, saveLabe
             <X size={16} aria-hidden="true" />
             <span>إغلاق</span>
           </button>
-          <strong>معاينة A4 · {doc.reportNumber}</strong>
+          <strong>
+            معاينة A4 · <bdi dir="ltr">{doc.reportNumber}</bdi>
+          </strong>
         </div>
 
         <div className="qy-prev__bar-actions">
@@ -138,30 +138,61 @@ export function ReportPreviewModal({ doc, busy, onClose, onDownloadPdf, saveLabe
                 </div>
               ) : null}
 
-              {/* A. Header Banner (Gradient or Print-Friendly Ink-Saving) */}
+              {/* A. Calm Executive White Header */}
               <div className={`qy-a4__banner${printFriendly ? ' qy-a4__banner--print' : ''}`}>
                 <div className="qy-a4__brand">
                   <div className="qy-a4__logo">
                     <img
                       src={customLogo ?? '/icons/icon-192.png'}
-                      alt={customLogo ? doc.beneficiary.entityName : 'قيّد'}
+                      alt={doc.mode === 'business' ? doc.beneficiary.entityName : 'قيّد'}
                     />
                   </div>
                   <div>
                     <h2 className="qy-a4__brand-name">
-                      {customLogo && doc.beneficiary.entityName ? doc.beneficiary.entityName : 'قيّد • Qayyed'}
+                      {doc.mode === 'business' && doc.beneficiary.entityName !== ''
+                        ? doc.beneficiary.entityName
+                        : 'قيّد • Qayyed'}
                     </h2>
-                    <p className="qy-a4__brand-sub">
-                      {customLogo ? 'صادر عبر تطبيق قيّد للإدارة المالية' : 'تطبيق الإدارة المالية والمحاسبية'}
-                    </p>
+                    {doc.mode === 'business' ? (
+                      <>
+                        {doc.beneficiary.phone !== '' || doc.beneficiary.registry !== '' ? (
+                          <p className="qy-a4__brand-meta">
+                            {[
+                              doc.beneficiary.phone !== '' ? doc.beneficiary.phone : '',
+                              doc.beneficiary.registry !== '' ? `سجل: ${doc.beneficiary.registry}` : '',
+                            ]
+                              .filter((s) => s !== '')
+                              .join(' · ')}
+                          </p>
+                        ) : null}
+                        <p className="qy-a4__brand-sub">صادر عبر تطبيق قيّد للإدارة المالية</p>
+                      </>
+                    ) : (
+                      <p className="qy-a4__brand-sub">تطبيق الإدارة المالية والمحاسبية</p>
+                    )}
                   </div>
                 </div>
 
                 <div className="qy-a4__meta">
-                  <span className="qy-a4__meta-id">رقم التقرير: {doc.reportNumber}</span>
-                  <span>تاريخ الإصدار: {doc.issueDateArabic}</span>
-                  <span>الفترة: {doc.periodArabic}</span>
-                  <span>العملة: {section.currencyHeaderLabel}</span>
+                  <span className="qy-a4__meta-row qy-a4__meta-id">
+                    <span className="qy-a4__meta-lbl">رقم التقرير:</span>
+                    <bdi dir="ltr">{doc.reportNumber}</bdi>
+                  </span>
+                  <span className="qy-a4__meta-row">
+                    <span className="qy-a4__meta-lbl">تاريخ الإصدار:</span>
+                    <span className="qy-a4__meta-val">{doc.issueDateArabic}</span>
+                  </span>
+                  <span className="qy-a4__meta-row">
+                    <span className="qy-a4__meta-lbl">الفترة:</span>
+                    <span className="qy-a4__meta-val">{formatReadableArabicPeriod(doc.periodArabic)}</span>
+                  </span>
+                  <span className="qy-a4__meta-row">
+                    <span className="qy-a4__meta-lbl">العملة:</span>
+                    <span className="qy-a4__meta-val">{section.currencyHeaderLabel}</span>
+                  </span>
+                  {doc.kind === 'statement' && section.watermarkText === 'مسدّد بالكامل' ? (
+                    <span className="qy-a4__meta-status">مسدّد بالكامل</span>
+                  ) : null}
                 </div>
               </div>
 
@@ -214,10 +245,12 @@ export function ReportPreviewModal({ doc, busy, onClose, onDownloadPdf, saveLabe
                         <span>نوع الحساب</span>
                         <strong>{doc.beneficiary.accountTypeLabel}</strong>
                       </div>
-                      <div className="qy-a4__ben-row">
-                        <span>الحالة</span>
-                        <strong>{doc.beneficiary.statusLabel}</strong>
-                      </div>
+                      {doc.beneficiary.statusLabel !== '' ? (
+                        <div className="qy-a4__ben-row">
+                          <span>الحالة</span>
+                          <strong>{doc.beneficiary.statusLabel}</strong>
+                        </div>
+                      ) : null}
                       {doc.mode === 'business' && doc.beneficiary.phone !== '' ? (
                         <div className="qy-a4__ben-row">
                           <span>الهاتف</span>
@@ -258,15 +291,14 @@ export function ReportPreviewModal({ doc, busy, onClose, onDownloadPdf, saveLabe
                         </strong>
                         <span className="qy-a4__kpi-unit">{kpi.currencyName}</span>
                         {kpi.badge !== undefined ? (
-                          <span className={`qy-a4__status-chip qy-a4__status-chip--${kpi.badge.tone}`}>
-                            <span className={`qy-a4__dot qy-a4__dot--${kpi.badge.tone}`} aria-hidden="true" />
-                            <span>{kpi.badge.label}</span>
-                          </span>
+                          <span className="qy-a4__status-chip">{kpi.badge.label}</span>
                         ) : null}
                       </div>
                     ))}
                   </div>
-                  <p className="qy-a4__kpi-note">الديون لا تدخل في هذا الرصيد.</p>
+                  {doc.kind !== 'statement' && doc.kind !== 'aging' ? (
+                    <p className="qy-a4__kpi-note">الديون لا تدخل في هذا الرصيد.</p>
+                  ) : null}
                   {section.debtCashText !== null ? (
                     <p className="qy-a4__kpi-note" data-testid="preview-debt-cash">
                       {section.debtCashText}
@@ -359,15 +391,7 @@ export function ReportPreviewModal({ doc, busy, onClose, onDownloadPdf, saveLabe
                                 <td>
                                   <bdi className="qy-uexp__num">{row.percentText}</bdi>
                                 </td>
-                                <td>
-                                  <span className="qy-a4__status-cell">
-                                    <span
-                                      className={`qy-a4__dot qy-a4__dot--${row.statusTone}`}
-                                      aria-hidden="true"
-                                    />
-                                    <span>{row.statusLabel}</span>
-                                  </span>
-                                </td>
+                                <td>{row.statusLabel}</td>
                               </tr>
                             ))}
                           </tbody>
@@ -437,94 +461,140 @@ export function ReportPreviewModal({ doc, busy, onClose, onDownloadPdf, saveLabe
                                 >
                                   <bdi className="qy-uexp__num">{p.netBalanceText}</bdi>
                                 </td>
-                                <td>
-                                  <span className="qy-a4__status-cell">
-                                    <span className={`qy-a4__dot qy-a4__dot--${p.tone}`} aria-hidden="true" />
-                                    <span>{p.directionLabel}</span>
-                                  </span>
-                                </td>
+                                <td>{p.directionLabel}</td>
                               </tr>
                             ))}
                           </tbody>
+                          {section.partySummariesTotal !== undefined &&
+                          section.partySummariesTotal !== null ? (
+                            <tfoot>
+                              <tr>
+                                <td>الإجمالي</td>
+                                <td>
+                                  <bdi className="qy-uexp__num">
+                                    {section.partySummariesTotal.totalDebtsText}
+                                  </bdi>
+                                </td>
+                                <td>
+                                  <bdi className="qy-uexp__num">
+                                    {section.partySummariesTotal.totalPaidText}
+                                  </bdi>
+                                </td>
+                                <td
+                                  className={
+                                    section.partySummariesTotal.tone === 'ok'
+                                      ? 'qy-a4__td-plus'
+                                      : section.partySummariesTotal.tone === 'danger'
+                                        ? 'qy-a4__td-minus'
+                                        : ''
+                                  }
+                                >
+                                  <bdi className="qy-uexp__num">
+                                    {section.partySummariesTotal.netBalanceText}
+                                  </bdi>
+                                </td>
+                                <td>{section.partySummariesTotal.directionLabel}</td>
+                              </tr>
+                            </tfoot>
+                          ) : null}
                         </table>
                       </div>
                     )}
                   </section>
                 ) : null}
 
-                {/* F. Debt Aging — Calm Monochromatic Navy-to-Purple Distribution */}
+                {/* F. Structured Monochrome Debt Aging Schedule Table */}
                 {section.agingSection !== null ? (
                   <section className="qy-a4__block">
                     <h4 className="qy-a4__sec-head">
                       <span className="qy-a4__sec-bar" aria-hidden="true" />
-                      <span>أعمار الديون والذمم المستحقة</span>
+                      <span>أعمار الديون المستحقة لك</span>
                     </h4>
 
-                    <div className="qy-a4__aging-card">
-                      {/* Proportional tonal bar */}
-                      <div className="qy-a4__aging-track" aria-hidden="true">
-                        {agingTotal > 0 ? (
-                          section.agingSection.segments.map((seg) => {
+                    <div className="qy-a4__table-wrap">
+                      <table className="qy-a4__table">
+                        <thead>
+                          <tr>
+                            <th>الفئة الزمنية</th>
+                            <th>الحالة</th>
+                            <th>المبلغ ({section.currencyName})</th>
+                            <th>النسبة من الإجمالي</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {section.agingSection.segments.map((seg) => {
                             const val = Math.max(0, Number(seg.totalMinor));
-                            if (val <= 0) return null;
-                            const pct = Math.max(2, (val / agingTotal) * 100);
+                            const pct = agingTotal > 0 ? Math.round((val / agingTotal) * 100) : 0;
                             return (
-                              <div
-                                key={seg.id}
-                                className="qy-a4__aging-fill"
-                                style={{ width: `${pct.toFixed(1)}%`, background: AGING_STEP_COLORS[seg.id] }}
-                              />
+                              <tr key={seg.id}>
+                                <td className="qy-a4__td-strong">{seg.label}</td>
+                                <td>{seg.tag}</td>
+                                <td className={val > 0 ? 'qy-a4__td-strong' : 'qy-a4__td-muted'}>
+                                  <bdi className="qy-uexp__num">{seg.totalText}</bdi>
+                                </td>
+                                <td>
+                                  <div className="qy-a4__share-cell">
+                                    <div className="qy-a4__share-track" aria-hidden="true">
+                                      {pct > 0 ? (
+                                        <div
+                                          className="qy-a4__share-fill"
+                                          style={{ width: `${String(Math.min(100, pct))}%` }}
+                                        />
+                                      ) : null}
+                                    </div>
+                                    <span className="qy-a4__share-pct">
+                                      <bdi className="qy-uexp__num">{String(pct)}%</bdi>
+                                    </span>
+                                  </div>
+                                </td>
+                              </tr>
                             );
-                          })
-                        ) : (
-                          <div className="qy-a4__aging-fill qy-a4__aging-fill--empty" />
-                        )}
-                      </div>
+                          })}
+                        </tbody>
+                        <tfoot>
+                          <tr>
+                            <td>الإجمالي</td>
+                            <td>—</td>
+                            <td>
+                              <bdi className="qy-uexp__num">
+                                {formatIn(section.currency, minor(agingTotal))}
+                              </bdi>
+                            </td>
+                            <td>
+                              <bdi className="qy-uexp__num">{agingTotal > 0 ? '100%' : '0%'}</bdi>
+                            </td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
 
-                      {/* 4 Clean Tonal Buckets */}
-                      <div className="qy-a4__aging-grid">
-                        {section.agingSection.segments.map((seg) => (
-                          <div key={seg.id} className={`qy-a4__aging-cell qy-a4__aging-cell--${seg.id}`}>
-                            <div className="qy-a4__aging-head">
-                              <span
-                                className="qy-a4__aging-swatch"
-                                style={{ background: AGING_STEP_COLORS[seg.id] }}
-                                aria-hidden="true"
-                              />
-                              <span className="qy-a4__aging-range">{seg.label}</span>
-                            </div>
-                            <strong className="qy-a4__aging-amt">
-                              <bdi className="qy-uexp__num">{seg.totalText}</bdi>
-                            </strong>
-                            <span className="qy-a4__aging-tag">{seg.tag}</span>
-                          </div>
-                        ))}
+                    {/* Quiet 2-Column Receivable / Payable Summary */}
+                    <div className="qy-a4__aging-sum">
+                      <div className="qy-a4__aging-sum-col">
+                        <span className="qy-a4__aging-sum-lbl">ديون لك (مستحقات)</span>
+                        <strong className="qy-a4__aging-sum-val qy-a4__td-plus">
+                          <bdi className="qy-uexp__num">{section.agingSection.receivableTotalText}</bdi>{' '}
+                          <span>{section.currencyName}</span>
+                        </strong>
+                        <span className="qy-a4__aging-sum-sub">
+                          {formatArabicCount(
+                            section.agingSection.receivableCount,
+                            section.agingSection.receivableUnitLabel,
+                          )}
+                        </span>
                       </div>
-
-                      {/* 2-Column Clean Summary */}
-                      <div className="qy-a4__aging-sum">
-                        <div className="qy-a4__aging-sum-col">
-                          <span className="qy-a4__aging-sum-lbl">ديون لك (مستحقات)</span>
-                          <strong className="qy-a4__aging-sum-val qy-a4__td-plus">
-                            <bdi className="qy-uexp__num">{section.agingSection.receivableTotalText}</bdi>{' '}
-                            <span>{section.currencyName}</span>
-                          </strong>
-                          <span className="qy-a4__aging-sum-sub">
-                            {String(section.agingSection.receivableCount)}{' '}
-                            {section.agingSection.receivableUnitLabel}
-                          </span>
-                        </div>
-                        <div className="qy-a4__aging-sum-col">
-                          <span className="qy-a4__aging-sum-lbl">ديون عليك (التزامات)</span>
-                          <strong className="qy-a4__aging-sum-val qy-a4__td-minus">
-                            <bdi className="qy-uexp__num">{section.agingSection.payableTotalText}</bdi>{' '}
-                            <span>{section.currencyName}</span>
-                          </strong>
-                          <span className="qy-a4__aging-sum-sub">
-                            {String(section.agingSection.payableCount)}{' '}
-                            {section.agingSection.payableUnitLabel}
-                          </span>
-                        </div>
+                      <div className="qy-a4__aging-sum-col">
+                        <span className="qy-a4__aging-sum-lbl">ديون عليك (التزامات)</span>
+                        <strong className="qy-a4__aging-sum-val qy-a4__td-minus">
+                          <bdi className="qy-uexp__num">{section.agingSection.payableTotalText}</bdi>{' '}
+                          <span>{section.currencyName}</span>
+                        </strong>
+                        <span className="qy-a4__aging-sum-sub">
+                          {formatArabicCount(
+                            section.agingSection.payableCount,
+                            section.agingSection.payableUnitLabel,
+                          )}
+                        </span>
                       </div>
                     </div>
 
@@ -543,15 +613,7 @@ export function ReportPreviewModal({ doc, busy, onClose, onDownloadPdf, saveLabe
                           <tbody>
                             {section.agingSection.partyRows.map((p, idx) => (
                               <tr key={`${p.partyName}-${String(idx)}`}>
-                                <td>
-                                  <span className="qy-a4__status-cell">
-                                    <span
-                                      className={`qy-a4__dot qy-a4__dot--aging-${p.tone}`}
-                                      aria-hidden="true"
-                                    />
-                                    <span>{p.bucketLabel}</span>
-                                  </span>
-                                </td>
+                                <td>{p.bucketLabel}</td>
                                 <td className="qy-a4__td-strong">{p.partyName}</td>
                                 <td>
                                   <bdi className="qy-uexp__num">{p.phone}</bdi>
@@ -606,15 +668,7 @@ export function ReportPreviewModal({ doc, busy, onClose, onDownloadPdf, saveLabe
                                 <td>
                                   <bdi className="qy-uexp__num">{row.differenceText}</bdi>
                                 </td>
-                                <td>
-                                  <span className="qy-a4__status-cell">
-                                    <span
-                                      className={`qy-a4__dot qy-a4__dot--${row.statusTone}`}
-                                      aria-hidden="true"
-                                    />
-                                    <span>{row.statusLabel}</span>
-                                  </span>
-                                </td>
+                                <td>{row.statusLabel}</td>
                                 <td className="qy-a4__td-desc">{row.note}</td>
                               </tr>
                             ))}
@@ -711,15 +765,7 @@ export function ReportPreviewModal({ doc, busy, onClose, onDownloadPdf, saveLabe
                               <td className="qy-a4__td-strong">
                                 <bdi className="qy-uexp__num">{inst.amountText}</bdi>
                               </td>
-                              <td>
-                                <span className="qy-a4__status-cell">
-                                  <span
-                                    className={`qy-a4__dot qy-a4__dot--${inst.tone}`}
-                                    aria-hidden="true"
-                                  />
-                                  <span>{inst.statusLabel}</span>
-                                </span>
-                              </td>
+                              <td>{inst.statusLabel}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -783,7 +829,7 @@ export function ReportPreviewModal({ doc, busy, onClose, onDownloadPdf, saveLabe
                       ) : null}
                       {doc.options.showSignature ? (
                         <div className="qy-a4__sig">
-                          <strong>توقيع المالك / المسؤول:</strong>
+                          <strong>{doc.mode === 'personal' ? 'إعداد:' : 'توقيع المالك / المسؤول:'}</strong>
                           <span>{doc.beneficiary.ownerName}</span>
                           {signatureImg ? (
                             <img src={signatureImg} alt="التوقيع المعتمد" className="qy-a4__sig-img" />

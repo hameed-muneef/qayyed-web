@@ -20,11 +20,13 @@ export interface AgingPartyItem {
   readonly remainingMinor: Minor;
   readonly debtCount: number;
   readonly overdueCount: number;
+  readonly oldestAgeDays: number;
 }
 
 export interface DashboardAgingBucket {
   readonly id: DashboardAgingBand;
   readonly label: string;
+  readonly statusLabel: string;
   readonly dotTone: 'ok' | 'warn' | 'orange' | 'danger';
   readonly totalMinor: Minor;
   readonly count: number;
@@ -34,12 +36,13 @@ export interface DashboardAgingBucket {
 export const AGING_BANDS: readonly {
   readonly id: DashboardAgingBand;
   readonly label: string;
+  readonly statusLabel: string;
   readonly dotTone: 'ok' | 'warn' | 'orange' | 'danger';
 }[] = [
-  { id: 'd0', label: '0–30 يوم', dotTone: 'ok' },
-  { id: 'd30', label: '31–60 يوم', dotTone: 'warn' },
-  { id: 'd60', label: '61–90 يوم', dotTone: 'orange' },
-  { id: 'd90', label: '+90 يوم', dotTone: 'danger' },
+  { id: 'd0', label: '0–30 يوم', statusLabel: 'طبيعي', dotTone: 'ok' },
+  { id: 'd30', label: '31–60 يوم', statusLabel: 'تنبيه', dotTone: 'warn' },
+  { id: 'd60', label: '61–90 يوم', statusLabel: 'متابعة', dotTone: 'orange' },
+  { id: 'd90', label: '+90 يوم', statusLabel: 'حرج', dotTone: 'danger' },
 ];
 
 /**
@@ -131,12 +134,13 @@ export function budgetSummaryForCurrency(
   };
 }
 
-/** Builds the 4 aging buckets (0–30, 31–60, 61–90, +90) for open receivables in `currency`, grouped by party. */
+/** Builds the 4 aging buckets (0–30, 31–60, 61–90, +90) for open debts on `side` in `currency`, grouped by party. */
 export function agingBucketsForCurrency(
   open: readonly OpenDebt[],
   parties: readonly Party[],
   currency: string,
   today: string,
+  side: 'RECEIVABLE' | 'PAYABLE' = 'RECEIVABLE',
 ): readonly DashboardAgingBucket[] {
   const partyById = new Map<string, Party>();
   for (const party of parties) partyById.set(party.id, party);
@@ -155,6 +159,7 @@ export function agingBucketsForCurrency(
           remaining: Minor;
           debtCount: number;
           overdueCount: number;
+          oldestAgeDays: number;
         }
       >;
     }
@@ -164,7 +169,7 @@ export function agingBucketsForCurrency(
   }
 
   for (const row of open) {
-    if (row.entry.side !== 'RECEIVABLE' || row.entry.currency !== currency) continue;
+    if (row.entry.side !== side || row.entry.currency !== currency) continue;
     const party = partyById.get(row.entry.partyId);
     const partyName = party?.name ?? 'بدون اسم';
     const aged: AgedDebt = {
@@ -174,7 +179,8 @@ export function agingBucketsForCurrency(
       entryDate: row.entry.entryDate,
       dueDate: row.entry.dueDate,
     };
-    const rawBucket: AgingBucket = bucketOfDays(ageInDays(aged, today));
+    const days = ageInDays(aged, today);
+    const rawBucket: AgingBucket = bucketOfDays(days);
     const bandId: DashboardAgingBand = rawBucket === 'unknown' ? 'd0' : rawBucket;
     const slot = buckets.get(bandId)!;
     slot.total = addAmounts(slot.total, row.remaining);
@@ -188,12 +194,14 @@ export function agingBucketsForCurrency(
       remaining: minor(0),
       debtCount: 0,
       overdueCount: 0,
+      oldestAgeDays: 0,
     };
     slot.byParty.set(row.entry.partyId, {
       ...prev,
       remaining: addAmounts(prev.remaining, row.remaining),
       debtCount: prev.debtCount + 1,
       overdueCount: prev.overdueCount + (late ? 1 : 0),
+      oldestAgeDays: Math.max(prev.oldestAgeDays, days ?? 0),
     });
   }
 
@@ -208,10 +216,12 @@ export function agingBucketsForCurrency(
         remainingMinor: item.remaining,
         debtCount: item.debtCount,
         overdueCount: item.overdueCount,
+        oldestAgeDays: item.oldestAgeDays,
       }));
     return {
       id: band.id,
       label: band.label,
+      statusLabel: band.statusLabel,
       dotTone: band.dotTone,
       totalMinor: slot.total,
       count: slot.count,

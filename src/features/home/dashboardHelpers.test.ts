@@ -329,4 +329,43 @@ describe('the aging card keeps each debt in its own band', () => {
     expect(buckets[3]?.totalMinor).toBe(0);
     expect(buckets[0]?.totalMinor).toBe(110_025); // 1,100.25 left once the payment settles the old debt
   });
+
+  it('supports PAYABLE side, semantic status labels, and oldestAgeDays per party', () => {
+    const supplier: Party = {
+      id: 'sup-1',
+      name: 'مورد النور',
+      phone: '777000111',
+      isCustomer: false,
+      isSupplier: true,
+      archivedAt: null,
+      createdAt: 1,
+    };
+    const entries: LedgerEntry[] = [
+      {
+        ...debt('r1', 10_000, '2026-12-20', '2026-12-20', 10),
+        side: 'RECEIVABLE',
+      },
+      {
+        ...debt('p1', 30_000, '2026-10-01', '2026-10-01', 20),
+        partyId: supplier.id,
+        side: 'PAYABLE',
+      },
+      {
+        ...debt('p2', 20_000, '2026-11-20', '2026-11-20', 30),
+        partyId: supplier.id,
+        side: 'PAYABLE',
+      },
+    ];
+    const open = openDebts(entries, [], '2026-12-25');
+    const payableBuckets = agingBucketsForCurrency(open, [party, supplier], 'YER', '2026-12-25', 'PAYABLE');
+
+    expect(payableBuckets.map((b) => b.statusLabel)).toEqual(['طبيعي', 'تنبيه', 'متابعة', 'حرج']);
+    expect(payableBuckets[0]?.totalMinor).toBe(0); // receivable excluded
+    expect(payableBuckets[1]?.totalMinor).toBe(20_000); // 35 days old -> 31-60
+    expect(payableBuckets[1]?.parties[0]?.oldestAgeDays).toBe(35);
+    expect(payableBuckets[2]?.totalMinor).toBe(30_000); // 85 days old -> 61-90
+    expect(payableBuckets[2]?.parties[0]?.partyName).toBe('مورد النور');
+    expect(payableBuckets[2]?.parties[0]?.oldestAgeDays).toBe(85);
+    expect(payableBuckets[3]?.totalMinor).toBe(0);
+  });
 });

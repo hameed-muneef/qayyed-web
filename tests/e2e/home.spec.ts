@@ -84,8 +84,8 @@ test('the dashboard shows the figures the stored ledger produces', async ({ page
   await expect(page.getByTestId('stat-card-payable')).toContainText('0');
   await expect(page.getByTestId('dashboard-aging')).toContainText('500');
 
-  // The net is the same figure seen once: cash (0) + owed (500) - owing (0).
-  await expect(page.getByTestId('insight-consolidated-net')).toContainText('500');
+  // The removed indicators card must no longer appear on the home dashboard.
+  await expect(page.getByTestId('dashboard-smart-insights')).toHaveCount(0);
 });
 
 test('the privacy switch hides every figure and remembers the choice', async ({ page }) => {
@@ -103,16 +103,20 @@ test('the privacy switch hides every figure and remembers the choice', async ({ 
 
 test('the book switch changes the words and is remembered', async ({ page }) => {
   await seedBook(page);
-  await expect(page.locator('body')).toContainText('بقالة النور · تجاري');
+  await expect(page.locator('body')).toContainText('بقالة النور');
+  await expect(page.getByTestId('home-mode-business')).toHaveAttribute('aria-pressed', 'true');
 
   await page.getByTestId('home-mode-personal').click();
-  await expect(page.locator('body')).toContainText('الدفتر الشخصي · شخصي');
+  await expect(page.locator('body')).toContainText('الدفتر الشخصي');
+  await expect(page.getByTestId('home-mode-personal')).toHaveAttribute('aria-pressed', 'true');
 
   await page.reload();
-  await expect(page.locator('body')).toContainText('الدفتر الشخصي · شخصي');
+  await expect(page.locator('body')).toContainText('الدفتر الشخصي');
+  await expect(page.getByTestId('home-mode-personal')).toHaveAttribute('aria-pressed', 'true');
 
   await page.getByTestId('home-mode-business').click();
-  await expect(page.locator('body')).toContainText('بقالة النور · تجاري');
+  await expect(page.locator('body')).toContainText('بقالة النور');
+  await expect(page.getByTestId('home-mode-business')).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('the three entry buttons open the sheet that writes that row', async ({ page }) => {
@@ -125,15 +129,15 @@ test('the three entry buttons open the sheet that writes that row', async ({ pag
   await expect(page.getByRole('dialog')).toHaveAttribute('aria-label', 'إضافة دخل');
 });
 
-test('the export hub starts collapsed and reveals all pills on tap', async ({ page }) => {
+test('the export hub opens as a dialog sheet and shows all report options', async ({ page }) => {
   await seedBook(page);
   await expect(page.getByTestId('dashboard-export-hub')).toBeVisible();
   const toggle = page.getByTestId('export-hub-toggle');
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.getByTestId('export-pill-comprehensive')).toHaveCount(0);
+  await expect(page.getByTestId('export-hub-modal')).toHaveCount(0);
 
   await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  const modal = page.getByTestId('export-hub-modal');
+  await expect(modal).toBeVisible();
   for (const pill of [
     'export-pill-statement',
     'export-pill-cashbook',
@@ -144,12 +148,11 @@ test('the export hub starts collapsed and reveals all pills on tap', async ({ pa
     'export-pill-debts-intelligence',
     'export-pill-closure-intelligence',
   ]) {
-    await expect(page.getByTestId(pill)).toBeVisible();
+    await expect(modal.getByTestId(pill)).toBeVisible();
   }
 
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.getByTestId('export-pill-comprehensive')).toHaveCount(0);
+  await modal.getByRole('button', { name: 'إغلاق' }).click();
+  await expect(page.getByTestId('export-hub-modal')).toHaveCount(0);
 });
 
 test('an unreadable book is named instead of shown as a zero', async ({ page }) => {

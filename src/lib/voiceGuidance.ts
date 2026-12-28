@@ -6,6 +6,7 @@
  */
 
 import type { ParsedVoiceEntry } from './voiceEntry';
+import { normalizeSpeech } from './voiceLexicon';
 
 /** Session key used to hand a spoken question from the global microphone directly to «مساعد قيّد» (/ask). */
 export const PENDING_ASK_STORAGE_KEY = 'qy.voice.pendingAsk';
@@ -84,6 +85,14 @@ export function voiceWarningsFor(parsed: ParsedVoiceEntry): readonly string[] {
 
   if (parsed.ambiguityReasons.includes('ambiguous-debt-side')) {
     warnings.push('تأكد من اتجاه الدين: هل هو «دين لك» (عند الناس) أم «دين عليك»؟');
+  }
+
+  if (
+    parsed.kind === 'DEBT' &&
+    parsed.partyName === null &&
+    /(?:^|\s)(?:استلفت|اتسلفت|تسلفت)(?=\s|$)/.test(normalizeSpeech(parsed.rawText))
+  ) {
+    warnings.push('إذا كنت تقصد «اصطرفت» (مصروف)، اضغط «مصروف» أو سجّلها في الصندوق.');
   }
 
   return warnings;

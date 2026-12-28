@@ -49,7 +49,7 @@ import {
   checkAmountAnomaly,
   detectSplitProposal,
   recordVoiceLearning,
-  resolveVoiceCategoryForUI,
+  suggestSmartCategory,
   type VoiceSplitProposal,
 } from '../../lib/voiceSmart';
 import { newId } from '../../lib/ids';
@@ -561,13 +561,14 @@ export function CashEntryModal({
     for (const c of suggestions) {
       if (!availableForKind.includes(c)) availableForKind.push(c);
     }
-    const resolvedUiCat = resolveVoiceCategoryForUI({
+    const catSuggestion = suggestSmartCategory({
       rawText: parsed.rawText,
       parsedCategory: parsed.category,
       kind: nextKind,
       mode,
       availableCategories: availableForKind,
     });
+    const resolvedUiCat = catSuggestion.category;
 
     setForm((current) => ({
       ...current,
@@ -582,7 +583,7 @@ export function CashEntryModal({
     setActiveVoiceTranscript(parsed.rawText);
     setActiveVoiceWarnings(voiceWarningsFor(parsed));
     setActiveVoiceAmounts(parsed.detectedAmounts);
-    setActiveVoiceInfo(learned.learnedNote);
+    setActiveVoiceInfo(learned.learnedNote ?? catSuggestion.infoNote);
     if (needsKindConfirmation(parsed)) {
       setAskingKind(true);
     } else {

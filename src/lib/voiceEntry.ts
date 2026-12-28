@@ -23,6 +23,7 @@ import {
   type RecognitionLocale,
 } from './voiceLocale';
 import { defineStore } from './storage';
+import { extractExtendedPartyName } from './nlu/openEntities';
 import {
   BILL_EXPENSE_WORDS,
   COLLECTION_PHRASES,
@@ -1138,6 +1139,13 @@ function findParty(cleaned: string, normalized: string, knownParties?: readonly 
   const known = findKnownParty(normalized, knownParties);
   if (known !== null) return known;
 
+  // Brand-new business entities («مؤسسة السعادة», «شركة النور») & titled/kinship names («باشمهندس طارق», «شريكي عبدالرحمن»)
+  const extendedParty = extractExtendedPartyName(cleaned);
+  if (extendedParty !== null) {
+    const cleanExtended = withoutVerbName(extendedParty);
+    if (cleanExtended !== null) return cleanExtended;
+  }
+
   // «على حساب محمود 4000»: «حساب» is not a name, and it ate the «على» marker, so the name after it was lost. Read the
   // account phrase first, before the generic markers can take «حساب» as the person.
   const accountMatch = cleaned.match(
@@ -1932,8 +1940,12 @@ const EXPLICIT_DEBT_DIRECTION_WORDS: readonly string[] = [
   'اقرضت',
   'اقرضته',
   'اقترضت',
+  'استلفت',
   'استلفت من',
+  'تسلفت',
   'تسلفت من',
+  'اتسلفت',
+  'اتسلفت من',
 ];
 
 /** Clear income verbs (distinct from passive nouns) used to detect conflicting income+expense sentences. */

@@ -101,31 +101,23 @@ export async function renderReceiptCardPng(data: ReceiptCardData): Promise<{
   ctx.stroke();
   ctx.clip();
 
-  // Top Header Gradient (#1E3A5F -> #6D28D9)
+  // Calm Executive White Header with thin navy top accent
   const headerH = 190;
-  const grad = ctx.createLinearGradient(pad + cardW, pad, pad, pad + headerH);
-  grad.addColorStop(0, '#1E3A5F');
-  grad.addColorStop(1, '#6D28D9');
-  ctx.fillStyle = grad;
+  ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(pad, pad, cardW, headerH);
-
-  // Decorative subtle circles in banner
-  ctx.fillStyle = 'rgba(255,255,255,0.06)';
-  ctx.beginPath();
-  ctx.arc(pad + 90, pad + 35, 95, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(pad + cardW - 40, pad + headerH + 20, 110, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.fillStyle = '#1E3A5F';
+  ctx.fillRect(pad, pad, cardW, 8);
+  ctx.fillStyle = '#E2E8F0';
+  ctx.fillRect(pad, pad + headerH - 2, cardW, 2);
 
   // Right side: Brand & Shop Name
   ctx.direction = 'rtl';
   ctx.textAlign = 'right';
-  ctx.fillStyle = '#FFFFFF';
+  ctx.fillStyle = '#1E3A5F';
   ctx.font = `800 32px ${fontStack}`;
   ctx.fillText('قيّد · Qayyed', pad + cardW - 34, pad + 66);
 
-  ctx.fillStyle = 'rgba(255,255,255,0.88)';
+  ctx.fillStyle = '#475569';
   ctx.font = `600 22px ${fontStack}`;
   ctx.fillText(shopName, pad + cardW - 34, pad + 106);
 
@@ -135,26 +127,26 @@ export async function renderReceiptCardPng(data: ReceiptCardData): Promise<{
   const badgeX = pad + 34;
   const badgeY = pad + 44;
   roundRectPath(ctx, badgeX, badgeY, badgeW, badgeH, 24);
-  ctx.fillStyle = 'rgba(255,255,255,0.18)';
+  ctx.fillStyle = '#F8FAFC';
   ctx.fill();
   ctx.lineWidth = 1.5;
-  ctx.strokeStyle = 'rgba(255,255,255,0.38)';
+  ctx.strokeStyle = '#CBD5E1';
   ctx.stroke();
 
   // Small semantic indicator dot inside badge
   ctx.beginPath();
   ctx.arc(badgeX + badgeW - 26, badgeY + badgeH / 2, 5.5, 0, Math.PI * 2);
-  ctx.fillStyle = isReceipt ? '#6EE7B7' : '#FCA5A5';
+  ctx.fillStyle = isReceipt ? '#0F766E' : '#9F1239';
   ctx.fill();
 
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#FFFFFF';
+  ctx.fillStyle = '#1E3A5F';
   ctx.font = `800 22px ${fontStack}`;
   ctx.fillText(titleText, badgeX + badgeW / 2 - 10, badgeY + 31);
 
-  // Reference & Date strip inside bottom of banner
+  // Reference & Date strip inside bottom of header
   ctx.textAlign = 'right';
-  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.fillStyle = '#64748B';
   ctx.font = `600 17px ${fontStack}`;
   ctx.fillText(`رقم السند: ${data.reference}`, pad + cardW - 34, pad + 158);
 

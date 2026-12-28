@@ -176,9 +176,12 @@ export function UnifiedExportSheet({
   const [showTafqeet, setShowTafqeet] = useState<boolean>(true);
   const [includeCancelled, setIncludeCancelled] = useState<boolean>(true);
   const [showBalanceConfirmation, setShowBalanceConfirmation] = useState<boolean>(false);
+  const [hidePartyNames, setHidePartyNames] = useState<boolean>(false);
 
-  // Optional beneficiary overrides (saved back to brandingStore so user never re-types)
-  const [showBeneficiaryEditor, setShowBeneficiaryEditor] = useState<boolean>(false);
+  // Collapsed kind switcher (only expanded if user taps «تغيير»)
+  const [showKindPicker, setShowKindPicker] = useState<boolean>(false);
+  // Collapsed advanced options (print elements + beneficiary info + footer notes)
+  const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
   const [ownerDraft, setOwnerDraft] = useState<string>(branding.ownerName ?? '');
   const [activityDraft, setActivityDraft] = useState<string>(branding.activity ?? '');
   const [phoneDraft, setPhoneDraft] = useState<string>(branding.phone);
@@ -242,6 +245,9 @@ export function UnifiedExportSheet({
     setShowTafqeet(true);
     setIncludeCancelled(true);
     setShowBalanceConfirmation(false);
+    setHidePartyNames(false);
+    setShowKindPicker(false);
+    setShowAdvanced(false);
     setOwnerDraft(branding.ownerName ?? '');
     setActivityDraft(branding.activity ?? '');
     setPhoneDraft(branding.phone);
@@ -292,6 +298,14 @@ export function UnifiedExportSheet({
     }
     return list;
   }, [mode]);
+
+  const selectedReportLabel = useMemo(() => {
+    const all = [
+      ...analyticalOptions.map((o) => ({ id: o.id, label: o.label })),
+      ...standardOptions.map((o) => ({ id: o.id, label: o.label })),
+    ];
+    return all.find((item) => item.id === kind)?.label ?? 'تقرير شامل';
+  }, [analyticalOptions, standardOptions, kind]);
 
   const renderReportIcon = (id: UnifiedReportKind, size = 16) => {
     switch (id) {
@@ -371,6 +385,7 @@ export function UnifiedExportSheet({
         showTafqeet,
         includeCancelled,
         showBalanceConfirmation: kind === 'statement' && showBalanceConfirmation,
+        hidePartyNames: kind === 'aging' && hidePartyNames,
         footerNote: footerNoteDraft.trim(),
         customLogoDataUrl: mode === 'business' ? branding.logoDataUrl : null,
         stampDataUrl: mode === 'business' ? (branding.stampDataUrl ?? null) : null,
@@ -657,7 +672,7 @@ export function UnifiedExportSheet({
             <div className="qy-uexp__handle" aria-hidden="true" />
             <div className="qy-uexp__head">
               <div className="qy-uexp__title-wrap">
-                <h2 className="qy-uexp__title">تصدير التقارير وكشوفات الحساب</h2>
+                <h2 className="qy-uexp__title">تصدير التقرير</h2>
               </div>
               <button
                 type="button"
@@ -669,114 +684,134 @@ export function UnifiedExportSheet({
                 <X size={18} aria-hidden="true" />
               </button>
             </div>
-
-            {/* Category Segmented Switcher */}
-            <div className="qy-uexp__seg" role="tablist" aria-label="فئة التقرير">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'analytical'}
-                className="qy-uexp__seg-btn"
-                data-testid="export-tab-analytical"
-                onClick={() => {
-                  if (!isAnalyticalKind) {
-                    setKind('executive');
-                    setNote(null);
-                  }
-                }}
-              >
-                <BarChart3 size={15} aria-hidden="true" />
-                <span>تقارير تحليلية (PDF)</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'standard'}
-                className="qy-uexp__seg-btn"
-                data-testid="export-tab-standard"
-                onClick={() => {
-                  if (isAnalyticalKind) {
-                    setKind('comprehensive');
-                    setNote(null);
-                  }
-                }}
-              >
-                <FileText size={15} aria-hidden="true" />
-                <span>كشوفات وتقارير</span>
-              </button>
-            </div>
           </div>
 
           <div className="qy-uexp__body">
-            {/* Report Picker Grid */}
-            <div className="qy-uexp__group">
-              <div className="qy-uexp__sec-row">
-                <span className="qy-uexp__label">نوع التقرير</span>
-                {isAnalyticalKind ? (
-                  <span className="qy-uexp__hint" data-testid="executive-pdf-note">
-                    A4 محلي بدون إنترنت
+            {/* Selected Report Summary Bar — avoids repeating all report options when one is already chosen */}
+            <div className="qy-uexp__selected-wrap">
+              <div className="qy-uexp__selected-bar">
+                <span className="qy-uexp__selected-ico">{renderReportIcon(kind, 17)}</span>
+                <span className="qy-uexp__selected-text">
+                  <strong>{selectedReportLabel}</strong>
+                  <span data-testid={isAnalyticalKind ? 'executive-pdf-note' : undefined}>
+                    {isAnalyticalKind ? 'تقرير تحليلي · A4 بدون إنترنت' : 'تصدير كشف أو تقرير'}
                   </span>
-                ) : null}
+                </span>
+                <button
+                  type="button"
+                  className="qy-uexp__change-btn"
+                  aria-expanded={showKindPicker}
+                  data-testid="export-change-kind"
+                  onClick={() => setShowKindPicker((v) => !v)}
+                >
+                  <span>{showKindPicker ? 'إخفاء' : 'تغيير'}</span>
+                  {showKindPicker ? (
+                    <ChevronUp size={15} aria-hidden="true" />
+                  ) : (
+                    <ChevronDown size={15} aria-hidden="true" />
+                  )}
+                </button>
               </div>
 
-              {activeTab === 'analytical' ? (
-                <div className="qy-uexp__cards">
-                  {analyticalOptions.map((opt) => {
-                    const selected = kind === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        className={`qy-uexp__card${opt.wide ? ' qy-uexp__card--wide' : ''}`}
-                        aria-pressed={selected}
-                        data-testid={`export-kind-${opt.id}`}
-                        onClick={() => {
-                          setKind(opt.id);
+              {showKindPicker ? (
+                <div className="qy-uexp__picker-drawer">
+                  <div className="qy-uexp__seg" role="tablist" aria-label="فئة التقرير">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activeTab === 'analytical'}
+                      className="qy-uexp__seg-btn"
+                      data-testid="export-tab-analytical"
+                      onClick={() => {
+                        if (!isAnalyticalKind) {
+                          setKind('executive');
                           setNote(null);
-                        }}
-                      >
-                        <span className="qy-uexp__card-ico">{renderReportIcon(opt.id, 17)}</span>
-                        <span className="qy-uexp__card-text">
-                          <strong>{opt.label}</strong>
-                          <span>{opt.subtitle}</span>
-                        </span>
-                        {selected ? (
-                          <span className="qy-uexp__card-check" aria-hidden="true">
-                            <Check size={12} strokeWidth={3} />
-                          </span>
-                        ) : null}
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="qy-uexp__tiles">
-                  {standardOptions.map((opt) => {
-                    const selected = kind === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        className={`qy-uexp__tile${opt.wide ? ' qy-uexp__tile--wide' : ''}`}
-                        aria-pressed={selected}
-                        data-testid={`export-kind-${opt.id}`}
-                        onClick={() => {
-                          setKind(opt.id);
+                        }
+                      }}
+                    >
+                      <BarChart3 size={15} aria-hidden="true" />
+                      <span>تقارير تحليلية (PDF)</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activeTab === 'standard'}
+                      className="qy-uexp__seg-btn"
+                      data-testid="export-tab-standard"
+                      onClick={() => {
+                        if (isAnalyticalKind) {
+                          setKind('comprehensive');
                           setNote(null);
-                        }}
-                      >
-                        <span className="qy-uexp__tile-ico">{renderReportIcon(opt.id, 15)}</span>
-                        <span className="qy-uexp__tile-label">{opt.label}</span>
-                        {selected ? (
-                          <span className="qy-uexp__card-check" aria-hidden="true">
-                            <Check size={11} strokeWidth={3} />
-                          </span>
-                        ) : null}
-                      </button>
-                    );
-                  })}
+                        }
+                      }}
+                    >
+                      <FileText size={15} aria-hidden="true" />
+                      <span>كشوفات وتقارير</span>
+                    </button>
+                  </div>
+
+                  {activeTab === 'analytical' ? (
+                    <div className="qy-uexp__cards">
+                      {analyticalOptions.map((opt) => {
+                        const selected = kind === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            className={`qy-uexp__card${opt.wide ? ' qy-uexp__card--wide' : ''}`}
+                            aria-pressed={selected}
+                            data-testid={`export-kind-${opt.id}`}
+                            onClick={() => {
+                              setKind(opt.id);
+                              setNote(null);
+                              setShowKindPicker(false);
+                            }}
+                          >
+                            <span className="qy-uexp__card-ico">{renderReportIcon(opt.id, 17)}</span>
+                            <span className="qy-uexp__card-text">
+                              <strong>{opt.label}</strong>
+                              <span>{opt.subtitle}</span>
+                            </span>
+                            {selected ? (
+                              <span className="qy-uexp__card-check" aria-hidden="true">
+                                <Check size={12} strokeWidth={3} />
+                              </span>
+                            ) : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="qy-uexp__tiles">
+                      {standardOptions.map((opt) => {
+                        const selected = kind === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            className={`qy-uexp__tile${opt.wide ? ' qy-uexp__tile--wide' : ''}`}
+                            aria-pressed={selected}
+                            data-testid={`export-kind-${opt.id}`}
+                            onClick={() => {
+                              setKind(opt.id);
+                              setNote(null);
+                              setShowKindPicker(false);
+                            }}
+                          >
+                            <span className="qy-uexp__tile-ico">{renderReportIcon(opt.id, 15)}</span>
+                            <span className="qy-uexp__tile-label">{opt.label}</span>
+                            {selected ? (
+                              <span className="qy-uexp__card-check" aria-hidden="true">
+                                <Check size={11} strokeWidth={3} />
+                              </span>
+                            ) : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
-              )}
+              ) : null}
             </div>
 
             {/* Grouped Settings Box: Currency, Period, Party / Target Closing / Format */}
@@ -925,213 +960,187 @@ export function UnifiedExportSheet({
               ) : null}
 
               {!isAnalyticalKind ? (
-                <div className="qy-uexp__formats" role="radiogroup" aria-label="صيغة التصدير">
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={format === 'pdf'}
-                    className="qy-uexp__format-card"
-                    data-testid="unified-format-pdf"
-                    onClick={() => {
-                      setFormat('pdf');
-                      setNote(null);
-                    }}
-                  >
-                    <span className="qy-uexp__format-ico" aria-hidden="true">
-                      <FileText size={16} />
-                    </span>
-                    <span className="qy-uexp__format-text">
-                      <strong>PDF</strong>
-                      <span>للطباعة والمشاركة</span>
-                    </span>
-                  </button>
+                <div className="qy-uexp__field">
+                  <span>الصيغة</span>
+                  <div className="qy-uexp__formats" role="radiogroup" aria-label="صيغة التصدير">
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={format === 'pdf'}
+                      className="qy-uexp__format-btn"
+                      data-testid="unified-format-pdf"
+                      onClick={() => {
+                        setFormat('pdf');
+                        setNote(null);
+                      }}
+                    >
+                      <FileText size={15} aria-hidden="true" />
+                      <span>PDF</span>
+                    </button>
 
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={format === 'xlsx'}
-                    className="qy-uexp__format-card"
-                    data-testid="unified-format-xlsx"
-                    onClick={() => {
-                      setFormat('xlsx');
-                      setNote(null);
-                    }}
-                  >
-                    <span className="qy-uexp__format-ico" aria-hidden="true">
-                      <FileSpreadsheet size={16} />
-                    </span>
-                    <span className="qy-uexp__format-text">
-                      <strong>Excel (.xlsx)</strong>
-                      <span>منسّق بمعادلات جمع</span>
-                    </span>
-                  </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={format === 'xlsx'}
+                      className="qy-uexp__format-btn"
+                      data-testid="unified-format-xlsx"
+                      onClick={() => {
+                        setFormat('xlsx');
+                        setNote(null);
+                      }}
+                    >
+                      <FileSpreadsheet size={15} aria-hidden="true" />
+                      <span>Excel</span>
+                    </button>
 
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={format === 'png'}
-                    className="qy-uexp__format-card"
-                    data-testid="unified-format-png"
-                    onClick={() => {
-                      setFormat('png');
-                      setNote(null);
-                    }}
-                  >
-                    <span className="qy-uexp__format-ico" aria-hidden="true">
-                      <ImageIcon size={16} />
-                    </span>
-                    <span className="qy-uexp__format-text">
-                      <strong>بطاقة واتساب</strong>
-                      <span>صورة ملخص عالية الدقة</span>
-                    </span>
-                  </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={format === 'png'}
+                      className="qy-uexp__format-btn"
+                      data-testid="unified-format-png"
+                      onClick={() => {
+                        setFormat('png');
+                        setNote(null);
+                      }}
+                    >
+                      <ImageIcon size={15} aria-hidden="true" />
+                      <span>صورة</span>
+                    </button>
 
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={format === 'csv'}
-                    className="qy-uexp__format-card"
-                    data-testid="unified-format-csv"
-                    onClick={() => {
-                      setFormat('csv');
-                      setNote(null);
-                    }}
-                  >
-                    <span className="qy-uexp__format-ico" aria-hidden="true">
-                      <Table2 size={16} />
-                    </span>
-                    <span className="qy-uexp__format-text">
-                      <strong>CSV نصي</strong>
-                      <span>جدول بيانات خفيف</span>
-                    </span>
-                  </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={format === 'csv'}
+                      className="qy-uexp__format-btn"
+                      data-testid="unified-format-csv"
+                      onClick={() => {
+                        setFormat('csv');
+                        setNote(null);
+                      }}
+                    >
+                      <Table2 size={15} aria-hidden="true" />
+                      <span>CSV</span>
+                    </button>
+                  </div>
                 </div>
               ) : null}
-            </div>
 
-            {/* Print Options — Compact Inline Toggle Chips + Beneficiary Disclosure */}
-            <div className="qy-uexp__group">
-              <div className="qy-uexp__sec-row">
-                <span className="qy-uexp__label">عناصر التقرير المطبوع</span>
-                <button
-                  type="button"
-                  className="qy-uexp__details-toggle"
-                  onClick={() => setShowBeneficiaryEditor((v) => !v)}
-                >
-                  <span>{mode === 'business' ? 'بيانات المنشأة والملاحظات' : 'الهاتف والملاحظات'}</span>
-                  {showBeneficiaryEditor ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                </button>
-              </div>
-
-              <div className="qy-uexp__toggles">
-                {kind !== 'executive' && kind !== 'debts_intelligence' ? (
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={showSignature}
-                    aria-label="توقيع المالك / المسؤول"
-                    className="qy-uexp__toggle-chip"
-                    data-testid="toggle-export-signature"
-                    onClick={() => setShowSignature((v) => !v)}
-                  >
-                    <span>التوقيع</span>
-                    <span className="qy-uexp__switch-track" aria-hidden="true">
-                      <span className="qy-uexp__switch-thumb" />
-                    </span>
-                  </button>
-                ) : null}
-
-                {kind !== 'executive' && kind !== 'debts_intelligence' && mode === 'business' ? (
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={showStamp}
-                    aria-label="ختم المنشأة"
-                    className="qy-uexp__toggle-chip"
-                    data-testid="toggle-export-stamp"
-                    onClick={() => setShowStamp((v) => !v)}
-                  >
-                    <span>ختم المنشأة</span>
-                    <span className="qy-uexp__switch-track" aria-hidden="true">
-                      <span className="qy-uexp__switch-thumb" />
-                    </span>
-                  </button>
-                ) : null}
-
+              {kind === 'aging' ? (
                 <button
                   type="button"
                   role="switch"
-                  aria-checked={showQr}
-                  aria-label="رمز التحقق QR"
-                  className="qy-uexp__toggle-chip"
-                  data-testid="toggle-export-qr"
-                  onClick={() => setShowQr((v) => !v)}
+                  aria-checked={hidePartyNames}
+                  aria-label="ملخص بالأرقام فقط وإخفاء أسماء العملاء"
+                  className="qy-uexp__toggle-chip qy-uexp__privacy-row"
+                  data-testid="toggle-export-hide-names"
+                  onClick={() => setHidePartyNames((v) => !v)}
                 >
-                  <span>رمز التحقق QR</span>
+                  <span>إخفاء أسماء العملاء (ملخص بالأرقام فقط)</span>
                   <span className="qy-uexp__switch-track" aria-hidden="true">
                     <span className="qy-uexp__switch-thumb" />
                   </span>
                 </button>
+              ) : null}
+            </div>
 
-                {!isAnalyticalKind ? (
-                  <>
+            {/* Single Collapsed Advanced Disclosure */}
+            <div className="qy-uexp__advanced">
+              <button
+                type="button"
+                className="qy-uexp__adv-trigger"
+                aria-expanded={showAdvanced}
+                data-testid="export-advanced-toggle"
+                onClick={(e) => {
+                  const next = !showAdvanced;
+                  const container = e.currentTarget.parentElement;
+                  setShowAdvanced(next);
+                  if (next && container !== null) {
+                    requestAnimationFrame(() => {
+                      container.scrollIntoView({ block: 'start', behavior: 'smooth' });
+                    });
+                  }
+                }}
+              >
+                <span className="qy-uexp__adv-title">
+                  <strong>تخصيص متقدم</strong>
+                  <span className="qy-uexp__adv-sub">
+                    {mode === 'business'
+                      ? 'الختم · التوقيع · QR · بيانات المنشأة'
+                      : 'التوقيع · QR · الهاتف والملاحظات'}
+                  </span>
+                </span>
+                {showAdvanced ? (
+                  <ChevronUp size={18} aria-hidden="true" />
+                ) : (
+                  <ChevronDown size={18} aria-hidden="true" />
+                )}
+              </button>
+
+              {showAdvanced ? (
+                <div className="qy-uexp__adv-body">
+                  <div className="qy-uexp__toggles-grid">
+                    {kind !== 'executive' && kind !== 'debts_intelligence' ? (
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={showSignature}
+                        aria-label="توقيع المالك / المسؤول"
+                        className="qy-uexp__toggle-chip"
+                        data-testid="toggle-export-signature"
+                        onClick={() => setShowSignature((v) => !v)}
+                      >
+                        <span>التوقيع</span>
+                        <span className="qy-uexp__switch-track" aria-hidden="true">
+                          <span className="qy-uexp__switch-thumb" />
+                        </span>
+                      </button>
+                    ) : null}
+
+                    {kind !== 'executive' && kind !== 'debts_intelligence' && mode === 'business' ? (
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={showStamp}
+                        aria-label="ختم المنشأة"
+                        className="qy-uexp__toggle-chip"
+                        data-testid="toggle-export-stamp"
+                        onClick={() => setShowStamp((v) => !v)}
+                      >
+                        <span>ختم المنشأة</span>
+                        <span className="qy-uexp__switch-track" aria-hidden="true">
+                          <span className="qy-uexp__switch-thumb" />
+                        </span>
+                      </button>
+                    ) : null}
+
                     <button
                       type="button"
                       role="switch"
-                      aria-checked={showTafqeet}
-                      aria-label="كتابة الرصيد بالحروف (التفقيط)"
+                      aria-checked={showQr}
+                      aria-label="رمز التحقق QR"
                       className="qy-uexp__toggle-chip"
-                      data-testid="toggle-export-tafqeet"
-                      onClick={() => setShowTafqeet((v) => !v)}
+                      data-testid="toggle-export-qr"
+                      onClick={() => setShowQr((v) => !v)}
                     >
-                      <span>التفقيط بالحروف</span>
+                      <span>رمز QR</span>
                       <span className="qy-uexp__switch-track" aria-hidden="true">
                         <span className="qy-uexp__switch-thumb" />
                       </span>
                     </button>
 
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={printFriendly}
-                      aria-label="وضع الطباعة الموفّر للحبر"
-                      className="qy-uexp__toggle-chip"
-                      data-testid="toggle-export-print-friendly"
-                      onClick={() => setPrintFriendly((v) => !v)}
-                    >
-                      <span>طباعة موفّرة للحبر</span>
-                      <span className="qy-uexp__switch-track" aria-hidden="true">
-                        <span className="qy-uexp__switch-thumb" />
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={showWatermark}
-                      aria-label="علامة مائية في الخلفية"
-                      className="qy-uexp__toggle-chip"
-                      data-testid="toggle-export-watermark"
-                      onClick={() => setShowWatermark((v) => !v)}
-                    >
-                      <span>علامة مائية</span>
-                      <span className="qy-uexp__switch-track" aria-hidden="true">
-                        <span className="qy-uexp__switch-thumb" />
-                      </span>
-                    </button>
-
-                    {kind === 'statement' ? (
+                    {!isAnalyticalKind ? (
                       <>
                         <button
                           type="button"
                           role="switch"
-                          aria-checked={!includeCancelled}
-                          aria-label="إخفاء القيود الملغاة"
+                          aria-checked={showTafqeet}
+                          aria-label="كتابة الرصيد بالحروف (التفقيط)"
                           className="qy-uexp__toggle-chip"
-                          data-testid="toggle-export-hide-cancelled"
-                          onClick={() => setIncludeCancelled((v) => !v)}
+                          data-testid="toggle-export-tafqeet"
+                          onClick={() => setShowTafqeet((v) => !v)}
                         >
-                          <span>إخفاء الملغاة</span>
+                          <span>التفقيط</span>
                           <span className="qy-uexp__switch-track" aria-hidden="true">
                             <span className="qy-uexp__switch-thumb" />
                           </span>
@@ -1140,25 +1149,72 @@ export function UnifiedExportSheet({
                         <button
                           type="button"
                           role="switch"
-                          aria-checked={showBalanceConfirmation}
-                          aria-label="إقرار مطابقة الرصيد وتوقيع العميل"
+                          aria-checked={printFriendly}
+                          aria-label="وضع الطباعة الموفّر للحبر"
                           className="qy-uexp__toggle-chip"
-                          data-testid="toggle-export-confirm-box"
-                          onClick={() => setShowBalanceConfirmation((v) => !v)}
+                          data-testid="toggle-export-print-friendly"
+                          onClick={() => setPrintFriendly((v) => !v)}
                         >
-                          <span>إقرار مطابقة الرصيد</span>
+                          <span>توفير الحبر</span>
                           <span className="qy-uexp__switch-track" aria-hidden="true">
                             <span className="qy-uexp__switch-thumb" />
                           </span>
                         </button>
+
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={showWatermark}
+                          aria-label="علامة مائية في الخلفية"
+                          className="qy-uexp__toggle-chip"
+                          data-testid="toggle-export-watermark"
+                          onClick={() => setShowWatermark((v) => !v)}
+                        >
+                          <span>علامة مائية</span>
+                          <span className="qy-uexp__switch-track" aria-hidden="true">
+                            <span className="qy-uexp__switch-thumb" />
+                          </span>
+                        </button>
+
+                        {kind === 'statement' ? (
+                          <>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={!includeCancelled}
+                              aria-label="إخفاء القيود الملغاة"
+                              className="qy-uexp__toggle-chip"
+                              data-testid="toggle-export-hide-cancelled"
+                              onClick={() => setIncludeCancelled((v) => !v)}
+                            >
+                              <span>إخفاء الملغاة</span>
+                              <span className="qy-uexp__switch-track" aria-hidden="true">
+                                <span className="qy-uexp__switch-thumb" />
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={showBalanceConfirmation}
+                              aria-label="إقرار مطابقة الرصيد وتوقيع العميل"
+                              className="qy-uexp__toggle-chip"
+                              data-testid="toggle-export-confirm-box"
+                              onClick={() => setShowBalanceConfirmation((v) => !v)}
+                            >
+                              <span>إقرار الرصيد</span>
+                              <span className="qy-uexp__switch-track" aria-hidden="true">
+                                <span className="qy-uexp__switch-thumb" />
+                              </span>
+                            </button>
+                          </>
+                        ) : null}
                       </>
                     ) : null}
-                  </>
-                ) : null}
-              </div>
+                  </div>
 
-              {showBeneficiaryEditor ? (
-                <div className="qy-uexp__settings-box">
+                  <div className="qy-uexp__adv-divider" />
+
                   <div className="qy-uexp__grid-2">
                     {mode === 'business' ? (
                       <>
@@ -1195,7 +1251,7 @@ export function UnifiedExportSheet({
                   </div>
                   {!isAnalyticalKind ? (
                     <label className="qy-uexp__field">
-                      <span>ملاحظة ختامية / بيانات التحويل والسداد (اختياري)</span>
+                      <span>ملاحظة ختامية / بيانات السداد (اختياري)</span>
                       <textarea
                         placeholder="مثال: التحويل عبر محفظة جوالي / الكريمي حساب رقم..."
                         value={footerNoteDraft}
@@ -1208,13 +1264,14 @@ export function UnifiedExportSheet({
             </div>
           </div>
 
-          {/* 6. Sticky Footer Actions: Preview (full width) + Save & WhatsApp (2 equal columns) */}
+          {/* Slim Single-Row Sticky Footer */}
           <div className="qy-uexp__footer">
             <div className="qy-uexp__actions">
               <button
                 type="button"
                 className="qy-uexp__btn qy-uexp__btn--preview"
                 disabled={busy}
+                aria-label="معاينة التقرير"
                 data-testid="unified-export-preview"
                 onClick={() => {
                   setNote(null);
@@ -1230,29 +1287,31 @@ export function UnifiedExportSheet({
                 }}
               >
                 <Eye size={16} aria-hidden="true" />
-                <span>معاينة التقرير</span>
+                <span>معاينة</span>
               </button>
 
               <button
                 type="button"
                 className="qy-uexp__btn qy-uexp__btn--save"
                 disabled={busy}
+                aria-label="حفظ في الجهاز"
                 data-testid="unified-export-download"
                 onClick={() => void executeExport('download')}
               >
                 <Download size={16} aria-hidden="true" />
-                <span>حفظ في الجهاز</span>
+                <span>حفظ</span>
               </button>
 
               <button
                 type="button"
                 className="qy-uexp__btn qy-uexp__btn--wa"
                 disabled={busy}
+                aria-label="مشاركة واتساب"
                 data-testid="unified-export-whatsapp"
                 onClick={() => void executeExport('whatsapp')}
               >
                 <MessageCircle size={16} aria-hidden="true" />
-                <span>{busyLabel !== null ? busyLabel : busy ? 'جارٍ...' : 'مشاركة واتساب'}</span>
+                <span>{busy ? 'جارٍ...' : 'واتساب'}</span>
               </button>
             </div>
 

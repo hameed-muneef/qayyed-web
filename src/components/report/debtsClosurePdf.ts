@@ -3,7 +3,7 @@
  *  1. Debts & Aging Intelligence Report ("تقرير الديون وأعمار الديون التحليلي — Debts Intelligence PDF")
  *  2. Cashbox Closure Intelligence Report ("تقرير الجرد والإغلاق التحليلي — Cashbox Closure PDF" — Business Only)
  *
- * Uses pure jsPDF vector primitives + embedded NotoArabic/Tajawal fonts (zero internet, zero cloud rendering).
+ * Uses pure jsPDF vector primitives + embedded Tajawal Regular/Bold Arabic fonts (zero internet, zero cloud rendering).
  */
 
 import { jsPDF } from 'jspdf';
@@ -11,7 +11,12 @@ import QRCode from 'qrcode';
 import { formatIn, minor } from '../../domain/money';
 import type { ClosureIntelligenceDocument, ClosureIntelligenceSection } from './closureIntelligenceData';
 import type { DebtsIntelligenceDocument, DebtsIntelligenceSection } from './debtsIntelligenceData';
-import { loadPdfAssets, tokenizeRtlPdfLine, type CachedAssets } from './unifiedPdf';
+import {
+  loadPdfAssets,
+  normalizeArabicForTajawal,
+  tokenizeRtlPdfLine,
+  type CachedAssets,
+} from './unifiedPdf';
 import type { IndicatorTone } from './unifiedReportData';
 import { exportPageFooter } from './exportFooter';
 
@@ -19,81 +24,37 @@ type Rgb = readonly [number, number, number];
 
 const PALETTE = {
   navy: [30, 58, 95] as Rgb,
-  purple: [109, 40, 217] as Rgb,
-  indigo: [79, 70, 229] as Rgb,
   ink: [15, 23, 42] as Rgb,
   slate700: [51, 65, 85] as Rgb,
+  slate400: [148, 163, 184] as Rgb,
   muted: [100, 116, 139] as Rgb,
   border: [226, 232, 240] as Rgb,
   gridLine: [238, 242, 246] as Rgb,
   slateBg: [248, 250, 252] as Rgb,
-  headBg: [244, 246, 250] as Rgb,
+  headBg: [241, 245, 249] as Rgb,
+  barTrack: [226, 232, 240] as Rgb,
   white: [255, 255, 255] as Rgb,
-  // Calm restrained semantic palette (harmonized with Qayyed Navy & Purple)
+  // Color strictly reserved for monetary figures (positive vs negative)
   ok: [15, 118, 110] as Rgb,
-  okDark: [15, 118, 110] as Rgb,
-  okSoft: [240, 253, 250] as Rgb,
-  warn: [139, 92, 246] as Rgb,
-  warnDark: [91, 33, 182] as Rgb,
-  warnSoft: [245, 243, 255] as Rgb,
-  orange: [109, 40, 217] as Rgb,
-  orangeDark: [76, 29, 149] as Rgb,
-  orangeSoft: [237, 233, 254] as Rgb,
   danger: [159, 18, 57] as Rgb,
-  dangerDark: [159, 18, 57] as Rgb,
-  dangerSoft: [255, 241, 242] as Rgb,
 } as const;
 
-const AGING_BAND_RGB: Readonly<Record<'d0' | 'd30' | 'd60' | 'd90', Rgb>> = {
-  d0: [196, 181, 253], // #C4B5FD
-  d30: [139, 92, 246], // #8B5CF6
-  d60: [109, 40, 217], // #6D28D9
-  d90: [30, 58, 95], // #1E3A5F
-};
+const MONO_CHANNEL_RGB: readonly Rgb[] = [
+  [30, 58, 95],
+  [71, 85, 105],
+  [148, 163, 184],
+];
 
-function toneDotRgb(tone: IndicatorTone): Rgb {
+function toneNumberRgb(tone: IndicatorTone): Rgb {
   switch (tone) {
     case 'ok':
       return PALETTE.ok;
-    case 'warn':
-      return PALETTE.warn;
-    case 'orange':
-      return PALETTE.orange;
     case 'danger':
       return PALETTE.danger;
-  }
-}
-
-function toneTextRgb(tone: IndicatorTone): Rgb {
-  switch (tone) {
-    case 'ok':
-      return PALETTE.okDark;
     case 'warn':
-      return PALETTE.warnDark;
     case 'orange':
-      return PALETTE.orangeDark;
-    case 'danger':
-      return PALETTE.dangerDark;
+      return PALETTE.slate700;
   }
-}
-
-function toneSoftRgb(tone: IndicatorTone): Rgb {
-  switch (tone) {
-    case 'ok':
-      return PALETTE.okSoft;
-    case 'warn':
-      return PALETTE.warnSoft;
-    case 'orange':
-      return PALETTE.orangeSoft;
-    case 'danger':
-      return PALETTE.dangerSoft;
-  }
-}
-
-function hexToRgb(hex: string): Rgb {
-  const clean = hex.replace('#', '');
-  const n = Number.parseInt(clean, 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
 class IntelligencePdfBase {
@@ -145,14 +106,21 @@ class IntelligencePdfBase {
   }
 
   protected setRunFont(kind: 'arabic' | 'latin', weight: 'normal' | 'bold', size: number): void {
-    if (kind === 'arabic' && this.hasNotoArabic) {
-      this.doc.setFont('NotoArabic', 'normal');
-    } else if (this.hasTajawal) {
+    if (this.hasTajawal) {
       this.doc.setFont('Tajawal', weight === 'bold' && this.hasBold ? 'bold' : 'normal');
+    } else if (kind === 'arabic' && this.hasNotoArabic) {
+      this.doc.setFont('NotoArabic', 'normal');
     } else {
       this.doc.setFont('helvetica', weight);
     }
     this.doc.setFontSize(size);
+  }
+
+  protected renderTokenText(tok: {
+    readonly kind: 'arabic' | 'latin' | 'space';
+    readonly text: string;
+  }): string {
+    return tok.kind === 'arabic' && this.hasTajawal ? normalizeArabicForTajawal(tok.text) : tok.text;
   }
 
   protected fill(c: Rgb): void {
@@ -168,7 +136,7 @@ class IntelligencePdfBase {
   }
 
   protected spaceWidth(size: number): number {
-    return size * 0.26;
+    return size * 0.25;
   }
 
   protected measureRtl(text: string, size: number, weight: 'normal' | 'bold' = 'normal'): number {
@@ -180,7 +148,7 @@ class IntelligencePdfBase {
       if (tok.kind === 'space') total += sp;
       else {
         this.setRunFont(tok.kind, weight, size);
-        total += this.doc.getTextWidth(tok.text);
+        total += this.doc.getTextWidth(this.renderTokenText(tok));
       }
     }
     return total;
@@ -207,19 +175,14 @@ class IntelligencePdfBase {
         continue;
       }
       this.setRunFont(tok.kind, weight, size);
-      const w = this.doc.getTextWidth(tok.text);
+      const rendered = this.renderTokenText(tok);
+      const w = this.doc.getTextWidth(rendered);
       if (minLeftX > 0 && cursor - w < minLeftX) {
         this.setRunFont('latin', weight, size);
         this.doc.text('…', cursor, baselineY, { align: 'right' });
         return;
       }
-      if (tok.kind === 'arabic' && weight === 'bold' && this.hasNotoArabic) {
-        this.stroke(colour);
-        this.doc.setLineWidth(size * 0.025);
-        this.doc.text(tok.text, cursor, baselineY, { align: 'right', renderingMode: 'fillThenStroke' });
-      } else {
-        this.doc.text(tok.text, cursor, baselineY, { align: 'right' });
-      }
+      this.doc.text(rendered, cursor, baselineY, { align: 'right' });
       cursor -= w;
     }
   }
@@ -283,12 +246,12 @@ class IntelligencePdfBase {
     }
   }
 
-  protected drawSectionHeading(title: string, barColor: Rgb = PALETTE.purple): void {
+  protected drawSectionHeading(title: string, barColor: Rgb = PALETTE.navy): void {
     this.y += 4;
     this.fill(barColor);
     this.doc.roundedRect(this.rightEdge - 3, this.y - 9, 3, 12, 1.2, 1.2, 'F');
     this.drawRtl(title, this.rightEdge - 10, this.y, 10.2, PALETTE.navy, 'bold');
-    this.stroke(PALETTE.gridLine);
+    this.stroke(PALETTE.border);
     this.doc.setLineWidth(0.65);
     this.doc.line(this.margin, this.y + 5.5, this.rightEdge, this.y + 5.5);
     this.y += 12;
@@ -296,18 +259,13 @@ class IntelligencePdfBase {
 
   protected drawHeaderBanner(reportTitle: string, entityName: string, metaLines: readonly string[]): void {
     const bannerH = 82;
-    const steps = 40;
-    const sliceW = this.pageW / steps;
-    for (let i = 0; i < steps; i += 1) {
-      const t = i / (steps - 1);
-      const r = Math.round(PALETTE.purple[0] + (PALETTE.navy[0] - PALETTE.purple[0]) * t);
-      const g = Math.round(PALETTE.purple[1] + (PALETTE.navy[1] - PALETTE.purple[1]) * t);
-      const b = Math.round(PALETTE.purple[2] + (PALETTE.navy[2] - PALETTE.purple[2]) * t);
-      this.doc.setFillColor(r, g, b);
-      this.doc.rect(i * sliceW, 0, sliceW + 0.8, bannerH, 'F');
-    }
-    this.fill([139, 92, 246]);
-    this.doc.rect(0, bannerH, this.pageW, 2.5, 'F');
+    this.fill(PALETTE.white);
+    this.doc.rect(0, 0, this.pageW, bannerH, 'F');
+    this.fill(PALETTE.navy);
+    this.doc.rect(0, 0, this.pageW, 4, 'F');
+    this.stroke(PALETTE.border);
+    this.doc.setLineWidth(1);
+    this.doc.line(this.margin, bannerH, this.rightEdge, bannerH);
 
     const logoBox = 42;
     const logoX = this.rightEdge - logoBox;
@@ -316,29 +274,39 @@ class IntelligencePdfBase {
       try {
         this.doc.addImage(this.logo, 'PNG', logoX, logoY, logoBox, logoBox);
       } catch {
-        this.fill([72, 65, 138]);
+        this.fill([241, 245, 249]);
         this.doc.roundedRect(logoX, logoY, logoBox, logoBox, 9, 9, 'F');
       }
     } else {
-      this.fill([72, 65, 138]);
+      this.fill([241, 245, 249]);
       this.doc.roundedRect(logoX, logoY, logoBox, logoBox, 9, 9, 'F');
     }
 
     const brandRight = logoX - 11;
-    this.drawRtl('قيّد • Qayyed', brandRight, 31, 16, PALETTE.white, 'bold');
-    this.drawRtl(reportTitle, brandRight, 48, 10.5, PALETTE.white, 'bold');
-    this.drawRtl(entityName, brandRight, 64, 8.8, [224, 231, 255], 'normal', this.margin + 215);
+    this.drawRtl('قيّد • Qayyed', brandRight, 31, 16, PALETTE.navy, 'bold');
+    this.drawRtl(reportTitle, brandRight, 48, 10.5, PALETTE.navy, 'bold');
+    this.drawRtl(entityName, brandRight, 64, 8.8, PALETTE.muted, 'normal', this.margin + 215);
 
-    const metaRight = this.margin + 205;
+    const maxMetaW = 205;
     metaLines.forEach((line, idx) => {
-      this.drawRtl(
-        line,
-        metaRight,
-        24 + idx * 14,
-        idx === 0 ? 8.8 : 8.2,
-        idx === 0 ? PALETTE.white : [224, 231, 255],
-        idx === 0 ? 'bold' : 'normal',
-      );
+      const size = idx === 0 ? 8.6 : 8.1;
+      const weight = idx === 0 ? 'bold' : 'normal';
+      const colonIdx = line.indexOf(':');
+      if (colonIdx > 0) {
+        const lblText = line.slice(0, colonIdx + 1);
+        const valText = line.slice(colonIdx + 1).trim();
+        const lblSize = Math.max(7.4, size - 0.3);
+        const lblW = this.measureRtl(lblText, lblSize, 'normal');
+        const sp = this.spaceWidth(size);
+        const valW = this.measureRtl(valText, size, weight);
+        const totalW = Math.min(lblW + sp + valW, maxMetaW);
+        const rightX = this.margin + totalW;
+        this.drawRtl(lblText, rightX, 24 + idx * 14, lblSize, PALETTE.muted, 'normal', this.margin);
+        this.drawRtl(valText, rightX - lblW - sp, 24 + idx * 14, size, PALETTE.navy, weight, this.margin);
+      } else {
+        const w = Math.min(this.measureRtl(line, size, weight), maxMetaW);
+        this.drawRtl(line, this.margin + w, 24 + idx * 14, size, PALETTE.navy, weight, this.margin);
+      }
     });
 
     this.y = bannerH + 16;
@@ -349,7 +317,7 @@ class IntelligencePdfBase {
     insights: readonly { readonly tone: IndicatorTone; readonly text: string }[],
   ): void {
     if (insights.length === 0) return;
-    this.drawSectionHeading(title, PALETTE.purple);
+    this.drawSectionHeading(title);
 
     const padX = 12;
     const textMaxW = this.usableW - padX * 2 - 14;
@@ -384,7 +352,7 @@ class IntelligencePdfBase {
 
     let curY = cardTop + 15;
     insights.forEach((item, idx) => {
-      this.drawDot(this.rightEdge - padX - 2, curY - 3, 2.8, toneDotRgb(item.tone));
+      this.drawDot(this.rightEdge - padX - 2, curY - 3, 2, PALETTE.slate400);
       this.drawRtlWrapped(
         item.text,
         this.rightEdge - padX - 11,
@@ -505,7 +473,7 @@ class DebtsIntelligencePdfWriter extends IntelligencePdfBase {
   }
 
   private drawKpiCards(section: DebtsIntelligenceSection): void {
-    this.drawSectionHeading('الملخص التنفيذي للديون', PALETTE.purple);
+    this.drawSectionHeading('الملخص التنفيذي للديون');
     const gap = 8;
     const cardW = (this.usableW - gap * 3) / 4;
     const cardH = 58;
@@ -525,32 +493,24 @@ class DebtsIntelligencePdfWriter extends IntelligencePdfBase {
       const mainSize = this.measureRtl(mainLine, 10.5, 'bold') > cardW - 10 ? 9 : 10.5;
       this.drawRtlCentered(mainLine, cx, topY + 31, mainSize, PALETTE.navy, 'bold');
 
-      // Delta / Status pill
+      // Calm neutral delta / status label (no pastel pill or colored dot)
       const badge = kpi.badge;
-      const badgeW = Math.min(
-        cardW - 12,
-        this.measureRtl(badge.text, 7.2, 'bold') + (badge.arrow === 'flat' ? 16 : 24),
-      );
-      const badgeH = 13.5;
-      const badgeX = cx - badgeW / 2;
-      const badgeY = topY + 39;
-
-      this.fill(toneSoftRgb(badge.tone));
-      this.doc.roundedRect(badgeX, badgeY, badgeW, badgeH, 6.5, 6.5, 'F');
-      this.drawDot(badgeX + badgeW - 6.5, badgeY + badgeH / 2, 2.2, toneDotRgb(badge.tone));
-      let textRight = badgeX + badgeW - 12;
+      const bW = this.measureRtl(badge.text, 7.2, 'bold');
+      const totalW = Math.min(cardW - 12, bW + (badge.arrow === 'flat' ? 0 : 9));
+      let textRight = cx + totalW / 2;
+      const badgeY = topY + 46;
       if (badge.arrow !== 'flat') {
-        this.drawTriangleArrow(textRight - 2.5, badgeY + badgeH / 2, badge.arrow, toneTextRgb(badge.tone));
+        this.drawTriangleArrow(textRight - 2.5, badgeY - 2.5, badge.arrow, PALETTE.slate700);
         textRight -= 8;
       }
-      this.drawRtl(badge.text, textRight, badgeY + 9.4, 7.2, toneTextRgb(badge.tone), 'bold');
+      this.drawRtl(badge.text, textRight, badgeY, 7.2, PALETTE.slate700, 'bold', cardX + 5);
     });
 
     this.y = topY + cardH + 12;
   }
 
   private drawMonthlyFlowChart(section: DebtsIntelligenceSection): void {
-    this.drawSectionHeading('مقارنة السيولة: الديون الجديدة مقابل التحصيل الفعلي', PALETTE.purple);
+    this.drawSectionHeading('مقارنة السيولة: الديون الجديدة مقابل التحصيل الفعلي');
 
     if (!section.hasHistoricalComparison) {
       const boxH = 44;
@@ -581,9 +541,9 @@ class DebtsIntelligencePdfWriter extends IntelligencePdfBase {
     this.fill(PALETTE.navy);
     this.doc.roundedRect(this.margin + 12, boxTop + 9, 7, 7, 1.5, 1.5, 'F');
     this.drawRtl('ديون جديدة', this.margin + 60, boxTop + 15.5, 7.6, PALETTE.navy, 'bold');
-    this.fill(PALETTE.purple);
+    this.fill(PALETTE.slate400);
     this.doc.roundedRect(this.margin + 72, boxTop + 9, 7, 7, 1.5, 1.5, 'F');
-    this.drawRtl('تحصيل فعلي', this.margin + 124, boxTop + 15.5, 7.6, PALETTE.purple, 'bold');
+    this.drawRtl('تحصيل فعلي', this.margin + 124, boxTop + 15.5, 7.6, PALETTE.slate700, 'bold');
 
     this.drawRtl(
       'مقارنة شهرية بالعملة المختارة',
@@ -631,7 +591,7 @@ class DebtsIntelligencePdfWriter extends IntelligencePdfBase {
       if (debtH > 0.5) {
         this.doc.roundedRect(centerX - barW - barGap / 2, chartBottom - debtH, barW, debtH, 2.5, 2.5, 'F');
       }
-      this.fill(PALETTE.purple);
+      this.fill(PALETTE.slate400);
       if (collH > 0.5) {
         this.doc.roundedRect(centerX + barGap / 2, chartBottom - collH, barW, collH, 2.5, 2.5, 'F');
       }
@@ -643,117 +603,117 @@ class DebtsIntelligencePdfWriter extends IntelligencePdfBase {
   }
 
   private drawAgingSection(section: DebtsIntelligenceSection): void {
-    this.drawSectionHeading('توزيع أعمار الديون', PALETTE.purple);
+    this.drawSectionHeading('جدول أعمار الديون');
 
-    const cardTop = this.y;
-    const cardH = 122;
-    this.fill(PALETTE.white);
-    this.stroke(PALETTE.border);
-    this.doc.setLineWidth(0.7);
-    this.doc.roundedRect(this.margin, cardTop, this.usableW, cardH, 8, 8, 'FD');
+    const topY = this.y;
+    const headH = 22;
+    const rowH = 21;
+    const footH = 22;
+    const totalCount = section.agingBands.reduce((acc, b) => acc + b.count, 0);
+    const totalMinor = section.agingBands.reduce((acc, b) => acc + b.amountMinor, 0);
+    const totalAmountText = formatIn(section.currency, minor(totalMinor));
 
-    // Segmented Horizontal Bar
-    const barX = this.margin + 12;
-    const barW = this.usableW - 24;
-    const barY = cardTop + 12;
-    const barH = 10;
-    this.fill(PALETTE.headBg);
-    this.doc.roundedRect(barX, barY, barW, barH, 4, 4, 'F');
+    // Columns (left -> right in PDF coordinates, displayed RTL): Share | Amount | Count | Band & Status
+    const colW = [this.usableW * 0.25, this.usableW * 0.23, this.usableW * 0.14, this.usableW * 0.38];
+    const colX: number[] = [this.margin];
+    for (let i = 0; i < colW.length; i += 1) colX.push(colX[i]! + colW[i]!);
 
-    let curRight = barX + barW;
-    for (const band of section.agingBands) {
-      if (band.percent <= 0) continue;
-      const segW = Math.max(4, (barW * band.percent) / 100);
-      const drawW = Math.min(segW, curRight - barX);
-      if (drawW <= 0) continue;
-      this.fill(AGING_BAND_RGB[band.id]);
-      this.doc.rect(curRight - drawW, barY, drawW, barH, 'F');
-      curRight -= drawW;
-    }
-
-    // 4-Row Compact Aging Table
-    const tblTop = barY + barH + 8;
-    const rowH = 16.5;
-    const colSplits = [
-      this.margin + 12,
-      this.margin + 130,
-      this.margin + 250,
-      this.margin + 360,
-      this.rightEdge - 12,
-    ];
-
-    // Mini header
-    this.fill(PALETTE.headBg);
-    this.doc.rect(this.margin + 12, tblTop, barW, 15, 'F');
+    // Unified Deep Navy table header
+    this.fill(PALETTE.navy);
+    this.doc.rect(this.margin, topY, this.usableW, headH, 'F');
     this.drawRtlCentered(
-      'النسبة',
-      (colSplits[0]! + colSplits[1]!) / 2,
-      tblTop + 10.5,
-      7.4,
-      PALETTE.navy,
+      'النسبة من الإجمالي',
+      colX[0]! + colW[0]! / 2,
+      topY + 14.5,
+      7.6,
+      PALETTE.white,
       'bold',
     );
     this.drawRtlCentered(
-      'المبلغ',
-      (colSplits[1]! + colSplits[2]!) / 2,
-      tblTop + 10.5,
-      7.4,
-      PALETTE.navy,
+      `المبلغ (${section.currencyName})`,
+      colX[1]! + colW[1]! / 2,
+      topY + 14.5,
+      7.6,
+      PALETTE.white,
       'bold',
     );
-    this.drawRtlCentered(
-      'عدد الذمم',
-      (colSplits[2]! + colSplits[3]!) / 2,
-      tblTop + 10.5,
-      7.4,
-      PALETTE.navy,
-      'bold',
-    );
-    this.drawRtl('الشريحة والحالة', colSplits[4]! - 6, tblTop + 10.5, 7.4, PALETTE.navy, 'bold');
+    this.drawRtlCentered('عدد الذمم', colX[2]! + colW[2]! / 2, topY + 14.5, 7.6, PALETTE.white, 'bold');
+    this.drawRtl('الفئة الزمنية والحالة', colX[4]! - 8, topY + 14.5, 7.6, PALETTE.white, 'bold');
 
     section.agingBands.forEach((band, idx) => {
-      const ry = tblTop + 15 + idx * rowH;
-      if (idx > 0) {
-        this.stroke(PALETTE.gridLine);
-        this.doc.setLineWidth(0.45);
-        this.doc.line(this.margin + 12, ry, this.rightEdge - 12, ry);
+      const ry = topY + headH + idx * rowH;
+      this.fill(idx % 2 === 1 ? PALETTE.slateBg : PALETTE.white);
+      this.stroke(PALETTE.border);
+      this.doc.setLineWidth(0.45);
+      this.doc.rect(this.margin, ry, this.usableW, rowH, 'FD');
+
+      const midY = ry + 13.5;
+      // Col 0: Monochrome Navy-on-slate share bar + percentage (length only, no color coding)
+      const pctLeft = colX[0]! + 8;
+      const trackW = colW[0]! - 48;
+      const trackY = midY - 4.5;
+      this.fill(PALETTE.barTrack);
+      this.doc.roundedRect(pctLeft, trackY, trackW, 4.5, 2, 2, 'F');
+      if (band.percent > 0) {
+        const fillW = Math.max(3, (trackW * Math.min(100, band.percent)) / 100);
+        this.fill(PALETTE.navy);
+        this.doc.roundedRect(pctLeft + trackW - fillW, trackY, fillW, 4.5, 2, 2, 'F');
       }
-      const midY = ry + 11.5;
+      this.drawRtl(band.percentText, colX[1]! - 7, midY, 7.6, PALETTE.slate700, 'bold', colX[0]! + 2);
+
+      // Col 1: Amount (strict Deep Navy / Slate)
       this.drawRtlCentered(
-        band.percentText,
-        (colSplits[0]! + colSplits[1]!) / 2,
+        band.amountText,
+        colX[1]! + colW[1]! / 2,
         midY,
-        7.8,
-        PALETTE.slate700,
+        8.2,
+        band.amountMinor > 0 ? PALETTE.navy : PALETTE.muted,
         'bold',
       );
-      this.drawRtlCentered(
-        `${band.amountText} ${section.currencyName}`,
-        (colSplits[1]! + colSplits[2]!) / 2,
-        midY,
-        7.8,
-        PALETTE.navy,
-        'bold',
-      );
+
+      // Col 2: Count
       this.drawRtlCentered(
         String(band.count),
-        (colSplits[2]! + colSplits[3]!) / 2,
+        colX[2]! + colW[2]! / 2,
         midY,
         7.8,
         PALETTE.slate700,
         'normal',
       );
 
-      this.fill(AGING_BAND_RGB[band.id]);
-      this.doc.roundedRect(colSplits[4]! - 11, midY - 6, 6, 6, 1.2, 1.2, 'F');
-      this.drawRtl(band.fullLabel, colSplits[4]! - 16, midY, 7.8, PALETTE.ink, 'bold');
+      // Col 3: Band & explicit text status (no color swatch!)
+      this.drawRtl(band.fullLabel, colX[4]! - 8, midY, 8, PALETTE.ink, 'bold', colX[3]! + 6);
     });
 
-    this.y = cardTop + cardH + 12;
+    // Totals row
+    const fy = topY + headH + section.agingBands.length * rowH;
+    this.fill(PALETTE.headBg);
+    this.doc.rect(this.margin, fy, this.usableW, footH, 'F');
+    this.stroke(PALETTE.navy);
+    this.doc.setLineWidth(1.2);
+    this.doc.line(this.margin, fy, this.rightEdge, fy);
+    this.stroke(PALETTE.border);
+    this.doc.setLineWidth(0.5);
+    this.doc.line(this.margin, fy + footH, this.rightEdge, fy + footH);
+
+    const fMid = fy + 14.5;
+    this.drawRtlCentered(
+      totalMinor > 0 ? '100%' : '0%',
+      colX[0]! + colW[0]! / 2,
+      fMid,
+      7.8,
+      PALETTE.navy,
+      'bold',
+    );
+    this.drawRtlCentered(totalAmountText, colX[1]! + colW[1]! / 2, fMid, 8.2, PALETTE.navy, 'bold');
+    this.drawRtlCentered(String(totalCount), colX[2]! + colW[2]! / 2, fMid, 8, PALETTE.navy, 'bold');
+    this.drawRtl('الإجمالي', colX[4]! - 8, fMid, 8.2, PALETTE.navy, 'bold');
+
+    this.y = fy + footH + 12;
   }
 
   private drawFollowUpTable(section: DebtsIntelligenceSection): void {
-    this.drawSectionHeading('قائمة المتابعة الفورية (أعلى العملاء تأخراً أو قرباً من السقف)', PALETTE.purple);
+    this.drawSectionHeading('قائمة المتابعة الفورية (أعلى العملاء تأخراً أو قرباً من السقف)');
 
     if (section.followUpList.length === 0) {
       const h = 34;
@@ -774,8 +734,8 @@ class DebtsIntelligencePdfWriter extends IntelligencePdfBase {
     }
 
     const rows = section.followUpList.slice(0, 6);
-    const headerH = 19;
-    const rowH = 18;
+    const headerH = 22;
+    const rowH = 19;
     const totalH = headerH + rows.length * rowH;
     const topY = this.y;
 
@@ -790,17 +750,16 @@ class DebtsIntelligencePdfWriter extends IntelligencePdfBase {
     const colX: number[] = [this.margin];
     for (let i = 0; i < colW.length; i += 1) colX.push(colX[i]! + colW[i]!);
 
-    this.fill(PALETTE.headBg);
-    this.stroke(PALETTE.border);
-    this.doc.setLineWidth(0.6);
-    this.doc.rect(this.margin, topY, this.usableW, headerH, 'FD');
+    // Unified Deep Navy header
+    this.fill(PALETTE.navy);
+    this.doc.rect(this.margin, topY, this.usableW, headerH, 'F');
 
     const headers = ['الحالة', 'أقدم فاتورة', 'نسبة السقف', 'المبلغ المتبقي', 'الاسم'];
     headers.forEach((h, i) => {
       if (i === 4) {
-        this.drawRtl(h, colX[5]! - 8, topY + 13, 7.6, PALETTE.navy, 'bold');
+        this.drawRtl(h, colX[5]! - 8, topY + 14.5, 7.6, PALETTE.white, 'bold');
       } else {
-        this.drawRtlCentered(h, colX[i]! + colW[i]! / 2, topY + 13, 7.6, PALETTE.navy, 'bold');
+        this.drawRtlCentered(h, colX[i]! + colW[i]! / 2, topY + 14.5, 7.6, PALETTE.white, 'bold');
       }
     });
 
@@ -811,12 +770,9 @@ class DebtsIntelligencePdfWriter extends IntelligencePdfBase {
       this.doc.setLineWidth(0.45);
       this.doc.rect(this.margin, ry, this.usableW, rowH, 'FD');
 
-      const midY = ry + 12;
-      // Col 0: Status with colored dot
-      const stW = this.measureRtl(row.statusLabel, 7.4, 'bold');
-      const stCenter = colX[0]! + colW[0]! / 2;
-      this.drawDot(stCenter + stW / 2 + 4, midY - 2.6, 2.3, toneDotRgb(row.statusTone));
-      this.drawRtl(row.statusLabel, stCenter + stW / 2 - 1, midY, 7.4, toneTextRgb(row.statusTone), 'bold');
+      const midY = ry + 12.5;
+      // Col 0: Plain neutral status text (no colored dot)
+      this.drawRtlCentered(row.statusLabel, colX[0]! + colW[0]! / 2, midY, 7.5, PALETTE.slate700, 'bold');
 
       // Col 1: Oldest invoice date
       this.drawRtlCentered(row.oldestDateIso, colX[1]! + colW[1]! / 2, midY, 7.4, PALETTE.slate700, 'normal');
@@ -824,8 +780,15 @@ class DebtsIntelligencePdfWriter extends IntelligencePdfBase {
       // Col 2: Limit %
       this.drawRtlCentered(row.limitPercentText, colX[2]! + colW[2]! / 2, midY, 7.6, PALETTE.navy, 'bold');
 
-      // Col 3: Remaining amount (Deep Navy uncolored)
-      this.drawRtlCentered(row.remainingText, colX[3]! + colW[3]! / 2, midY, 7.8, PALETTE.navy, 'bold');
+      // Col 3: Remaining amount (Deep Navy / crimson for overdue balance)
+      this.drawRtlCentered(
+        row.remainingText,
+        colX[3]! + colW[3]! / 2,
+        midY,
+        7.8,
+        toneNumberRgb(row.statusTone),
+        'bold',
+      );
 
       // Col 4: Customer Name
       this.drawRtl(row.partyName, colX[5]! - 8, midY, 7.8, PALETTE.ink, 'bold', colX[4]! + 6);
@@ -868,7 +831,7 @@ class ClosureIntelligencePdfWriter extends IntelligencePdfBase {
   }
 
   private drawKpiCards(section: ClosureIntelligenceSection): void {
-    this.drawSectionHeading('ملخص الجرد والإغلاق', PALETTE.purple);
+    this.drawSectionHeading('ملخص الجرد والإغلاق');
     const gap = 8;
     const cardW = (this.usableW - gap * 3) / 4;
     const cardH = 60;
@@ -889,23 +852,15 @@ class ClosureIntelligencePdfWriter extends IntelligencePdfBase {
       this.drawRtlCentered(mainLine, cx, topY + 32, mainSize, PALETTE.navy, 'bold');
 
       const badge = kpi.badge;
-      const badgeW = Math.min(
-        cardW - 10,
-        this.measureRtl(badge.text, 7.1, 'bold') + (badge.arrow === 'flat' ? 16 : 24),
-      );
-      const badgeH = 14;
-      const badgeX = cx - badgeW / 2;
-      const badgeY = topY + 40;
-
-      this.fill(toneSoftRgb(badge.tone));
-      this.doc.roundedRect(badgeX, badgeY, badgeW, badgeH, 7, 7, 'F');
-      this.drawDot(badgeX + badgeW - 6.5, badgeY + badgeH / 2, 2.2, toneDotRgb(badge.tone));
-      let textRight = badgeX + badgeW - 12;
+      const bW = this.measureRtl(badge.text, 7.1, 'bold');
+      const totalW = Math.min(cardW - 10, bW + (badge.arrow === 'flat' ? 0 : 9));
+      let textRight = cx + totalW / 2;
+      const badgeY = topY + 47;
       if (badge.arrow !== 'flat') {
-        this.drawTriangleArrow(textRight - 2.5, badgeY + badgeH / 2, badge.arrow, toneTextRgb(badge.tone));
+        this.drawTriangleArrow(textRight - 2.5, badgeY - 2.5, badge.arrow, PALETTE.slate700);
         textRight -= 8;
       }
-      this.drawRtl(badge.text, textRight, badgeY + 9.6, 7.1, toneTextRgb(badge.tone), 'bold');
+      this.drawRtl(badge.text, textRight, badgeY, 7.1, PALETTE.slate700, 'bold', cardX + 5);
     });
 
     this.y = topY + cardH + 14;
@@ -926,7 +881,8 @@ class ClosureIntelligencePdfWriter extends IntelligencePdfBase {
     this.doc.setLineWidth(0.7);
     this.doc.roundedRect(rightX, topY, halfW, cardH, 8, 8, 'FD');
 
-    this.drawDot(rightX + halfW - 12, topY + 15, 2.5, PALETTE.purple);
+    this.fill(PALETTE.navy);
+    this.doc.roundedRect(rightX + halfW - 13, topY + 10, 2.5, 9, 1, 1, 'F');
     this.drawRtl(
       'مقارنة بمتوسط الإغلاقات السابقة',
       rightX + halfW - 20,
@@ -962,9 +918,9 @@ class ClosureIntelligencePdfWriter extends IntelligencePdfBase {
       this.fill(PALETTE.navy);
       this.doc.roundedRect(rightX + 12, topY + 38, 6.5, 6.5, 1.5, 1.5, 'F');
       this.drawRtl('الإغلاق الحالي', rightX + 62, topY + 44, 7, PALETTE.navy, 'bold');
-      this.fill(PALETTE.purple);
+      this.fill(PALETTE.slate400);
       this.doc.roundedRect(rightX + 74, topY + 38, 6.5, 6.5, 1.5, 1.5, 'F');
-      this.drawRtl('المتوسط السابق', rightX + 132, topY + 44, 7, PALETTE.purple, 'bold');
+      this.drawRtl('المتوسط السابق', rightX + 132, topY + 44, 7, PALETTE.slate700, 'bold');
 
       const cLeft = rightX + 42;
       const cRight = rightX + halfW - 14;
@@ -1013,11 +969,11 @@ class ClosureIntelligencePdfWriter extends IntelligencePdfBase {
 
         this.fill(PALETTE.navy);
         if (hCur > 0.5) this.doc.roundedRect(cx - barW - 2, cBottom - hCur, barW, hCur, 2.5, 2.5, 'F');
-        this.fill(PALETTE.purple);
+        this.fill(PALETTE.slate400);
         if (hAvg > 0.5) this.doc.roundedRect(cx + 2, cBottom - hAvg, barW, hAvg, 2.5, 2.5, 'F');
 
         this.drawRtlCentered(grp.label, cx, cBottom + 13, 7.6, PALETTE.slate700, 'bold');
-        this.drawRtlCentered(grp.delta, cx, cBottom + 25, 7.2, toneTextRgb(grp.tone), 'bold');
+        this.drawRtlCentered(grp.delta, cx, cBottom + 25, 7.2, toneNumberRgb(grp.tone), 'bold');
       });
     }
 
@@ -1027,7 +983,8 @@ class ClosureIntelligencePdfWriter extends IntelligencePdfBase {
     this.doc.setLineWidth(0.7);
     this.doc.roundedRect(leftX, topY, halfW, cardH, 8, 8, 'FD');
 
-    this.drawDot(leftX + halfW - 12, topY + 15, 2.5, PALETTE.navy);
+    this.fill(PALETTE.navy);
+    this.doc.roundedRect(leftX + halfW - 13, topY + 10, 2.5, 9, 1, 1, 'F');
     this.drawRtl(
       'توزيع السيولة بين المحافظ والصناديق',
       leftX + halfW - 20,
@@ -1054,20 +1011,21 @@ class ClosureIntelligencePdfWriter extends IntelligencePdfBase {
     this.doc.roundedRect(sBarX, sBarY, sBarW, sBarH, 4, 4, 'F');
 
     let segRight = sBarX + sBarW;
-    for (const ch of section.liquidityChannels) {
-      if (ch.percent <= 0) continue;
+    section.liquidityChannels.forEach((ch, idx) => {
+      if (ch.percent <= 0) return;
       const w = Math.min(Math.max(4, (sBarW * ch.percent) / 100), segRight - sBarX);
-      if (w <= 0) continue;
-      this.fill(hexToRgb(ch.colorHex));
+      if (w <= 0) return;
+      this.fill(MONO_CHANNEL_RGB[idx % MONO_CHANNEL_RGB.length]!);
       this.doc.rect(segRight - w, sBarY, w, sBarH, 'F');
       segRight -= w;
-    }
+    });
 
     // Channel rows
     let chY = sBarY + 28;
-    for (const ch of section.liquidityChannels) {
-      const rgb = hexToRgb(ch.colorHex);
-      this.drawDot(leftX + halfW - 14, chY - 3, 3, rgb);
+    section.liquidityChannels.forEach((ch, idx) => {
+      const rgb = MONO_CHANNEL_RGB[idx % MONO_CHANNEL_RGB.length]!;
+      this.fill(rgb);
+      this.doc.roundedRect(leftX + halfW - 17, chY - 6, 5.5, 5.5, 1, 1, 'F');
       this.drawRtl(ch.label, leftX + halfW - 22, chY, 8, PALETTE.ink, 'bold');
       this.drawRtl(`${ch.amountText} (${ch.percentText})`, leftX + 94, chY, 7.8, PALETTE.navy, 'bold');
 
@@ -1081,7 +1039,7 @@ class ClosureIntelligencePdfWriter extends IntelligencePdfBase {
         this.doc.roundedRect(sBarX + sBarW - fillW, trackY, fillW, 5.5, 2.5, 2.5, 'F');
       }
       chY += 28;
-    }
+    });
 
     this.drawRtl(
       'التحويلات الداخلية (كاش / بنك) مفصولة عن المبيعات والمصروفات',
@@ -1100,13 +1058,14 @@ class ClosureIntelligencePdfWriter extends IntelligencePdfBase {
     const boxH = 56;
     const topY = this.y;
 
-    this.fill(toneSoftRgb(vb.tone));
-    this.stroke(toneDotRgb(vb.tone));
+    this.fill(PALETTE.slateBg);
+    this.stroke(PALETTE.border);
     this.doc.setLineWidth(0.75);
     this.doc.roundedRect(this.margin, topY, this.usableW, boxH, 8, 8, 'FD');
+    this.fill(PALETTE.navy);
+    this.doc.rect(this.rightEdge - 3.5, topY + 6, 3.5, boxH - 12, 'F');
 
-    this.drawDot(this.rightEdge - 14, topY + 16, 3.2, toneDotRgb(vb.tone));
-    this.drawRtl(vb.headline, this.rightEdge - 24, topY + 19, 9.4, toneTextRgb(vb.tone), 'bold');
+    this.drawRtl(vb.headline, this.rightEdge - 14, topY + 19, 9.4, toneNumberRgb(vb.tone), 'bold');
     this.drawRtl(
       vb.reasonNote,
       this.rightEdge - 14,

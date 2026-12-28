@@ -47,6 +47,7 @@ export interface UnifiedExportOptions {
   readonly showTafqeet?: boolean;
   readonly includeCancelled?: boolean;
   readonly showBalanceConfirmation?: boolean;
+  readonly hidePartyNames?: boolean;
   readonly footerNote?: string;
   readonly customLogoDataUrl?: string | null;
   readonly stampDataUrl?: string | null;
@@ -133,6 +134,7 @@ export interface AgingSectionData {
   readonly receivableUnitLabel: string;
   readonly payableUnitLabel: string;
   readonly partyRows: readonly AgingPartyRow[];
+  readonly hidePartyNames?: boolean;
 }
 
 export interface MovementTableRow {
@@ -159,6 +161,14 @@ export interface ClosingTableRow {
 export interface PartySummaryRow {
   readonly partyId: string;
   readonly partyName: string;
+  readonly totalDebtsText: string;
+  readonly totalPaidText: string;
+  readonly netBalanceText: string;
+  readonly directionLabel: string;
+  readonly tone: IndicatorTone;
+}
+
+export interface PartySummaryTotal {
   readonly totalDebtsText: string;
   readonly totalPaidText: string;
   readonly netBalanceText: string;
@@ -203,6 +213,7 @@ export interface UnifiedCurrencySection {
   readonly agingSection: AgingSectionData | null;
   readonly partySummariesHeading: string | null;
   readonly partySummaries: readonly PartySummaryRow[] | null;
+  readonly partySummariesTotal?: PartySummaryTotal | null;
   readonly installments?: readonly InstallmentReportRow[];
   readonly movementsHeading: string;
   readonly balanceColumnHeader: string;
@@ -287,6 +298,40 @@ export function formatArabicPeriod(start: string, end: string): string {
     return `${m1[3]} - ${m2[3]} ${monthName} ${m2[1]}`;
   }
   return `${formatArabicDate(start)} — ${formatArabicDate(end)}`;
+}
+
+/** Natural Arabic count phrase for report badges and aging summaries (handles 0, 1, 2, 3–10, 11+). */
+export function formatArabicCount(count: number, unit: string): string {
+  const n = Math.max(0, Math.trunc(count));
+  const forms: Readonly<
+    Record<
+      string,
+      { readonly one: string; readonly two: string; readonly many: string; readonly sing: string }
+    >
+  > = {
+    أشخاص: { one: 'شخص واحد', two: 'شخصان', many: 'أشخاص', sing: 'شخصاً' },
+    عملاء: { one: 'عميل واحد', two: 'عميلان', many: 'عملاء', sing: 'عميلاً' },
+    موردين: { one: 'مورد واحد', two: 'موردان', many: 'موردين', sing: 'مورداً' },
+    أطراف: { one: 'طرف واحد', two: 'طرفان', many: 'أطراف', sing: 'طرفاً' },
+    ذمم: { one: 'ذمة واحدة', two: 'ذمتان', many: 'ذمم', sing: 'ذمة' },
+  };
+  const f = forms[unit];
+  if (f === undefined) return `${String(n)} ${unit}`;
+  if (n === 0) return `0 ${f.many}`;
+  if (n === 1) return f.one;
+  if (n === 2) return f.two;
+  const mod100 = n % 100;
+  if (mod100 >= 3 && mod100 <= 10) return `${String(n)} ${f.many}`;
+  return `${String(n)} ${f.sing}`;
+}
+
+/** Render a same-month range (`01 - 28 ديسمبر 2026`) as natural Arabic (`من 1 إلى 28 ديسمبر 2026`) to avoid BiDi ambiguity. */
+export function formatReadableArabicPeriod(periodArabic: string): string {
+  const sameMonth = /^0?(\d{1,2})\s*[-–]\s*0?(\d{1,2})\s+(.+)$/.exec(periodArabic.trim());
+  if (sameMonth !== null) {
+    return `من ${sameMonth[1]} إلى ${sameMonth[2]} ${sameMonth[3]}`;
+  }
+  return periodArabic;
 }
 
 function shiftDays(iso: string, delta: number): string {
@@ -720,7 +765,7 @@ function buildCurrencySection(
         currencyName: curName,
         sign: receivableMinor > 0 ? 'plus' : 'neutral',
         badge: {
-          label: `${String(receivableParties.size)} ${receivableUnit}`,
+          label: formatArabicCount(receivableParties.size, receivableUnit),
           tone: 'ok',
         },
       },
@@ -731,7 +776,7 @@ function buildCurrencySection(
         currencyName: curName,
         sign: payableMinor > 0 ? 'minus' : 'neutral',
         badge: {
-          label: `${String(payableParties.size)} ${payableUnit}`,
+          label: formatArabicCount(payableParties.size, payableUnit),
           tone: payableMinor > 0 ? 'danger' : 'ok',
         },
       },
@@ -813,17 +858,20 @@ function buildCurrencySection(
       partyCount: b.parties.length,
     }));
 
+    const hideNames = input.kind === 'aging' && input.options.hidePartyNames === true;
     const partyRows: AgingPartyRow[] = [];
-    for (const b of agingBuckets) {
-      for (const p of b.parties) {
-        partyRows.push({
-          bucketLabel: `${b.label} (${tagByBand[b.id]})`,
-          partyName: p.partyName,
-          phone: p.phone !== null && p.phone.trim() !== '' ? p.phone : '—',
-          debtCount: p.debtCount,
-          remainingText: formatDisplayIn(currency, p.remainingMinor),
-          tone: b.dotTone,
-        });
+    if (!hideNames) {
+      for (const b of agingBuckets) {
+        for (const p of b.parties) {
+          partyRows.push({
+            bucketLabel: `${b.label} (${tagByBand[b.id]})`,
+            partyName: p.partyName,
+            phone: p.phone !== null && p.phone.trim() !== '' ? p.phone : '—',
+            debtCount: p.debtCount,
+            remainingText: formatDisplayIn(currency, p.remainingMinor),
+            tone: b.dotTone,
+          });
+        }
       }
     }
 
@@ -836,12 +884,14 @@ function buildCurrencySection(
       receivableUnitLabel: input.mode === 'business' ? 'عملاء' : 'أشخاص',
       payableUnitLabel: input.mode === 'business' ? 'موردين' : 'أشخاص',
       partyRows,
+      hidePartyNames: hideNames,
     };
   }
 
   // 5b. Per-Party Balance Summary Table (for general debt statements AND comprehensive reports!)
   let partySummariesHeading: string | null = null;
   let partySummaries: PartySummaryRow[] | null = null;
+  let partySummariesTotal: PartySummaryTotal | null = null;
   if ((input.kind === 'statement' && selectedParty === null) || input.kind === 'comprehensive') {
     const byParty = new Map<string, { debts: Minor; paid: Minor; net: Minor; partyName: string }>();
     for (const e of input.entries) {
@@ -861,6 +911,14 @@ function buildCurrencySection(
         net: addAmounts(cur.net, delta),
         partyName: cur.partyName,
       });
+    }
+    let sumDebts = minor(0);
+    let sumPaid = minor(0);
+    let sumNet = minor(0);
+    for (const agg of byParty.values()) {
+      sumDebts = addAmounts(sumDebts, agg.debts);
+      sumPaid = addAmounts(sumPaid, agg.paid);
+      sumNet = addAmounts(sumNet, agg.net);
     }
     const rows = Array.from(byParty.entries())
       .sort((a, b) => {
@@ -895,6 +953,16 @@ function buildCurrencySection(
             ? 'ملخص الأرصدة حسب العميل / المورد'
             : 'ملخص الأرصدة حسب الشخص';
       partySummaries = rows;
+      if (rows.length > 0) {
+        const netMag = sumNet < 0 ? minor(-sumNet) : sumNet;
+        partySummariesTotal = {
+          totalDebtsText: formatDisplayIn(currency, sumDebts),
+          totalPaidText: formatDisplayIn(currency, sumPaid),
+          netBalanceText: formatDisplayIn(currency, netMag),
+          directionLabel: sumNet > 0 ? 'لك' : sumNet < 0 ? 'عليك' : 'متوازن',
+          tone: sumNet > 0 ? 'ok' : sumNet < 0 ? 'danger' : 'ok',
+        };
+      }
     }
   }
 
@@ -956,11 +1024,15 @@ function buildCurrencySection(
           runningByParty.set(e.partyId, partyRunning);
         }
       }
+      const rawDesc = e.description !== null ? e.description.trim() : '';
+      const trimmedParty = partyName.trim();
+      const alreadyHasParty =
+        rawDesc !== '' && trimmedParty !== '' && rawDesc.toLowerCase().includes(trimmedParty.toLowerCase());
       const desc =
-        e.description !== null && e.description.trim() !== ''
-          ? selectedParty !== null
-            ? e.description
-            : `${e.description} — ${partyName}`
+        rawDesc !== ''
+          ? selectedParty !== null || alreadyHasParty
+            ? rawDesc
+            : `${rawDesc} — ${partyName}`
           : selectedParty !== null
             ? accountLabel
             : `${accountLabel} — ${partyName}`;
@@ -1126,6 +1198,7 @@ function buildCurrencySection(
     agingSection,
     partySummariesHeading,
     partySummaries,
+    partySummariesTotal,
     installments,
     movementsHeading,
     balanceColumnHeader,
@@ -1171,7 +1244,7 @@ export function buildUnifiedReportDocument(input: BuildUnifiedReportInput): Unif
           phone: input.phone.trim(),
           registry: input.registry.trim(),
           accountTypeLabel: 'تجاري (لوحة التحكم الشاملة)',
-          statusLabel: 'نشط ومطابق • بدون إنترنت',
+          statusLabel: '',
         }
       : {
           mode: 'personal',
@@ -1182,7 +1255,7 @@ export function buildUnifiedReportDocument(input: BuildUnifiedReportInput): Unif
           phone: input.phone.trim(),
           registry: '',
           accountTypeLabel: 'شخصي',
-          statusLabel: 'نشط • بدون إنترنت',
+          statusLabel: '',
         };
 
   // Enforce Personal-mode rule: company stamp is NEVER shown in personal mode
@@ -1329,11 +1402,20 @@ export function buildUnifiedCsvBlob(doc: UnifiedReportDocument): Blob {
       for (const p of section.partySummaries) {
         pushRow([p.partyName, p.totalDebtsText, p.totalPaidText, p.netBalanceText, p.directionLabel]);
       }
+      if (section.partySummariesTotal !== undefined && section.partySummariesTotal !== null) {
+        pushRow([
+          'الإجمالي',
+          section.partySummariesTotal.totalDebtsText,
+          section.partySummariesTotal.totalPaidText,
+          section.partySummariesTotal.netBalanceText,
+          section.partySummariesTotal.directionLabel,
+        ]);
+      }
       lines.push('');
     }
 
     if (section.agingSection !== null) {
-      pushRow(['تحليل أعمار الديون والذمم المستحقة']);
+      pushRow(['أعمار الديون المستحقة لك']);
       pushRow(['الفئة الزمنية', 'التصنيف', 'المبلغ', 'عدد الأطراف']);
       for (const seg of section.agingSection.segments) {
         pushRow([seg.label, seg.tag, seg.totalText, String(seg.partyCount)]);
@@ -1341,12 +1423,12 @@ export function buildUnifiedCsvBlob(doc: UnifiedReportDocument): Blob {
       pushRow([
         'إجمالي ديون لك (مستحقات)',
         section.agingSection.receivableTotalText,
-        `${String(section.agingSection.receivableCount)} ${section.agingSection.receivableUnitLabel}`,
+        formatArabicCount(section.agingSection.receivableCount, section.agingSection.receivableUnitLabel),
       ]);
       pushRow([
         'إجمالي ديون عليك (التزامات)',
         section.agingSection.payableTotalText,
-        `${String(section.agingSection.payableCount)} ${section.agingSection.payableUnitLabel}`,
+        formatArabicCount(section.agingSection.payableCount, section.agingSection.payableUnitLabel),
       ]);
       if (section.agingSection.partyRows.length > 0 && doc.kind === 'aging') {
         lines.push('');
@@ -1416,8 +1498,10 @@ export function buildUnifiedWhatsappSummary(doc: UnifiedReportDocument): string 
     for (const kpi of section.kpis) {
       lines.push(`• ${kpi.label}: ${kpi.amountText} ${kpi.currencyName}`);
     }
-    // Said once, right under the figures: the debts below are not part of the balance above.
-    lines.push('• الديون لا تدخل في هذا الرصيد.');
+    // Said once, right under cash figures only: debts are not part of a cash balance.
+    if (doc.kind !== 'statement' && doc.kind !== 'aging' && doc.kind !== 'debts_intelligence') {
+      lines.push('• الديون لا تدخل في هذا الرصيد.');
+    }
     if (section.debtCashText !== null) lines.push(`• ${section.debtCashText}`);
     if (section.agingSection !== null) {
       lines.push(

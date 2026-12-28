@@ -15,7 +15,7 @@ import { fullCurrencyName } from '../../features/cashbook/flags';
 import type { OpenDebt } from '../../features/debts/selectors';
 import type { CreditLimitMap } from '../../features/debts/whatsapp';
 import { LOW_HISTORY_MESSAGE, type ExecutiveDeltaBadge, type ExecutiveInsight } from './executiveReportData';
-import { formatArabicDate, type IndicatorTone } from './unifiedReportData';
+import { formatArabicCount, formatArabicDate, type IndicatorTone } from './unifiedReportData';
 
 export type DebtsComparisonPeriod = 'last3' | 'last6';
 
@@ -505,24 +505,14 @@ function buildCurrencySection(
 
   // 2. Credit limit exceedances / near-limits
   if (exceededLimitCount > 0) {
-    const unit =
-      input.mode === 'business'
-        ? exceededLimitCount === 1
-          ? 'عميل واحد'
-          : `${String(exceededLimitCount)} عملاء`
-        : `${String(exceededLimitCount)} أطراف`;
+    const unit = formatArabicCount(exceededLimitCount, input.mode === 'business' ? 'عملاء' : 'أطراف');
     insights.push({
       id: 'limit-exceeded',
       tone: 'danger',
       text: `تجاوز ${unit} سقف الائتمان المحدد — يُنصح بتحصيل دفعة قبل منح آجل جديد.`,
     });
   } else if (nearLimitCount > 0) {
-    const unit =
-      input.mode === 'business'
-        ? nearLimitCount === 1
-          ? 'عميل واحد'
-          : `${String(nearLimitCount)} عملاء`
-        : `${String(nearLimitCount)} أطراف`;
+    const unit = formatArabicCount(nearLimitCount, input.mode === 'business' ? 'عملاء' : 'أطراف');
     insights.push({
       id: 'limit-near',
       tone: 'warn',
@@ -537,7 +527,7 @@ function buildCurrencySection(
     insights.push({
       id: 'aging-90',
       tone: 'danger',
-      text: `تمثل الديون الحرجة (+90 يوم) نسبة ${band90.percentText} من إجمالي المستحقات بقيمة ${band90.amountText} ${curName} (${String(band90.count)} ذمم).`,
+      text: `تمثل الديون الحرجة (+90 يوم) نسبة ${band90.percentText} من إجمالي المستحقات بقيمة ${band90.amountText} ${curName} (${formatArabicCount(band90.count, 'ذمم')}).`,
     });
   } else if (Number(band60.amountMinor) > 0) {
     insights.push({

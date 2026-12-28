@@ -109,7 +109,7 @@ function TrendBarChartSvg({ section }: { readonly section: ExecutiveCurrencySect
               />
             ) : null}
             {expH > 0 ? (
-              <rect x={cx + 2} y={padTop + plotH - expH} width={barW} height={expH} rx={3} fill="#6D28D9" />
+              <rect x={cx + 2} y={padTop + plotH - expH} width={barW} height={expH} rx={3} fill="#94A3B8" />
             ) : null}
             <text x={cx} y={height - 8} textAnchor="middle" fontSize="11" fontWeight="700" fill="#334155">
               {m.shortLabel}
@@ -163,7 +163,7 @@ function DailyLiquidityLineSvg({ section }: { readonly section: ExecutiveCurrenc
         const y = padTop + plotH - frac * plotH;
         return <line key={frac} x1={padX} y1={y} x2={width - padX} y2={y} stroke="#e2e8f0" strokeWidth="1" />;
       })}
-      {areaPath !== '' ? <path d={areaPath} fill="#eef2ff" /> : null}
+      {areaPath !== '' ? <path d={areaPath} fill="#f1f5f9" /> : null}
       {linePath !== '' ? (
         <path
           d={linePath}
@@ -175,7 +175,7 @@ function DailyLiquidityLineSvg({ section }: { readonly section: ExecutiveCurrenc
         />
       ) : null}
       {lastPt !== undefined ? (
-        <circle cx={lastPt.x} cy={lastPt.y} r="4" fill="#6D28D9" stroke="#ffffff" strokeWidth="1.5" />
+        <circle cx={lastPt.x} cy={lastPt.y} r="4" fill="#1E3A5F" stroke="#ffffff" strokeWidth="1.5" />
       ) : null}
       {coords.length >= 2 ? (
         <>
@@ -221,7 +221,9 @@ export function ExecutivePreviewModal({ doc, busy, onClose, onDownloadPdf, onSha
             <X size={16} aria-hidden="true" />
             <span>إغلاق</span>
           </button>
-          <strong>معاينة التحليلي · {doc.reportNumber}</strong>
+          <strong>
+            معاينة التحليلي · <bdi dir="ltr">{doc.reportNumber}</bdi>
+          </strong>
         </div>
 
         <div className="qy-prev__bar-actions">
@@ -270,10 +272,22 @@ export function ExecutivePreviewModal({ doc, busy, onClose, onDownloadPdf, onSha
               </div>
 
               <div className="qy-a4__meta">
-                <span className="qy-a4__meta-id">رقم التقرير: {doc.reportNumber}</span>
-                <span>تاريخ الإصدار: {doc.issueDateArabic}</span>
-                <span>الفترة: {doc.comparisonLabel}</span>
-                <span>العملة: {section.currencyHeaderLabel}</span>
+                <span className="qy-a4__meta-row qy-a4__meta-id">
+                  <span className="qy-a4__meta-lbl">رقم التقرير:</span>
+                  <bdi dir="ltr">{doc.reportNumber}</bdi>
+                </span>
+                <span className="qy-a4__meta-row">
+                  <span className="qy-a4__meta-lbl">تاريخ الإصدار:</span>
+                  <span className="qy-a4__meta-val">{doc.issueDateArabic}</span>
+                </span>
+                <span className="qy-a4__meta-row">
+                  <span className="qy-a4__meta-lbl">الفترة:</span>
+                  <span className="qy-a4__meta-val">{doc.comparisonLabel}</span>
+                </span>
+                <span className="qy-a4__meta-row">
+                  <span className="qy-a4__meta-lbl">العملة:</span>
+                  <span className="qy-a4__meta-val">{section.currencyHeaderLabel}</span>
+                </span>
               </div>
             </div>
 
@@ -292,8 +306,7 @@ export function ExecutivePreviewModal({ doc, busy, onClose, onDownloadPdf, onSha
                         <bdi className="qy-uexp__num">{kpi.amountText}</bdi>
                       </strong>
                       <span className="qy-a4__kpi-unit">{kpi.currencyName}</span>
-                      <span className={`qy-a4__status-chip qy-a4__status-chip--${kpi.badge.tone}`}>
-                        <span className={`qy-a4__dot qy-a4__dot--${kpi.badge.tone}`} aria-hidden="true" />
+                      <span className="qy-a4__status-chip">
                         <span>
                           {kpi.badge.arrow === 'up' ? '▲ ' : kpi.badge.arrow === 'down' ? '▼ ' : ''}
                           <bdi className="qy-uexp__num">{kpi.badge.text}</bdi>
@@ -349,26 +362,36 @@ export function ExecutivePreviewModal({ doc, busy, onClose, onDownloadPdf, onSha
                           {section.trendMonths.map((row) => (
                             <tr key={row.monthKey}>
                               <td>{row.label}</td>
-                              <td>
+                              <td className={row.incomeMinor > 0 ? 'qy-a4__td-plus' : 'qy-a4__td-muted'}>
                                 <bdi className="qy-uexp__num">{row.incomeText}</bdi>
                               </td>
-                              <td>
+                              <td className={row.expenseMinor > 0 ? 'qy-a4__td-minus' : 'qy-a4__td-muted'}>
                                 <bdi className="qy-uexp__num">{row.expenseText}</bdi>
                               </td>
-                              <td>
+                              <td
+                                className={
+                                  row.netMinor > 0
+                                    ? 'qy-a4__td-plus'
+                                    : row.netMinor < 0
+                                      ? 'qy-a4__td-minus'
+                                      : ''
+                                }
+                              >
                                 <bdi className="qy-uexp__num">{row.netText}</bdi>
                               </td>
-                              <td>
+                              <td
+                                className={
+                                  row.changeTone === 'ok'
+                                    ? 'qy-a4__td-plus'
+                                    : row.changeTone === 'danger'
+                                      ? 'qy-a4__td-minus'
+                                      : ''
+                                }
+                              >
                                 {row.changeText === '—' ? (
                                   '—'
                                 ) : (
-                                  <span className="qy-a4__status-cell">
-                                    <span
-                                      className={`qy-a4__dot qy-a4__dot--${row.changeTone}`}
-                                      aria-hidden="true"
-                                    />
-                                    <bdi className="qy-uexp__num">{row.changeText}</bdi>
-                                  </span>
+                                  <bdi className="qy-uexp__num">{row.changeText.replace(/[▲▼]\s*/g, '')}</bdi>
                                 )}
                               </td>
                             </tr>
@@ -391,25 +414,28 @@ export function ExecutivePreviewModal({ doc, busy, onClose, onDownloadPdf, onSha
                     <div className="qy-a4__empty">لا توجد مصروفات مسجلة خلال الفترة.</div>
                   ) : (
                     <div className="qy-exec__bars">
-                      {section.topExpenses.map((slice) => (
-                        <div key={slice.category} className="qy-exec__bar-row">
-                          <div className="qy-exec__bar-meta">
-                            <strong>{slice.category}</strong>
-                            <span>
-                              <bdi className="qy-uexp__num">{slice.amountText}</bdi> ({slice.percentText})
-                            </span>
+                      {section.topExpenses.map((slice, idx) => {
+                        const mono = ['#1E3A5F', '#334155', '#475569', '#64748B', '#94A3B8'];
+                        return (
+                          <div key={slice.category} className="qy-exec__bar-row">
+                            <div className="qy-exec__bar-meta">
+                              <strong>{slice.category}</strong>
+                              <span>
+                                <bdi className="qy-uexp__num">{slice.amountText}</bdi> ({slice.percentText})
+                              </span>
+                            </div>
+                            <div className="qy-exec__bar-track">
+                              <div
+                                className="qy-exec__bar-fill"
+                                style={{
+                                  width: `${String(Math.max(4, slice.percent))}%`,
+                                  background: mono[idx % mono.length],
+                                }}
+                              />
+                            </div>
                           </div>
-                          <div className="qy-exec__bar-track">
-                            <div
-                              className="qy-exec__bar-fill"
-                              style={{
-                                width: `${String(Math.max(4, slice.percent))}%`,
-                                background: slice.colorHex,
-                              }}
-                            />
-                          </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -441,7 +467,7 @@ export function ExecutivePreviewModal({ doc, busy, onClose, onDownloadPdf, onSha
                 <ul className="qy-exec__insights-list">
                   {section.insights.map((ins) => (
                     <li key={ins.id} className="qy-exec__insight-item">
-                      <span className={`qy-a4__dot qy-a4__dot--${ins.tone}`} aria-hidden="true" />
+                      <span className="qy-a4__dot" aria-hidden="true" />
                       <span>{ins.text}</span>
                     </li>
                   ))}
