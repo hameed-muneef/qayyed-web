@@ -1057,7 +1057,7 @@ function buildCurrencySection(
           note: '—',
         };
       }
-      const statusLabel = last.status === 'BALANCED' ? 'مطابق' : last.status === 'SHORTAGE' ? 'عجز' : 'زيادة';
+      const statusLabel = last.status === 'BALANCED' ? 'مطابق' : last.status === 'SHORTAGE' ? 'عجز' : 'فائض';
       const statusTone: IndicatorTone =
         last.status === 'BALANCED' ? 'ok' : last.status === 'SHORTAGE' ? 'danger' : 'warn';
       return {

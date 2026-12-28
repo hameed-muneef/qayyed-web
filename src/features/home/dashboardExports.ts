@@ -314,7 +314,7 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
         c.currency === input.currency && c.dateIso >= input.period.start && c.dateIso <= input.period.end,
     );
     const statusAr = (s: 'BALANCED' | 'SHORTAGE' | 'SURPLUS'): string =>
-      s === 'BALANCED' ? 'مطابق' : s === 'SHORTAGE' ? 'عجز' : 'زيادة';
+      s === 'BALANCED' ? 'مطابق' : s === 'SHORTAGE' ? 'عجز' : 'فائض';
 
     const rows = scoped.map((c) => {
       const last = c.revisions[c.revisions.length - 1];

@@ -228,7 +228,7 @@ export default function CashbookScreen() {
     if (last === undefined) return { label: 'غير مُغلق', tone: 'idle' as const };
     if (last.status === 'BALANCED') return { label: 'مطابق', tone: 'ok' as const };
     if (last.status === 'SHORTAGE') return { label: 'عجز', tone: 'bad' as const };
-    return { label: 'زيادة', tone: 'warn' as const };
+    return { label: 'فائض', tone: 'warn' as const };
   }, [mode, closings, today, viewCurrency, items]);
 
   // Sheets & Quick-Add Composer state

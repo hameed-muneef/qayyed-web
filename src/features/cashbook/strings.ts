@@ -115,8 +115,8 @@ export const cashStrings = {
   closingNone: 'لم يُغلق هذا اليوم بعد.',
   closingStale: 'تغيّرت حركات هذا اليوم بعد الإغلاق. صحّحه ليُحسب الفرق من جديد.',
   closingBalanced: 'متوازن',
-  closingShortage: 'نقص',
-  closingSurplus: 'زيادة',
+  closingShortage: 'عجز',
+  closingSurplus: 'فائض',
   closingNoCurrency: 'لا عملة في الدفتر بعد: سجّل حركة أولًا ليصير للإغلاق عملة.',
   closingBlocked:
     'لا يمكن إغلاق هذا اليوم: فيه دفعة من دفتر الديون لم تُسجَّل طريقة دفعها بعد (نقدي أو تحويل)، فلا نعرف هل دخلت الدرج. لا نحسب المتوقع ولا نحفظ إغلاقًا حتى تُسجَّل الطريقة.',

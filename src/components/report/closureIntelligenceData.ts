@@ -317,7 +317,7 @@ function buildCurrencySection(
           }
         : {
             arrow: 'up',
-            text: `زيادة ${formatPlain(differenceMinor, currency)}`,
+            text: `فائض ${formatPlain(differenceMinor, currency)}`,
             tone: 'warn',
             comparisonLabel: 'عن الدفتري',
           };
@@ -497,7 +497,7 @@ function buildCurrencySection(
         ? 'الصندوق متطابق تماماً بين الرصيد الدفتري والجرد الفعلي'
         : status === 'SHORTAGE'
           ? `تم رصد عجز نقدي بقيمة ${formatPlain(minor(Math.abs(Number(differenceMinor))), currency)} ${curName}`
-          : `تم رصد زيادة نقدية بقيمة ${formatPlain(differenceMinor, currency)} ${curName}`,
+          : `تم رصد فائض نقدي بقيمة ${formatPlain(differenceMinor, currency)} ${curName}`,
     differenceText: formatSigned(differenceMinor, currency),
     reasonNote,
     lastBalancedInfo,
@@ -528,7 +528,7 @@ function buildCurrencySection(
     insights.push({
       id: 'single-surplus',
       tone: 'warn',
-      text: `وُجدت زيادة نقدية بقيمة ${formatPlain(differenceMinor, currency)} ${curName} عن الرصيد الدفتري المتوقع.`,
+      text: `وُجد فائض نقدي بقيمة ${formatPlain(differenceMinor, currency)} ${curName} عن الرصيد الدفتري المتوقع.`,
     });
   } else if (!isDraft) {
     insights.push({
