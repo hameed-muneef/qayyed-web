@@ -198,6 +198,12 @@ function says(normalized: string, phrases: readonly string[]): boolean {
 }
 
 const LAST_MOVEMENT_PHRASES = [
+  // «آخر تحويل بين الكاش والبنك» was answered with the drawer's balance because «الكاش» was in it. What he asked for is
+  // the last movement, and the word «آخر» is what makes it one.
+  'اخر تحويل',
+  'اخر تحويلات',
+  'اخر حواله',
+  'اخر حوالة',
   'اخر حركه',
   'اخر حركة',
   'اخر قيد',
@@ -807,6 +813,22 @@ export function matchAskQuery(
 
   if (says(normalized, LAST_MOVEMENT_PHRASES)) return { intent: 'LAST_MOVEMENT' };
 
+  // «كم صرفت وكم دخل لي اليوم» asks two figures. Answering only the spend is a real answer to half a question, which
+  // reads as if the other half were not asked. The shape is: a spending word AND an income word in one sentence.
+  const saysSpend = /(?:^|\s)(?:صرفت|صرفنا|صرف|مصروف|مصاريف|خرج|خرجت|خرجنا)(?=\s|$)/.test(normalized);
+  const saysIncome = /(?:^|\s)(?:دخل|وارد|ايراد|قبضت|قبضنا|كسبت|ربحت)(?=\s|$)/.test(normalized);
+  if (saysSpend && saysIncome) {
+    return span === null ? { intent: 'PERIOD_SUMMARY' } : { intent: 'PERIOD_SUMMARY', period: span };
+  }
+
+  // «ايش البند اللي قد اكل علينا الميزانية» asks which line ate the money, not what is left in the budget.
+  if (
+    /(?:^|\s)(?:ال)?(?:بند|بنود|فئه|فئة|صنف)(?=\s|$)/.test(normalized) &&
+    /(?:^|\s)(?:اكل|أكل|اكلت|سحب|سحبت|اكثر|أكثر|اكبر|أكبر|اعلى|أعلى|يستهلك|استهلك)(?=\s|$)/.test(normalized)
+  ) {
+    return span === null ? { intent: 'TOP_CATEGORY' } : { intent: 'TOP_CATEGORY', period: span };
+  }
+
   if (says(normalized, BUDGET_STATUS_PHRASES) || DAILY_ALLOWANCE.test(normalized)) {
     return { intent: 'BUDGET_STATUS' };
   }
@@ -814,6 +836,21 @@ export function matchAskQuery(
   // A question that asks for income and spending together is not one of them: it gets all three figures at once.
   if (says(normalized, PERIOD_SUMMARY_PHRASES)) {
     return span === null ? { intent: 'PERIOD_SUMMARY' } : { intent: 'PERIOD_SUMMARY', period: span };
+  }
+
+  // «الدخل قد زاد ولا نقص عن الشهر الفائت» is a trend, and it was answered with the last closing shortfall because
+  // «نقص» is also a closing word. A comparison word next to a period beats the closing reading.
+  const saysComparison =
+    // The trend verbs only: «اكثر» and «اقل» are magnitude words, and «اكثر حاجة تاكل من الفلوس» and «ديون لها اكثر من
+    // ثلاث شهور» are a top-expense and an aging question, not comparisons.
+    /(?:^|\s)(?:زاد|زادت|نقص|نقصت|قل|قلت|ارتفع|ارتفعت|انخفض|انخفضت|تحسن|تحسنت|ساء|ساءت)(?=\s|$)/.test(
+      normalized,
+    ) &&
+    /(?:^|\s)(?:عن|من|مقارنه|مقارنة|بالشهر|بالاسبوع|بالفتره|بالفترة|الماضي|الفائت|السابق|قبله)(?=\s|$)/.test(
+      normalized,
+    );
+  if (saysComparison) {
+    return span === null ? { intent: 'COMPARE' } : { intent: 'COMPARE', period: span };
   }
 
   // A closing difference is its own figure: the cashbox balance is not it, and a comparison between months is not it.
