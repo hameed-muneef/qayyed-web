@@ -1,3 +1,4 @@
+/* eslint-disable no-undef -- this config runs in Node, where `process` is the build's environment. */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
@@ -17,7 +18,7 @@ export default defineConfig({
       // phone that updated the app could keep running the previous build's CSS and JS from cache - a rule that is in the
       // APK but not in the page the merchant is looking at. QY_NO_PWA is set by scripts/build-android.mjs, and the
       // browser build (the dev server and the Playwright runs) keeps its PWA.
-      disable: process.env.QY_NO_PWA === '1',
+      disable: process.env['QY_NO_PWA'] === '1',
       registerType: 'autoUpdate',
       includeAssets: [
         'favicon.svg',
