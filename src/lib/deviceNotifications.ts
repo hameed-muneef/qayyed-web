@@ -124,7 +124,10 @@ export async function requestDevicePermission(): Promise<DevicePermission> {
  * edited reminder move, a deleted one disappear, and a reminder restored after a reboot or an app update sit exactly
  * where the book says it should.
  */
-export async function syncDeviceReminders(plan: readonly PlannedNotification[]): Promise<DeviceSyncResult> {
+export async function syncDeviceReminders(
+  plan: readonly PlannedNotification[],
+  options: { readonly exact?: boolean } = {},
+): Promise<DeviceSyncResult> {
   const api = await plugin();
   if (api === null)
     return { ok: false, scheduled: 0, reason: 'الجهاز لا يدعم جدولة التنبيهات من هذا التطبيق.' };
@@ -156,10 +159,10 @@ export async function syncDeviceReminders(plan: readonly PlannedNotification[]):
         schedule: {
           at: new Date(item.atMs),
           allowWhileIdle: true,
-          // Inexact on purpose. An exact alarm on Android 12+ needs the «Alarms & reminders» special access, which is a
-          // separate switch the merchant never sees, and asking for it throws when it is not granted - a reminder that
-          // silently never exists. An inexact alarm still arrives while the app is closed and needs no extra permission.
-          exact: false,
+          // Exact when the phone has granted «Alarms & reminders», inexact when it has not: an inexact alarm still
+          // arrives with the app closed, it can just drift by a few minutes. Asking for exact without the access throws,
+          // and a reminder that never exists is worse than one that is a little late.
+          exact: options.exact === true,
           ...(item.every === null ? {} : { every: item.every }),
         },
         extra: { reminderKey: item.key },

@@ -10,6 +10,7 @@
  */
 
 import { prefsStore } from '../features/settings/store';
+import { canScheduleExactAlarm, requestExactAlarmAccess } from './exactAlarm';
 import { deviceNotificationsAvailable, syncDeviceReminders } from './deviceNotifications';
 import { customRemindersStore, localTodayIso } from './reminders';
 import { planReminderNotifications } from './reminderPlan';
@@ -43,7 +44,12 @@ export async function syncReminderNotifications(nowMs: number = Date.now()): Pro
   }
   const run = (async () => {
     try {
-      await syncDeviceReminders(currentReminderPlan(nowMs));
+      const plan = currentReminderPlan(nowMs);
+      // Exact when the phone allows it, inexact when it does not, and the access is asked for once reminders exist: the
+      // system screen that grants it is the only way to an alarm that lands on the minute.
+      let exact = await canScheduleExactAlarm();
+      if (!exact && plan.length > 0) exact = await requestExactAlarmAccess();
+      await syncDeviceReminders(plan, { exact });
     } catch {
       // Scheduling is never allowed to break a screen: the book already holds the reminder, and the next sync retries.
     }

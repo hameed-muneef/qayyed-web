@@ -10,7 +10,18 @@
  * where the file went, or that it went nowhere.
  */
 
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
+interface FilesBridge {
+  saveToDownloads(options: {
+    fileName: string;
+    mimeType: string;
+    data: string;
+  }): Promise<{ uri: string; where: string }>;
+}
+
+/** The app's own tiny native plugin: MediaStore Downloads, where another app may actually open the file. */
+const QayyedFiles = registerPlugin<FilesBridge>('QayyedFiles');
 
 /** Where a saved file ended up: a folder the merchant can open, or nowhere. */
 export interface SaveOutcome {
@@ -46,11 +57,21 @@ export async function saveBytes(bytes: Uint8Array, fileName: string, mimeType: s
     }
   })();
   if (platform !== 'web') {
+    const encoded = toBase64(bytes);
+    // MediaStore Downloads first: a file written into the app's own Documents folder is owned by the app with mode
+    // -rw-------, so a file manager can list it and then fail to open it. That is the same lie as a save that writes
+    // nothing, one layer deeper.
+    try {
+      const saved = await QayyedFiles.saveToDownloads({ fileName, mimeType, data: encoded });
+      return { ok: true, where: saved.where, reason: null };
+    } catch {
+      /* the plugin may be missing on an older install: the app's own folder is still better than nothing */
+    }
     try {
       const { Filesystem, Directory } = await import('@capacitor/filesystem');
       await Filesystem.writeFile({
         path: EXPORT_FOLDER + '/' + fileName,
-        data: toBase64(bytes),
+        data: encoded,
         directory: Directory.Documents,
         recursive: true,
       });
