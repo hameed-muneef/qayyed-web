@@ -22,3 +22,4 @@ smoke-out/
 
 # Scratch scripts used while developing (never part of the app)
 *.tmp.mjs
+.aistudio/

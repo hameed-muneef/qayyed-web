@@ -148,7 +148,7 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
 
   const [debtModalOpen, setDebtModalOpen] = useState(false);
   const [debtEntryType, setDebtEntryType] = useState<'DEBT' | 'PAYMENT'>('DEBT');
-  const [debtSide, setDebtSide] = useState<Side>('RECEIVABLE');
+  const [debtSide, setDebtSide] = useState<Side | null>('RECEIVABLE');
   const [debtCurrency, setDebtCurrency] = useState(defaultCurrency);
   const [debtPartyId, setDebtPartyId] = useState('');
   const [debtNewParty, setDebtNewParty] = useState('');
@@ -228,7 +228,9 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
 
     const resolvedEntryDate = resolveSpokenDate(parsed.dateOffsetDays);
     setDebtEntryType(entryType);
-    setDebtSide(side);
+    setDebtSide(
+      needsKindConfirmation(parsed) || parsed.ambiguityReasons.includes('ambiguous-debt-side') ? null : side,
+    );
     setDebtCurrency(cur);
     setDebtAmount(parsed.amountText ?? '');
     setDebtDesc(parsed.note);
@@ -249,14 +251,11 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
       infoNote: extraInfo ?? defaultVoiceInfo,
       hasSpokenExtras: resolvedEntryDate !== today || extractedDue !== null,
     });
+    setDebtNewParty('');
     const name = parsed.partyName ?? '';
     if (name !== '') {
       const normName = normalizeSpeech(name).trim();
-      const existing = activeParties.find((p) => {
-        const normParty = normalizeSpeech(p.name).trim();
-        if (normParty === '' || normName === '') return false;
-        return p.name.includes(name) || normParty.includes(normName) || normName.includes(normParty);
-      });
+      const existing = activeParties.find((p) => normalizeSpeech(p.name).trim() === normName);
       if (existing !== undefined) {
         setDebtCreatingParty(false);
         setDebtPartyId(existing.id);
@@ -265,7 +264,7 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
         setDebtNewParty(name);
       }
     } else {
-      setDebtPartyId(activeParties[0]?.id ?? '');
+      setDebtPartyId(parsed.ambiguityReasons.includes('ambiguous-party') ? '' : (activeParties[0]?.id ?? ''));
       setDebtCreatingParty(activeParties.length === 0);
       setDebtNewParty('');
     }
@@ -357,22 +356,6 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
 
     // 4) Ledger-aware party context (reads real open debt balances for named party).
     const ledgerInsight = inspectPartyLedgerContext(parsed, parties, entries, cur);
-    if (
-      parsed.kind === null &&
-      ledgerInsight?.suggestedKind === 'PAYMENT' &&
-      ledgerInsight.suggestedSide !== null
-    ) {
-      setPendingVoice(null);
-      openDebtFromVoice(
-        parsed,
-        'PAYMENT',
-        ledgerInsight.suggestedSide,
-        ledgerInsight.contextNote,
-        ledgerInsight.overpaymentWarning,
-      );
-      return;
-    }
-
     const landed = routeForVoice(parsed, 'EXPENSE');
     const askKind = needsKindConfirmation(parsed);
     setPendingVoice(askKind ? parsed : null);
@@ -573,6 +556,10 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
   const submitDebt = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault();
     setDebtError(null);
+    if (debtSide === null) {
+      setDebtError(debtEntryType === 'PAYMENT' ? 'اختر هل قبضت منه أو دفعت له.' : 'اختر هل الدين لك أو عليك.');
+      return;
+    }
     if (debtLimitProjection?.blocked) {
       setDebtError('تجاوز هذا المبلغ سقف الائتمان المحدد لهذا العميل.');
       return;
@@ -904,7 +891,11 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
         voiceInfoNote={cashModalPrefill.infoNote}
         initialSplitProposal={cashModalPrefill.splitProposal}
         askKind={pendingVoice !== null}
-        parseSentence={readTypedSentence}
+        parseSentence={async (text) => {
+          const parsed = await readTypedSentence(text);
+          if (parsed !== null) setPendingVoice(needsKindConfirmation(parsed) ? parsed : null);
+          return parsed;
+        }}
         onPickKindDebt={() => {
           const parsed = pendingVoice;
           setPendingVoice(null);
@@ -1204,6 +1195,11 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
                   <span>{debtEntryType === 'PAYMENT' ? 'دفعت له' : 'دين عليك'}</span>
                 </button>
               </div>
+              {debtSide === null ? (
+                <p className="qy-cash__voice-info" role="status">
+                  {debtEntryType === 'PAYMENT' ? 'اختر هل قبضت منه أو دفعت له.' : 'اختر هل الدين لك أو عليك.'}
+                </p>
+              ) : null}
 
               <div className="qy-cash__field">
                 <div className="qy-row">
@@ -1228,6 +1224,7 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
                   />
                 ) : (
                   <select value={debtPartyId} onChange={(e) => setDebtPartyId(e.target.value)}>
+                    <option value="">اختر الشخص</option>
                     {activeParties.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}

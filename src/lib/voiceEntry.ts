@@ -1001,11 +1001,20 @@ function findDateOffset(normalized: string): number {
   return 0;
 }
 
+interface KnownPartyMatch {
+  readonly name: string | null;
+  readonly ambiguous: boolean;
+}
+
 /** Matches a real known party from the user's ledger anywhere in the sentence (including with a leading «لـ»). */
-function findKnownParty(normalized: string, knownParties: readonly string[] | undefined): string | null {
-  if (knownParties === undefined || knownParties.length === 0) return null;
+function findKnownParty(
+  normalized: string,
+  knownParties: readonly string[] | undefined,
+): KnownPartyMatch {
+  const none: KnownPartyMatch = { name: null, ambiguous: false };
+  if (knownParties === undefined || knownParties.length === 0) return none;
   const tokens = normalized.split(' ').filter((w) => w !== '');
-  if (tokens.length === 0) return null;
+  if (tokens.length === 0) return none;
 
   const sorted = [...knownParties]
     .map((original) => ({ original: original.trim(), norm: normalizeSpeech(original).trim() }))
@@ -1042,10 +1051,8 @@ function findKnownParty(normalized: string, knownParties: readonly string[] | un
     return edits + (a.length - i) + (b.length - j) <= 1;
   };
 
-  // First: the whole name, and the first word of a longer name («أحمد» for «أحمد علي»), exactly.
-  for (const candidate of sorted) {
+  const wholeMatches = sorted.filter((candidate) => {
     const wanted = candidate.norm.split(' ').filter((w) => w !== '');
-    if (wanted.length === 0) continue;
     for (let at = 0; at + wanted.length <= tokens.length; at += 1) {
       let ok = true;
       for (let i = 0; i < wanted.length; i += 1) {
@@ -1056,20 +1063,31 @@ function findKnownParty(normalized: string, knownParties: readonly string[] | un
         ok = false;
         break;
       }
-      if (ok) return candidate.original;
+      if (ok) return true;
     }
-    const first = wanted[0]!;
-    if (first.length >= 3 && tokens.some((tok) => stripLi(tok) === first)) return candidate.original;
+    return false;
+  });
+  const multiwordMatches = wholeMatches.filter((candidate) => candidate.norm.includes(' '));
+  if (multiwordMatches.length > 0) {
+    const longest = multiwordMatches[0]!;
+    const tied = multiwordMatches.filter((candidate) => candidate.norm === longest.norm);
+    return tied.length === 1 ? { name: longest.original, ambiguous: false } : { name: null, ambiguous: true };
   }
 
-  // Then: one letter off. A name the book holds, said with a letter the recogniser or the speaker changed, must still
-  // reach that person's ledger rather than becoming a new customer or, worse, no party at all.
-  for (const candidate of sorted) {
+  // A first name shared by customers is not enough to pick one, even when one customer's full name is short.
+  const firstMatches = sorted.filter((candidate) => {
     const first = candidate.norm.split(' ').filter((w) => w !== '')[0] ?? '';
-    if (first.length < 4) continue;
-    if (tokens.some((tok) => oneLetterApart(stripLi(tok), first))) return candidate.original;
-  }
-  return null;
+    return first.length >= 3 && tokens.some((tok) => stripLi(tok) === first);
+  });
+  if (firstMatches.length > 1) return { name: null, ambiguous: true };
+  if (firstMatches.length === 1) return { name: firstMatches[0]!.original, ambiguous: false };
+
+  const fuzzyMatches = sorted.filter((candidate) => {
+    const first = candidate.norm.split(' ').filter((w) => w !== '')[0] ?? '';
+    return first.length >= 4 && tokens.some((tok) => oneLetterApart(stripLi(tok), first));
+  });
+  if (fuzzyMatches.length > 1) return { name: null, ambiguous: true };
+  return fuzzyMatches.length === 1 ? { name: fuzzyMatches[0]!.original, ambiguous: false } : none;
 }
 
 /**
@@ -1137,7 +1155,7 @@ function withoutVerbName(candidate: string | null): string | null {
 
 function findParty(cleaned: string, normalized: string, knownParties?: readonly string[]): string | null {
   const known = findKnownParty(normalized, knownParties);
-  if (known !== null) return known;
+  if (known.name !== null || known.ambiguous) return known.name;
 
   // Brand-new business entities («مؤسسة السعادة», «شركة النور») & titled/kinship names («باشمهندس طارق», «شريكي عبدالرحمن»)
   const extendedParty = extractExtendedPartyName(cleaned);
@@ -2011,6 +2029,17 @@ function decideIntent(
     return { kind: null, debtSide: null, conflicting: false, ambiguousDebtSide: false };
   }
 
+  if (
+    hasParty &&
+    hasAmount &&
+    (/(?:^|\s)ل[\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,}){0,2}\s+(?:عندي|عندى)(?=\s|$)/.test(
+      normalized,
+    ) ||
+      /(?:^|\s)(?:عندي|عندى)\s+ل[\u0621-\u064A]{2,}/.test(normalized))
+  ) {
+    return { kind: 'DEBT', debtSide: 'PAYABLE', conflicting: false, ambiguousDebtSide: false };
+  }
+
   // Money arriving from a person against a balance is a collection, never income: «دفع لي ٧٠٠» and «جاب لي ٥٠٠» were
   // being counted as sales, so the customer's balance never moved and the debt stayed open for ever.
   const collectionPhrase = COLLECTION_PHRASES.some((phrase) => isPhraseIn(normalized, phrase));
@@ -2335,15 +2364,11 @@ export function parseArabicVoiceEntry(rawText: string, options?: ParseVoiceOptio
   const normalized = normalizeSpeech(normalizeAmountDigits(cleaned));
   const question = isQuestion(normalized);
 
-  const partyName = withoutVerbName(findParty(cleaned, normalized, options?.knownParties));
-  // A spoken name can fit more than one customer in the book («سالم الحميري» and «سالم العمري»). Picking the first one
-  // puts the money on the wrong ledger, so the parse says the name fits more than one person and the screen asks.
-  const ambiguousParty =
-    partyName !== null &&
-    (options?.knownParties ?? []).filter(
-      (known) =>
-        known === partyName || known.startsWith(partyName + ' ') || partyName.startsWith(known + ' '),
-    ).length > 1;
+  const knownParty = findKnownParty(normalized, options?.knownParties);
+  const ambiguousParty = knownParty.ambiguous;
+  const partyName = ambiguousParty
+    ? null
+    : withoutVerbName(findParty(cleaned, normalized, options?.knownParties));
   // A day said as a calendar date («أول الشهر», «من يوم الخميس») cannot be turned into an offset here, and recording it
   // as today would quietly put the money on the wrong day.
   const vaguePeriod = VAGUE_PERIOD_WORDS.some((phrase) => isPhraseIn(normalized, phrase));
@@ -2366,7 +2391,7 @@ export function parseArabicVoiceEntry(rawText: string, options?: ParseVoiceOptio
     spokenCurrency !== null && bookCurrency !== '' && spokenCurrency.toUpperCase() !== bookCurrency;
   const amounts = scanAmounts(normalized, cleaned);
   const amountText = amounts.primary;
-  const decided = decideIntent(normalized, partyName !== null, amountText !== null, cleaned);
+  const decided = decideIntent(normalized, partyName !== null || ambiguousParty, amountText !== null, cleaned);
 
   // A verb with no figure and no one named records nothing, and a thing with no verb and no figure is not a purchase.
   const movement = decided.kind === 'EXPENSE' || decided.kind === 'PAYMENT';

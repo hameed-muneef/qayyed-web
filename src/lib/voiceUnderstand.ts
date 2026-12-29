@@ -230,7 +230,11 @@ export function validateAssist(
   const currency = base.currency ?? currencyFromSentence(sentence);
 
   let partyName: string | null = base.partyName;
-  if (partyName === null && typeof r.party === 'string') {
+  if (
+    partyName === null &&
+    !base.ambiguityReasons.includes('ambiguous-party') &&
+    typeof r.party === 'string'
+  ) {
     const said = normalizeSpeech(r.party).trim();
     const sentenceNormalized = normalizeSpeech(sentence);
     if (said !== '' && said.split(/\s+/).every((word) => isPhraseIn(sentenceNormalized, word))) {
@@ -239,7 +243,7 @@ export function validateAssist(
   }
 
   const nextReasons = base.ambiguityReasons.filter(
-    (reason) => reason !== 'missing-kind' && !(reason === 'missing-amount' && amountText !== null),
+    (reason) => !(reason === 'missing-amount' && amountText !== null),
   );
   const nextConfidence =
     nextReasons.includes('conflicting-intents') ||
@@ -324,7 +328,10 @@ export async function readTypedSentence(
   deps: AssistDeps = {},
 ): Promise<ParsedVoiceEntry | null> {
   try {
-    return await understandVoiceEntry(text, deps);
+    const parsed = await understandVoiceEntry(text, deps);
+    return parsed.ambiguityReasons.includes('missing-kind')
+      ? { ...parsed, kind: null, debtSide: null }
+      : parsed;
   } catch {
     return null;
   }
@@ -345,7 +352,7 @@ export async function understandVoiceEntry(text: string, deps: AssistDeps = {}):
   const cached = store.entries[key];
   if (cached !== undefined) {
     const nextReasons = base.ambiguityReasons.filter(
-      (reason) => reason !== 'missing-kind' && !(reason === 'missing-amount' && cached.amountText !== null),
+      (reason) => !(reason === 'missing-amount' && cached.amountText !== null),
     );
     return {
       ...base,
@@ -353,7 +360,9 @@ export async function understandVoiceEntry(text: string, deps: AssistDeps = {}):
       debtSide: cached.debtSide,
       amountText: cached.amountText,
       currency: cached.currency,
-      partyName: cached.partyName,
+      partyName: base.ambiguityReasons.includes('ambiguous-party')
+        ? null
+        : (base.partyName ?? cached.partyName),
       ambiguityReasons: nextReasons,
       confidence: nextReasons.length === 0 ? 'high' : 'medium',
     };
