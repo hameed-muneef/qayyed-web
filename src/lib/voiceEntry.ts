@@ -366,6 +366,85 @@ export function isNativeVoicePlatform(): boolean {
 export const VOICE_NO_ENGINE_MESSAGE =
   'التعرّف الصوتي غير متاح على هذا الجهاز. احفظ مفتاح Groq من «المزيد» ثم «الإدخال الصوتي»، أو اكتب الحركة يدويًا.';
 
+/** Said when the phone's recognizer went quiet without answering: the words never became text. */
+export const VOICE_OFFLINE_NEEDS_CONNECTION_MESSAGE =
+  'تحويل الصوت يحتاج اتصالاً بالإنترنت. اكتب الحركة يدويًا، أو أعد المحاولة عند عودة الشبكة.';
+
+/** How long the panel waits after the microphone falls quiet before it says the words did not arrive. */
+export const VOICE_SILENCE_NOTICE_MS = 2_000;
+
+/**
+ * Watches a listening session for the moment the merchant stops talking and nothing comes back.
+ *
+ * The phone's recognizer can sit listening with no result for a long time — offline it may never answer at all — and a
+ * panel that keeps saying «جارٍ الاستماع» is a panel that lied about what the device was doing. So: once the microphone
+ * has fallen quiet (the recognizer stops listening), the panel waits two seconds for the words, then says the
+ * transcription needs a connection and closes the listening state. A result that arrives later is still used; this
+ * watch only decides when the silence becomes a sentence.
+ */
+export function watchVoiceSilence(options: {
+  readonly isStillListening: () => boolean | Promise<boolean>;
+  readonly onQuiet: () => void;
+  readonly silentAfterMs?: number;
+  readonly pollMs?: number;
+}): { stop: () => void } {
+  const silentAfterMs = options.silentAfterMs ?? VOICE_SILENCE_NOTICE_MS;
+  const pollMs = options.pollMs ?? 400;
+  let stopped = false;
+  let armed = false;
+  let tick: ReturnType<typeof setTimeout> | null = null;
+  let quiet: ReturnType<typeof setTimeout> | null = null;
+
+  const clearQuiet = (): void => {
+    if (quiet !== null) {
+      clearTimeout(quiet);
+      quiet = null;
+    }
+  };
+
+  const poll = async (): Promise<void> => {
+    if (stopped) return;
+    let listening = false;
+    try {
+      listening = await options.isStillListening();
+    } catch {
+      listening = false;
+    }
+    if (stopped) return;
+    if (listening) {
+      // It heard something: the quiet clock starts again from the next pause, and no notice is owed yet.
+      armed = true;
+      clearQuiet();
+    } else if (armed && quiet === null) {
+      quiet = setTimeout(() => {
+        quiet = null;
+        if (!stopped) options.onQuiet();
+      }, silentAfterMs);
+    }
+    tick = setTimeout(() => void poll(), pollMs);
+  };
+
+  tick = setTimeout(() => void poll(), pollMs);
+  return {
+    stop: () => {
+      stopped = true;
+      clearQuiet();
+      if (tick !== null) clearTimeout(tick);
+      tick = null;
+    },
+  };
+}
+
+/** Whether the phone's recognizer is still listening, and false when it cannot say. */
+export async function nativeSpeechIsListening(): Promise<boolean> {
+  try {
+    const status = await NativeSpeechRecognition.isListening();
+    return status.listening === true;
+  } catch {
+    return false;
+  }
+}
+
 /** Said when the phone has a recognizer but refused the microphone. */
 export const VOICE_PERMISSION_REFUSED_MESSAGE =
   'لم يُسمح بالوصول إلى الميكروفون. اسمح به من إعدادات الهاتف، أو احفظ مفتاح Groq من «المزيد» ثم «الإدخال الصوتي».';
