@@ -505,10 +505,10 @@ const ACCEPTED: Record<string, readonly string[]> = {
 };
 const CATEGORIES = ['بضاعة ومخزون', 'مبيعات', 'مواصلات', 'إيجار ومرافق', 'غير مصنّف من الديون'];
 
-const CONTAMINATED: readonly string[] = [
-  'من عليهم ديون من زمان',
-  'ايش قديم الديون وايش جديدها',
-  'كم طلع الفرق في الجرد',
+// Nine of his 154 were not independent of the trainer: three were literal examples inside its own
+// buildAskTrainingData(), and six sit in its «unseen» evaluation sets. The three training examples have since been
+// removed from the trainer, so the sets are measured three ways: everything, and everything minus the eval-set six.
+const IN_TRAINER_EVAL_SETS: readonly string[] = [
   'كم الديون اللي قد لها اكثر من ثلاث شهور',
   'كم عاد باقي لي في ميزانية الأكل',
   'الميزانية عادها تكفي لآخر الشهر ولا قد خلصت',
@@ -522,79 +522,87 @@ interface Line {
   readonly intent: string;
 }
 
-const LINES: readonly Line[] = (
-  JSON.parse(readFileSync('audit/corpus/user-queries.json', 'utf8')) as Line[]
-).filter((line) => !CONTAMINATED.includes(line.text));
+const ALL: readonly Line[] = JSON.parse(readFileSync('audit/corpus/user-queries.json', 'utf8')) as Line[];
 
 const data = askData();
 
 type Bucket = 'correct' | 'asked' | 'wrong';
 
-const rows = LINES.map((line) => {
-  const matched = matchAskQuery(line.text, data.parties, CATEGORIES);
-  const answer = askLocally(line.text, data, { gate: false });
-  const accepted = ACCEPTED[line.intent] ?? [];
-  const before: Bucket =
-    answer.kind === 'unknown'
-      ? 'asked'
-      : matched !== null && accepted.includes(matched.intent)
-        ? 'correct'
-        : 'wrong';
-  // The gate can only act where the rule engine answered with a question.
-  const gated = before === 'asked' ? gatedIntent(line.text) : null;
-  const after: Bucket = gated === null ? before : accepted.includes(gated) ? 'correct' : 'wrong';
-  return {
-    text: line.text,
-    want: line.intent,
-    matched: matched === null ? null : matched.intent,
-    gated,
-    before,
-    after,
-  };
-});
-
-const count = (key: 'before' | 'after', bucket: Bucket): number =>
-  rows.filter((row) => row[key] === bucket).length;
-
-console.log(
-  'RULE ENGINE ONLY: ' +
-    count('before', 'correct') +
-    ' correct / ' +
-    count('before', 'asked') +
-    ' asked / ' +
-    count('before', 'wrong') +
-    ' wrong of ' +
-    rows.length,
-);
-console.log(
-  'WITH THE GATE:  ' +
-    count('after', 'correct') +
-    ' correct / ' +
-    count('after', 'asked') +
-    ' asked / ' +
-    count('after', 'wrong') +
-    ' wrong of ' +
-    rows.length,
-);
-console.log(
-  'recovered by the gate: ' + rows.filter((row) => row.before === 'asked' && row.after === 'correct').length,
-);
-console.log(
-  'turned wrong by the gate: ' + rows.filter((row) => row.before === 'asked' && row.after === 'wrong').length,
-);
-for (const row of rows.filter((r) => r.before === 'asked' && r.after === 'correct')) {
-  const answer = askLocally(row.text, data);
+function measure(label: string, excluded: readonly string[]): void {
+  const lines = ALL.filter((line) => !excluded.includes(line.text));
+  const rows = lines.map((line) => {
+    const matched = matchAskQuery(line.text, data.parties, CATEGORIES);
+    const answer = askLocally(line.text, data, { gate: false });
+    const accepted = ACCEPTED[line.intent] ?? [];
+    const before: Bucket =
+      answer.kind === 'unknown'
+        ? 'asked'
+        : matched !== null && accepted.includes(matched.intent)
+          ? 'correct'
+          : 'wrong';
+    // The gate can only act where the rule engine answered with a question.
+    const gated = before === 'asked' ? gatedIntent(line.text) : null;
+    const after: Bucket = gated === null ? before : accepted.includes(gated) ? 'correct' : 'wrong';
+    return {
+      text: line.text,
+      want: line.intent,
+      matched: matched === null ? null : matched.intent,
+      gated,
+      before,
+      after,
+    };
+  });
+  const count = (key: 'before' | 'after', bucket: Bucket): number =>
+    rows.filter((row) => row[key] === bucket).length;
+  console.log('=== ' + label + ' (' + rows.length + ' sentences) ===');
   console.log(
-    '  RECOVERED | ' +
-      row.want +
-      ' | ' +
-      row.text +
-      ' | gate ' +
-      String(row.gated) +
-      ' | said: ' +
-      answer.headline,
+    'RULE ENGINE ONLY: ' +
+      count('before', 'correct') +
+      ' correct / ' +
+      count('before', 'asked') +
+      ' asked / ' +
+      count('before', 'wrong') +
+      ' wrong of ' +
+      rows.length,
   );
+  console.log(
+    'WITH THE GATE:  ' +
+      count('after', 'correct') +
+      ' correct / ' +
+      count('after', 'asked') +
+      ' asked / ' +
+      count('after', 'wrong') +
+      ' wrong of ' +
+      rows.length,
+  );
+  console.log(
+    'recovered by the gate: ' +
+      rows.filter((row) => row.before === 'asked' && row.after === 'correct').length,
+  );
+  console.log(
+    'turned wrong by the gate: ' +
+      rows.filter((row) => row.before === 'asked' && row.after === 'wrong').length,
+  );
+  for (const row of rows.filter((r) => r.before === 'asked' && r.after === 'correct')) {
+    const answer = askLocally(row.text, data);
+    console.log(
+      '  RECOVERED | ' +
+        row.want +
+        ' | ' +
+        row.text +
+        ' | gate ' +
+        String(row.gated) +
+        ' | said: ' +
+        answer.headline,
+    );
+  }
+  for (const row of rows.filter((r) => r.after === 'wrong')) {
+    console.log('  WRONG     | ' + row.want + ' | ' + row.text + ' | ' + String(row.matched ?? row.gated));
+  }
+  for (const row of rows.filter((r) => r.before === 'correct' && r.after === 'wrong')) {
+    console.log('  LOST      | ' + row.want + ' | ' + row.text);
+  }
 }
-for (const row of rows.filter((r) => r.after === 'wrong')) {
-  console.log('  WRONG     | ' + row.want + ' | ' + row.text + ' | ' + String(row.matched ?? row.gated));
-}
+
+measure('his 154, all of it', []);
+measure('his 154 minus the trainer eval-set six', IN_TRAINER_EVAL_SETS);
