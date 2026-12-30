@@ -154,15 +154,17 @@ const TONES: Record<Tone, { fg: Colour }> = {
 };
 
 export async function loadLogo(): Promise<string | null> {
-  try {
-    // The trimmed mark: the source carries a transparent border, and in a PDF that border is pixels the file
-    // pays for and the page never shows.
-    const response = await fetch('/assets/logo_mark_pdf.png');
-    if (!response.ok) return null;
-    return 'data:image/png;base64,' + base64(await response.arrayBuffer());
-  } catch {
-    return null;
+  for (const url of ['/icons/icon-192.png', '/assets/logo_mark_pdf.png']) {
+    try {
+      const response = await fetch(url);
+      if (response.ok) {
+        return 'data:image/png;base64,' + base64(await response.arrayBuffer());
+      }
+    } catch {
+      // Try next fallback asset
+    }
   }
+  return null;
 }
 
 export class Sheet {
@@ -174,6 +176,7 @@ export class Sheet {
   private readonly rowHeight = 34;
   private y = 0;
   private columns: readonly SheetColumn[] = [];
+  private inlineQrDrawn = false;
 
   constructor(logo: string | null, header: SheetHeader, footer: SheetFooter) {
     // `compress` is what keeps the file small: the logo is a 512px raster, and uncompressed it is most of a
@@ -274,12 +277,6 @@ export class Sheet {
   private medium(text: string, right: number, baseline: number, size: number, colour: Colour): void {
     this.mixed(text, right, baseline, size, colour);
     this.mixed(text, right + 0.25, baseline, size, colour);
-  }
-
-  private measure(text: string, size: number): number {
-    this.doc.setFont('NotoNaskh');
-    this.doc.setFontSize(size);
-    return this.doc.getTextWidth(text);
   }
 
   /** A real QR, drawn from its own modules: it scans, and it carries nothing that identifies a person. */
@@ -442,114 +439,53 @@ export class Sheet {
     return words.reduce((sum, word) => sum + this.tokenWidth(word, size), 0) + space * (words.length - 1);
   }
 
-  /** The brand block on the right and the document's own identity on the left, then the cards. */
+  /** Every report uses the unified calm Executive White header and layout. */
   start(cards: readonly SheetCard[]): void {
-    if (this.header.design === 'a4') {
-      this.startA4(cards);
-      return;
-    }
-    const { brand, brandLine, title, subtitle, facts } = this.header;
-    let brandLeft = this.right;
-    if (this.logo !== null) {
-      const box = 40;
-      try {
-        this.doc.addImage(this.logo, this.imageFormat(this.logo), this.right - box, 34, box, box);
-        brandLeft = this.right - 50;
-      } catch {
-        // Ignore malformed custom logo
-      }
-    }
-    this.ink(SHEET.ink);
-    this.strong(brand, brandLeft, 52, 13, 'right');
-    if (brandLine !== null && brandLine.trim() !== '') {
-      this.doc.setFont('NotoNaskh');
-      this.doc.setFontSize(8);
-      this.ink(SHEET.text2);
-      this.mixed(brandLine, brandLeft, 68, 8.5, SHEET.text2);
-    }
-
-    // Two columns, not a ragged list: every label ends on the same right edge and every value starts on the
-    // same left edge, so the block reads as a table of facts.
-    const labelColumn = facts.reduce((widest, fact) => Math.max(widest, this.mixedWidth(fact.label, 8.5)), 0);
-    const valueColumn = facts.reduce((widest, fact) => Math.max(widest, this.mixedWidth(fact.value, 8.5)), 0);
-    let widest = labelColumn + 10 + valueColumn;
-    widest = Math.max(widest, this.measure(shaped(title), 16));
-    if (subtitle !== null) widest = Math.max(widest, this.measure(shaped(subtitle), 10.5));
-    const left = this.margin + Math.max(widest, 150);
-    this.ink(SHEET.primary);
-    this.strong(title, left, 50, 16, 'right');
-    if (subtitle !== null) {
-      this.doc.setFont('NotoNaskh');
-      this.doc.setFontSize(10.5);
-      this.ink(SHEET.ink);
-      this.mixed(subtitle, left, 70, 9, SHEET.text2);
-    }
-    // The facts grow the header: a sheet with five of them gets the room it needs, and the rule and the cards
-    // move down with it instead of being written over.
-    let line = subtitle === null ? 74 : 90;
-    facts.forEach((fact) => {
-      this.medium(fact.label, left, line, 8.5, SHEET.text2);
-      this.mixed(fact.value, left - labelColumn - 10, line, 8.5, SHEET.ink);
-      line += 13;
-    });
-    const rule = Math.max(128, line + 6);
-
-    this.stroke(SHEET.border);
-    this.doc.setLineWidth(0.8);
-    this.doc.line(this.margin, rule, this.right, rule);
-    this.y = this.drawCards(cards, rule + 6);
+    this.startA4(cards);
   }
 
-  /** The banner's colour at a point across the page: navy on the right, purple on the left. */
-  private bannerColour(t: number): Colour {
-    const lerp = (from: Colour, to: Colour, k: number): Colour => [
-      Math.round(from[0] + (to[0] - from[0]) * k),
-      Math.round(from[1] + (to[1] - from[1]) * k),
-      Math.round(from[2] + (to[2] - from[2]) * k),
-    ];
-    const half = 0.55;
-    if (t <= half) return lerp(SHEET.bannerStart, SHEET.bannerMid, t / half);
-    return lerp(SHEET.bannerMid, SHEET.bannerEnd, (t - half) / (1 - half));
-  }
-
-  /** The banner itself: the wash, then the strip of accent along its bottom edge. */
+  /** Reference gradient banner: Deep Navy (#1A2E4C) sweeping smoothly to royal purple (#6D28D9). */
   private bannerBand(top: number, height: number): void {
-    const steps = 110;
-    const step = this.width / steps;
-    for (let index = 0; index < steps; index += 1) {
-      const t = index / (steps - 1);
-      this.fill(this.bannerColour(t));
-      this.doc.rect(this.width - (index + 1) * step, top, step + 0.7, height, 'F');
+    const steps = 64;
+    const bandW = this.width / steps + 0.5;
+    for (let i = 0; i < steps; i += 1) {
+      // Right edge (i near steps-1) is vibrant purple; left/bottom-left is deep navy.
+      const t = i / (steps - 1);
+      const r = Math.round(26 + (109 - 26) * Math.pow(t, 1.35));
+      const g = Math.round(46 + (40 - 46) * Math.pow(t, 1.1));
+      const b = Math.round(76 + (217 - 76) * Math.pow(t, 1.2));
+      this.fill([r, g, b]);
+      this.doc.rect(i * (this.width / steps), top, bandW, height, 'F');
     }
-    this.fill(SHEET.accent);
-    this.doc.rect(0, top + height, this.width, 3, 'F');
   }
 
   /**
-   * The report design: the product's banner with the document's own number on it, the party card, the title,
-   * the section heading and the figures. The screen draws this page; the paper has to be the same page.
+   * Unified report header matching the reference design:
+   * Navy-to-purple gradient banner, white logo tile + white brand on the right,
+   * crisp rounded white metadata card on the left, centered title + customer pill.
    */
   private startA4(cards: readonly SheetCard[]): void {
-    const height = 92;
+    const height = 98;
     this.bannerBand(0, height);
 
-    const tile = 44;
-    const tileRight = this.width - 24;
-    const tileTop = (height - tile) / 2;
+    const tile = 48;
+    const tileRight = this.right;
+    const tileTop = Math.round((height - tile) / 2);
+    this.fill(SHEET.surface);
+    this.doc.roundedRect(tileRight - tile, tileTop, tile, tile, 10, 10, 'F');
     if (this.logo !== null) {
       try {
-        this.doc.addImage(this.logo, this.imageFormat(this.logo), tileRight - tile, tileTop, tile, tile);
+        this.doc.addImage(
+          this.logo,
+          this.imageFormat(this.logo),
+          tileRight - tile + 4,
+          tileTop + 4,
+          tile - 8,
+          tile - 8,
+        );
       } catch {
         // Ignore malformed custom logo
       }
-    } else {
-      const local = this.bannerColour((this.width - tileRight) / this.width);
-      this.fill([
-        Math.round(local[0] + (255 - local[0]) * 0.16),
-        Math.round(local[1] + (255 - local[1]) * 0.16),
-        Math.round(local[2] + (255 - local[2]) * 0.16),
-      ]);
-      this.doc.roundedRect(tileRight - tile, tileTop, tile, tile, 10, 10, 'F');
     }
 
     const hasCustomBrand =
@@ -561,97 +497,132 @@ export class Sheet {
     this.strong(
       hasCustomBrand ? this.header.brand : 'قيّد • Qayyed',
       brandRight,
-      tileTop + 20,
-      15,
+      tileTop + 21,
+      16.5,
       'right',
-      SHEET.onBanner,
+      SHEET.surface,
     );
-    this.mixed(
-      hasCustomBrand ? 'صادر عبر تطبيق قيّد للإدارة المالية' : 'تطبيق الإدارة المالية والمحاسبية',
-      brandRight,
-      tileTop + 34,
-      8,
-      SHEET.onBannerSoft,
-    );
+    const subText = hasCustomBrand
+      ? 'صادر عبر تطبيق قيّد للإدارة المالية'
+      : this.header.brand.trim() !== '' && this.header.brand.trim() !== 'قيّد'
+        ? this.header.brand.trim()
+        : 'تطبيق الإدارة المالية والمحاسبية';
+    this.mixed(subText, brandRight, tileTop + 37, 8.6, [226, 232, 248], this.width * 0.48);
 
-    // The document's own identity on the other side of the banner, one line each.
-    const metaRight = this.width * 0.46;
-    let line = tileTop + 8;
-    (this.header.meta ?? []).forEach((fact, index) => {
-      const text = fact.label + ': ' + fact.value;
-      if (index === 0) this.strong(text, metaRight, line, 8.5, 'right', SHEET.onBanner);
-      else this.mixed(text, metaRight, line, 8, SHEET.onBannerSoft);
-      line += 12;
+    // White rounded metadata pill box on the far-left margin of the gradient banner.
+    const metaFacts = this.header.meta ?? this.header.facts;
+    const maxMetaW = 228;
+    const lineWidths = metaFacts.slice(0, 4).map((fact, index) => {
+      const cleanLabel = fact.label.replace(/:+$/, '').trim();
+      const val = fact.value.trim();
+      const size = index === 0 ? 8.6 : 8;
+      if (val === '') return Math.min(this.mixedWidth(cleanLabel, size), maxMetaW - 22);
+      return Math.min(
+        this.mixedWidth(cleanLabel + ':', size) + this.gap(size) + this.mixedWidth(val, size),
+        maxMetaW - 22,
+      );
+    });
+    const boxW = Math.min(Math.max(...lineWidths, 148) + 24, 240);
+    const boxH = Math.max(metaFacts.slice(0, 4).length, 1) * 14 + 16;
+    const boxTop = Math.round((height - boxH) / 2);
+    this.fill(SHEET.surface);
+    this.doc.roundedRect(this.margin, boxTop, boxW, boxH, 9, 9, 'F');
+
+    let line = boxTop + 16;
+    metaFacts.slice(0, 4).forEach((fact, index) => {
+      const cleanLabel = fact.label.replace(/:+$/, '').trim();
+      const val = fact.value.trim();
+      const size = index === 0 ? 8.6 : 8;
+      const rightX = this.margin + boxW - 12;
+      if (val === '') {
+        this.strong(cleanLabel, rightX, line, size, 'right', SHEET.primary);
+      } else {
+        const lbl = cleanLabel + ':';
+        const lblW = this.mixedWidth(lbl, size);
+        const sp = this.gap(size);
+        if (index === 0) {
+          this.strong(lbl, rightX, line, size, 'right', SHEET.text2);
+          this.strong(val, rightX - lblW - sp, line, size, 'right', SHEET.primary);
+        } else {
+          this.mixed(lbl, rightX, line, size, SHEET.text2);
+          this.mixed(val, rightX - lblW - sp, line, size, SHEET.primary);
+        }
+      }
+      line += 14;
     });
 
-    let y = height + 18;
-    const party = this.header.party;
-    if (party !== undefined) y = this.partyCard(party, y);
+    // Continuation pages keep just the clean banner without repeating summary blocks.
+    if (cards.length === 0) {
+      this.y = height + 16;
+      return;
+    }
+
+    let y = height + 20;
     y = this.titleBox(y);
     y = this.sectionHeadAt(this.header.headings?.summary ?? '', y);
     this.y = this.drawCards(cards, y);
   }
 
-  /** Who issued the sheet and who it is for: one column each, under one heading. */
-  private partyCard(party: NonNullable<SheetHeader['party']>, top: number): number {
-    const padding = 12;
-    const headHeight = 17;
-    const rows = party.columns.reduce((most, column) => Math.max(most, column.facts.length), 1);
-    const height = headHeight + padding + rows * 12 + 2;
-    this.fill(SHEET.cardBg);
-    this.stroke(SHEET.border);
-    this.doc.setLineWidth(0.8);
-    this.doc.roundedRect(this.margin, top, this.usable, height, 8, 8, 'FD');
-    // The heading's wash keeps the card's top corners: a rounded strip, then the card drawn over its lower half.
-    this.fill(SHEET.headWash);
-    this.doc.roundedRect(this.margin, top, this.usable, headHeight * 2, 8, 8, 'F');
-    this.fill(SHEET.cardBg);
-    this.doc.rect(this.margin, top + headHeight, this.usable, headHeight, 'F');
-    this.stroke(SHEET.border);
-    this.doc.setLineWidth(0.8);
-    this.doc.line(this.margin, top + headHeight, this.right, top + headHeight);
-    this.strong(party.heading, this.right - padding, top + 12, 8.5, 'right', SHEET.primary);
-
-    const columnRight = [this.right - padding, this.margin + this.usable / 2 - 6];
-    party.columns.slice(0, 2).forEach((column, columnIndex) => {
-      let row = top + headHeight + 12;
-      const right = columnRight[columnIndex] ?? this.right - padding;
-      column.facts.forEach((fact) => {
-        const label = fact.label + ':';
-        this.medium(label, right, row, 7.5, SHEET.text2);
-        const width = this.mixedWidth(label, 7.5);
-        this.mixed(fact.value, right - width - 5, row, 7.5, SHEET.ink, this.margin + 4);
-        row += 12;
-      });
-    });
-    return top + height + 12;
-  }
-
-  /** The document's title, stated once and centred, the way the reference sets it. */
+  /** Centered document title with calm blue-slate customer pill badge directly below. */
   private titleBox(top: number): number {
-    const height = 36;
-    this.fill(SHEET.cardBg);
-    this.stroke(SHEET.border);
-    this.doc.setLineWidth(0.8);
-    this.doc.roundedRect(this.margin, top, this.usable, height, 8, 8, 'FD');
-    const title = this.header.title;
-    const titleWidth = this.measure(shaped(title), 11.5);
-    this.strong(title, this.width / 2 + titleWidth / 2, top + 16, 11.5, 'right', SHEET.primary);
-    const subtitle = this.header.subtitle;
-    if (subtitle !== null && subtitle.trim() !== '') {
-      const width = this.mixedWidth(subtitle, 7.5);
-      this.mixed(subtitle, this.width / 2 + width / 2, top + 28, 7.5, SHEET.text2);
+    const titleW = this.mixedWidth(this.header.title, 15.5);
+    this.strong(this.header.title, this.width / 2 + titleW / 2, top + 14, 15.5, 'right', SHEET.primary);
+    let y = top + 24;
+
+    const party = this.header.party;
+    const customerFact =
+      party?.columns
+        .flatMap((c) => c.facts)
+        .find((f) => f.label.includes('العميل') || f.label.includes('الطرف') || f.label.includes('المستفيد')) ??
+      party?.columns[1]?.facts[0];
+    if (customerFact !== undefined && customerFact.value.trim() !== '') {
+      const pillText = customerFact.label + ': ' + customerFact.value.trim();
+      const pillW = Math.min(this.mixedWidth(pillText, 8.8) + 28, this.usable - 40);
+      const pillH = 20;
+      const pillX = this.width / 2 - pillW / 2;
+      this.fill([232, 240, 250]);
+      this.doc.roundedRect(pillX, y, pillW, pillH, 10, 10, 'F');
+      this.fill([59, 130, 246]);
+      this.doc.circle(pillX + pillW - 11, y + pillH / 2, 2.3, 'F');
+      const tw = this.mixedWidth(pillText, 8.8);
+      this.mixed(pillText, this.width / 2 + tw / 2 - 4, y + 13.5, 8.8, SHEET.primary);
+      y += pillH + 10;
+    } else if (this.header.subtitle !== null && this.header.subtitle.trim() !== '') {
+      const sub = this.header.subtitle.trim();
+      const sw = this.mixedWidth(sub, 8.6);
+      this.mixed(sub, this.width / 2 + sw / 2, y + 4, 8.6, SHEET.text2);
+      y += 14;
     }
-    return top + height + 12;
+
+    // Subtle secondary line with registry/phone if provided so no ledger contact data is lost.
+    const extraFacts =
+      party?.columns
+        .flatMap((c) => c.facts)
+        .filter((f) => f !== customerFact && f.value.trim() !== '' && !f.label.includes('المحل')) ?? [];
+    if (extraFacts.length > 0) {
+      const extraText = extraFacts.map((f) => f.label + ': ' + f.value.trim()).join('  ·  ');
+      const ew = this.mixedWidth(extraText, 7.6);
+      this.mixed(extraText, this.width / 2 + ew / 2, y + 3, 7.6, SHEET.text2, this.margin + 8);
+      y += 12;
+    }
+
+    // Short centered hairline divider matching the reference image.
+    this.stroke([203, 213, 225]);
+    this.doc.setLineWidth(0.8);
+    this.doc.line(this.width / 2 - 58, y + 2, this.width / 2 + 58, y + 2);
+    return y + 14;
   }
 
-  /** A section's heading: a purple dot and its name, the way every section on the screen opens. */
+  /** Section heading with vertical purple/indigo accent bar and generous breathing room above content. */
   private sectionHeadAt(title: string, top: number): number {
     if (title.trim() === '') return top;
     this.fill(SHEET.purple);
-    this.doc.circle(this.right - 3, top + 4, 2.4, 'F');
-    this.strong(title, this.right - 10, top + 8, 9.5, 'right', SHEET.primary);
-    return top + 15;
+    this.doc.roundedRect(this.right - 3, top, 3, 13, 1.5, 1.5, 'F');
+    this.strong(title, this.right - 9, top + 10, 10, 'right', SHEET.primary);
+    this.stroke(SHEET.border);
+    this.doc.setLineWidth(0.6);
+    this.doc.line(this.margin, top + 16, this.right, top + 16);
+    return top + 25;
   }
 
   /** A section heading in the flow of the sheet: the caller opens a section, then draws into it. */
@@ -661,58 +632,90 @@ export class Sheet {
 
   private drawCards(cards: readonly SheetCard[], top: number): number {
     if (cards.length === 0) return top;
-    const a4 = this.header.design === 'a4';
-    const height = a4 ? 62 : 74;
-    const gap = 12;
+    const height = 82;
+    const gap = 9;
     const width = (this.usable - gap * (cards.length - 1)) / cards.length;
+    const bottomAccents: readonly Colour[] = [
+      [148, 163, 184], // Opening / neutral slate
+      [59, 130, 246], // Debts / income blue
+      [16, 185, 129], // Payments / ok emerald
+    ];
     cards.forEach((card, index) => {
+      const isPrimary = index === cards.length - 1;
       const left = this.right - width - index * (width + gap);
-      // Every card is the same pale panel with the same hairline: the figures differ, the frame does not.
-      this.fill(a4 ? SHEET.cardBg : SHEET.surface);
-      this.stroke(SHEET.border);
-      this.doc.setLineWidth(0.8);
-      this.doc.roundedRect(left, top, width, height, a4 ? 10 : 8, a4 ? 10 : 8, 'FD');
       const centre = left + width / 2;
-      if (a4) {
-        const labelWidth = this.mixedWidth(card.label, 7.5);
-        this.mixed(card.label, centre + labelWidth / 2, top + 15, 7.5, SHEET.text2);
-      } else {
-        this.mixed(card.label, left + width - 12, top + 17, 8, SHEET.text2);
+
+      if (isPrimary) {
+        // Dark Navy filled hero card matching the reference screenshot.
+        const isDue = card.chip?.tone === 'due';
+        this.fill([27, 45, 71]);
+        this.stroke(isDue ? [248, 113, 113] : [52, 211, 153]);
+        this.doc.setLineWidth(1.1);
+        this.doc.roundedRect(left, top, width, height, 8, 8, 'FD');
+
+        const labelWidth = this.mixedWidth(card.label, 8);
+        this.mixed(card.label, centre + labelWidth / 2, top + 18, 8, [226, 232, 240]);
+
+        const arabicValue = /[\u0600-\u06FF]/.test(card.value);
+        const figure = arabicValue ? shaped(card.value) : card.value;
+        const figSize = card.value.length > 12 ? 12.5 : 15;
+        this.doc.setFont(arabicValue ? 'NotoNaskh' : 'helvetica', arabicValue ? 'normal' : 'bold');
+        this.doc.setFontSize(figSize);
+        const figureWidth = this.doc.getTextWidth(figure);
+        this.ink(isDue ? [252, 129, 129] : [110, 231, 183]);
+        this.doc.text(figure, centre + figureWidth / 2, top + 38, { align: 'right' });
+        this.doc.setFont('helvetica', 'normal');
+
+        const unit = card.unit === undefined ? '' : card.unit;
+        if (unit !== '') {
+          const uw = this.mixedWidth(unit, 6.8);
+          this.mixed(unit, centre + uw / 2, top + 51, 6.8, [203, 213, 225]);
+        }
+        if (card.chip !== undefined) {
+          const chipW = Math.min(this.mixedWidth(card.chip.text, 7.2) + 20, width - 16);
+          const chipH = 15;
+          const chipX = centre - chipW / 2;
+          const chipY = top + 59;
+          this.fill(isDue ? [254, 226, 226] : [220, 252, 231]);
+          this.doc.roundedRect(chipX, chipY, chipW, chipH, 7.5, 7.5, 'F');
+          this.fill(isDue ? [220, 38, 38] : [22, 163, 74]);
+          this.doc.circle(chipX + chipW - 8, chipY + chipH / 2, 1.9, 'F');
+          const tw = this.mixedWidth(card.chip.text, 7.2);
+          this.mixed(card.chip.text, centre + tw / 2 - 3, chipY + 10.5, 7.2, isDue ? [153, 27, 27] : [22, 101, 52]);
+        }
+        return;
       }
 
-      // The figure on its own line, the currency's whole name under it, small and grey.
-      const unit = card.unit === undefined ? '' : card.unit;
-      // A card whose figure is not a figure («غير متاح») keeps the Arabic face, so the words still print.
+      // First 3 cards: crisp white with subtle colored bottom accent bar.
+      const accent = bottomAccents[index % bottomAccents.length] ?? [148, 163, 184];
+      this.fill(SHEET.surface);
+      this.stroke(SHEET.border);
+      this.doc.setLineWidth(0.75);
+      this.doc.roundedRect(left, top, width, height, 8, 8, 'FD');
+      this.fill(accent);
+      this.doc.roundedRect(left + 4, top + height - 2.8, width - 8, 2.8, 1.4, 1.4, 'F');
+
+      const labelWidth = this.mixedWidth(card.label, 7.8);
+      this.mixed(card.label, centre + labelWidth / 2, top + 19, 7.8, SHEET.text2);
+
       const arabicValue = /[\u0600-\u06FF]/.test(card.value);
-      this.doc.setFont(arabicValue ? 'NotoNaskh' : 'helvetica');
-      this.doc.setFontSize(arabicValue ? 12 : a4 ? 12 : 17);
-      const right = left + width - 12;
+      const figure = arabicValue ? shaped(card.value) : card.value;
+      const figSize = card.value.length > 12 ? 12.5 : 15;
+      this.doc.setFont(arabicValue ? 'NotoNaskh' : 'helvetica', arabicValue ? 'normal' : 'bold');
+      this.doc.setFontSize(figSize);
+      const figureWidth = this.doc.getTextWidth(figure);
       this.ink(SHEET.ink);
-      if (a4) {
-        // Centred on the card, the currency's whole name after the figure on the same line, smaller.
-        const figure = arabicValue ? shaped(card.value) : card.value;
-        const figureWidth = this.doc.getTextWidth(figure);
-        const unitWidth = unit === '' ? 0 : this.mixedWidth(unit, 6.5) + 3;
-        const start = centre + (figureWidth + unitWidth) / 2;
-        this.doc.setFont(arabicValue ? 'NotoNaskh' : 'helvetica');
-        this.doc.setFontSize(12);
-        this.ink(SHEET.ink);
-        this.doc.text(figure, start, top + 32, { align: 'right' });
-        if (unit !== '') this.mixed(unit, start - figureWidth - 3, top + 32, 6.5, SHEET.text2);
-        if (card.chip !== undefined) {
-          const chipWidth = this.mixedWidth(card.chip.text, 7.5);
-          this.dotChipAt(card.chip.text, centre + (chipWidth + 7) / 2, top + 48, card.chip.tone);
-        }
-      } else {
-        this.doc.text(arabicValue ? shaped(card.value) : card.value, right, top + 40, { align: 'right' });
-        if (unit !== '') {
-          this.doc.setFont('NotoNaskh');
-          this.doc.setFontSize(7);
-          this.mixed(unit, right, top + 50, 7, SHEET.text2);
-        }
-        // Under the figure and aligned to it, with the card's own margin below: never on the card's edge.
-        if (card.chip !== undefined)
-          this.dotChipAt(card.chip.text, left + width - 12, top + 62, card.chip.tone);
+      this.doc.text(figure, centre + figureWidth / 2, top + 40, { align: 'right' });
+      this.doc.setFont('helvetica', 'normal');
+
+      const unit = card.unit === undefined ? '' : card.unit;
+      if (unit !== '') {
+        const uw = this.mixedWidth(unit, 6.8);
+        this.mixed(unit, centre + uw / 2, top + 54, 6.8, SHEET.text2);
+      }
+      if (card.chip !== undefined) {
+        const chipWidth = this.mixedWidth(card.chip.text, 7.5);
+        this.dotChipAt(card.chip.text, centre + (chipWidth + 7) / 2, top + 64, card.chip.tone);
       }
     });
     return top + height + 14;
@@ -769,40 +772,35 @@ export class Sheet {
 
   private tableHead(): void {
     const tall = this.columns.some((column) => column.unit !== undefined);
-    // The band carries the page's smallest type on its darkest ground: it gets the height the heavier, larger
-    // labels need, and every label sits on one baseline so the band reads as one row and not a ragged edge.
-    const a4 = this.header.design === 'a4';
     const height = tall ? 36 : 30;
-    // The head is the navy band on the plain sheet; the report design sets a light one with navy words.
-    this.fill(a4 ? SHEET.headWash : SHEET.primary);
+    // Unified Deep Navy table header (#1E3A5F) with crisp white titles across all exported reports.
+    this.fill(SHEET.primary);
     this.doc.rect(this.margin, this.y, this.usable, height, 'F');
     const boxes = this.columnBoxes(this.columns);
-    this.stroke(a4 ? SHEET.border : SHEET.headRule);
-    this.doc.setLineWidth(0.6);
+    this.stroke(SHEET.headRule);
+    this.doc.setLineWidth(0.5);
     for (const box of boxes.slice(0, -1)) {
       this.doc.line(box.left, this.y, box.left, this.y + height);
     }
-    const white: Colour = a4 ? SHEET.primary : [255, 255, 255];
-    // The unit's ink: white at about 87% on the navy band, grey under the light one.
-    const unitInk: Colour = a4 ? SHEET.text2 : [222, 230, 241];
-    if (a4) {
-      this.stroke(SHEET.border);
-      this.doc.setLineWidth(0.8);
-      this.doc.line(this.margin, this.y + height, this.right, this.y + height);
-    }
-    this.ink(white);
+    this.ink(SHEET.surface);
     this.columns.forEach((column, index) => {
-      this.strong(column.title, boxes[index]?.centre ?? 0, this.y + (tall ? 16 : 19), 9.6, 'center', white);
+      this.strong(
+        column.title,
+        boxes[index]?.centre ?? 0,
+        this.y + (tall ? 16 : 19),
+        9.4,
+        'center',
+        SHEET.surface,
+      );
       if (column.unit !== undefined) {
         this.doc.setFont('NotoNaskh');
         this.doc.setFontSize(7.2);
-        // The unit sits on the navy band, so it takes a light ink of its own or it disappears into it.
         this.mixed(
           column.unit,
           (boxes[index]?.centre ?? 0) + this.mixedWidth(column.unit, 7.2) / 2,
           this.y + 29,
           7.2,
-          unitInk,
+          [222, 230, 241],
         );
       }
     });
@@ -848,8 +846,8 @@ export class Sheet {
         if (column === undefined) return;
         const box = boxes[columnIndex];
         if (column.numeric === true) {
-          // A figure ends on its column's right guide, not in the middle of it: the block below shares that edge.
-          this.moneyCell(text, (box?.left ?? 0) + (box?.width ?? 0) - 10, baseline, 9, 'right', inkColour);
+          // Centered cleanly under its centered Deep Navy column header for crisp executive balance.
+          this.moneyCell(text, box?.centre ?? 0, baseline, 9, 'center', inkColour);
           return;
         }
         if (column.align === 'right') {
@@ -898,18 +896,20 @@ export class Sheet {
           this.doc.setFont(figure === null ? 'NotoNaskh' : 'helvetica');
           this.doc.setFontSize(9);
           const width = this.doc.getTextWidth(figure === null ? shaped(text) : (figure[1] ?? ''));
-          const right = columns[columnIndex]?.align === 'right' || columns[columnIndex]?.numeric === true;
+          const right = columns[columnIndex]?.align === 'right';
           const centre = right ? box.left + box.width - 10 - width / 2 : box.centre;
           const height = arabic ? baseline - 1.6 : baseline - 3.2;
           this.doc.line(centre - width / 2 - 2, height, centre + width / 2 + 2, height);
         });
       }
-      // The seams between the columns, the same hairline the rows are ruled with.
+      // Crisp outer frame + interior hairlines matching the Deep Navy table header width exactly.
       this.stroke(SHEET.border);
       this.doc.setLineWidth(0.5);
       for (const box of boxes.slice(0, -1)) {
         this.doc.line(box.left, this.y, box.left, this.y + this.rowHeight);
       }
+      this.doc.line(this.margin, this.y, this.margin, this.y + this.rowHeight);
+      this.doc.line(this.right, this.y, this.right, this.y + this.rowHeight);
       this.doc.line(this.margin, this.y + this.rowHeight, this.right, this.y + this.rowHeight);
       this.y += this.rowHeight;
       const tone = tones[index] ?? null;
@@ -927,38 +927,42 @@ export class Sheet {
 
   bands(bands: readonly SheetBand[]): void {
     const centres = this.columnCentres(this.columns);
+    const boxes = this.columnBoxes(this.columns);
     bands.forEach((band) => {
-      this.y += 6;
-      this.fill(this.header.design === 'a4' ? SHEET.headWash : SHEET.bandBg);
+      const bandH = 30;
+      // Flush totals row connected directly to the table bottom with a crisp 2pt Deep Navy top border.
+      this.fill([238, 242, 247]);
+      this.doc.rect(this.margin, this.y, this.usable, bandH, 'F');
       this.stroke(SHEET.border);
-      this.doc.setLineWidth(0.8);
-      // Tall enough for the figure and the currency under it: a band is a row, and a row carries both lines.
-      this.doc.roundedRect(this.margin, this.y, this.usable, 32, 6, 6, 'FD');
-      this.ink(SHEET.ink);
-      // The label keeps to the right of the first money column; the state word lives in its own column.
-      this.strong(band.label, this.right - 14, this.y + 16, 10, 'right');
+      this.doc.setLineWidth(0.7);
+      this.doc.line(this.margin, this.y, this.margin, this.y + bandH);
+      this.doc.line(this.right, this.y, this.right, this.y + bandH);
+      this.doc.line(this.margin, this.y + bandH, this.right, this.y + bandH);
+      this.stroke(SHEET.primary);
+      this.doc.setLineWidth(1.8);
+      this.doc.line(this.margin, this.y, this.right, this.y);
+      this.ink(SHEET.primary);
+      this.strong(band.label, this.right - 10, this.y + 18, 9.8, 'right', SHEET.primary);
       if (band.middle !== undefined && band.middle.trim() !== '') {
-        this.strong(band.middle, centres[1] ?? 0, this.y + 17, 10, 'center');
+        this.strong(band.middle, centres[1] ?? 0, this.y + 18, 9.6, 'center', SHEET.primary);
       }
-      const boxes = this.columnBoxes(this.columns);
       for (const key of Object.keys(band.cells)) {
         const index = Number(key);
         const text = band.cells[index] ?? '';
         const box = boxes[index];
-        // The band is the table's last row: its figures end on the same guides as the rows above them.
-        const numeric = this.columns[index]?.numeric === true;
         this.moneyCell(
           text,
-          numeric ? (box === undefined ? 0 : box.left + box.width - 10) : (box?.centre ?? 0),
-          this.y + 17,
-          index === 5 ? 11.5 : 10,
-          numeric ? 'right' : 'center',
+          box?.centre ?? 0,
+          this.y + 18,
+          index === 4 ? 10.5 : 9.6,
+          'center',
+          SHEET.primary,
         );
       }
       if (band.chip !== undefined) {
         this.dotChip(band.chip.text, centres[this.columns.length - 1] ?? 0, this.y + 5, band.chip.tone);
       }
-      this.y += 34;
+      this.y += bandH + 6;
     });
   }
 
@@ -1049,23 +1053,43 @@ export class Sheet {
     this.y += height;
   }
 
-  /** Renders a formal Arabic Tafqeet strip directly under the summary KPI cards. */
+  /** Renders a white Arabic Tafqeet bar with purple right accent and inline QR verification pill on the left. */
   tafqeetBar(text: string): void {
     const clean = text.trim();
     if (clean === '') return;
-    const height = 22;
+    const height = 34;
     if (this.y + height > this.height - 50) {
       this.doc.addPage();
       this.start([]);
     }
-    this.fill(SHEET.cardBg);
+    this.fill(SHEET.surface);
     this.stroke(SHEET.border);
-    this.doc.setLineWidth(0.7);
-    this.doc.roundedRect(this.margin, this.y - 4, this.usable, height, 6, 6, 'FD');
+    this.doc.setLineWidth(0.75);
+    this.doc.roundedRect(this.margin, this.y + 2, this.usable, height, 7, 7, 'FD');
     this.fill(SHEET.purple);
-    this.doc.rect(this.right - 3, this.y - 4, 3, height, 'F');
-    this.mixed('المبلغ كتابةً: ' + clean, this.right - 10, this.y + 10, 8.2, SHEET.primary, this.margin + 8);
-    this.y += height + 4;
+    this.doc.roundedRect(this.right - 3.5, this.y + 2, 3.5, height, 1.8, 1.8, 'F');
+
+    let leftLimit = this.margin + 12;
+    if (this.header.qr !== undefined) {
+      const badgeW = 76;
+      const badgeH = 22;
+      const badgeX = this.margin + 8;
+      const badgeY = this.y + 2 + (height - badgeH) / 2;
+      this.fill([248, 250, 252]);
+      this.stroke([203, 213, 225]);
+      this.doc.setLineWidth(0.6);
+      this.doc.roundedRect(badgeX, badgeY, badgeW, badgeH, 5, 5, 'FD');
+      this.drawQr({ payload: this.header.qr.payload, caption: '' }, badgeX + 4, badgeY + 3, 16);
+      this.mixed('رمز التحقق', badgeX + badgeW - 6, badgeY + 14, 7.2, SHEET.text2);
+      this.inlineQrDrawn = true;
+      leftLimit = badgeX + badgeW + 10;
+    }
+
+    const label = 'المبلغ كتابةً:';
+    const labelW = this.mixedWidth(label, 8.6);
+    this.strong(label, this.right - 12, this.y + 22, 8.6, 'right', SHEET.primary);
+    this.mixed(clean, this.right - 12 - labelW - 6, this.y + 22, 8.6, SHEET.ink, leftLimit);
+    this.y += height + 16;
   }
 
   /** Renders optional payment details / footer note, customer balance confirmation box, and stamp/signature assets. */
@@ -1179,29 +1203,14 @@ export class Sheet {
     for (let index = 1; index <= pages; index += 1) {
       this.doc.setPage(index);
       const baseline = this.height - 18;
-      if (this.header.design === 'a4') {
-        // The reference closes every page with a quiet strip, the words centred inside it.
-        this.fill(SHEET.cardBg);
-        this.doc.rect(0, this.height - 32, this.width, 32, 'F');
-        this.stroke(SHEET.border);
-        this.doc.setLineWidth(0.8);
-        this.doc.line(0, this.height - 32, this.width, this.height - 32);
-      }
-      this.stroke(SHEET.border);
-      this.doc.setLineWidth(0.7);
-      this.doc.line(this.margin, this.height - 34, this.right, this.height - 34);
+      this.fill(SHEET.cardBg);
+      this.doc.rect(0, this.height - 32, this.width, 32, 'F');
+      this.stroke(SHEET.primary);
+      this.doc.setLineWidth(0.9);
+      this.doc.line(this.margin, this.height - 32, this.right, this.height - 32);
 
-      // One line under the rule, centred: where the sheet came from, then the page it is of how many. Each
-      // piece is measured in its own face, so the Arabic word and the figure beside it never swap places.
-      const gap = 7;
-      const origin = (this.footerInfo.line ?? '').trim();
+      // Consistent page-number-only footer matching exportFooter.ts across every exported PDF.
       const pieces: { readonly text: string; readonly face: 'arabic' | 'latin'; readonly after: number }[] = [
-        ...(origin === ''
-          ? []
-          : [
-              { text: origin, face: 'arabic' as const, after: gap },
-              { text: '•', face: 'latin' as const, after: gap },
-            ]),
         { text: this.footerInfo.pageLabel, face: 'arabic', after: 3 },
         { text: String(index), face: 'latin', after: 3 },
         { text: 'من', face: 'arabic', after: 3 },
@@ -1231,8 +1240,10 @@ export class Sheet {
         cursor -= (widths[pieceIndex] ?? 0) + piece.after;
       });
 
-      // Right: the reference code, in the corner a scanner finds it, so a printed page can be traced back.
-      if (this.header.qr !== undefined) this.drawQr(this.header.qr, this.right - 50, this.height - 56, 44);
+      // Only render bottom-right QR if it was not already embedded inline in the Tafqeet strip.
+      if (this.header.qr !== undefined && !this.inlineQrDrawn) {
+        this.drawQr(this.header.qr, this.right - 50, this.height - 82, 44);
+      }
     }
     return new Uint8Array(this.doc.output('arraybuffer') as ArrayBuffer);
   }

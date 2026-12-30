@@ -20,16 +20,11 @@ export function shaped(text: string): string {
   // A string with no Arabic in it is left alone: the shaper rewrites digits and hyphens too, and a date drawn
   // through it loses everything after its first group.
   if (!/[\u0600-\u06FF]/.test(text)) return text;
-  const breaks = /([\u0623\u0625\u0622])/;
   // Word by word: the shaper reverses a string, and a space caught in the reversal is a space the PDF drops.
+  // arabic-persian-reshaper already emits proper Lam-Alef ligatures (الإصدار, الأول, الآخر) natively.
   return text
     .split(' ')
-    .map((word) =>
-      word
-        .split(breaks)
-        .map((part) => (breaks.test(part) ? part : ArabicShaper.convertArabic(part)))
-        .join(''),
-    )
+    .map((word) => ArabicShaper.convertArabic(word))
     .join(' ');
 }
 
@@ -43,6 +38,6 @@ export function base64(bytes: ArrayBuffer): string {
 
 /** One file, as the CSV and text exports write it: a quoted cell, and a leading apostrophe on a formula. */
 export function csvCell(text: string): string {
-  const safe = /^[=+\-@]/.test(text) ? "'" + text : text;
+  const safe = /^[=+\-@\t\r]/.test(text) ? "'" + text : text;
   return '"' + safe.split('"').join('""') + '"';
 }

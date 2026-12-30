@@ -24,6 +24,17 @@ interface FilesBridge {
 /** The app's own tiny native plugin: MediaStore Downloads, where another app may actually open the file. */
 const QayyedFiles = registerPlugin<FilesBridge>('QayyedFiles');
 
+/** Keeps Arabic letters and safe characters while stripping path separators and OS-reserved symbols. */
+function safeExportFileName(fileName: string): string {
+  const cleaned = [...fileName.trim()]
+    .filter((ch) => ch.charCodeAt(0) >= 32 && !/[<>:"/\\|?*]/.test(ch))
+    .join('')
+    .replace(/\.\.+/g, '.')
+    .replace(/^\.+/, '')
+    .trim();
+  return cleaned === '' ? 'قيّد' : cleaned;
+}
+
 /** Where a saved file ended up: a folder the merchant can open, or nowhere. */
 export interface SaveOutcome {
   readonly ok: boolean;
@@ -52,6 +63,7 @@ function toBase64(bytes: Uint8Array): string {
 }
 
 export async function saveBytes(bytes: Uint8Array, fileName: string, mimeType: string): Promise<SaveOutcome> {
+  const finalName = safeExportFileName(fileName);
   // The device's own filesystem is tried first, and the browser anchor is the fallback - not the other way round. Only a
   // page that is really the web goes to the anchor, and if the write itself fails the caller is told, because an anchor
   // download inside the WebView accepts the click and writes nothing.
@@ -69,9 +81,9 @@ export async function saveBytes(bytes: Uint8Array, fileName: string, mimeType: s
     // -rw-------, so a file manager can list it and then fail to open it. That is the same lie as a save that writes
     // nothing, one layer deeper.
     try {
-      const saved = await QayyedFiles.saveToDownloads({ fileName, mimeType, data: encoded });
+      const saved = await QayyedFiles.saveToDownloads({ fileName: finalName, mimeType, data: encoded });
       // The name the phone actually gave the file, which is what the merchant will see and search for.
-      return { ok: true, fileName: saved.fileName ?? fileName, where: saved.where, reason: null };
+      return { ok: true, fileName: saved.fileName ?? finalName, where: saved.where, reason: null };
     } catch (error) {
       firstReason = error instanceof Error ? error.message : String(error);
     }
@@ -79,7 +91,7 @@ export async function saveBytes(bytes: Uint8Array, fileName: string, mimeType: s
     // and its size checked: a write that returns without the bytes on disk is a failed save, and it is reported as one.
     try {
       const { Filesystem, Directory } = await import('@capacitor/filesystem');
-      const path = EXPORT_FOLDER_PATH + fileName;
+      const path = EXPORT_FOLDER_PATH + finalName;
       await Filesystem.writeFile({
         path,
         data: encoded,
@@ -90,32 +102,33 @@ export async function saveBytes(bytes: Uint8Array, fileName: string, mimeType: s
       if (stat.size !== bytes.length) {
         throw new Error('the file on disk is ' + String(stat.size) + ' bytes, not ' + String(bytes.length));
       }
-      return { ok: true, fileName, where: EXPORT_FOLDER, reason: null };
+      return { ok: true, fileName: finalName, where: EXPORT_FOLDER, reason: null };
     } catch (error) {
       const secondReason = error instanceof Error ? error.message : String(error);
       // Never fall through to the app's private folder: a file the merchant cannot open is not a saved file.
       return {
         ok: false,
-        fileName,
+        fileName: finalName,
         where: null,
         reason: firstReason === '' ? secondReason : firstReason + ' / ' + secondReason,
       };
     }
   }
 
+  const downloadName = asciiFileName(finalName);
   const blob = new Blob([new Uint8Array(bytes)], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  // The browser gets an ASCII name, because Chrome drops a name it cannot render; the phone keeps the Arabic one.
-  link.download = asciiFileName(fileName);
+  // Browsers and WhatsApp Web/Desktop can decode raw UTF-8 Arabic download names as Latin-1 mojibake.
+  link.download = downloadName;
   link.rel = 'noopener';
   document.body.appendChild(link);
   link.click();
   link.remove();
   // Revoked later: revoking immediately cancels the download on some browsers.
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  return { ok: true, fileName, where: null, reason: null };
+  return { ok: true, fileName: downloadName, where: null, reason: null };
 }
 
 /**

@@ -11,6 +11,7 @@ import {
   computeQuickPresetCounts,
   DEFAULT_SMART_SEARCH_QUERY,
   executeSmartSearch,
+  getDateRangeError,
   normalizeSearchText,
   type SmartSearchData,
 } from './smartSearchEngine';
@@ -305,5 +306,204 @@ describe('Smart Search Engine', () => {
     expect(csvText).toContain('إيجار');
     // Ensure raw "=SUM" is neutralized or inside safe column
     expect(csvText).not.toMatch(/,=SUM\(/);
+  });
+
+  it('filters records accurately by custom fromDate/toDate range and validates inverted bounds', () => {
+    const midDec = executeSmartSearch(
+      { ...DEFAULT_SMART_SEARCH_QUERY, fromDate: '2026-12-20', toDate: '2026-12-22' },
+      sampleData,
+    );
+    const ids = midDec.hits.map((h) => h.id);
+    expect(ids).toContain('debt-e2'); // 2026-12-20
+    expect(ids).toContain('inst-inst1'); // 2026-12-20
+    expect(ids).toContain('rem-rem1'); // 2026-12-21
+    expect(ids).toContain('ex-ex1'); // 2026-12-22
+    expect(ids).toContain('budget-b1'); // 2026-12-01..2026-12-31 overlaps
+    expect(ids).not.toContain('cash-c1'); // 2026-12-23
+    expect(ids).not.toContain('cash-c3'); // 2026-12-10
+    expect(ids).not.toContain('debt-e1'); // 2026-11-01
+    expect(ids).not.toContain('rec-tpl1'); // lastPostedIso null
+
+    const fromOnly = executeSmartSearch(
+      { ...DEFAULT_SMART_SEARCH_QUERY, scope: 'cash', fromDate: '2026-12-23' },
+      sampleData,
+    );
+    expect(fromOnly.hits.map((h) => h.id).sort()).toEqual(['cash-c1', 'cash-c2']);
+
+    expect(getDateRangeError('2026-12-25', '2026-12-20')).not.toBeNull();
+    expect(getDateRangeError('2026-12-20', '2026-12-25')).toBeNull();
+    const inverted = executeSmartSearch(
+      { ...DEFAULT_SMART_SEARCH_QUERY, fromDate: '2026-12-25', toDate: '2026-12-20' },
+      sampleData,
+    );
+    expect(inverted.hits).toHaveLength(0);
+  });
+
+  it('excludes reversed entries and reversals, avoids double-counting payments/installments/closed debts, and matches totalRecords to active hits', () => {
+    const complexData: SmartSearchData = {
+      ...sampleData,
+      cashItems: [
+        ...sampleData.cashItems,
+        {
+          id: 'c-debt-settle',
+          kind: 'EXPENSE',
+          source: 'AUTO_SUPPLIER',
+          category: 'سداد مورد',
+          currency: 'YER',
+          amountMinor: minor(50000),
+          dateIso: '2026-12-15',
+          note: 'سداد دين',
+          partyName: 'مورد السلام',
+          linkedEntryId: 'e2',
+          cancelled: false,
+          reference: null,
+          transactionType: 'cash',
+        },
+      ],
+      entries: [
+        ...sampleData.entries,
+        // Payment on e1 (must remain searchable as 'سداد', never added to open receivable summary)
+        {
+          id: 'e-pay',
+          reference: 'P-0001',
+          partyId: 'p1',
+          type: 'PAYMENT',
+          side: 'RECEIVABLE',
+          currency: 'YER',
+          amountMinor: minor(10000),
+          entryDate: '2026-12-12',
+          dueDate: null,
+          description: 'دفعة جزئية',
+          reversesEntryId: null,
+          correctionOfId: null,
+          actor: 'local',
+          purpose: '',
+          createdAt: 12,
+        },
+        // Fully closed debt (must show 'مسدد', never added to open receivable summary)
+        {
+          id: 'e-closed',
+          reference: 'D-0003',
+          partyId: 'p1',
+          type: 'DEBT',
+          side: 'RECEIVABLE',
+          currency: 'YER',
+          amountMinor: minor(20000),
+          entryDate: '2026-11-10',
+          dueDate: null,
+          description: 'دين مسدد بالكامل',
+          reversesEntryId: null,
+          correctionOfId: null,
+          actor: 'local',
+          purpose: '',
+          createdAt: 13,
+        },
+        // Reversed debt + its reversal (neither may appear or count)
+        {
+          id: 'e-rev-orig',
+          reference: 'D-0004',
+          partyId: 'p1',
+          type: 'DEBT',
+          side: 'RECEIVABLE',
+          currency: 'YER',
+          amountMinor: minor(99000),
+          entryDate: '2026-12-05',
+          dueDate: null,
+          description: 'دين ملغى',
+          reversesEntryId: null,
+          correctionOfId: null,
+          actor: 'local',
+          purpose: '',
+          createdAt: 14,
+        },
+        {
+          id: 'e-rev',
+          reference: 'R-0004',
+          partyId: 'p1',
+          type: 'REVERSAL',
+          side: 'RECEIVABLE',
+          currency: 'YER',
+          amountMinor: minor(99000),
+          entryDate: '2026-12-06',
+          dueDate: null,
+          description: 'عكس دين ملغى',
+          reversesEntryId: 'e-rev-orig',
+          correctionOfId: null,
+          actor: 'local',
+          purpose: '',
+          createdAt: 15,
+        },
+      ],
+    };
+
+    const allDebts = executeSmartSearch({ ...DEFAULT_SMART_SEARCH_QUERY, scope: 'debts' }, complexData);
+    const debtIds = allDebts.hits.map((h) => h.id);
+    expect(debtIds).toContain('debt-e1');
+    expect(debtIds).toContain('debt-e-pay');
+    expect(debtIds).toContain('debt-e-closed');
+    expect(debtIds).not.toContain('debt-e-rev-orig');
+    expect(debtIds).not.toContain('debt-e-rev');
+
+    // Only e1 (remaining 30,000 YER) counts as open receivable — not e-pay (10,000), e-closed (20,000), or inst1 (15,000)
+    const allSearch = executeSmartSearch(
+      { ...DEFAULT_SMART_SEARCH_QUERY, scope: 'all', sort: 'amountDesc' },
+      complexData,
+    );
+    const yerSum = allSearch.summaries.find((s) => s.currency === 'YER');
+    expect(yerSum?.receivableMinor).toBe(30000);
+
+    // Budget b1 (planned 10,000 YER) must NOT count the 50,000 AUTO_SUPPLIER debt-settlement cash item as spent
+    const budgetHit = allSearch.hits.find((h) => h.id === 'budget-b1');
+    expect(budgetHit?.overdue).toBe(false);
+    expect(budgetHit?.metaParts.join(' ')).toContain('صرف 50%');
+
+    // Scope tab counts add up to 'all'
+    expect(
+      allSearch.countsByScope.cash +
+        allSearch.countsByScope.debts +
+        allSearch.countsByScope.budgets +
+        allSearch.countsByScope.more,
+    ).toBe(allSearch.countsByScope.all);
+
+    // totalRecords matches the exact number of active searchable records
+    const counts = computeQuickPresetCounts(complexData);
+    expect(counts.totalRecords).toBe(allSearch.countsByScope.all);
+
+    // Preset checks match real filtered counts
+    const todayCashRes = executeSmartSearch(
+      { ...DEFAULT_SMART_SEARCH_QUERY, scope: 'cash', timeframe: 'today' },
+      complexData,
+    );
+    expect(todayCashRes.totalMatches).toBe(counts.todayCash);
+
+    const monthExpRes = executeSmartSearch(
+      { ...DEFAULT_SMART_SEARCH_QUERY, scope: 'cash', timeframe: 'month', flow: 'EXPENSE' },
+      complexData,
+    );
+    expect(monthExpRes.totalMatches).toBe(counts.monthExpenses);
+
+    const exchangesRes = executeSmartSearch(
+      { ...DEFAULT_SMART_SEARCH_QUERY, scope: 'more', query: 'مصارفة' },
+      complexData,
+    );
+    expect(exchangesRes.totalMatches).toBe(counts.exchangesCount);
+
+    // Amount sort strictly descending
+    const amounts = allSearch.hits.map((h) => h.amountMinor ?? -1);
+    for (let i = 1; i < amounts.length; i += 1) {
+      expect(amounts[i - 1]!).toBeGreaterThanOrEqual(amounts[i]!);
+    }
+
+    // Category filter returns matching cash + budget + recurring hits and excludes debts
+    const elec = executeSmartSearch({ ...DEFAULT_SMART_SEARCH_QUERY, category: 'كهرباء' }, complexData);
+    expect(elec.hits.map((h) => h.id).sort()).toEqual(['budget-b1', 'cash-c1']);
+
+    // Payment hit is labeled accurately
+    const payHit = allDebts.hits.find((h) => h.id === 'debt-e-pay');
+    expect(payHit?.badgeLabel).toBe('سداد');
+    expect(payHit?.metaParts[0]).toBe('تحصيل من عميل');
+
+    const closedHit = allDebts.hits.find((h) => h.id === 'debt-e-closed');
+    expect(closedHit?.badgeLabel).toBe('دين مسدد');
   });
 });

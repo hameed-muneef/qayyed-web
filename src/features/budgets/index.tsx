@@ -271,13 +271,21 @@ export default function BudgetsScreen() {
 
   // "بنود الميزانية" search & expanded category state
   const [linesQuery, setLinesQuery] = useState('');
+  const [linesMode, setLinesMode] = useState<'browse' | 'search'>('browse');
   const [expandedCategory, setExpandedCategory] = useState<string | null>(null);
   const linesSearchRef = useRef<HTMLInputElement | null>(null);
 
   const openSearch = () => {
     setLinesQuery('');
+    setLinesMode('search');
     setActiveSheet('lines');
     window.setTimeout(() => linesSearchRef.current?.focus(), 40);
+  };
+
+  const openLinesBrowse = () => {
+    setLinesQuery('');
+    setLinesMode('browse');
+    setActiveSheet('lines');
   };
 
   const openAddLine = () => {
@@ -580,7 +588,7 @@ export default function BudgetsScreen() {
             </div>
           </article>
 
-          {/* 4. Quick Actions: Right = "+ بند ميزانية" (#6D28D9) | Left = "− تسجيل مصروف" (#1E3A5F -> Shared Cashbook Modal) */}
+          {/* 4. Quick Actions: Right = "إضافة بند" (#6D28D9) | Left = "− تسجيل مصروف" (#1E3A5F -> Shared Cashbook Modal) */}
           <div className="qy-budgets__quick-actions">
             <button
               type="button"
@@ -588,7 +596,8 @@ export default function BudgetsScreen() {
               data-testid="budget-add-line"
               onClick={openAddLine}
             >
-              <span>+ بند ميزانية</span>
+              <Plus size={18} strokeWidth={2.5} aria-hidden="true" />
+              <span>إضافة بند</span>
             </button>
             <button
               type="button"
@@ -608,10 +617,7 @@ export default function BudgetsScreen() {
                 type="button"
                 className="qy-budgets__tool-card"
                 data-testid="budget-tool-lines"
-                onClick={() => {
-                  setLinesQuery('');
-                  setActiveSheet('lines');
-                }}
+                onClick={openLinesBrowse}
               >
                 <span className="qy-budgets__tool-ico" aria-hidden="true">
                   <ClipboardCheck size={22} strokeWidth={2} />
@@ -713,7 +719,7 @@ export default function BudgetsScreen() {
         >
           <div className="qy-cash__sheet-panel" onClick={(event) => event.stopPropagation()}>
             <div className="qy-cash__sheet-head">
-              <h2 className="qy-cash__sheet-title">+ بند ميزانية</h2>
+              <h2 className="qy-cash__sheet-title">إضافة بند ميزانية</h2>
               <button
                 type="button"
                 className="qy-cash__close-btn"
@@ -732,8 +738,25 @@ export default function BudgetsScreen() {
                 submitQuickLine();
               }}
             >
-              <label className="qy-cash__field">
-                <span>اسم البند / الفئة</span>
+              <div className="qy-cash__field">
+                <label htmlFor="qy-quick-line-category">اسم البند</label>
+                <input
+                  id="qy-quick-line-category"
+                  value={lineCategory}
+                  placeholder="اكتب اسم البند هنا..."
+                  data-testid="quick-line-category"
+                  list="qy-budget-categories"
+                  onChange={(event) => {
+                    setLineCategory(event.target.value);
+                    setLineError(null);
+                  }}
+                />
+                <datalist id="qy-budget-categories">
+                  {cashbookSuggestions.map((category) => (
+                    <option key={category} value={category} />
+                  ))}
+                </datalist>
+                <span className="qy-cash__sub">أو اختر سريعاً:</span>
                 <div className="qy-chips">
                   {BUDGET_TEMPLATES[mode].categories.map((cat) => (
                     <button
@@ -750,23 +773,7 @@ export default function BudgetsScreen() {
                     </button>
                   ))}
                 </div>
-                <input
-                  value={lineCategory}
-                  placeholder="مثال: إيجار، كهرباء، مصروف البيت..."
-                  data-testid="quick-line-category"
-                  list="qy-budget-categories"
-                  autoFocus
-                  onChange={(event) => {
-                    setLineCategory(event.target.value);
-                    setLineError(null);
-                  }}
-                />
-                <datalist id="qy-budget-categories">
-                  {cashbookSuggestions.map((category) => (
-                    <option key={category} value={category} />
-                  ))}
-                </datalist>
-              </label>
+              </div>
 
               <div className="qy-cash__grid">
                 <label className="qy-cash__field">
@@ -843,7 +850,9 @@ export default function BudgetsScreen() {
             onClick={(event) => event.stopPropagation()}
           >
             <div className="qy-cash__sheet-head">
-              <h2 className="qy-cash__sheet-title">بنود الميزانية</h2>
+              <h2 className="qy-cash__sheet-title">
+                {linesMode === 'search' ? 'البحث في بنود الميزانية' : 'بنود الميزانية'}
+              </h2>
               <button
                 type="button"
                 className="qy-cash__close-btn"
@@ -854,33 +863,56 @@ export default function BudgetsScreen() {
               </button>
             </div>
 
-            <div className="qy-budgets__sheet-bar">
-              <div className="qy-cash__search-box">
-                <Search size={16} className="qy-cash__search-icon" aria-hidden="true" />
-                <input
-                  ref={linesSearchRef}
-                  className="qy-cash__search-input"
-                  type="search"
-                  placeholder="بحث في البنود..."
-                  value={linesQuery}
-                  onChange={(event) => setLinesQuery(event.target.value)}
-                />
-              </div>
-              <button
-                type="button"
-                className="qy-budgets__mini-btn qy-budgets__mini-btn--purple"
-                onClick={openAddLine}
-              >
-                <Plus size={15} aria-hidden="true" />
-                <span>بند جديد</span>
-              </button>
-            </div>
+            {activeBudget !== null && progress !== null && progress.lines.length > 0 ? (
+              <div className="qy-budgets__lines-controls">
+                {linesMode === 'browse' ? (
+                  <button
+                    type="button"
+                    className="qy-budgets__action-btn qy-budgets__action-btn--primary"
+                    data-testid="lines-add-btn"
+                    onClick={openAddLine}
+                  >
+                    <Plus size={18} strokeWidth={2.5} aria-hidden="true" />
+                    <span>إضافة بند جديد</span>
+                  </button>
+                ) : null}
 
-            {activeBudget === null || filteredLines.length === 0 ? (
+                {linesMode === 'search' || progress.lines.length >= 2 ? (
+                  <div className="qy-cash__search-box">
+                    <Search size={16} className="qy-cash__search-icon" aria-hidden="true" />
+                    <input
+                      ref={linesSearchRef}
+                      className="qy-cash__search-input"
+                      type="search"
+                      placeholder="ابحث باسم البند أو المسؤول..."
+                      value={linesQuery}
+                      onChange={(event) => setLinesQuery(event.target.value)}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            {activeBudget === null || progress === null || progress.lines.length === 0 ? (
+              <div className="qy-budgets__empty-card">
+                <span className="qy-budgets__empty-ico" aria-hidden="true">
+                  <ClipboardCheck size={24} strokeWidth={2} />
+                </span>
+                <p className="qy-budgets__empty-title">لا توجد بنود ميزانية بعد</p>
+                <p className="qy-cash__sub">أضف أول بند لتحديد السقف الشهري ومتابعة المصروف عليه.</p>
+                <button
+                  type="button"
+                  className="qy-budgets__action-btn qy-budgets__action-btn--primary"
+                  data-testid="lines-empty-add-btn"
+                  onClick={openAddLine}
+                >
+                  <Plus size={18} strokeWidth={2.5} aria-hidden="true" />
+                  <span>إضافة بند ميزانية</span>
+                </button>
+              </div>
+            ) : filteredLines.length === 0 ? (
               <div className="qy-cash__empty">
-                <p className="qy-muted">
-                  {activeBudget === null ? 'لا توجد بنود ميزانية بعد.' : 'لا توجد بنود تطابق البحث.'}
-                </p>
+                <p className="qy-muted">لا توجد بنود تطابق البحث.</p>
               </div>
             ) : (
               <div className="qy-budgets__lines-list">

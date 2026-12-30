@@ -96,7 +96,8 @@ export function createInstallmentSchedule(input: {
 }): ScheduleOutcome {
   if (input.partyId.trim() === '') return { ok: false, reason: 'اختر الطرف أولاً.' };
   if (!isIsoDate(input.firstDueDateIso)) return { ok: false, reason: 'أدخل تاريخ استحقاق صحيح.' };
-  const totalMinor = parseAmountIn(input.currency, input.totalAmountText.trim());
+  const cleanTotalText = input.totalAmountText.replace(/[\u066c,\u00a0\s]/g, '');
+  const totalMinor = parseAmountIn(input.currency, cleanTotalText);
   if (totalMinor === null || totalMinor <= 0) return { ok: false, reason: 'أدخل مبلغاً صحيحاً.' };
 
   const count = input.cadence === 'single' ? 1 : Math.max(1, Math.min(24, Math.floor(input.count)));

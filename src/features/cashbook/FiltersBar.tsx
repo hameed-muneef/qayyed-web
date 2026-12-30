@@ -1,4 +1,5 @@
-import { RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronDown, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
 import { AmountInput } from '../../components/AmountInput';
 import {
   NO_FILTER,
@@ -11,186 +12,415 @@ import {
 import { cashStrings as S } from './strings';
 import { fullCurrencyName } from './flags';
 
+export interface FilterPreview {
+  readonly count: number;
+  readonly error: string | null;
+}
+
 interface Props {
   readonly filter: FeedFilter;
   readonly onChange: (next: FeedFilter) => void;
   readonly categories: readonly string[];
   readonly currencies: readonly string[];
   readonly activeCount: number;
+  /** Controlled open state so the parent sheet can hide the movements list while filtering. */
+  readonly open?: boolean;
+  readonly onOpenChange?: (next: boolean) => void;
+  /** Computes live match count and validation error for a draft candidate before Apply. */
+  readonly getPreview?: (candidate: FeedFilter) => FilterPreview;
+}
+
+type ExtraFilterFields = Pick<
+  FeedFilter,
+  'category' | 'currency' | 'source' | 'status' | 'minAmount' | 'maxAmount'
+>;
+
+const EMPTY_EXTRAS: ExtraFilterFields = {
+  category: '',
+  currency: '',
+  source: 'all',
+  status: 'all',
+  minAmount: '',
+  maxAmount: '',
+};
+
+function extrasOf(filter: FeedFilter): ExtraFilterFields {
+  return {
+    category: filter.category,
+    currency: filter.currency,
+    source: filter.source,
+    status: filter.status,
+    minAmount: filter.minAmount,
+    maxAmount: filter.maxAmount,
+  };
 }
 
 function options(values: readonly string[], current: string): readonly string[] {
   return current !== '' && !values.includes(current) ? [...values, current] : values;
 }
 
+const SOURCE_LABELS: Readonly<Record<Exclude<SourceFilter, 'all'>, string>> = {
+  MANUAL: S.sourceManual,
+  AUTO_CUSTOMER: S.sourceCustomer,
+  AUTO_SUPPLIER: S.sourceSupplier,
+};
+
+const STATUS_LABELS: Readonly<Record<Exclude<StatusFilter, 'all'>, string>> = {
+  active: S.statusActive,
+  cancelled: S.statusCancelled,
+};
+
+function formatApplyLabel(preview: FilterPreview | null): string {
+  if (preview === null) return 'تطبيق';
+  if (preview.error !== null) return 'عرض النتائج';
+  if (preview.count === 0) return 'لا نتائج مطابقة';
+  if (preview.count === 1) return 'عرض حركة واحدة';
+  return `عرض النتائج (${String(preview.count)})`;
+}
+
 /**
- * The feed's filter bar: kind, period, category, currency, source, state, a from and a to day, and an amount
- * range, on top of the free-text box above it.
- *
- * It opens with the list rather than hiding behind a summary: a merchant who is told the screen filters has to be
- * able to see the controls that do it, and the owner asked for the bar back after it went behind a collapsed
- * drawer that read as "there is only the search box".
+ * The feed's filter controls:
+ * - Essentials (kind, period, date range) stay immediately visible and update the list live.
+ * - Secondary filters (category, currency, source, status, amount range) open in a calm, draft-based
+ *   panel that hides the movements list temporarily while choosing, showing a live preview count on the
+ *   «عرض النتائج» Apply button so changes commit cleanly in one tap.
  */
-export function FiltersBar({ filter, onChange, categories, currencies, activeCount }: Props) {
-  const set = <K extends keyof FeedFilter>(key: K, value: FeedFilter[K]) =>
+export function FiltersBar({
+  filter,
+  onChange,
+  categories,
+  currencies,
+  activeCount,
+  open,
+  onOpenChange,
+  getPreview,
+}: Props) {
+  const [internalOpen, setInternalOpen] = useState(false);
+  const [draftExtras, setDraftExtras] = useState<ExtraFilterFields>(() => extrasOf(filter));
+
+  const isOpen = open ?? internalOpen;
+
+  const setOpenState = (next: boolean): void => {
+    if (onOpenChange !== undefined) {
+      onOpenChange(next);
+    } else {
+      setInternalOpen(next);
+    }
+  };
+
+  const openDrawer = (): void => {
+    setDraftExtras(extrasOf(filter));
+    setOpenState(true);
+  };
+
+  const cancelDrawer = (): void => {
+    setDraftExtras(extrasOf(filter));
+    setOpenState(false);
+  };
+
+  const toggleDrawer = (): void => {
+    if (isOpen) {
+      cancelDrawer();
+    } else {
+      openDrawer();
+    }
+  };
+
+  const setEssential = <K extends keyof FeedFilter>(key: K, value: FeedFilter[K]): void => {
     onChange({ ...filter, [key]: value });
+  };
+
+  const setDraft = <K extends keyof ExtraFilterFields>(key: K, value: ExtraFilterFields[K]): void => {
+    setDraftExtras((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const candidateFilter: FeedFilter = { ...filter, ...draftExtras };
+  const preview = isOpen && getPreview !== undefined ? getPreview(candidateFilter) : null;
+
+  const applyDraft = (): void => {
+    if (preview !== null && preview.error !== null) return;
+    onChange(candidateFilter);
+    setOpenState(false);
+  };
+
+  const resetAll = (): void => {
+    setDraftExtras(EMPTY_EXTRAS);
+    onChange(NO_FILTER);
+    setOpenState(false);
+  };
+
+  const extraActiveParts: string[] = [];
+  if (filter.category !== '') extraActiveParts.push(`${S.filterCategory}: ${filter.category}`);
+  if (filter.currency !== '')
+    extraActiveParts.push(`${S.filterCurrency}: ${fullCurrencyName(filter.currency)}`);
+  if (filter.source !== 'all') extraActiveParts.push(`${S.filterSource}: ${SOURCE_LABELS[filter.source]}`);
+  if (filter.status !== 'all') extraActiveParts.push(`${S.filterStatus}: ${STATUS_LABELS[filter.status]}`);
+  if (filter.minAmount.trim() !== '')
+    extraActiveParts.push(`${S.filterMinAmount}: ${filter.minAmount.trim()}`);
+  if (filter.maxAmount.trim() !== '')
+    extraActiveParts.push(`${S.filterMaxAmount}: ${filter.maxAmount.trim()}`);
+  const extraCount = extraActiveParts.length;
+
+  const draftExtraCount =
+    (draftExtras.category !== '' ? 1 : 0) +
+    (draftExtras.currency !== '' ? 1 : 0) +
+    (draftExtras.source !== 'all' ? 1 : 0) +
+    (draftExtras.status !== 'all' ? 1 : 0) +
+    (draftExtras.minAmount.trim() !== '' || draftExtras.maxAmount.trim() !== '' ? 1 : 0);
 
   return (
-    <details className="qy-cash__filters" data-testid="cashbook-filters" open>
-      <summary className="qy-cash__filters-summary">
-        <span className="qy-cash__filters-summary-left">
+    <div className="qy-mov__filters-wrap" data-testid="cashbook-filters">
+      {/* Always-visible essential controls: Kind, Period, and Date Range */}
+      <div className="qy-mov__essentials">
+        <div className="qy-mov__filter-row qy-mov__filter-row--2">
+          <label className="qy-mov__field">
+            <span>{S.filterKind}</span>
+            <select
+              data-testid="cashbook-filter-kind"
+              value={filter.kind}
+              onChange={(event) => setEssential('kind', event.target.value as KindFilter)}
+            >
+              <option value="all">{S.all}</option>
+              <option value="INCOME">{S.income}</option>
+              <option value="EXPENSE">{S.expense}</option>
+            </select>
+          </label>
+
+          <label className="qy-mov__field">
+            <span>{S.filterPeriod}</span>
+            <select
+              data-testid="cashbook-filter-period"
+              value={filter.period}
+              onChange={(event) => setEssential('period', event.target.value as PeriodPreset)}
+            >
+              <option value="all">{S.periodAll}</option>
+              <option value="day">{S.periodDay}</option>
+              <option value="week">{S.periodWeek}</option>
+              <option value="month">{S.periodMonth}</option>
+              <option value="year">{S.periodYear}</option>
+            </select>
+          </label>
+        </div>
+
+        <fieldset className="qy-mov__range-box">
+          <legend>نطاق التاريخ</legend>
+          <div className="qy-mov__range-inputs">
+            <label className="qy-mov__field qy-mov__field--compact">
+              <span>{S.filterFrom}</span>
+              <input
+                data-testid="cashbook-filter-from"
+                type="date"
+                value={filter.from}
+                onChange={(event) => setEssential('from', event.target.value)}
+              />
+            </label>
+            <label className="qy-mov__field qy-mov__field--compact">
+              <span>{S.filterTo}</span>
+              <input
+                data-testid="cashbook-filter-to"
+                type="date"
+                value={filter.to}
+                onChange={(event) => setEssential('to', event.target.value)}
+              />
+            </label>
+          </div>
+        </fieldset>
+      </div>
+
+      {/* Compact filter button + single reset action */}
+      <div className="qy-mov__filter-bar">
+        <button
+          type="button"
+          className="qy-mov__filter-trigger"
+          data-testid="cashbook-filters-toggle"
+          aria-expanded={isOpen}
+          data-active={extraCount > 0 ? 'true' : 'false'}
+          onClick={toggleDrawer}
+        >
           <SlidersHorizontal size={15} aria-hidden="true" />
-          <span>فلاتر متقدمة (التصنيف، التاريخ، المبلغ، المصدر)</span>
-        </span>
-        {activeCount === 0 ? (
-          <span className="qy-caption">عرض المزيد</span>
+          <span>فلتر</span>
+          {extraCount > 0 ? <span className="qy-mov__filter-badge">{String(extraCount)}</span> : null}
+          <ChevronDown
+            size={15}
+            className="qy-mov__filters-chev"
+            data-open={isOpen ? 'true' : 'false'}
+            aria-hidden="true"
+          />
+        </button>
+
+        {!isOpen && extraCount > 0 ? (
+          <p className="qy-mov__active-summary" title={extraActiveParts.join(' · ')}>
+            {extraActiveParts.join(' · ')}
+          </p>
         ) : (
-          <span className="qy-cash__filter-count">
-            {String(activeCount)} {activeCount === 1 ? 'فلتر نشط' : 'فلاتر نشطة'}
+          <span className="qy-mov__filters-hint">
+            {isOpen
+              ? 'اختر الفلاتر ثم اضغط عرض النتائج'
+              : activeCount === 0
+                ? 'عرض جميع الحركات'
+                : `${String(activeCount)} ${activeCount === 1 ? 'فلتر نشط' : 'فلاتر نشطة'}`}
           </span>
         )}
-      </summary>
 
-      <div className="qy-cash__filter-grid">
-        <label className="qy-cash__field">
-          {S.filterKind}
-          <select
-            data-testid="cashbook-filter-kind"
-            value={filter.kind}
-            onChange={(event) => set('kind', event.target.value as KindFilter)}
-          >
-            <option value="all">{S.all}</option>
-            <option value="INCOME">{S.income}</option>
-            <option value="EXPENSE">{S.expense}</option>
-          </select>
-        </label>
-
-        <label className="qy-cash__field">
-          {S.filterPeriod}
-          <select
-            data-testid="cashbook-filter-period"
-            value={filter.period}
-            onChange={(event) => set('period', event.target.value as PeriodPreset)}
-          >
-            <option value="all">{S.periodAll}</option>
-            <option value="day">{S.periodDay}</option>
-            <option value="week">{S.periodWeek}</option>
-            <option value="month">{S.periodMonth}</option>
-            <option value="year">{S.periodYear}</option>
-          </select>
-        </label>
-
-        <label className="qy-cash__field">
-          {S.filterCategory}
-          <select
-            data-testid="cashbook-filter-category"
-            value={filter.category}
-            onChange={(event) => set('category', event.target.value)}
-          >
-            <option value="">{S.all}</option>
-            {options(categories, filter.category).map((category) => (
-              <option key={category} value={category}>
-                {category}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className="qy-cash__field">
-          {S.filterCurrency}
-          <select
-            data-testid="cashbook-filter-currency"
-            value={filter.currency}
-            onChange={(event) => set('currency', event.target.value)}
-          >
-            <option value="">{S.all}</option>
-            {options(currencies, filter.currency).map((currency) => (
-              <option key={currency} value={currency}>
-                {fullCurrencyName(currency)}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className="qy-cash__field">
-          {S.filterSource}
-          <select
-            data-testid="cashbook-filter-source"
-            value={filter.source}
-            onChange={(event) => set('source', event.target.value as SourceFilter)}
-          >
-            <option value="all">{S.all}</option>
-            <option value="MANUAL">{S.sourceManual}</option>
-            <option value="AUTO_CUSTOMER">{S.sourceCustomer}</option>
-            <option value="AUTO_SUPPLIER">{S.sourceSupplier}</option>
-          </select>
-        </label>
-
-        <label className="qy-cash__field">
-          {S.filterStatus}
-          <select
-            data-testid="cashbook-filter-status"
-            value={filter.status}
-            onChange={(event) => set('status', event.target.value as StatusFilter)}
-          >
-            <option value="all">{S.all}</option>
-            <option value="active">{S.statusActive}</option>
-            <option value="cancelled">{S.statusCancelled}</option>
-          </select>
-        </label>
-
-        <label className="qy-cash__field">
-          {S.filterFrom}
-          <input
-            data-testid="cashbook-filter-from"
-            type="date"
-            value={filter.from}
-            onChange={(event) => set('from', event.target.value)}
-          />
-        </label>
-
-        <label className="qy-cash__field">
-          {S.filterTo}
-          <input
-            data-testid="cashbook-filter-to"
-            type="date"
-            value={filter.to}
-            onChange={(event) => set('to', event.target.value)}
-          />
-        </label>
-
-        <label className="qy-cash__field">
-          {S.filterMinAmount}
-          <AmountInput
-            data-testid="cashbook-filter-min"
-            placeholder="0"
-            value={filter.minAmount}
-            onValueChange={(next) => set('minAmount', next)}
-          />
-        </label>
-
-        <label className="qy-cash__field">
-          {S.filterMaxAmount}
-          <AmountInput
-            data-testid="cashbook-filter-max"
-            placeholder="∞"
-            value={filter.maxAmount}
-            onValueChange={(next) => set('maxAmount', next)}
-          />
-        </label>
-
-        <div className="qy-cash__filter-reset">
-          <button
-            type="button"
-            className="qy-btn qy-btn--tonal qy-btn--sm"
-            data-testid="cashbook-filter-reset"
-            onClick={() => onChange(NO_FILTER)}
-          >
-            <RotateCcw size={14} aria-hidden="true" />
-            <span>{S.filterReset}</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          className="qy-mov__reset-btn"
+          data-testid="cashbook-filter-reset"
+          disabled={activeCount === 0 && draftExtraCount === 0}
+          onClick={resetAll}
+        >
+          <RotateCcw size={14} aria-hidden="true" />
+          <span>مسح</span>
+        </button>
       </div>
-    </details>
+
+      {/* Dedicated Draft Filter Panel — replaces list view cleanly until Apply or Cancel */}
+      {isOpen ? (
+        <div
+          className="qy-mov__filters-drawer"
+          data-testid="cashbook-filters-drawer"
+          role="region"
+          aria-label="فلاتر إضافية"
+        >
+          <div className="qy-mov__drawer-head">
+            <div className="qy-mov__drawer-title-wrap">
+              <h3 className="qy-mov__drawer-title">فلاتر إضافية</h3>
+              <p className="qy-mov__drawer-sub">تختفي القائمة مؤقتاً لتختار بهدوء قبل التطبيق</p>
+            </div>
+            <button
+              type="button"
+              className="qy-mov__drawer-close"
+              aria-label="إغلاق الفلاتر دون تطبيق"
+              onClick={cancelDrawer}
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="qy-mov__filter-row qy-mov__filter-row--2">
+            <label className="qy-mov__field">
+              <span>{S.filterCategory}</span>
+              <select
+                data-testid="cashbook-filter-category"
+                value={draftExtras.category}
+                onChange={(event) => setDraft('category', event.target.value)}
+              >
+                <option value="">{S.all}</option>
+                {options(categories, draftExtras.category).map((category) => (
+                  <option key={category} value={category}>
+                    {category}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="qy-mov__field">
+              <span>{S.filterCurrency}</span>
+              <select
+                data-testid="cashbook-filter-currency"
+                value={draftExtras.currency}
+                onChange={(event) => setDraft('currency', event.target.value)}
+              >
+                <option value="">{S.all}</option>
+                {options(currencies, draftExtras.currency).map((currency) => (
+                  <option key={currency} value={currency}>
+                    {fullCurrencyName(currency)}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="qy-mov__field">
+              <span>{S.filterSource}</span>
+              <select
+                data-testid="cashbook-filter-source"
+                value={draftExtras.source}
+                onChange={(event) => setDraft('source', event.target.value as SourceFilter)}
+              >
+                <option value="all">{S.all}</option>
+                <option value="MANUAL">{S.sourceManual}</option>
+                <option value="AUTO_CUSTOMER">{S.sourceCustomer}</option>
+                <option value="AUTO_SUPPLIER">{S.sourceSupplier}</option>
+              </select>
+            </label>
+
+            <label className="qy-mov__field">
+              <span>{S.filterStatus}</span>
+              <select
+                data-testid="cashbook-filter-status"
+                value={draftExtras.status}
+                onChange={(event) => setDraft('status', event.target.value as StatusFilter)}
+              >
+                <option value="all">{S.all}</option>
+                <option value="active">{S.statusActive}</option>
+                <option value="cancelled">{S.statusCancelled}</option>
+              </select>
+            </label>
+          </div>
+
+          <fieldset className="qy-mov__range-box">
+            <legend>نطاق المبلغ</legend>
+            <div className="qy-mov__range-inputs">
+              <label className="qy-mov__field qy-mov__field--compact">
+                <span>{S.filterMinAmount}</span>
+                <AmountInput
+                  data-testid="cashbook-filter-min"
+                  placeholder="0"
+                  value={draftExtras.minAmount}
+                  onValueChange={(next) => setDraft('minAmount', next)}
+                />
+              </label>
+              <label className="qy-mov__field qy-mov__field--compact">
+                <span>{S.filterMaxAmount}</span>
+                <AmountInput
+                  data-testid="cashbook-filter-max"
+                  placeholder="∞"
+                  value={draftExtras.maxAmount}
+                  onValueChange={(next) => setDraft('maxAmount', next)}
+                />
+              </label>
+            </div>
+          </fieldset>
+
+          {preview !== null && preview.error !== null ? (
+            <p className="qy-cash__error" role="alert" data-testid="cashbook-filter-preview-error">
+              {preview.error}
+            </p>
+          ) : null}
+
+          <div className="qy-mov__drawer-actions">
+            <button
+              type="button"
+              className="qy-mov__apply-btn"
+              data-testid="cashbook-filters-apply"
+              disabled={preview !== null && preview.error !== null}
+              onClick={applyDraft}
+            >
+              {formatApplyLabel(preview)}
+            </button>
+
+            <div className="qy-mov__drawer-secondary">
+              <button
+                type="button"
+                className="qy-mov__ghost-btn"
+                data-testid="cashbook-filters-clear-extra"
+                disabled={draftExtraCount === 0}
+                onClick={() => setDraftExtras(EMPTY_EXTRAS)}
+              >
+                مسح الإضافية
+              </button>
+              <button
+                type="button"
+                className="qy-mov__ghost-btn"
+                data-testid="cashbook-filters-cancel"
+                onClick={cancelDrawer}
+              >
+                إلغاء
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }

@@ -129,13 +129,22 @@ export function EntryView({ entry, onBack }: Props) {
   }, [entries, party, entry.side, entry.currency]);
 
   const receiptCardData: ReceiptCardData | null =
-    entry.type === 'PAYMENT' && !reversed && party !== undefined
+    (entry.type === 'PAYMENT' || entry.type === 'DEBT') && !reversed && party !== undefined
       ? {
-          receiptType: entry.side === 'RECEIVABLE' ? 'receipt' : 'voucher',
+          receiptType:
+            entry.type === 'PAYMENT'
+              ? entry.side === 'RECEIVABLE'
+                ? 'receipt'
+                : 'voucher'
+              : entry.side === 'RECEIVABLE'
+                ? 'debt_receivable'
+                : 'debt_payable',
           businessName: business.name,
           partyName: party.name,
+          partyPhone: party.phone,
           reference: entry.reference,
           dateIso: entry.entryDate,
+          dueDateIso: entry.dueDate,
           paidMinor: entry.amountMinor,
           remainingMinor: partyBalanceAfter,
           currency: entry.currency,
@@ -154,11 +163,13 @@ export function EntryView({ entry, onBack }: Props) {
             type="button"
             className="qy-btn qy-btn--primary"
             style={{ background: '#6d28d9', borderColor: '#6d28d9' }}
-            data-testid="entry-payment-receipt-image"
+            data-testid={
+              entry.type === 'PAYMENT' ? 'entry-payment-receipt-image' : 'entry-debt-receipt-image'
+            }
             onClick={() => setReceiptModalOpen(true)}
           >
             <ImageIcon size={16} aria-hidden="true" />
-            <span>سند قبض / صرف (PDF وصورة)</span>
+            <span>{entry.type === 'PAYMENT' ? 'سند قبض / صرف (صورة وPDF)' : 'إيصال دين (صورة وواتساب)'}</span>
           </button>
         ) : null}
         {receiptHref !== null ? (

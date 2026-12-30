@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { currencyOf } from '../../domain/currencies';
 import { formatIn } from '../../domain/money';
 import { EXPORT_FOLDER, saveBytes, saveNote } from '../../lib/download';
-import { whatsappLink } from '../../lib/share';
+import { whatsappPhoneLink } from '../../lib/share';
 import { renderReceiptCardPng, type ReceiptCardData } from './receiptCard';
 import { generateVoucherPdf } from './voucherPdf';
 import './unifiedExport.css';
@@ -71,12 +71,31 @@ export function ReceiptShareModal({ open, data, onClose }: ReceiptShareModalProp
   if (!open || data === null) return null;
 
   const curName = currencyOf(data.currency)?.nameAr ?? data.currency;
-  const title = data.receiptType === 'receipt' ? 'سند قبض' : 'سند صرف';
-  const summaryText =
-    `${title} — ${data.businessName || 'قيّد'}\n` +
-    `المرجع: ${data.reference}\n` +
-    `الطرف: ${data.partyName}\n` +
-    `المبلغ: ${formatIn(data.currency, data.paidMinor)} ${curName}`;
+  const isDebt = data.receiptType === 'debt_receivable' || data.receiptType === 'debt_payable';
+  const title =
+    data.receiptType === 'receipt'
+      ? 'سند قبض'
+      : data.receiptType === 'voucher'
+        ? 'سند صرف'
+        : data.receiptType === 'debt_receivable'
+          ? 'إيصال دين'
+          : 'إشعار دين';
+  const summaryLines = [
+    `${title} — ${data.businessName || 'قيّد'}`,
+    `المرجع: ${data.reference}`,
+    `الطرف: ${data.partyName}`,
+    `${isDebt ? 'قيمة الدين' : 'المبلغ'}: ${formatIn(data.currency, data.paidMinor)} ${curName}`,
+  ];
+  if (data.dueDateIso && data.dueDateIso.trim() !== '') {
+    summaryLines.push(`تاريخ الاستحقاق: ${data.dueDateIso.trim()}`);
+  }
+  if (data.remainingMinor !== undefined && data.remainingMinor !== null) {
+    const remAbs = Math.abs(data.remainingMinor);
+    summaryLines.push(
+      `الرصيد الحالي: ${formatIn(data.currency, remAbs as typeof data.paidMinor)} ${curName}`,
+    );
+  }
+  const summaryText = summaryLines.join('\n');
 
   const handleSave = async (): Promise<void> => {
     if (blob === null) return;
@@ -169,7 +188,7 @@ export function ReceiptShareModal({ open, data, onClose }: ReceiptShareModalProp
         </div>
 
         <div className="qy-uexp__footer">
-          <div className="qy-uexp__actions">
+          <div className="qy-uexp__actions qy-uexp__actions--pair">
             <button
               type="button"
               className="qy-uexp__btn qy-uexp__btn--save"
@@ -205,7 +224,7 @@ export function ReceiptShareModal({ open, data, onClose }: ReceiptShareModalProp
             </button>
 
             <a
-              href={whatsappLink(summaryText)}
+              href={whatsappPhoneLink(data.partyPhone ?? null, summaryText)}
               target="_blank"
               rel="noreferrer"
               style={{

@@ -265,15 +265,13 @@ test.describe('the exports', () => {
 
   test('writes a real PDF and a CSV of the same statement', async ({ page }) => {
     await openStatement(page);
-    await page.getByTestId('party-export-open').click();
-    await expect(page.getByTestId('party-export-sheet')).toBeVisible();
-    await expect(page.getByTestId('party-export-preview')).toContainText('ريال يمني');
+    await expect(page.getByTestId('statement-controls')).toBeVisible();
+    await expect(page.getByTestId('statement-table')).toContainText('ريال يمني');
 
+    await page.getByTestId('statement-format-pdf').click();
     const pdf = page.waitForEvent('download');
-    await page.getByTestId('party-export-pdf').click();
+    await page.getByTestId('statement-action-download').click();
     const pdfFile = await pdf;
-    // The file on the phone is Arabic; the browser download gets the same stem in ASCII, because Chrome drops a name it
-    // cannot render and calls the file "download".
     expect(pdfFile.suggestedFilename()).toBe('kshf-hsab-bqanh-albrkh-2026-12-28.pdf');
     const pdfPath = await pdfFile.path();
     expect(pdfPath).not.toBeNull();
@@ -282,8 +280,9 @@ test.describe('the exports', () => {
     expect(pdfBytes.byteLength).toBeGreaterThan(5000);
     expect(pdfBytes.subarray(0, 5).toString('latin1')).toBe('%PDF-');
 
+    await page.getByTestId('statement-format-csv').click();
     const csv = page.waitForEvent('download');
-    await page.getByTestId('party-export-csv').click();
+    await page.getByTestId('statement-action-download').click();
     const csvFile = await csv;
     expect(csvFile.suggestedFilename()).toContain('.csv');
     const csvBytes = readFileSync(String(await csvFile.path()));

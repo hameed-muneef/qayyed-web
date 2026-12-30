@@ -39,7 +39,7 @@ import { AmountInput } from '../../components/AmountInput';
 import { UnifiedExportSheet } from '../../components/report/UnifiedExportSheet';
 import { formatArabicCount, type UnifiedReportKind } from '../../components/report/unifiedReportData';
 import { VoiceEntryButton } from '../../components/VoiceEntryButton';
-import { CURRENCIES, currencyOf, exponentOf } from '../../domain/currencies';
+import { CURRENCIES, currencyOf, exponentOf, isKnown } from '../../domain/currencies';
 import {
   addAmounts,
   amountTextPlain,
@@ -50,7 +50,7 @@ import {
 } from '../../domain/money';
 import type { CashKind, Mode, Side } from '../../domain/types';
 import { quickSwitchMode } from '../../lib/books';
-import { todayIso } from '../../lib/dates';
+import { isFuture, isIsoDate, todayIso } from '../../lib/dates';
 import { completeCustomReminder, customRemindersStore, reminderConfigStore } from '../../lib/reminders';
 import type { ParsedVoiceEntry } from '../../lib/voiceEntry';
 import { privacyStore } from '../../lib/privacy';
@@ -70,6 +70,7 @@ import { categoriesOf, totalsFor } from '../cashbook/selectors';
 import type { CashMethod } from '../cashbook/store';
 import { useCashbook } from '../cashbook/useCashbook';
 import { installmentsStore, markInstallmentPaid, upcomingInstallments } from '../debts/installments';
+import { parsePositiveAmount, validateParty } from '../debts/rules';
 import { openDebts, partyBalances } from '../debts/selectors';
 import { allocationsStore, entriesStore, partiesStore } from '../debts/store';
 import { REFUSALS as DEBT_REFUSALS } from '../debts/strings';
@@ -220,7 +221,18 @@ export default function HomeScreen() {
     [budgetSummary.budget],
   );
 
-  const existingCategories = useMemo(() => categoriesOf(cashbook.items), [cashbook.items]);
+  const existingCategories = useMemo(() => {
+    const merged = new Set<string>(categoriesOf(cashbook.items));
+    for (const b of budgets) {
+      for (const line of b.lines) {
+        if (line.category.trim() !== '') merged.add(line.category.trim());
+      }
+    }
+    for (const tpl of templates) {
+      if (tpl.category.trim() !== '') merged.add(tpl.category.trim());
+    }
+    return [...merged].sort((a, b) => a.localeCompare(b, 'ar'));
+  }, [cashbook.items, budgets, templates]);
 
   // Smart Financial Planning & Alerts Engines
 
@@ -312,6 +324,7 @@ export default function HomeScreen() {
   const [debtCurrency, setDebtCurrency] = useState<string>(viewCurrency);
   const [debtPartyId, setDebtPartyId] = useState<string>('');
   const [debtNewParty, setDebtNewParty] = useState<string>('');
+  const [debtNewPartyPhone, setDebtNewPartyPhone] = useState<string>('');
   const [debtCreatingParty, setDebtCreatingParty] = useState(false);
   const [debtAmount, setDebtAmount] = useState('');
   // The day the debt was born, not the day it was typed: a merchant entering an old receivable needs the card to
@@ -341,6 +354,7 @@ export default function HomeScreen() {
     setDebtPartyId(activeParties[0]?.id ?? '');
     setDebtCreatingParty(activeParties.length === 0);
     setDebtNewParty('');
+    setDebtNewPartyPhone('');
     setDebtAmount('');
     setDebtEntryDate(today);
     setDebtDueDate('');
@@ -414,14 +428,50 @@ export default function HomeScreen() {
       setDebtError('تم منع الإضافة: المبلغ يتجاوز سقف الائتمان المحدد لهذا العميل.');
       return;
     }
+    const effectiveDate = debtEntryDate === '' ? today : debtEntryDate;
+    if (!isKnown(debtCurrency)) {
+      setDebtError(DEBT_REFUSALS.currencyUnknown);
+      return;
+    }
+    const amtCheck = parsePositiveAmount(debtCurrency, debtAmount);
+    if (!amtCheck.ok) {
+      setDebtError(DEBT_REFUSALS[amtCheck.code]);
+      return;
+    }
+    if (!isIsoDate(effectiveDate)) {
+      setDebtError(DEBT_REFUSALS.dateInvalid);
+      return;
+    }
+    if (isFuture(effectiveDate, today)) {
+      setDebtError(DEBT_REFUSALS.dateFuture);
+      return;
+    }
+    const dueRaw = debtDueDate.trim();
+    if (dueRaw !== '') {
+      if (!isIsoDate(dueRaw)) {
+        setDebtError(DEBT_REFUSALS.dateInvalid);
+        return;
+      }
+      if (dueRaw < effectiveDate) {
+        setDebtError(DEBT_REFUSALS.dueBeforeEntry);
+        return;
+      }
+    }
+
     let targetPartyId = debtPartyId;
     if (debtCreatingParty || activeParties.length === 0) {
-      const created = await addParty({
+      const partyInput = {
         name: debtNewParty,
-        phone: '',
-        isCustomer: debtSide === 'RECEIVABLE',
-        isSupplier: debtSide === 'PAYABLE',
-      });
+        phone: debtNewPartyPhone,
+        isCustomer: mode === 'personal' ? true : debtSide === 'RECEIVABLE',
+        isSupplier: mode === 'personal' ? true : debtSide === 'PAYABLE',
+      };
+      const partyCheck = validateParty(partyInput, parties);
+      if (!partyCheck.ok) {
+        setDebtError(DEBT_REFUSALS[partyCheck.code]);
+        return;
+      }
+      const created = await addParty(partyInput);
       if (!created.ok) {
         setDebtError(DEBT_REFUSALS[created.code]);
         return;
@@ -1735,13 +1785,23 @@ export default function HomeScreen() {
                   ) : null}
                 </div>
                 {debtCreatingParty || activeParties.length === 0 ? (
-                  <input
-                    placeholder={mode === 'business' ? 'اسم العميل أو المورد' : 'اسم الشخص'}
-                    data-testid="quick-debt-party"
-                    value={debtNewParty}
-                    autoFocus
-                    onChange={(e) => setDebtNewParty(e.target.value)}
-                  />
+                  <div className="qy-stack" style={{ gap: 8 }}>
+                    <input
+                      placeholder={mode === 'business' ? 'اسم العميل أو المورد' : 'اسم الشخص'}
+                      data-testid="quick-debt-party"
+                      value={debtNewParty}
+                      autoFocus
+                      onChange={(e) => setDebtNewParty(e.target.value)}
+                    />
+                    <input
+                      placeholder="رقم الهاتف (اختياري)"
+                      inputMode="tel"
+                      dir="ltr"
+                      data-testid="quick-debt-party-phone"
+                      value={debtNewPartyPhone}
+                      onChange={(e) => setDebtNewPartyPhone(e.target.value)}
+                    />
+                  </div>
                 ) : (
                   <select value={debtPartyId} onChange={(e) => setDebtPartyId(e.target.value)}>
                     {activeParties.map((p) => (

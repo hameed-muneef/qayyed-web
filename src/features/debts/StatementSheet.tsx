@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import QRCode from 'qrcode';
-import { Store, User } from 'lucide-react';
+import { User } from 'lucide-react';
 import { brandingStore, brandingSubtitle } from '../settings/branding';
 import { prefsStore } from '../settings/store';
 import '../../components/report/unifiedExport.css';
@@ -191,51 +191,44 @@ export function StatementSheet(props: StatementSheetProps) {
       </div>
 
       <div className="qy-a4__body">
-        {/* B. The customer the sheet is addressed to. */}
-        <section className="qy-a4__ben">
-          <div className="qy-a4__ben-head">{props.customerHeading}</div>
-          <div className="qy-a4__ben-grid">
-            {props.shop === null ? null : (
-              <div className="qy-a4__ben-col">
-                <span className="qy-a4__ben-ico" aria-hidden="true">
-                  <Store size={16} />
-                </span>
-                <div>
-                  <div>
-                    {props.shopLabel}: <strong>{props.shop}</strong>
-                  </div>
-                  {props.shopLine === null || props.shopLine.trim() === '' ? null : (
-                    <div>
-                      {props.registryLabel}: {props.shopLine}
-                    </div>
-                  )}
-                  {contactLine === null ? null : <div>{contactLine}</div>}
-                </div>
-              </div>
-            )}
-
-            <div className="qy-a4__ben-col">
-              <span className="qy-a4__ben-ico" aria-hidden="true">
-                <User size={16} />
-              </span>
-              <div>
-                <div>
-                  {props.customerLabel}: <strong>{props.customer}</strong>
-                </div>
-                {props.phone === null || props.phone.trim() === '' ? null : (
-                  <div>
-                    {props.phoneLabel}: <bdi className="qy-uexp__num">{props.phone}</bdi>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* C. What the document is, stated once and centred. */}
+        {/* B. Centered document title + pale blue customer pill chip. */}
         <div className="qy-a4__title-box">
           <h3>{props.title}</h3>
-          {props.subtitle === null ? null : <p>{props.subtitle}</p>}
+          <div className="qy-a4__ben qy-stmt-a4__ben-wrap" aria-label={props.customerHeading}>
+            <div className="qy-stmt-a4__pill">
+              <span className="qy-stmt-a4__pill-ico" aria-hidden="true">
+                <User size={13} />
+              </span>
+              <span>
+                {props.customerLabel}: <strong>{props.customer}</strong>
+              </span>
+            </div>
+            {(() => {
+              const extras: string[] = [];
+              if (props.shop !== null && props.shop.trim() !== '') {
+                extras.push(`${props.shopLabel}: ${props.shop}`);
+              }
+              if (props.shopLine !== null && props.shopLine.trim() !== '') {
+                extras.push(`${props.registryLabel}: ${props.shopLine}`);
+              }
+              if (props.phone !== null && props.phone.trim() !== '') {
+                extras.push(`${props.phoneLabel}: ${props.phone}`);
+              }
+              if (contactLine !== null && contactLine.trim() !== '') {
+                extras.push(contactLine);
+              }
+              return extras.length === 0 ? null : (
+                <p className="qy-stmt-a4__extras">
+                  {extras.map((item, idx) => (
+                    <span key={idx}>
+                      {idx > 0 ? ' · ' : ''}
+                      <bdi className="qy-uexp__num">{item}</bdi>
+                    </span>
+                  ))}
+                </p>
+              );
+            })()}
+          </div>
         </div>
 
         {/* D. The three figures the customer came for. */}

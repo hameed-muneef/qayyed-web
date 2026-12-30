@@ -9,11 +9,13 @@ import { currencyOf } from '../../domain/currencies';
 import { formatIn, type Minor } from '../../domain/money';
 
 export interface ReceiptCardData {
-  readonly receiptType: 'receipt' | 'voucher'; // سند قبض | سند صرف
+  readonly receiptType: 'receipt' | 'voucher' | 'debt_receivable' | 'debt_payable';
   readonly businessName: string;
   readonly partyName: string;
+  readonly partyPhone?: string | null;
   readonly reference: string;
   readonly dateIso: string;
+  readonly dueDateIso?: string | null;
   readonly paidMinor: Minor;
   readonly remainingMinor?: Minor | null;
   readonly currency: string;
@@ -41,8 +43,8 @@ function roundRectPath(
 
 function formatArabicDate(iso: string): string {
   const parts = iso.split('-');
-  if (parts.length !== 3) return iso;
-  return `${parts[2]}-${parts[1]}-${parts[0]}`;
+  if (parts.length !== 3) return `\u2066${iso}\u2069`;
+  return `\u2066${parts[2]}-${parts[1]}-${parts[0]}\u2069`;
 }
 
 /**
@@ -62,10 +64,12 @@ export async function renderReceiptCardPng(data: ReceiptCardData): Promise<{
   }
 
   const width = 760;
+  const hasDueDate = Boolean(data.dueDateIso && data.dueDateIso.trim() !== '');
+  const hasMethod = Boolean(data.methodLabel && data.methodLabel.trim() !== '');
   const hasRemaining = data.remainingMinor !== undefined && data.remainingMinor !== null;
   const hasNote = Boolean(data.note && data.note.trim() !== '');
-  // The footer band that carried the app's credit line is gone, so the card is that much shorter.
-  const height = 676 + (hasRemaining ? 74 : 0) + (hasNote ? 60 : 0);
+  const extraRows = (hasDueDate ? 1 : 0) + (hasMethod ? 1 : 0) + (hasRemaining ? 1 : 0) + (hasNote ? 1 : 0);
+  const height = 650 + extraRows * 64;
   const scale = 2;
 
   const canvas = document.createElement('canvas');
@@ -79,8 +83,16 @@ export async function renderReceiptCardPng(data: ReceiptCardData): Promise<{
 
   const fontStack = 'Tajawal, "Segoe UI", Tahoma, sans-serif';
   const curName = currencyOf(data.currency)?.nameAr ?? data.currency;
-  const isReceipt = data.receiptType === 'receipt';
-  const titleText = isReceipt ? 'سند قبض' : 'سند صرف';
+  const isDebt = data.receiptType === 'debt_receivable' || data.receiptType === 'debt_payable';
+  const isPositive = data.receiptType === 'receipt' || data.receiptType === 'debt_receivable';
+  const titleText =
+    data.receiptType === 'receipt'
+      ? 'سند قبض'
+      : data.receiptType === 'voucher'
+        ? 'سند صرف'
+        : data.receiptType === 'debt_receivable'
+          ? 'إيصال دين'
+          : 'إشعار دين';
   const shopName = data.businessName.trim() !== '' ? data.businessName.trim() : 'تطبيق قيّد';
 
   // Outer light background
@@ -122,7 +134,7 @@ export async function renderReceiptCardPng(data: ReceiptCardData): Promise<{
   ctx.fillText(shopName, pad + cardW - 34, pad + 106);
 
   // Receipt type badge on left of banner
-  const badgeW = 166;
+  const badgeW = isDebt ? 182 : 166;
   const badgeH = 48;
   const badgeX = pad + 34;
   const badgeY = pad + 44;
@@ -136,7 +148,7 @@ export async function renderReceiptCardPng(data: ReceiptCardData): Promise<{
   // Small semantic indicator dot inside badge
   ctx.beginPath();
   ctx.arc(badgeX + badgeW - 26, badgeY + badgeH / 2, 5.5, 0, Math.PI * 2);
-  ctx.fillStyle = isReceipt ? '#0F766E' : '#9F1239';
+  ctx.fillStyle = isDebt ? (isPositive ? '#1D4ED8' : '#9F1239') : isPositive ? '#0F766E' : '#9F1239';
   ctx.fill();
 
   ctx.textAlign = 'center';
@@ -148,7 +160,11 @@ export async function renderReceiptCardPng(data: ReceiptCardData): Promise<{
   ctx.textAlign = 'right';
   ctx.fillStyle = '#64748B';
   ctx.font = `600 17px ${fontStack}`;
-  ctx.fillText(`رقم السند: ${data.reference}`, pad + cardW - 34, pad + 158);
+  ctx.fillText(
+    `${isDebt ? 'رقم الإيصال' : 'رقم السند'}: \u2066${data.reference}\u2069`,
+    pad + cardW - 34,
+    pad + 158,
+  );
 
   ctx.textAlign = 'left';
   ctx.fillText(`التاريخ: ${formatArabicDate(data.dateIso)}`, pad + 34, pad + 158);
@@ -168,7 +184,11 @@ export async function renderReceiptCardPng(data: ReceiptCardData): Promise<{
   ctx.textAlign = 'center';
   ctx.fillStyle = '#64748B';
   ctx.font = `700 19px ${fontStack}`;
-  ctx.fillText(isReceipt ? 'المبلغ المستلم' : 'المبلغ المدفوع', pad + cardW / 2, y + 40);
+  ctx.fillText(
+    isDebt ? 'قيمة الدين' : isPositive ? 'المبلغ المستلم' : 'المبلغ المدفوع',
+    pad + cardW / 2,
+    y + 40,
+  );
 
   ctx.fillStyle = '#1E3A5F';
   ctx.font = `800 50px ${fontStack}`;
@@ -210,17 +230,27 @@ export async function renderReceiptCardPng(data: ReceiptCardData): Promise<{
     y += 62;
   };
 
-  drawDetailRow(isReceipt ? 'استُلم من' : 'صُرف إلى', data.partyName);
-  if (data.methodLabel && data.methodLabel.trim() !== '') {
+  drawDetailRow(
+    isDebt ? (isPositive ? 'مسجّل على' : 'مسجّل لصالح') : isPositive ? 'استُلم من' : 'صُرف إلى',
+    data.partyName,
+  );
+  if (hasMethod && data.methodLabel) {
     drawDetailRow('طريقة الدفع', data.methodLabel);
   }
   drawDetailRow('العملة', `${curName} (${data.currency})`);
+  if (hasDueDate && data.dueDateIso) {
+    drawDetailRow('تاريخ الاستحقاق', formatArabicDate(data.dueDateIso.trim()), '#D97706');
+  }
 
   if (hasRemaining && data.remainingMinor !== undefined && data.remainingMinor !== null) {
     const remAbs = Math.abs(data.remainingMinor) as Minor;
     const remText =
       data.remainingMinor === 0 ? '0 (مسدّد بالكامل)' : `${formatIn(data.currency, remAbs)} ${curName}`;
-    drawDetailRow('الرصيد المتبقي حالياً', remText, data.remainingMinor === 0 ? '#10B981' : '#F59E0B');
+    drawDetailRow(
+      isDebt ? 'إجمالي الرصيد الحالي' : 'الرصيد المتبقي حالياً',
+      remText,
+      data.remainingMinor === 0 ? '#10B981' : isDebt ? '#1D4ED8' : '#F59E0B',
+    );
   }
 
   if (hasNote && data.note) {
@@ -240,6 +270,7 @@ export async function renderReceiptCardPng(data: ReceiptCardData): Promise<{
 
   const safeRef = data.reference.replace(/[^a-zA-Z0-9_-]/g, '');
   // Arabic on the phone, same reason as the PDF: the merchant searches for the file by the name he recognises.
-  const fileName = `صورة-سند-${safeRef || String(Date.now())}.png`;
+  const filePrefix = isDebt ? 'إيصال-دين' : 'صورة-سند';
+  const fileName = `${filePrefix}-${safeRef || String(Date.now())}.png`;
   return { blob, dataUrl, fileName };
 }

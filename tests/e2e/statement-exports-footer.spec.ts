@@ -89,17 +89,18 @@ test('the exported statement files carry no footer caption', async ({ page }) =>
   await page.goto('/#/debts');
   await page.getByTestId('party-row').filter({ hasText: PARTY.name }).getByRole('button').first().click();
   await expect(page.getByTestId('statement-table')).toBeVisible();
-  await page.getByTestId('party-export-open').click();
-  await expect(page.getByTestId('party-export-sheet')).toBeVisible();
+  await expect(page.getByTestId('statement-controls')).toBeVisible();
 
+  await page.getByTestId('statement-format-pdf').click();
   const pdf = page.waitForEvent('download');
-  await page.getByTestId('party-export-pdf').click();
+  await page.getByTestId('statement-action-download').click();
   const pdfFile = await pdf;
   await pdfFile.saveAs('shots/statement.pdf');
   expect(readFileSync('shots/statement.pdf').subarray(0, 5).toString('latin1')).toBe('%PDF-');
 
+  await page.getByTestId('statement-format-csv').click();
   const csv = page.waitForEvent('download');
-  await page.getByTestId('party-export-csv').click();
+  await page.getByTestId('statement-action-download').click();
   const csvFile = await csv;
   await csvFile.saveAs('shots/statement.csv');
   const csvText = readFileSync('shots/statement.csv', 'utf8');
@@ -107,8 +108,9 @@ test('the exported statement files carry no footer caption', async ({ page }) =>
   expect(csvText).not.toContain('تم الإصدار');
   expect(csvText).not.toContain('تم التصدير');
 
+  await page.getByTestId('statement-format-txt').click();
   const txt = page.waitForEvent('download');
-  await page.getByTestId('party-export-txt').click();
+  await page.getByTestId('statement-action-download').click();
   const txtFile = await txt;
   await txtFile.saveAs('shots/statement.txt');
   const txtText = readFileSync('shots/statement.txt', 'utf8');

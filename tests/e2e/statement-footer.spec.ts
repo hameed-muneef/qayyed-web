@@ -99,10 +99,9 @@ test('the statement has no footer caption, and keeps its QR', async ({ page }) =
   await page.screenshot({ path: 'shots/statement-a4-390.png' });
 
   // The exported card: the file itself, for inspection.
-  await page.getByTestId('party-export-open').click();
-  await expect(page.getByTestId('party-export-sheet')).toBeVisible();
+  await page.getByTestId('statement-format-png').click();
   const downloading = page.waitForEvent('download');
-  await page.getByTestId('party-export-png').click();
+  await page.getByTestId('statement-action-download').click();
   const file = await downloading;
   await file.saveAs('shots/statement-card-no-footer.png');
   const { statSync } = await import('node:fs');

@@ -23,14 +23,17 @@ import { StatementSheet, type StatementRow as SheetRow } from './StatementSheet'
  * sideways; the PDF keeps the table.
  */
 
-export type StatementPeriod = 'month' | 'all';
+export interface StatementRangeProps {
+  readonly fromIso: string | null;
+  readonly toIso: string | null;
+  readonly valid: boolean;
+}
 
 interface Props {
   readonly party: Party;
   readonly entries: readonly LedgerEntry[];
-  /** The period the sheet covers: the reader's choice on screen is the one the export prints. */
-  readonly period: StatementPeriod;
-  readonly onPeriod: (period: StatementPeriod) => void;
+  /** Unified date range shared with every export and share action on this page. */
+  readonly range: StatementRangeProps;
   /** The book's own name and registry, printed at the top of the sheet; a nameless book prints neither. */
   readonly brand: string | null;
   readonly brandLine: string | null;
@@ -50,7 +53,7 @@ function rowLabel(row: StatementRow, all: readonly LedgerEntry[]): string {
     : S.typeReversal + ' ' + word + ' ' + formatDay(target?.entryDate ?? '');
 }
 
-export function StatementTable({ party, entries, period, onPeriod, brand, brandLine, onOpenEntry }: Props) {
+export function StatementTable({ party, entries, range, brand, brandLine, onOpenEntry }: Props) {
   const statement = useMemo(() => statementOf(entries, party.id), [entries, party.id]);
   const currencies = useMemo(() => {
     const seen: string[] = [];
@@ -62,16 +65,30 @@ export function StatementTable({ party, entries, period, onPeriod, brand, brandL
 
   const active = currencies.includes(currency) ? currency : (currencies[0] ?? '');
 
-  const month = todayIso().slice(0, 7);
-
   const inCurrency = statement.filter((row) => row.entry.currency === active);
-  const rows = inCurrency.filter((row) => period === 'all' || row.entry.entryDate.startsWith(month));
+  const rows = !range.valid
+    ? []
+    : range.fromIso === null || range.toIso === null
+      ? inCurrency
+      : inCurrency.filter(
+          (row) => row.entry.entryDate >= range.fromIso! && row.entry.entryDate <= range.toIso!,
+        );
   // The balance the account stood at before the first row on screen: the figure the first row builds on.
   const firstVisible = rows[0];
   const lastVisible = rows[rows.length - 1];
   const opening =
     firstVisible === undefined
-      ? (0 as Minor)
+      ? range.valid && range.fromIso !== null
+        ? (() => {
+            for (let index = inCurrency.length - 1; index >= 0; index -= 1) {
+              const previous = inCurrency[index];
+              if (previous !== undefined && previous.entry.entryDate < range.fromIso) {
+                return previous.balance;
+              }
+            }
+            return 0 as Minor;
+          })()
+        : (0 as Minor)
       : inCurrency.indexOf(firstVisible) > 0
         ? (inCurrency[inCurrency.indexOf(firstVisible) - 1]?.balance ?? (0 as Minor))
         : (0 as Minor);
@@ -84,8 +101,7 @@ export function StatementTable({ party, entries, period, onPeriod, brand, brandL
 
   // The three figures the reader came for, in the currency on screen. A cancelled entry is not money: it is
   // named in the block under the table, and it never moves these.
-  // The window on screen, not the account's lifetime: «هذا الشهر» prints this month's figures, the way the PDF
-  // and the CSV already did. Reading the whole account here made the preview contradict its own export.
+  // The window on screen, not the account's lifetime, so preview and export always match.
   let debt = 0 as Minor;
   let paid = 0 as Minor;
   for (const row of rows) {
@@ -123,17 +139,16 @@ export function StatementTable({ party, entries, period, onPeriod, brand, brandL
     .map((row) => row.entry.entryDate)
     .filter((date) => date !== '')
     .sort();
-  // The period reads as a sentence: «من … إلى …», the way the header states it. A month runs from its first day
-  // to today, which is the window the export prints; the account's own first and last dates belong to «كل الفترة».
+  // The period reads as a sentence: «من … إلى …», matching the exported document header exactly.
   const periodText =
-    period === 'month'
+    range.valid && range.fromIso !== null && range.toIso !== null
       ? S.stmt.periodFrom +
         ' ' +
-        formatDay(month + '-01') +
+        formatDay(range.fromIso) +
         ' ' +
         S.stmt.periodTo +
         ' ' +
-        formatDay(todayIso())
+        formatDay(range.toIso)
       : dates.length === 0
         ? S.stmt.periodAll
         : S.stmt.periodFrom +
@@ -200,26 +215,8 @@ export function StatementTable({ party, entries, period, onPeriod, brand, brandL
 
   return (
     <div className="qy-stmt" data-testid="statement-table">
-      <div className="qy-stmt__filters">
-        <div className="qy-stmt__chips" role="group" aria-label={S.statement}>
-          {(
-            [
-              { id: 'month', label: S.stmt.periodMonth },
-              { id: 'all', label: S.stmt.periodAll },
-            ] as const
-          ).map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className="qy-stmt__pick"
-              aria-pressed={period === item.id}
-              onClick={() => onPeriod(item.id)}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-        {currencies.length > 1 ? (
+      {currencies.length > 1 ? (
+        <div className="qy-stmt__filters">
           <div className="qy-stmt__chips" role="group" aria-label={S.stmt.currencyColumn}>
             {currencies.map((code) => (
               <button
@@ -233,8 +230,8 @@ export function StatementTable({ party, entries, period, onPeriod, brand, brandL
               </button>
             ))}
           </div>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
       <div className="qy-stmt__sheet">
         <StatementSheet

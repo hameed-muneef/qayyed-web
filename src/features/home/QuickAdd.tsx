@@ -1,9 +1,9 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, Check, Plus, X } from 'lucide-react';
 import { AmountInput } from '../../components/AmountInput';
-import { CURRENCIES } from '../../domain/currencies';
+import { CURRENCIES, isKnown } from '../../domain/currencies';
 import type { CashKind, Mode, Side } from '../../domain/types';
-import { todayIso } from '../../lib/dates';
+import { isIsoDate, todayIso } from '../../lib/dates';
 import { newId } from '../../lib/ids';
 import { Link } from '../../app/router';
 import { cashbookStore, CASH_METHODS, type CashMethod } from '../cashbook/store';
@@ -11,6 +11,7 @@ import { commitCashWrite } from '../cashbook/writeGate';
 import { openingCurrency, rememberCurrency } from '../cashbook/currency';
 import { readDraft } from '../cashbook/selectors';
 import { isReservedCategory } from '../cashbook/reserved';
+import { parsePositiveAmount, validateParty } from '../debts/rules';
 import { partiesStore } from '../debts/store';
 import { addEntry, addParty } from '../debts/write';
 import { REFUSALS as DEBT_REFUSALS } from '../debts/strings';
@@ -71,6 +72,7 @@ export function QuickAdd({ tx }: { readonly tx: (key: HomeKey) => string }) {
   const [method, setMethod] = useState<CashMethod>('cash');
   const [partyId, setPartyId] = useState('');
   const [newPartyName, setNewPartyName] = useState('');
+  const [newPartyPhone, setNewPartyPhone] = useState('');
   const [creatingParty, setCreatingParty] = useState(false);
   const [dueDate, setDueDate] = useState('');
   const [note, setNote] = useState('');
@@ -238,22 +240,50 @@ export function QuickAdd({ tx }: { readonly tx: (key: HomeKey) => string }) {
     setBusy(true);
     setError(null);
     try {
+      const today = todayIso();
+      if (!isKnown(currency)) {
+        setError(DEBT_REFUSALS.currencyUnknown);
+        return;
+      }
+      const amtCheck = parsePositiveAmount(currency, amountText);
+      if (!amtCheck.ok) {
+        setError(DEBT_REFUSALS[amtCheck.code]);
+        return;
+      }
+      const dueRaw = dueDate.trim();
+      if (dueRaw !== '') {
+        if (!isIsoDate(dueRaw)) {
+          setError(DEBT_REFUSALS.dateInvalid);
+          return;
+        }
+        if (dueRaw < today) {
+          setError(DEBT_REFUSALS.dueBeforeEntry);
+          return;
+        }
+      }
+
       let targetPartyId = partyId;
       if (creatingParty || activeParties.length === 0) {
-        const created = await addParty({
+        const partyInput = {
           name: newPartyName,
-          phone: '',
+          phone: newPartyPhone,
           isCustomer: mode === 'personal' ? true : action === 'RECEIVABLE',
           isSupplier: mode === 'personal' ? true : action === 'PAYABLE',
-        });
+        };
+        const partyCheck = validateParty(partyInput, parties);
+        if (!partyCheck.ok) {
+          setError(DEBT_REFUSALS[partyCheck.code]);
+          return;
+        }
+        const created = await addParty(partyInput);
         if (!created.ok) {
           setError(DEBT_REFUSALS[created.code]);
-          setBusy(false);
           return;
         }
         targetPartyId = created.value.id;
         setPartyId(targetPartyId);
         setNewPartyName('');
+        setNewPartyPhone('');
         setCreatingParty(false);
       }
 
@@ -498,14 +528,25 @@ export function QuickAdd({ tx }: { readonly tx: (key: HomeKey) => string }) {
                     ) : null}
                   </div>
                   {creatingParty || activeParties.length === 0 ? (
-                    <input
-                      className="qy-input"
-                      autoFocus
-                      placeholder={mode === 'personal' ? 'اكتب اسم الشخص' : 'اكتب اسم العميل أو المورد'}
-                      value={newPartyName}
-                      data-testid="quick-new-party"
-                      onChange={(event) => setNewPartyName(event.target.value)}
-                    />
+                    <div className="qy-stack" style={{ gap: 8 }}>
+                      <input
+                        className="qy-input"
+                        autoFocus
+                        placeholder={mode === 'personal' ? 'اكتب اسم الشخص' : 'اكتب اسم العميل أو المورد'}
+                        value={newPartyName}
+                        data-testid="quick-new-party"
+                        onChange={(event) => setNewPartyName(event.target.value)}
+                      />
+                      <input
+                        className="qy-input"
+                        inputMode="tel"
+                        dir="ltr"
+                        placeholder="رقم الهاتف (اختياري)"
+                        value={newPartyPhone}
+                        data-testid="quick-new-party-phone"
+                        onChange={(event) => setNewPartyPhone(event.target.value)}
+                      />
+                    </div>
                   ) : (
                     <select
                       className="qy-select"

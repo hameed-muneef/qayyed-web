@@ -10,8 +10,52 @@
 .qy-stmt-a4__unit {
   display: block;
   margin-top: 1px;
-  font-size: 0.6rem;
+  font-size: 0.65rem;
   font-weight: 700;
+  color: #64748b;
+}
+
+.qy-stmt-a4 .qy-a4__kpi:last-child .qy-stmt-a4__unit {
+  color: #cbd5e1;
+}
+
+.qy-stmt-a4__table th .qy-stmt-a4__unit {
+  color: #dee6f1;
+}
+
+.qy-stmt-a4 .qy-stmt-a4__ben-wrap {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  text-align: center;
+}
+
+.qy-stmt-a4 .qy-stmt-a4__pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 10px auto 0;
+  padding: 5px 14px;
+  border-radius: 999px;
+  border: 0;
+  background: #e8f0fa;
+  color: #1e3a5f;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.qy-stmt-a4__pill-ico {
+  display: inline-flex;
+  align-items: center;
+  color: #3b82f6;
+}
+
+.qy-stmt-a4__extras {
+  margin: 7px 0 0;
+  font-size: 0.72rem;
+  font-weight: 500;
   color: #64748b;
 }
 

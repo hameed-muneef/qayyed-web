@@ -63,6 +63,31 @@ describe('Zero-dependency RTL Excel (.xlsx) Builder', () => {
     expect(xmlDump).toContain('rightToLeft="1"');
     expect(xmlDump).toContain('<f>SUM(C3:C3)</f>');
     expect(xmlDump).toContain('دفعة أولى');
+    // Must not use #,##0.## (causes trailing/flipped decimal dots on whole numbers in Excel)
+    expect(xmlDump).not.toContain('#,##0.##');
+    // Unified Deep Navy header (no purple header fill)
+    expect(xmlDump).not.toContain('FF4C1D95');
+    expect(xmlDump).toContain('FF1E3A5F');
+    // Integer-only sheet keeps built-in #,##0 (numFmtId=3) on numeric cells and text style 15 on total label
+    expect(xmlDump).toContain('<c r="C3" s="6"><v>5000</v></c>');
+    expect(xmlDump).toContain('<c r="A4" t="inlineStr" s="15">');
+  });
+
+  it('upgrades numeric styles to #,##0.00 (numFmtId=4) when a sheet contains decimal values', () => {
+    const bytes = buildXlsxBytes([
+      {
+        name: 'USD',
+        colWidths: [16, 16],
+        rows: [
+          [{ value: 'Amount', style: 3 }],
+          [{ value: 1250.5, style: 6 }],
+          [{ value: 0, formula: 'SUM(A2:A2)', style: 7 }],
+        ],
+      },
+    ]);
+    const xmlDump = decodeZipText(bytes);
+    expect(xmlDump).toContain('<c r="A2" s="11"><v>1250.5</v></c>');
+    expect(xmlDump).toContain('<c r="A3" s="12"><f>SUM(A2:A2)</f><v>0</v></c>');
   });
 
   it('builds a multi-currency unified workbook with one tab per currency', async () => {

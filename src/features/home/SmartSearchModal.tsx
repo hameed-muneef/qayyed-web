@@ -55,6 +55,7 @@ import {
   countAdvancedFilters,
   DEFAULT_SMART_SEARCH_QUERY,
   executeSmartSearch,
+  getDateRangeError,
   hasActiveSearchFilters,
   normalizeSearchText,
   readRecentSearches,
@@ -97,7 +98,7 @@ const SCOPES: readonly { readonly id: SmartSearchScope; readonly label: string }
   { id: 'cash', label: 'الصندوق' },
   { id: 'debts', label: 'الديون' },
   { id: 'budgets', label: 'الميزانية' },
-  { id: 'more', label: 'أقساط والمزيد' },
+  { id: 'more', label: 'المزيد' },
 ];
 
 const TIMEFRAMES: readonly {
@@ -105,28 +106,28 @@ const TIMEFRAMES: readonly {
   readonly label: string;
   readonly danger?: boolean;
 }[] = [
-  { id: 'all', label: 'كل الأوقات' },
+  { id: 'all', label: 'الكل' },
   { id: 'today', label: 'اليوم' },
   { id: 'week', label: '7 أيام' },
-  { id: 'month', label: 'هذا الشهر' },
-  { id: 'overdue', label: 'متأخر فقط', danger: true },
+  { id: 'month', label: 'الشهر' },
+  { id: 'overdue', label: 'متأخر', danger: true },
 ];
 
 function HitIcon({ hit }: { readonly hit: SmartHit }) {
   if (hit.entity === 'cash') {
     return hit.flow === 'INCOME' ? (
-      <ArrowDownLeft size={17} aria-hidden="true" />
+      <ArrowDownLeft size={15} aria-hidden="true" />
     ) : (
-      <ArrowUpRight size={17} aria-hidden="true" />
+      <ArrowUpRight size={15} aria-hidden="true" />
     );
   }
-  if (hit.entity === 'debt') return <Wallet size={17} aria-hidden="true" />;
-  if (hit.entity === 'party') return <Users size={17} aria-hidden="true" />;
-  if (hit.entity === 'budget') return <PieChart size={17} aria-hidden="true" />;
-  if (hit.entity === 'installment') return <CalendarClock size={17} aria-hidden="true" />;
-  if (hit.entity === 'exchange') return <ArrowLeftRight size={17} aria-hidden="true" />;
-  if (hit.entity === 'recurring') return <RefreshCw size={17} aria-hidden="true" />;
-  return <Bell size={17} aria-hidden="true" />;
+  if (hit.entity === 'debt') return <Wallet size={15} aria-hidden="true" />;
+  if (hit.entity === 'party') return <Users size={15} aria-hidden="true" />;
+  if (hit.entity === 'budget') return <PieChart size={15} aria-hidden="true" />;
+  if (hit.entity === 'installment') return <CalendarClock size={15} aria-hidden="true" />;
+  if (hit.entity === 'exchange') return <ArrowLeftRight size={15} aria-hidden="true" />;
+  if (hit.entity === 'recurring') return <RefreshCw size={15} aria-hidden="true" />;
+  return <Bell size={15} aria-hidden="true" />;
 }
 
 /** Highlights simple exact substring match cleanly without innerHTML or XSS risk. */
@@ -171,6 +172,16 @@ export function SmartSearchModal(props: SmartSearchModalProps) {
 
   const [state, setState] = useState<SmartSearchQuery>(DEFAULT_SMART_SEARCH_QUERY);
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [draftAdv, setDraftAdv] = useState<
+    Pick<SmartSearchQuery, 'currency' | 'category' | 'flow' | 'sort' | 'minAmountText' | 'maxAmountText'>
+  >({
+    currency: DEFAULT_SMART_SEARCH_QUERY.currency,
+    category: DEFAULT_SMART_SEARCH_QUERY.category,
+    flow: DEFAULT_SMART_SEARCH_QUERY.flow,
+    sort: DEFAULT_SMART_SEARCH_QUERY.sort,
+    minAmountText: DEFAULT_SMART_SEARCH_QUERY.minAmountText,
+    maxAmountText: DEFAULT_SMART_SEARCH_QUERY.maxAmountText,
+  });
   const [recent, setRecent] = useState<readonly string[]>(() => readRecentSearches());
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -178,22 +189,27 @@ export function SmartSearchModal(props: SmartSearchModalProps) {
   useEffect(() => {
     if (!open) return;
     setRecent(readRecentSearches());
+    setAdvancedOpen(false);
     const timer = window.setTimeout(() => inputRef.current?.focus(), 40);
     return () => window.clearTimeout(timer);
   }, [open]);
 
-  // Close on Escape key
+  // Close filter drawer first (if open), otherwise close modal on Escape key
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
+        if (advancedOpen) {
+          setAdvancedOpen(false);
+        } else {
+          onClose();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+  }, [open, advancedOpen, onClose]);
 
   const searchData = useMemo(
     () => ({
@@ -224,17 +240,73 @@ export function SmartSearchModal(props: SmartSearchModalProps) {
 
   const result = useMemo(() => executeSmartSearch(state, searchData, 80), [state, searchData]);
   const presetCounts = useMemo(() => computeQuickPresetCounts(searchData), [searchData]);
+  const candidateState = useMemo<SmartSearchQuery>(() => ({ ...state, ...draftAdv }), [state, draftAdv]);
+  const draftPreview = useMemo(
+    () => (advancedOpen ? executeSmartSearch(candidateState, searchData, 1) : null),
+    [advancedOpen, candidateState, searchData],
+  );
   const activeFilterCount = countAdvancedFilters(state);
   const anyActive = hasActiveSearchFilters(state);
+  const hasCustomDates = state.fromDate !== '' || state.toDate !== '';
+  const dateRangeError = getDateRangeError(state.fromDate, state.toDate);
 
   if (!open) return null;
+
+  const emptyDraftAdv = {
+    currency: DEFAULT_SMART_SEARCH_QUERY.currency,
+    category: DEFAULT_SMART_SEARCH_QUERY.category,
+    flow: DEFAULT_SMART_SEARCH_QUERY.flow,
+    sort: DEFAULT_SMART_SEARCH_QUERY.sort,
+    minAmountText: DEFAULT_SMART_SEARCH_QUERY.minAmountText,
+    maxAmountText: DEFAULT_SMART_SEARCH_QUERY.maxAmountText,
+  };
+
+  const syncDraftFromState = (): void => {
+    setDraftAdv({
+      currency: state.currency,
+      category: state.category,
+      flow: state.flow,
+      sort: state.sort,
+      minAmountText: state.minAmountText,
+      maxAmountText: state.maxAmountText,
+    });
+  };
+
+  const toggleAdvanced = (): void => {
+    if (advancedOpen) {
+      setAdvancedOpen(false);
+    } else {
+      syncDraftFromState();
+      setAdvancedOpen(true);
+    }
+  };
 
   const update = (patch: Partial<SmartSearchQuery>): void => {
     setState((prev) => ({ ...prev, ...patch }));
   };
 
+  const updateDraft = (patch: Partial<typeof draftAdv>): void => {
+    setDraftAdv((prev) => ({ ...prev, ...patch }));
+  };
+
+  const applyDraft = (): void => {
+    setState((prev) => ({ ...prev, ...draftAdv }));
+    setAdvancedOpen(false);
+  };
+
+  const draftFilterCount = countAdvancedFilters(candidateState);
+  const applyLabel =
+    draftPreview === null
+      ? 'تطبيق'
+      : draftPreview.totalMatches === 0
+        ? 'لا نتائج مطابقة'
+        : draftPreview.totalMatches === 1
+          ? 'عرض نتيجة واحدة'
+          : `عرض النتائج (${draftPreview.totalMatches})`;
+
   const resetAll = (): void => {
     setState(DEFAULT_SMART_SEARCH_QUERY);
+    setDraftAdv(emptyDraftAdv);
     setAdvancedOpen(false);
     inputRef.current?.focus();
   };
@@ -258,7 +330,7 @@ export function SmartSearchModal(props: SmartSearchModalProps) {
   const handleExportCsv = (): void => {
     if (result.hits.length === 0) return;
     const bytes = buildSearchCsv(result.hits);
-    saveBytes(bytes, `qayyed-search-${today}.csv`, 'text/csv;charset=utf-8');
+    saveBytes(bytes, `نتائج-البحث-${today}.csv`, 'text/csv;charset=utf-8');
     onNotify?.(`تم تصدير ${result.hits.length} نتيجة إلى ملف CSV.`);
   };
 
@@ -268,11 +340,14 @@ export function SmartSearchModal(props: SmartSearchModalProps) {
         {/* ---- TOP STICKY CONTROL ZONE ---- */}
         <div className="qy-ss__top">
           <div className="qy-ss__head">
-            <div className="qy-ss__head-info">
-              <h2 className="qy-ss__title">بحث ذكي</h2>
-              <p className="qy-ss__subtitle">
-                الصندوق · الديون · الميزانية · الأقساط والمصارفة ({presetCounts.totalRecords} سجل)
-              </p>
+            <div className="qy-ss__head-main">
+              <span className="qy-ss__head-ico" aria-hidden="true">
+                <Search size={17} strokeWidth={2.2} />
+              </span>
+              <div className="qy-ss__head-info">
+                <h2 className="qy-ss__title">بحث ذكي</h2>
+                <p className="qy-ss__subtitle">بحث في جميع السجلات ({presetCounts.totalRecords})</p>
+              </div>
             </div>
             <div className="qy-ss__head-actions">
               {anyActive ? (
@@ -282,48 +357,73 @@ export function SmartSearchModal(props: SmartSearchModalProps) {
                   data-testid="smart-search-reset"
                   onClick={resetAll}
                 >
-                  <RotateCcw size={13} aria-hidden="true" />
-                  <span>إعادة ضبط</span>
+                  <RotateCcw size={12} aria-hidden="true" />
+                  <span>مسح</span>
                 </button>
               ) : null}
               <button type="button" className="qy-ss__close-btn" aria-label="إغلاق" onClick={onClose}>
-                <X size={18} aria-hidden="true" />
+                <X size={17} aria-hidden="true" />
               </button>
             </div>
           </div>
 
-          {/* Search Input */}
-          <div className="qy-ss__input-wrap">
-            <Search size={17} className="qy-ss__input-ico" aria-hidden="true" />
-            <input
-              ref={inputRef}
-              className="qy-ss__input"
-              type="text"
-              inputMode="search"
-              placeholder="ابحث بالاسم، المبلغ، الفئة، الرقم المرجعي، أو الملاحظة..."
-              data-testid="smart-search-input"
-              value={state.query}
-              onChange={(e) => update({ query: e.target.value })}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') commitRecentIfNeeded();
-              }}
-            />
-            {state.query !== '' ? (
-              <button
-                type="button"
-                className="qy-ss__clear-input"
-                aria-label="مسح نص البحث"
-                onClick={() => {
-                  update({ query: '' });
-                  inputRef.current?.focus();
+          {/* Search Input + Filter Trigger Row */}
+          <div className="qy-ss__search-row">
+            <div className="qy-ss__input-wrap">
+              <Search size={16} className="qy-ss__input-ico" aria-hidden="true" />
+              <input
+                ref={inputRef}
+                className="qy-ss__input"
+                type="text"
+                inputMode="search"
+                data-has-value={state.query !== '' ? 'true' : 'false'}
+                placeholder="اسم، مبلغ، فئة، أو رقم..."
+                data-testid="smart-search-input"
+                value={state.query}
+                onChange={(e) => update({ query: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') commitRecentIfNeeded();
                 }}
-              >
-                <X size={14} aria-hidden="true" />
-              </button>
-            ) : null}
+              />
+              {state.query !== '' ? (
+                <button
+                  type="button"
+                  className="qy-ss__clear-input"
+                  aria-label="مسح نص البحث"
+                  onClick={() => {
+                    update({ query: '' });
+                    inputRef.current?.focus();
+                  }}
+                >
+                  <X size={13} aria-hidden="true" />
+                </button>
+              ) : null}
+            </div>
+
+            <button
+              type="button"
+              className="qy-ss__adv-toggle"
+              aria-expanded={advancedOpen}
+              data-active={activeFilterCount > 0 ? 'true' : 'false'}
+              data-testid="smart-search-adv-toggle"
+              onClick={toggleAdvanced}
+            >
+              <SlidersHorizontal size={13} aria-hidden="true" />
+              <span>فلاتر</span>
+              {activeFilterCount > 0 ? (
+                <span className="qy-ss__adv-badge">{activeFilterCount}</span>
+              ) : (
+                <ChevronDown
+                  size={13}
+                  aria-hidden="true"
+                  className="qy-ss__adv-chev"
+                  data-open={advancedOpen ? 'true' : 'false'}
+                />
+              )}
+            </button>
           </div>
 
-          {/* Single-Row Scrollable Scope Tabs */}
+          {/* Full-Width Single-Row Scope Tabs (Zero Clipping) */}
           <div className="qy-ss__scopes" role="tablist" aria-label="نطاق البحث">
             {SCOPES.map((tab) => {
               const count = result.countsByScope[tab.id];
@@ -337,150 +437,216 @@ export function SmartSearchModal(props: SmartSearchModalProps) {
                   data-testid={`smart-scope-${tab.id}`}
                   onClick={() => update({ scope: tab.id })}
                 >
-                  <span>{tab.label}</span>
-                  {result.isActive && count > 0 ? (
-                    <span className="qy-ss__scope-count">({count})</span>
-                  ) : null}
+                  <span className="qy-ss__scope-label">{tab.label}</span>
+                  {result.isActive && count > 0 ? <span className="qy-ss__scope-count">{count}</span> : null}
                 </button>
               );
             })}
           </div>
 
-          {/* Compact Timeframe Strip + Collapsible Advanced Filter Button */}
-          <div className="qy-ss__toolbar">
-            <div className="qy-ss__time-strip" role="group" aria-label="الفترة الزمنية">
-              {TIMEFRAMES.map((tf) => (
-                <button
-                  key={tf.id}
-                  type="button"
-                  className="qy-ss__time-btn"
-                  aria-pressed={state.timeframe === tf.id}
-                  data-danger={tf.danger ? 'true' : undefined}
-                  onClick={() => update({ timeframe: tf.id })}
-                >
-                  {tf.label}
-                </button>
-              ))}
-            </div>
-
-            <button
-              type="button"
-              className="qy-ss__adv-toggle"
-              aria-expanded={advancedOpen}
-              data-active={activeFilterCount > 0 ? 'true' : 'false'}
-              data-testid="smart-search-adv-toggle"
-              onClick={() => setAdvancedOpen((v) => !v)}
-            >
-              <SlidersHorizontal size={13} aria-hidden="true" />
-              <span>فلاتر</span>
-              {activeFilterCount > 0 ? (
-                <span className="qy-ss__adv-badge">{activeFilterCount}</span>
-              ) : (
-                <ChevronDown
-                  size={13}
-                  aria-hidden="true"
-                  style={{
-                    transform: advancedOpen ? 'rotate(180deg)' : undefined,
-                    transition: 'transform 140ms ease',
-                  }}
-                />
-              )}
-            </button>
+          {/* Full-Width Timeframe Strip (Zero Clipping) */}
+          <div className="qy-ss__time-strip" role="group" aria-label="الفترة الزمنية">
+            {TIMEFRAMES.map((tf) => (
+              <button
+                key={tf.id}
+                type="button"
+                className="qy-ss__time-btn"
+                aria-pressed={!hasCustomDates && state.timeframe === tf.id}
+                data-danger={tf.danger ? 'true' : undefined}
+                onClick={() => update({ timeframe: tf.id, fromDate: '', toDate: '' })}
+              >
+                {tf.label}
+              </button>
+            ))}
           </div>
 
-          {/* Collapsible Advanced Filters Drawer */}
-          {advancedOpen ? (
-            <div className="qy-ss__adv-drawer" data-testid="smart-search-adv-drawer">
-              <label className="qy-ss__field">
-                <span>العملة</span>
-                <select
-                  className="qy-ss__select"
-                  value={state.currency}
-                  onChange={(e) => update({ currency: e.target.value })}
-                >
-                  <option value="">كل العملات</option>
-                  {currencyOptions.map((code) => (
-                    <option key={code} value={code}>
-                      {fullCurrencyName(code)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="qy-ss__field">
-                <span>الفئة</span>
-                <select
-                  className="qy-ss__select"
-                  value={state.category}
-                  onChange={(e) => update({ category: e.target.value })}
-                >
-                  <option value="">كل الفئات</option>
-                  {existingCategories.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="qy-ss__field">
-                <span>الاتجاه المالي</span>
-                <select
-                  className="qy-ss__select"
-                  value={state.flow}
-                  onChange={(e) => update({ flow: e.target.value as SmartSearchFlow })}
-                >
-                  <option value="all">الكل</option>
-                  <option value="INCOME">دخل فقط (+)</option>
-                  <option value="EXPENSE">مصروف فقط (−)</option>
-                  <option value="RECEIVABLE">ديون لك (تحصيل)</option>
-                  <option value="PAYABLE">ديون عليك (سداد)</option>
-                </select>
-              </label>
-
-              <label className="qy-ss__field">
-                <span>الترتيب</span>
-                <select
-                  className="qy-ss__select"
-                  value={state.sort}
-                  onChange={(e) => update({ sort: e.target.value as SmartSearchSort })}
-                >
-                  <option value="newest">الأحدث تاريخاً</option>
-                  <option value="amountDesc">الأعلى مبلغاً</option>
-                  <option value="amountAsc">الأقل مبلغاً</option>
-                </select>
-              </label>
-
-              <label className="qy-ss__field">
-                <span>من مبلغ</span>
-                <input
-                  className="qy-ss__num-input"
-                  type="text"
-                  inputMode="decimal"
-                  placeholder="0"
-                  value={state.minAmountText}
-                  onChange={(e) => update({ minAmountText: e.target.value })}
-                />
-              </label>
-
-              <label className="qy-ss__field">
-                <span>إلى مبلغ</span>
-                <input
-                  className="qy-ss__num-input"
-                  type="text"
-                  inputMode="decimal"
-                  placeholder="بدون حد"
-                  value={state.maxAmountText}
-                  onChange={(e) => update({ maxAmountText: e.target.value })}
-                />
-              </label>
-            </div>
+          {/* Custom Date Range (From / To) */}
+          <div className="qy-ss__date-row" role="group" aria-label="تخصيص نطاق التاريخ">
+            <label className="qy-ss__date-field" data-filled={state.fromDate !== '' ? 'true' : 'false'}>
+              <span className="qy-ss__date-label">من</span>
+              <input
+                type="date"
+                className="qy-ss__date-input"
+                data-testid="smart-search-from-date"
+                aria-label="من تاريخ"
+                max={state.toDate !== '' ? state.toDate : undefined}
+                value={state.fromDate}
+                onChange={(e) => update({ fromDate: e.target.value, timeframe: 'all' })}
+              />
+            </label>
+            <label className="qy-ss__date-field" data-filled={state.toDate !== '' ? 'true' : 'false'}>
+              <span className="qy-ss__date-label">إلى</span>
+              <input
+                type="date"
+                className="qy-ss__date-input"
+                data-testid="smart-search-to-date"
+                aria-label="إلى تاريخ"
+                min={state.fromDate !== '' ? state.fromDate : undefined}
+                value={state.toDate}
+                onChange={(e) => update({ toDate: e.target.value, timeframe: 'all' })}
+              />
+            </label>
+            {hasCustomDates ? (
+              <button
+                type="button"
+                className="qy-ss__date-clear"
+                data-testid="smart-search-clear-dates"
+                aria-label="مسح نطاق التاريخ"
+                title="مسح التاريخ"
+                onClick={() => update({ fromDate: '', toDate: '' })}
+              >
+                <X size={13} aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
+          {dateRangeError !== null ? (
+            <p className="qy-ss__date-error" role="alert">
+              {dateRangeError}
+            </p>
           ) : null}
         </div>
 
-        {/* ---- SCROLLABLE BODY: DISCOVERY OR LIVE RESULTS ---- */}
+        {/* ---- DEDICATED FILTER PANEL OR SCROLLABLE RESULTS / DISCOVERY ---- */}
         <div className="qy-ss__body">
-          {!result.isActive ? (
+          {advancedOpen ? (
+            <div
+              className="qy-ss__adv-drawer"
+              data-testid="smart-search-adv-drawer"
+              role="region"
+              aria-label="فلاتر البحث المتقدمة"
+            >
+              <div className="qy-ss__adv-head">
+                <div>
+                  <h3 className="qy-ss__adv-title">فلاتر البحث</h3>
+                  <p className="qy-ss__adv-sub">اختر ما يناسبك ثم اضغط عرض النتائج</p>
+                </div>
+                <button
+                  type="button"
+                  className="qy-ss__adv-close"
+                  aria-label="إغلاق الفلاتر دون تطبيق"
+                  onClick={() => setAdvancedOpen(false)}
+                >
+                  <X size={15} aria-hidden="true" />
+                </button>
+              </div>
+
+              <div className="qy-ss__adv-grid">
+                <label className="qy-ss__field">
+                  <span>العملة</span>
+                  <select
+                    className="qy-ss__select"
+                    value={draftAdv.currency}
+                    onChange={(e) => updateDraft({ currency: e.target.value })}
+                  >
+                    <option value="">كل العملات</option>
+                    {currencyOptions.map((code) => (
+                      <option key={code} value={code}>
+                        {fullCurrencyName(code)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="qy-ss__field">
+                  <span>الفئة</span>
+                  <select
+                    className="qy-ss__select"
+                    value={draftAdv.category}
+                    onChange={(e) => updateDraft({ category: e.target.value })}
+                  >
+                    <option value="">كل الفئات</option>
+                    {existingCategories.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="qy-ss__field">
+                  <span>الاتجاه المالي</span>
+                  <select
+                    className="qy-ss__select"
+                    value={draftAdv.flow}
+                    onChange={(e) => updateDraft({ flow: e.target.value as SmartSearchFlow })}
+                  >
+                    <option value="all">الكل</option>
+                    <option value="INCOME">دخل فقط (+)</option>
+                    <option value="EXPENSE">مصروف فقط (−)</option>
+                    <option value="RECEIVABLE">ديون لك (تحصيل)</option>
+                    <option value="PAYABLE">ديون عليك (سداد)</option>
+                  </select>
+                </label>
+
+                <label className="qy-ss__field">
+                  <span>الترتيب</span>
+                  <select
+                    className="qy-ss__select"
+                    value={draftAdv.sort}
+                    onChange={(e) => updateDraft({ sort: e.target.value as SmartSearchSort })}
+                  >
+                    <option value="newest">الأحدث تاريخاً</option>
+                    <option value="amountDesc">الأعلى مبلغاً</option>
+                    <option value="amountAsc">الأقل مبلغاً</option>
+                  </select>
+                </label>
+
+                <label className="qy-ss__field">
+                  <span>من مبلغ</span>
+                  <input
+                    className="qy-ss__num-input"
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="0"
+                    value={draftAdv.minAmountText}
+                    onChange={(e) => updateDraft({ minAmountText: e.target.value })}
+                  />
+                </label>
+
+                <label className="qy-ss__field">
+                  <span>إلى مبلغ</span>
+                  <input
+                    className="qy-ss__num-input"
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="بدون حد"
+                    value={draftAdv.maxAmountText}
+                    onChange={(e) => updateDraft({ maxAmountText: e.target.value })}
+                  />
+                </label>
+              </div>
+
+              <div className="qy-ss__adv-actions">
+                <button
+                  type="button"
+                  className="qy-ss__adv-apply"
+                  data-testid="smart-search-adv-apply"
+                  onClick={applyDraft}
+                >
+                  {applyLabel}
+                </button>
+                <div className="qy-ss__adv-secondary">
+                  <button
+                    type="button"
+                    className="qy-ss__adv-ghost"
+                    data-testid="smart-search-adv-clear"
+                    disabled={draftFilterCount === 0}
+                    onClick={() => setDraftAdv(emptyDraftAdv)}
+                  >
+                    مسح الفلاتر
+                  </button>
+                  <button
+                    type="button"
+                    className="qy-ss__adv-ghost"
+                    data-testid="smart-search-adv-cancel"
+                    onClick={() => setAdvancedOpen(false)}
+                  >
+                    إلغاء
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : !result.isActive ? (
             <>
               {/* Recent Searches */}
               {recent.length > 0 ? (
@@ -530,7 +696,7 @@ export function SmartSearchModal(props: SmartSearchModalProps) {
                     }
                   >
                     <span className="qy-ss__preset-ico qy-ss__preset-ico--purple">
-                      <Clock size={17} aria-hidden="true" />
+                      <Clock size={15} aria-hidden="true" />
                     </span>
                     <span className="qy-ss__preset-body">
                       <span className="qy-ss__preset-title">حركات اليوم</span>
@@ -551,7 +717,7 @@ export function SmartSearchModal(props: SmartSearchModalProps) {
                     }
                   >
                     <span className="qy-ss__preset-ico qy-ss__preset-ico--danger">
-                      <AlertTriangle size={17} aria-hidden="true" />
+                      <AlertTriangle size={15} aria-hidden="true" />
                     </span>
                     <span className="qy-ss__preset-body">
                       <span className="qy-ss__preset-title">المتأخرات والديون</span>
@@ -573,7 +739,7 @@ export function SmartSearchModal(props: SmartSearchModalProps) {
                     }
                   >
                     <span className="qy-ss__preset-ico qy-ss__preset-ico--warn">
-                      <TrendingDown size={17} aria-hidden="true" />
+                      <TrendingDown size={15} aria-hidden="true" />
                     </span>
                     <span className="qy-ss__preset-body">
                       <span className="qy-ss__preset-title">مصروفات هذا الشهر</span>
@@ -594,7 +760,7 @@ export function SmartSearchModal(props: SmartSearchModalProps) {
                     }
                   >
                     <span className="qy-ss__preset-ico qy-ss__preset-ico--ok">
-                      <TrendingUp size={17} aria-hidden="true" />
+                      <TrendingUp size={15} aria-hidden="true" />
                     </span>
                     <span className="qy-ss__preset-body">
                       <span className="qy-ss__preset-title">أكبر المبالغ</span>
@@ -614,7 +780,7 @@ export function SmartSearchModal(props: SmartSearchModalProps) {
                     }
                   >
                     <span className="qy-ss__preset-ico qy-ss__preset-ico--purple">
-                      <CalendarClock size={17} aria-hidden="true" />
+                      <CalendarClock size={15} aria-hidden="true" />
                     </span>
                     <span className="qy-ss__preset-body">
                       <span className="qy-ss__preset-title">الأقساط والتذكيرات</span>
@@ -635,7 +801,7 @@ export function SmartSearchModal(props: SmartSearchModalProps) {
                     }
                   >
                     <span className="qy-ss__preset-ico qy-ss__preset-ico--navy">
-                      <ArrowLeftRight size={17} aria-hidden="true" />
+                      <ArrowLeftRight size={15} aria-hidden="true" />
                     </span>
                     <span className="qy-ss__preset-body">
                       <span className="qy-ss__preset-title">عمليات المصارفة</span>
@@ -717,9 +883,13 @@ export function SmartSearchModal(props: SmartSearchModalProps) {
               {result.hits.length === 0 ? (
                 <div className="qy-ss__empty">
                   <Search size={24} color="#94a3b8" aria-hidden="true" />
-                  <p className="qy-ss__empty-title">لم نعثر على نتائج مطابقة</p>
+                  <p className="qy-ss__empty-title">
+                    {dateRangeError !== null ? 'نطاق التاريخ غير صحيح' : 'لم نعثر على نتائج مطابقة'}
+                  </p>
                   <p className="qy-ss__empty-sub">
-                    جرّب تغيير الكلمة المفتاحية أو توسيع الفترة الزمنية أو إعادة ضبط الفلاتر.
+                    {dateRangeError !== null
+                      ? dateRangeError
+                      : 'جرّب تغيير الكلمة المفتاحية أو توسيع الفترة الزمنية أو إعادة ضبط الفلاتر.'}
                   </p>
                   <button type="button" className="qy-ss__empty-btn" onClick={resetAll}>
                     مسح الفلاتر والبدء من جديد
@@ -762,38 +932,37 @@ export function SmartSearchModal(props: SmartSearchModalProps) {
                           <span className={`qy-ss__row-ico qy-ss__row-ico--${hit.tone}`}>
                             <HitIcon hit={hit} />
                           </span>
-                          <span className="qy-ss__row-text">
-                            <span className="qy-ss__row-title">
-                              <HighlightedText text={hit.title} query={state.query} />
+                          <span className="qy-ss__row-content">
+                            <span className="qy-ss__row-head">
+                              <span className="qy-ss__row-title">
+                                <HighlightedText text={hit.title} query={state.query} />
+                              </span>
+                              {hit.amountText !== null && hit.currency !== null ? (
+                                <span className="qy-ss__row-amount">
+                                  <span className={`qy-ss__amount-val ${amountToneClass}`}>
+                                    {hidden ? MASK : `${hit.amountPrefix}${hit.amountText}`}
+                                  </span>
+                                  <span className="qy-ss__amount-cur">{fullCurrencyName(hit.currency)}</span>
+                                </span>
+                              ) : null}
                             </span>
                             <span className="qy-ss__row-meta">{hit.metaParts.join(' · ')}</span>
                           </span>
                         </button>
 
-                        <div className="qy-ss__row-end">
-                          {hit.amountText !== null && hit.currency !== null ? (
-                            <div className="qy-ss__row-amount">
-                              <span className={`qy-ss__amount-val ${amountToneClass}`}>
-                                {hidden ? MASK : `${hit.amountPrefix}${hit.amountText}`}
-                              </span>
-                              <span className="qy-ss__amount-cur">{fullCurrencyName(hit.currency)}</span>
-                            </div>
-                          ) : null}
-
-                          {waHref !== null ? (
-                            <a
-                              href={waHref}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="qy-ss__wa-btn"
-                              aria-label={`إرسال تذكير واتساب إلى ${hit.whatsapp?.partyName ?? ''}`}
-                              title="تذكير واتساب"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <MessageCircle size={15} aria-hidden="true" />
-                            </a>
-                          ) : null}
-                        </div>
+                        {waHref !== null ? (
+                          <a
+                            href={waHref}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="qy-ss__wa-btn"
+                            aria-label={`إرسال تذكير واتساب إلى ${hit.whatsapp?.partyName ?? ''}`}
+                            title="تذكير واتساب"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <MessageCircle size={15} aria-hidden="true" />
+                          </a>
+                        ) : null}
                       </div>
                     );
                   })}

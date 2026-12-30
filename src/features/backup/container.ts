@@ -261,7 +261,7 @@ export async function writeBackup(payload: BackupPayload, options: WriteOptions)
 
   return {
     bytes,
-    fileName: 'qayyed-' + stamp(now) + '.qyb',
+    fileName: 'نسخة-قيّد-' + stamp(now) + '.qyb',
     backupId,
     createdAt: now,
     recoveryKeyText: recoveryText,
@@ -343,23 +343,28 @@ function readChunks(bytes: Uint8Array, at: number, expected: number): Uint8Array
   return chunks;
 }
 
+function safeFromBase64(text: string, field: string): Uint8Array {
+  try {
+    return fromBase64(text);
+  } catch {
+    throw new BackupRefusal('bad-header', field);
+  }
+}
+
 async function unwrapKey(
   header: Header,
   password: string | undefined,
   recoveryKeyText: string | undefined,
 ): Promise<Uint8Array> {
-  const salt = fromBase64(header.kdf.salt);
+  const salt = safeFromBase64(header.kdf.salt, 'kdf.salt');
   if (password !== undefined && password !== '') {
     const wrap = header.wraps.find((entry) => entry.type === 'password');
     if (wrap === undefined) throw new BackupRefusal('no-wrap', 'password');
     const key = await pbkdf2(password, salt, header.kdf.iterations, 256);
+    const iv = safeFromBase64(wrap.iv, 'wrap.iv');
+    const ct = safeFromBase64(wrap.ct, 'wrap.ct');
     try {
-      return await openSealed(
-        key,
-        fromBase64(wrap.iv),
-        fromBase64(wrap.ct),
-        wrapAad('password', header.backupId),
-      );
+      return await openSealed(key, iv, ct, wrapAad('password', header.backupId));
     } catch {
       throw new BackupRefusal('wrong-password');
     }
@@ -370,13 +375,10 @@ async function unwrapKey(
     const recovery = await readRecoveryKey(recoveryKeyText);
     if (recovery === null) throw new BackupRefusal('wrong-recovery-key');
     const key = await hkdf(recovery, salt, 'qyb1-recovery', 256);
+    const iv = safeFromBase64(wrap.iv, 'wrap.iv');
+    const ct = safeFromBase64(wrap.ct, 'wrap.ct');
     try {
-      return await openSealed(
-        key,
-        fromBase64(wrap.iv),
-        fromBase64(wrap.ct),
-        wrapAad('recovery', header.backupId),
-      );
+      return await openSealed(key, iv, ct, wrapAad('recovery', header.backupId));
     } catch {
       throw new BackupRefusal('wrong-recovery-key');
     }
@@ -438,7 +440,10 @@ export async function readBackup(bytes: Uint8Array, options: ReadOptions): Promi
     if (chunk === undefined) throw new BackupRefusal('truncated');
     const counter = index + 1;
     const last = index === chunks.length - 1;
-    const nonce = concat([fromBase64(header.cipher.noncePrefix), writeU64(counter)]);
+    const nonce = concat([
+      safeFromBase64(header.cipher.noncePrefix, 'cipher.noncePrefix'),
+      writeU64(counter),
+    ]);
     try {
       plain.push(await openSealed(dataKey, nonce, chunk, chunkAad(headerHash, counter, last)));
     } catch {
@@ -448,7 +453,7 @@ export async function readBackup(bytes: Uint8Array, options: ReadOptions): Promi
   const payloadBytes = concat(plain);
   if (payloadBytes.length !== header.payload.bytes) throw new BackupRefusal('bad-digest', 'length');
   const digest = await sha256(payloadBytes);
-  if (!equalBytes(digest, fromBase64(header.payload.sha256))) {
+  if (!equalBytes(digest, safeFromBase64(header.payload.sha256, 'payload.sha256'))) {
     throw new BackupRefusal('bad-digest', 'payload digest');
   }
   let parsed: unknown;

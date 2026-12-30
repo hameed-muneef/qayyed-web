@@ -11,6 +11,7 @@
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
+import { asciiFileName } from './fileNames';
 
 export type NativeShareOutcome = 'shared' | 'cancelled' | 'unsupported' | 'failed';
 
@@ -48,7 +49,8 @@ export async function shareFileNatively(input: {
   readonly text: string;
 }): Promise<NativeShareOutcome> {
   if (!canShareFilesNatively()) return 'unsupported';
-  const safeName = input.fileName.split(/[\\/]/).pop() ?? 'document';
+  const rawName = input.fileName.split(/[\\/]/).pop() ?? 'document';
+  const safeName = asciiFileName(rawName, 'document');
   try {
     const data = await blobToBase64(input.blob);
     const written = await Filesystem.writeFile({

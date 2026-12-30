@@ -1418,13 +1418,25 @@ html[data-font-scale] .qy-card__head {
   gap: var(--qy-s-3);
   inline-size: 100%;
   max-inline-size: 520px;
-  max-block-size: 80vh;
+  max-block-size: 84dvh;
   overflow: auto;
   padding: var(--qy-s-4);
-  border-start-start-radius: var(--qy-r-card);
-  border-start-end-radius: var(--qy-r-card);
+  border-radius: 22px 22px 0 0;
+  border: 2px solid var(--qy-frame-border, #2563eb);
   background: var(--qy-surface);
-  box-shadow: var(--qy-shadow-2, 0 12px 32px rgba(15, 23, 42, 0.28));
+  box-shadow:
+    0 0 0 4px var(--qy-frame-halo, rgba(37, 99, 235, 0.12)),
+    0 22px 48px rgba(15, 23, 42, 0.24);
+}
+
+@media (min-width: 640px) {
+  .qy-sheet {
+    align-items: center;
+  }
+
+  .qy-sheet__panel {
+    border-radius: 24px;
+  }
 }
 
 .qy-sheet__head {
@@ -1432,6 +1444,8 @@ html[data-font-scale] .qy-card__head {
   align-items: center;
   justify-content: space-between;
   gap: var(--qy-s-3);
+  padding-block-end: 10px;
+  border-block-end: 1px solid var(--qy-frame-divider, #dbeafe);
 }
 
 .qy-quick {

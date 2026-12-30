@@ -252,6 +252,21 @@ describe('allocation caps', () => {
     if (!refused.ok) expect(refused.code).toBe('allocationExceedsDebt');
   });
 
+  it('refuses duplicate rows for the same debt whose combined amount exceeds what it owes', () => {
+    const refused = checkAllocations(
+      payment,
+      entries,
+      [
+        { debtEntryId: 'a', amountMinor: minor(40) },
+        { debtEntryId: 'a', amountMinor: minor(30) },
+      ],
+      remaining,
+      minor(100),
+    );
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.code).toBe('allocationExceedsDebt');
+  });
+
   it('refuses a debt on another currency, side or party', () => {
     const otherCurrency = entry({ id: 'x', type: 'DEBT', amountMinor: minor(10), currency: 'USD' });
     const refused = checkAllocations(

@@ -413,6 +413,40 @@ describe('correcting a closing', () => {
     expect(isStale(closing, corrected)).toBe(true);
   });
 
+  it('keeps currency exchanges when revising a closing and detects exchange/transfer changes as stale', () => {
+    const exchanges = [
+      {
+        id: 'ex-1',
+        dateIso: TODAY,
+        fromCurrency: 'SAR',
+        fromAmountMinor: minor(5_000),
+        fromChannel: 'drawer' as const,
+        toCurrency: 'USD',
+        toAmountMinor: minor(1_300),
+        toChannel: 'drawer' as const,
+        rateNote: null,
+        note: null,
+        cancelled: false,
+      },
+    ];
+    recordClosing({ ...input, exchanges, now: 1_000 });
+    const first = latestClosing(closingsStore.get(), TODAY, 'SAR');
+    expect(first?.revisions[0]?.expectedMinor).toBe(20_000);
+    expect(isStale(first!, typedDay(), [], exchanges)).toBe(false);
+    expect(isStale(first!, typedDay(), [], [{ ...exchanges[0]!, cancelled: true }])).toBe(true);
+
+    const revised = reviseClosing({
+      ...input,
+      exchanges,
+      countedText: '200',
+      reason: 'إعادة عد الدرج',
+      now: 2_000,
+    });
+    expect(revised.ok).toBe(true);
+    expect(latestClosing(closingsStore.get(), TODAY, 'SAR')?.revisions[1]?.expectedMinor).toBe(20_000);
+    expect(latestClosing(closingsStore.get(), TODAY, 'SAR')?.revisions[1]?.status).toBe('BALANCED');
+  });
+
   it('keeps the closings of two currencies apart on the same day', () => {
     recordClosing({ ...input, countedText: '240' });
     recordClosing({ ...input, currency: 'KWD', countedText: '0' });

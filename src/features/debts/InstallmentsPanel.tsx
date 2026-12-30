@@ -15,10 +15,11 @@ import { daysBetween, todayIso } from '../../lib/dates';
 import {
   createInstallmentSchedule,
   installmentsStore,
-  markInstallmentPaid,
   removeInstallment,
+  type DebtInstallment,
   type InstallmentCadence,
 } from './installments';
+import { payInstallment } from './payInstallment';
 import { useStored } from './useStored';
 
 interface InstallmentsPanelProps {
@@ -39,9 +40,23 @@ export function InstallmentsPanel({ partyId, defaultCurrency, defaultSide }: Ins
   const [cadence, setCadence] = useState<InstallmentCadence>('monthly');
   const [countText, setCountText] = useState('3');
   const [note, setNote] = useState('');
+  const [payingId, setPayingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ readonly tone: 'ok' | 'error'; readonly text: string } | null>(
     null,
   );
+
+  const settle = async (inst: DebtInstallment): Promise<void> => {
+    if (payingId !== null) return;
+    setPayingId(inst.id);
+    setFeedback(null);
+    const res = await payInstallment(inst, today);
+    setPayingId(null);
+    if (!res.ok) {
+      setFeedback({ tone: 'error', text: res.reason });
+      return;
+    }
+    setFeedback({ tone: 'ok', text: `تم تسجيل سداد القسط في الدفتر (${res.entry.reference}).` });
+  };
 
   useEffect(() => {
     setSide(defaultSide);
@@ -255,10 +270,11 @@ export function InstallmentsPanel({ partyId, defaultCurrency, defaultSide }: Ins
                     <button
                       type="button"
                       className="qy-btn qy-btn--tonal qy-btn--sm"
-                      onClick={() => markInstallmentPaid(inst.id, today)}
+                      disabled={payingId === inst.id}
+                      onClick={() => void settle(inst)}
                     >
                       <CheckCircle2 size={14} aria-hidden="true" />
-                      <span>تم السداد</span>
+                      <span>{payingId === inst.id ? 'جارٍ التسجيل…' : 'تم السداد'}</span>
                     </button>
                   ) : null}
                   <button

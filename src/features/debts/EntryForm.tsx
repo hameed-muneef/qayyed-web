@@ -2,11 +2,12 @@ import { useMemo, useState } from 'react';
 import { AmountInput } from '../../components/AmountInput';
 import { VoiceEntryButton } from '../../components/VoiceEntryButton';
 import { CURRENCIES, exponentOf } from '../../domain/currencies';
-import { formatIn, parseAmount } from '../../domain/money';
+import { formatIn } from '../../domain/money';
 import type { LedgerEntry, Party, Side } from '../../domain/types';
 import { todayIso } from '../../lib/dates';
 import type { ParsedVoiceEntry } from '../../lib/voiceEntry';
 import { currencyLabel } from './format';
+import { parsePositiveAmount } from './rules';
 import { partyBalances } from './selectors';
 import { entriesStore } from './store';
 import { REFUSALS, S, type RefusalCode } from './strings';
@@ -48,10 +49,10 @@ export function EntryForm({ party, side, type, defaultCurrency, onSaved, onCance
 
   const limitProjection = useMemo(() => {
     if (type !== 'DEBT' || side !== 'RECEIVABLE') return null;
-    const minor = parseAmount(amountText, exponent);
-    if (minor === null || minor <= 0) return null;
-    return projectCreditLimit(balances, limits[party.id], currency, minor, limitPolicy);
-  }, [type, side, amountText, exponent, balances, limits, party.id, currency, limitPolicy]);
+    const parsed = parsePositiveAmount(currency, amountText);
+    if (!parsed.ok) return null;
+    return projectCreditLimit(balances, limits[party.id], currency, parsed.value, limitPolicy);
+  }, [type, side, amountText, balances, limits, party.id, currency, limitPolicy]);
 
   const applyVoice = (parsed: ParsedVoiceEntry): void => {
     if (parsed.amountText !== null) setAmountText(parsed.amountText);

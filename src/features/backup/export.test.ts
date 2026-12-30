@@ -68,7 +68,7 @@ describe('CSV export', () => {
 describe('the whole book as a file', () => {
   it('names the file, counts it, and says it is not encrypted', () => {
     const file = bookFile(snapshot(), { name: 'بقالة النور', mode: 'business', currency: 'EGP' }, STAMP);
-    expect(file.fileName).toMatch(/^qayyed-book-\d{8}-\d{4}\.json$/);
+    expect(file.fileName).toMatch(/^دفتر-قيّد-\d{8}-\d{4}\.json$/);
     expect(file.storeCount).toBe(3);
     const body = JSON.parse(file.json) as { format: string; stores: unknown[] };
     expect(body.format).toBe('qybook-plain/1');

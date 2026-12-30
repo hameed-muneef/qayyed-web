@@ -105,6 +105,8 @@ export interface ExecutiveReportDocument {
   readonly mode: Mode;
   readonly entityName: string;
   readonly ownerName: string;
+  readonly phone?: string;
+  readonly activity?: string;
   readonly showQr: boolean;
   readonly qrPayload: string;
   readonly fileStem: string;
@@ -119,6 +121,8 @@ export interface BuildExecutiveReportInput {
   readonly mode: Mode;
   readonly shopName: string;
   readonly ownerName: string;
+  readonly phone?: string;
+  readonly activity?: string;
   readonly nearPercent: number;
   readonly showQr: boolean;
   readonly cashItems: readonly CashItem[];
@@ -766,9 +770,13 @@ export function buildExecutiveReportDocument(input: BuildExecutiveReportInput): 
     mode: input.mode,
     entityName,
     ownerName,
+    phone: input.phone?.trim() ?? '',
+    activity: input.activity?.trim() ?? '',
     showQr: input.showQr,
     qrPayload,
-    fileStem: `تقرير-تنفيذي-${input.scope}-${curPart}-${input.today}`,
+    fileStem: `تقرير-تنفيذي-${
+      input.scope === 'general' ? 'عام' : input.scope === 'cashbook' ? 'الصندوق' : 'الميزانية'
+    }-${curPart}-${input.today}`,
     sections,
   };
 }

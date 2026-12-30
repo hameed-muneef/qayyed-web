@@ -661,54 +661,78 @@ test('every filter narrows the feed, and the bar is in front of him', async ({ p
   await page.getByPlaceholder('اختر أو اكتب التصنيف...').fill('إيجار');
   await page.getByRole('button', { name: /^حفظ (المصروف|الدخل)$/ }).click();
 
-  // The bar is on the screen with the list, not behind a summary he has to find: every control is visible.
+  // Essentials are immediately visible on the screen; secondary filters open in a calm draft panel
+  // that hides the movements list temporarily until «عرض النتائج» (Apply) is pressed.
   for (const id of [
     'cashbook-filter-kind',
     'cashbook-filter-period',
-    'cashbook-filter-category',
-    'cashbook-filter-currency',
-    'cashbook-filter-source',
-    'cashbook-filter-status',
     'cashbook-filter-from',
     'cashbook-filter-to',
-    'cashbook-filter-min',
-    'cashbook-filter-max',
     'cashbook-filter-text',
   ]) {
     await expect(page.getByTestId(id), id).toBeVisible();
   }
-
   const rows = page.getByTestId(/^cashbook-row-/);
   await expect(rows).toHaveCount(3);
 
-  // Kind.
+  await page.getByTestId('cashbook-filters-toggle').click();
+  await expect(page.getByTestId('cashbook-filters-drawer')).toBeVisible();
+  await expect(rows).toHaveCount(0);
+  for (const id of [
+    'cashbook-filter-category',
+    'cashbook-filter-currency',
+    'cashbook-filter-source',
+    'cashbook-filter-status',
+    'cashbook-filter-min',
+    'cashbook-filter-max',
+  ]) {
+    await expect(page.getByTestId(id), id).toBeVisible();
+  }
+  // Cancel returns cleanly to the list without changing active filters.
+  await page.getByTestId('cashbook-filter-currency').selectOption('KWD');
+  await page.getByTestId('cashbook-filters-cancel').click();
+  await expect(rows).toHaveCount(3);
+
+  // Kind (essential, updates live).
   await page.getByTestId('cashbook-filter-kind').selectOption('EXPENSE');
   await expect(rows).toHaveCount(2);
   await expect(rows.filter({ hasText: 'مبيعات' })).toHaveCount(0);
 
-  // Currency, on top of the kind.
+  // Currency, on top of the kind (draft inside drawer -> Apply).
+  await page.getByTestId('cashbook-filters-toggle').click();
   await page.getByTestId('cashbook-filter-currency').selectOption('KWD');
+  await page.getByTestId('cashbook-filters-apply').click();
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText('إيجار');
 
   // Source: every row typed here is the merchant's own.
   await page.getByTestId('cashbook-filter-reset').click();
+  await page.getByTestId('cashbook-filters-toggle').click();
   await page.getByTestId('cashbook-filter-source').selectOption('MANUAL');
+  await page.getByTestId('cashbook-filters-apply').click();
   await expect(rows).toHaveCount(3);
+  await page.getByTestId('cashbook-filters-toggle').click();
   await page.getByTestId('cashbook-filter-source').selectOption('AUTO_CUSTOMER');
+  await page.getByTestId('cashbook-filters-apply').click();
   await expect(rows).toHaveCount(0);
   await expect(page.getByTestId('cashbook-no-rows')).toBeVisible();
 
   // State: nothing here is cancelled.
   await page.getByTestId('cashbook-filter-reset').click();
+  await page.getByTestId('cashbook-filters-toggle').click();
   await page.getByTestId('cashbook-filter-status').selectOption('cancelled');
+  await page.getByTestId('cashbook-filters-apply').click();
   await expect(rows).toHaveCount(0);
+  await page.getByTestId('cashbook-filters-toggle').click();
   await page.getByTestId('cashbook-filter-status').selectOption('active');
+  await page.getByTestId('cashbook-filters-apply').click();
   await expect(rows).toHaveCount(3);
 
   // Category.
   await page.getByTestId('cashbook-filter-reset').click();
+  await page.getByTestId('cashbook-filters-toggle').click();
   await page.getByTestId('cashbook-filter-category').selectOption('مبيعات');
+  await page.getByTestId('cashbook-filters-apply').click();
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText('مبيعات');
 
@@ -719,8 +743,10 @@ test('every filter narrows the feed, and the bar is in front of him', async ({ p
 
   // An exact amount, and a range.
   await page.getByTestId('cashbook-filter-reset').click();
+  await page.getByTestId('cashbook-filters-toggle').click();
   await page.getByTestId('cashbook-filter-min').fill('100');
   await page.getByTestId('cashbook-filter-max').fill('100');
+  await page.getByTestId('cashbook-filters-apply').click();
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText('طعام');
 
@@ -916,7 +942,7 @@ test('the export writes the filtered rows as a CSV with a BOM, Arabic headers an
   await page.getByTestId('cashbook-export').click();
   const download = await downloading;
 
-  expect(download.suggestedFilename()).toMatch(/^cashbook-\d{4}-\d{2}-\d{2}\.csv$/);
+  expect(download.suggestedFilename()).toMatch(/^dftr-alsndwq-\d{4}-\d{2}-\d{2}\.csv$/);
   const path = await download.path();
   expect(path).not.toBeNull();
   const csv = readFileSync(path as string, 'utf8');

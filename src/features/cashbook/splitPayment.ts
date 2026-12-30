@@ -19,7 +19,7 @@ import { newId } from '../../lib/ids';
 import { partyBalances } from '../debts/selectors';
 import { entriesStore, partiesStore } from '../debts/store';
 import { creditLimitPolicyStore, creditLimitsStore, projectCreditLimit } from '../debts/whatsapp';
-import { addEntry } from '../debts/write';
+import { addEntry, reverseEntry } from '../debts/write';
 import { rememberCurrency } from './currency';
 import { cashbookStore, type CashMethod, type CashRow } from './store';
 
@@ -119,6 +119,13 @@ export async function commitSplitPayment(input: SplitPaymentInput): Promise<Spli
     }
   }
 
+  if (cashLegs.length > 0 && !cashbookStore.isWritable()) {
+    return {
+      ok: false,
+      reason: 'سجل الصندوق على هذا الجهاز غير مقروء — لم تُحفظ العملية لحماية بياناتك.',
+    };
+  }
+
   const prevCashRows = cashbookStore.get();
   const newCashRows: CashRow[] = [];
   const cashIds: string[] = [];
@@ -165,6 +172,17 @@ export async function commitSplitPayment(input: SplitPaymentInput): Promise<Spli
 
   let debtEntryId: string | null = null;
   let reference = groupRef;
+  const committedDebtIds: string[] = [];
+  const rollbackAll = async (): Promise<void> => {
+    cashbookStore.set(prevCashRows);
+    for (const id of committedDebtIds) {
+      try {
+        await reverseEntry(id, 'تراجع تلقائي عن دفعة مقسّمة غير مكتملة');
+      } catch {
+        // Best-effort rollback of already committed debt leg
+      }
+    }
+  };
   try {
     for (const leg of creditLegs) {
       const side = input.kind === 'INCOME' ? 'RECEIVABLE' : 'PAYABLE';
@@ -184,17 +202,18 @@ export async function commitSplitPayment(input: SplitPaymentInput): Promise<Spli
         description: desc,
       });
       if (!res.ok) {
-        cashbookStore.set(prevCashRows);
+        await rollbackAll();
         return {
           ok: false,
           reason: 'تعذّر حفظ الجزء الآجل، وتم التراجع عن العملية بالكامل لضمان دقة الحساب.',
         };
       }
+      committedDebtIds.push(res.value.id);
       debtEntryId = res.value.id;
       reference = res.value.reference;
     }
   } catch {
-    cashbookStore.set(prevCashRows);
+    await rollbackAll();
     return { ok: false, reason: 'حدث خطأ أثناء حفظ الدفعة المقسّمة وتم التراجع تلقائياً.' };
   }
 

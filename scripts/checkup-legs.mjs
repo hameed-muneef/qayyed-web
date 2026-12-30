@@ -1,5 +1,3 @@
-/* eslint-disable no-undef -- a Node script driven by the emulator runner, not app code. */
-
 /**
  * The three things Hameed reported from his own phone, driven on the emulator and printed as CHECKUP lines.
  *

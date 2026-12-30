@@ -58,10 +58,11 @@ const SOURCE_TEXT: Readonly<Record<CashItem['source'], string>> = {
   AUTO_SUPPLIER: 'سداد مورد',
 };
 
-/** One cell, quoted only when it has to be: a comma, a quote or a line break. */
+/** One cell, quoted only when it has to be: a comma, a quote or a line break. Neutralizes formula triggers. */
 export function csvCell(text: string): string {
-  if (/[",\r\n]/.test(text)) return '"' + text.replace(/"/g, '""') + '"';
-  return text;
+  const safe = /^[=+\-@\t\r]/.test(text) ? "'" + text : text;
+  if (/[",\r\n]/.test(safe)) return '"' + safe.replace(/"/g, '""') + '"';
+  return safe;
 }
 
 /** The rows as cells, in the feed's order. Separated from the text so a test can assert cells, not a string. */
@@ -92,7 +93,7 @@ export function toCsv(items: readonly CashItem[]): string {
 
 /** The name the browser saves it under: the day the file was made, so two exports never overwrite each other. */
 export function csvFileName(today: string): string {
-  return 'cashbook-' + today + '.csv';
+  return 'دفتر-الصندوق-' + today + '.csv';
 }
 
 /**

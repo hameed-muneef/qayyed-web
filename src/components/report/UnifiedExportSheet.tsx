@@ -39,6 +39,7 @@ import { budgetsStore } from '../../features/budgets/store';
 import { downloadBlobWithReason, shareExportFile } from '../../features/cashbook/exportFiles';
 import { saveNote } from '../../lib/download';
 import { internalTransfersStore } from '../../features/cashbook/extras';
+import { currencyExchangesStore } from '../../features/cashbook/exchange';
 import { fullCurrencyName } from '../../features/cashbook/flags';
 import { useCashbook } from '../../features/cashbook/useCashbook';
 import { installmentsStore } from '../../features/debts/installments';
@@ -122,6 +123,7 @@ export function UnifiedExportSheet({
   const creditLimits = useStored(creditLimitsStore);
   const budgets = useStored(budgetsStore);
   const transfers = useStored(internalTransfersStore);
+  const exchanges = useStored(currencyExchangesStore);
   const alertPrefs = useStored(budgetAlertsStore);
 
   const fallbackCurrency = business.defaultCurrency !== '' ? business.defaultCurrency : 'YER';
@@ -338,8 +340,8 @@ export function UnifiedExportSheet({
       .sort((a, b) => (a.dateIso < b.dateIso ? 1 : a.dateIso > b.dateIso ? -1 : 0));
   }, [cashbook.closings, currencyChoice]);
 
-  const buildCurrentDoc = (): UnifiedReportDocument => {
-    // Persist optional beneficiary info if edited
+  const persistBrandingDrafts = (): void => {
+    if (!brandingStore.isWritable()) return;
     if (
       ownerDraft.trim() !== (branding.ownerName ?? '').trim() ||
       activityDraft.trim() !== (branding.activity ?? '').trim() ||
@@ -352,6 +354,10 @@ export function UnifiedExportSheet({
         phone: phoneDraft.trim().slice(0, 32),
       });
     }
+  };
+
+  const buildCurrentDoc = (): UnifiedReportDocument => {
+    persistBrandingDrafts();
 
     const currencies =
       currencyChoice === 'ALL'
@@ -370,9 +376,9 @@ export function UnifiedExportSheet({
       today,
       mode,
       shopName: business.name,
-      ownerName: ownerDraft.trim() !== '' ? ownerDraft.trim() : (branding.ownerName ?? ''),
-      activity: activityDraft.trim() !== '' ? activityDraft.trim() : (branding.activity ?? ''),
-      phone: phoneDraft.trim() !== '' ? phoneDraft.trim() : branding.phone,
+      ownerName: ownerDraft.trim(),
+      activity: activityDraft.trim(),
+      phone: phoneDraft.trim(),
       registry: business.registry ?? '',
       partyId: kind === 'statement' ? partyId : '',
       nearPercent: alertPrefs.nearPercent,
@@ -397,6 +403,7 @@ export function UnifiedExportSheet({
       installments,
       cashItems: cashbook.items,
       transfers,
+      exchanges,
       budgets,
       closings: cashbook.closings,
     });
@@ -411,51 +418,64 @@ export function UnifiedExportSheet({
             : (activeCurrencies[0] ?? fallbackCurrency),
         ];
 
-  const buildCurrentExecutiveDoc = (): ExecutiveReportDocument =>
-    buildExecutiveReportDocument({
+  const buildCurrentExecutiveDoc = (): ExecutiveReportDocument => {
+    persistBrandingDrafts();
+    return buildExecutiveReportDocument({
       currencies: selectedCurrencies(),
       comparisonPeriod,
       scope: executiveScope,
       today,
       mode,
       shopName: business.name,
-      ownerName: ownerDraft.trim() !== '' ? ownerDraft.trim() : (branding.ownerName ?? ''),
+      ownerName: ownerDraft.trim(),
+      phone: phoneDraft.trim(),
+      activity: mode === 'business' ? activityDraft.trim() : '',
       nearPercent: alertPrefs.nearPercent,
       showQr,
       cashItems: cashbook.items,
       budgets,
     });
+  };
 
-  const buildCurrentDebtsIntelDoc = (): DebtsIntelligenceDocument =>
-    buildDebtsIntelligenceDocument({
+  const buildCurrentDebtsIntelDoc = (): DebtsIntelligenceDocument => {
+    persistBrandingDrafts();
+    return buildDebtsIntelligenceDocument({
       currencies: selectedCurrencies(),
       comparisonPeriod: debtsPeriod,
       today,
       mode,
       shopName: business.name,
-      ownerName: ownerDraft.trim() !== '' ? ownerDraft.trim() : (branding.ownerName ?? ''),
+      ownerName: ownerDraft.trim(),
+      phone: phoneDraft.trim(),
+      activity: mode === 'business' ? activityDraft.trim() : '',
       showQr,
       parties,
       entries,
       openDebts: openDebtsList,
       creditLimits,
     });
+  };
 
-  const buildCurrentClosureIntelDoc = (): ClosureIntelligenceDocument =>
-    buildClosureIntelligenceDocument({
+  const buildCurrentClosureIntelDoc = (): ClosureIntelligenceDocument => {
+    persistBrandingDrafts();
+    return buildClosureIntelligenceDocument({
       currencies: selectedCurrencies(),
       cadence: closureCadence,
       targetClosingDateIso: closureDateIso !== '' ? closureDateIso : undefined,
       today,
       shopName: business.name,
-      ownerName: ownerDraft.trim() !== '' ? ownerDraft.trim() : (branding.ownerName ?? ''),
+      ownerName: ownerDraft.trim(),
+      phone: phoneDraft.trim(),
+      activity: activityDraft.trim(),
       showSignature,
       showStamp: mode === 'business' && showStamp,
       showQr,
       cashItems: cashbook.items,
       transfers,
+      exchanges,
       closings: cashbook.closings,
     });
+  };
 
   const deliverPdfBlob = async (
     delivery: 'download' | 'whatsapp',

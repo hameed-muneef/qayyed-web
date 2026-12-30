@@ -15,6 +15,7 @@ import type { Budget, CashItem, LedgerEntry, Mode, Party } from '../../domain/ty
 import { budgetProgress, type SpendingRow } from '../../features/budgets/rules';
 import type { DailyClosing } from '../../features/cashbook/closing';
 import { liquidityFor, type InternalTransfer } from '../../features/cashbook/extras';
+import type { CurrencyExchange } from '../../features/cashbook/exchange';
 import { fullCurrencyName } from '../../features/cashbook/flags';
 import { isDebtCash, totalsFor } from '../../features/cashbook/selectors';
 import type { DebtInstallment } from '../../features/debts/installments';
@@ -259,6 +260,7 @@ export interface BuildUnifiedReportInput {
   readonly openDebts: readonly OpenDebt[];
   readonly cashItems: readonly CashItem[];
   readonly transfers: readonly InternalTransfer[];
+  readonly exchanges?: readonly CurrencyExchange[];
   readonly budgets: readonly Budget[];
   readonly closings: readonly DailyClosing[];
   readonly installments?: readonly DebtInstallment[];
@@ -494,7 +496,7 @@ function buildCurrencySection(
   // A party statement is about that party's debt: its payments are already its own «المدفوعات» line.
   const debtCashText =
     input.kind === 'statement' || debtCashParts.length === 0 ? null : debtCashParts.join(' · ');
-  const liq = liquidityFor(allCurrencyCash, currency, input.transfers);
+  const liq = liquidityFor(allCurrencyCash, currency, input.transfers, input.exchanges);
 
   // 2. Open debts & aging for this currency
   const agingBuckets = agingBucketsForCurrency(input.openDebts, input.parties, currency, input.today);
@@ -534,6 +536,7 @@ function buildCurrencySection(
         (item) =>
           !item.cancelled &&
           item.kind === 'EXPENSE' &&
+          !isDebtCash(item) &&
           item.currency === matchingBudget.currency &&
           item.dateIso >= matchingBudget.period.start &&
           item.dateIso <= matchingBudget.period.end,

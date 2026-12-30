@@ -49,6 +49,7 @@ const ARABIC: Readonly<Record<string, string>> = {
 export function asciiFileStem(name: string, fallback = 'qayyed'): string {
   let out = '';
   for (const character of name.trim()) {
+    if (/[\u064B-\u065F\u0670]/.test(character)) continue;
     const mapped = ARABIC[character];
     if (mapped !== undefined) {
       out += mapped;

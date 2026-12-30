@@ -116,6 +116,16 @@
   /* ---- Loading ----------------------------------------------------------------------------- */
   --qy-skeleton: #e2e8f0;
   --qy-skeleton-sheen: rgba(255, 255, 255, 0.72);
+
+  /* ---- Shared Blue Frame (Sheets, Modals & Dialogs) ---------------------------------------- */
+  --qy-frame-border: #2563eb;
+  --qy-frame-border-soft: #bfdbfe;
+  --qy-frame-divider: #dbeafe;
+  --qy-frame-tint: #eff6ff;
+  --qy-frame-tint-end: #f8fbff;
+  --qy-frame-accent: #1d4ed8;
+  --qy-frame-accent-text: #1e40af;
+  --qy-frame-halo: rgba(37, 99, 235, 0.12);
 }
 
 :root[data-theme='dark'] {
@@ -223,6 +233,16 @@
 
   --qy-skeleton: #1e293b;
   --qy-skeleton-sheen: rgba(255, 255, 255, 0.06);
+
+  /* ---- Shared Blue Frame (Sheets, Modals & Dialogs) ---------------------------------------- */
+  --qy-frame-border: #3b82f6;
+  --qy-frame-border-soft: #1e3a8a;
+  --qy-frame-divider: #1e3a8a;
+  --qy-frame-tint: #172554;
+  --qy-frame-tint-end: #0f172a;
+  --qy-frame-accent: #2563eb;
+  --qy-frame-accent-text: #93c5fd;
+  --qy-frame-halo: rgba(59, 130, 246, 0.2);
 }
 
 :root {

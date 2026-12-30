@@ -13,8 +13,9 @@ import { budgetReport } from '../budgets/report';
 import { budgetReportPdf } from '../budgets/reportFiles';
 import { budgetProgress, type SpendingRow } from '../budgets/rules';
 import { fullCurrencyName } from '../cashbook/flags';
-import { totalsFor } from '../cashbook/selectors';
+import { isDebtCash, totalsFor } from '../cashbook/selectors';
 import { liquidityFor, type InternalTransfer } from '../cashbook/extras';
+import type { CurrencyExchange } from '../cashbook/exchange';
 import {
   buildCashbookCsvBlob,
   buildCashbookPdfBlob,
@@ -80,6 +81,7 @@ export interface UnifiedExportInput {
   readonly openDebts: readonly OpenDebt[];
   readonly cashItems: readonly CashItem[];
   readonly transfers: readonly InternalTransfer[];
+  readonly exchanges?: readonly CurrencyExchange[];
   readonly budgets: readonly Budget[];
   readonly closings: readonly DailyClosing[];
 }
@@ -107,8 +109,14 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
         item.dateIso >= input.period.start &&
         item.dateIso <= input.period.end,
     );
+    const scopedTransfers = input.transfers.filter(
+      (tr) => tr.dateIso >= input.period.start && tr.dateIso <= input.period.end,
+    );
+    const scopedExchanges = (input.exchanges ?? []).filter(
+      (ex) => ex.dateIso >= input.period.start && ex.dateIso <= input.period.end,
+    );
     const t = totalsFor(scoped, input.currency);
-    const liq = liquidityFor(scoped, input.currency, input.transfers);
+    const liq = liquidityFor(scoped, input.currency, scopedTransfers, scopedExchanges);
     const summaryText = buildCashbookSummaryText({
       currency: input.currency,
       today: input.period.label,
@@ -123,7 +131,7 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
     if (input.format === 'csv') {
       return {
         blob: buildCashbookCsvBlob(scoped),
-        fileName: `cashbook-${input.currency}-${input.period.start}.csv`,
+        fileName: `دفتر-الصندوق-${input.currency}-${input.period.start}.csv`,
         title: 'تقرير الصندوق',
         summaryText,
       };
@@ -145,7 +153,7 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
     });
     return {
       blob,
-      fileName: `cashbook-${input.currency}-${input.period.start}.pdf`,
+      fileName: `دفتر-الصندوق-${input.currency}-${input.period.start}.pdf`,
       title: 'تقرير الصندوق',
       summaryText,
     };
@@ -166,6 +174,7 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
           (item) =>
             !item.cancelled &&
             item.kind === 'EXPENSE' &&
+            !isDebtCash(item) &&
             item.currency === budget.currency &&
             item.dateIso >= budget.period.start &&
             item.dateIso <= budget.period.end,
@@ -183,7 +192,7 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
       if (input.format === 'csv') {
         return {
           blob: buildBudgetCsvBlob(report, isBusiness),
-          fileName: `budget-${input.currency}-${input.today}.csv`,
+          fileName: `تقرير-الميزانية-${input.currency}-${input.today}.csv`,
           title: 'تقرير الميزانية',
           summaryText,
         };
@@ -191,7 +200,7 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
       const bytes = await budgetReportPdf(report, brand, input.registry);
       return {
         blob: new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' }),
-        fileName: `budget-${input.currency}-${input.today}.pdf`,
+        fileName: `تقرير-الميزانية-${input.currency}-${input.today}.pdf`,
         title: 'تقرير الميزانية',
         summaryText,
       };
@@ -201,7 +210,7 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
     if (input.format === 'csv') {
       return {
         blob: csvBlob(['البند', 'المخطط', 'المصروف', 'المتبقي'], []),
-        fileName: `budget-${input.currency}-${input.today}.csv`,
+        fileName: `تقرير-الميزانية-${input.currency}-${input.today}.csv`,
         title: 'تقرير الميزانية',
         summaryText: emptyText,
       };
@@ -212,18 +221,20 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
         brandLine: input.registry,
         title: 'تقرير الميزانية',
         subtitle: curName,
+        design: 'a4',
+        headings: { summary: 'حالة الميزانية', table: 'بنود الميزانية' },
         facts: [
-          { label: 'الفترة:', value: input.period.label },
-          { label: 'العملة:', value: curName },
+          { label: 'الفترة', value: input.period.label },
+          { label: 'العملة', value: curName },
         ],
       },
-      { line: 'تقرير صادر عن تطبيق قيّد', pageLabel: 'صفحة', signature: brand, issue: input.today },
+      { pageLabel: 'صفحة', signature: brand, issue: input.today },
     );
     sheet.start([{ label: 'الحالة', value: 'لا توجد ميزانية', unit: curName, accent: 'ink' }]);
     const bytes = sheet.finish();
     return {
       blob: new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' }),
-      fileName: `budget-${input.currency}-${input.today}.pdf`,
+      fileName: `تقرير-الميزانية-${input.currency}-${input.today}.pdf`,
       title: 'تقرير الميزانية',
       summaryText: emptyText,
     };
@@ -256,7 +267,7 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
     if (input.format === 'csv') {
       return {
         blob: csvBlob(['الفئة الزمنية', 'الاسم', 'الهاتف', 'عدد الديون', `المتبقي (${curName})`], tableRows),
-        fileName: `aging-${input.currency}-${input.today}.csv`,
+        fileName: `أعمار-الديون-${input.currency}-${input.today}.csv`,
         title: 'تقرير أعمار الديون',
         summaryText,
       };
@@ -268,12 +279,14 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
         brandLine: input.registry,
         title: 'تقرير أعمار الديون',
         subtitle: curName,
+        design: 'a4',
+        headings: { summary: 'توزيع الأعمار', table: 'تفاصيل الأطراف' },
         facts: [
-          { label: 'التاريخ:', value: input.today },
-          { label: 'العملة:', value: curName },
+          { label: 'التاريخ', value: input.today },
+          { label: 'العملة', value: curName },
         ],
       },
-      { line: 'تقرير صادر عن تطبيق قيّد', pageLabel: 'صفحة', signature: brand, issue: input.today },
+      { pageLabel: 'صفحة', signature: brand, issue: input.today },
     );
     const cards: SheetCard[] = buckets.map((b) => ({
       label: b.label,
@@ -302,7 +315,7 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
     const bytes = sheet.finish();
     return {
       blob: new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' }),
-      fileName: `aging-${input.currency}-${input.today}.pdf`,
+      fileName: `أعمار-الديون-${input.currency}-${input.today}.pdf`,
       title: 'تقرير أعمار الديون',
       summaryText,
     };
@@ -335,7 +348,7 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
     if (input.format === 'csv') {
       return {
         blob: csvBlob(['التاريخ', 'المتوقع', 'المعدود', 'الفرق', 'الحالة', 'ملاحظة'], rows),
-        fileName: `closing-${input.currency}-${input.period.start}.csv`,
+        fileName: `تقرير-الجرد-والإغلاق-${input.currency}-${input.period.start}.csv`,
         title: 'تقرير الجرد والإغلاق',
         summaryText,
       };
@@ -347,13 +360,15 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
         brandLine: input.registry,
         title: 'تقرير الجرد والإغلاق',
         subtitle: curName,
+        design: 'a4',
+        headings: { summary: 'ملخص الجرد', table: 'سجل الإغلاقات' },
         facts: [
-          { label: 'الفترة:', value: input.period.label },
-          { label: 'العملة:', value: curName },
-          { label: 'أيام الجرد:', value: String(scoped.length) },
+          { label: 'الفترة', value: input.period.label },
+          { label: 'العملة', value: curName },
+          { label: 'أيام الجرد', value: String(scoped.length) },
         ],
       },
-      { line: 'تقرير صادر عن تطبيق قيّد', pageLabel: 'صفحة', signature: brand, issue: input.today },
+      { pageLabel: 'صفحة', signature: brand, issue: input.today },
     );
     sheet.start([{ label: 'أيام الجرد', value: String(scoped.length), unit: curName, accent: 'ink' }]);
     const columns: SheetColumn[] = [
@@ -373,7 +388,7 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
     const bytes = sheet.finish();
     return {
       blob: new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' }),
-      fileName: `closing-${input.currency}-${input.period.start}.pdf`,
+      fileName: `تقرير-الجرد-والإغلاق-${input.currency}-${input.period.start}.pdf`,
       title: 'تقرير الجرد والإغلاق',
       summaryText,
     };
@@ -397,7 +412,13 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
       a.entryDate < b.entryDate ? -1 : a.entryDate > b.entryDate ? 1 : a.createdAt - b.createdAt,
     );
 
+  const reversedIds = new Set<string>();
+  for (const e of input.entries) {
+    if (e.reversesEntryId !== null) reversedIds.add(e.reversesEntryId);
+  }
   let totalDebt = minor(0);
+  let totalReceivable = minor(0);
+  let totalPayable = minor(0);
   let totalPaid = minor(0);
   const typeAr = (e: LedgerEntry): string =>
     e.type === 'REVERSAL'
@@ -409,29 +430,40 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
           : 'دين عليك';
 
   const rows = scopedEntries.map((e) => {
-    if (e.type === 'DEBT') totalDebt = addAmounts(totalDebt, e.amountMinor);
-    if (e.type === 'PAYMENT') totalPaid = addAmounts(totalPaid, e.amountMinor);
+    const isCancelled = e.type === 'REVERSAL' || reversedIds.has(e.id);
+    if (!isCancelled && e.type === 'DEBT') {
+      totalDebt = addAmounts(totalDebt, e.amountMinor);
+      if (e.side === 'RECEIVABLE') totalReceivable = addAmounts(totalReceivable, e.amountMinor);
+      else totalPayable = addAmounts(totalPayable, e.amountMinor);
+    }
+    if (!isCancelled && e.type === 'PAYMENT') totalPaid = addAmounts(totalPaid, e.amountMinor);
     return [
       e.entryDate,
       partyById.get(e.partyId)?.name ?? '—',
-      typeAr(e),
+      reversedIds.has(e.id) ? `${typeAr(e)} (ملغى)` : typeAr(e),
       e.description ?? e.reference,
       formatDisplayIn(e.currency, e.amountMinor),
     ];
   });
 
+  const hasMixedSides = totalReceivable > 0 && totalPayable > 0;
   const subject = selectedParty !== null ? selectedParty.name : 'جميع الأطراف';
   const summaryText = [
     `كشف حساب — ${subject} (${curName})`,
     `الفترة: ${input.period.label}`,
-    `إجمالي الديون: ${formatDisplayIn(input.currency, totalDebt)} ${curName}`,
+    ...(hasMixedSides
+      ? [
+          `ديون لك: ${formatDisplayIn(input.currency, totalReceivable)} ${curName}`,
+          `ديون عليك: ${formatDisplayIn(input.currency, totalPayable)} ${curName}`,
+        ]
+      : [`إجمالي الديون: ${formatDisplayIn(input.currency, totalDebt)} ${curName}`]),
     `إجمالي السداد: ${formatDisplayIn(input.currency, totalPaid)} ${curName}`,
   ].join('\n');
 
   if (input.format === 'csv') {
     return {
       blob: csvBlob(['التاريخ', 'الطرف', 'النوع', 'البيان', `المبلغ (${curName})`], rows),
-      fileName: `statement-${input.currency}-${input.period.start}.csv`,
+      fileName: `كشف-حساب-${input.currency}-${input.period.start}.csv`,
       title: 'كشف حساب',
       summaryText,
     };
@@ -443,13 +475,15 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
       brandLine: input.registry,
       title: 'كشف حساب',
       subtitle: `${subject} · ${curName}`,
+      design: 'a4',
+      headings: { summary: 'ملخص الحساب', table: 'الحركات' },
       facts: [
-        { label: 'الفترة:', value: input.period.label },
-        { label: 'العملة:', value: curName },
-        { label: 'الحركات:', value: String(scopedEntries.length) },
+        { label: 'الفترة', value: input.period.label },
+        { label: 'العملة', value: curName },
+        { label: 'الحركات', value: String(scopedEntries.length) },
       ],
     },
-    { line: 'تقرير صادر عن تطبيق قيّد', pageLabel: 'صفحة', signature: brand, issue: input.today },
+    { pageLabel: 'صفحة', signature: brand, issue: input.today },
   );
   sheet.start([
     { label: 'الديون', value: formatDisplayIn(input.currency, totalDebt), unit: curName, accent: 'ink' },
@@ -471,7 +505,7 @@ export async function buildUnifiedExportAsset(input: UnifiedExportInput): Promis
   const bytes = sheet.finish();
   return {
     blob: new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' }),
-    fileName: `statement-${input.currency}-${input.period.start}.pdf`,
+    fileName: `كشف-حساب-${input.currency}-${input.period.start}.pdf`,
     title: 'كشف حساب',
     summaryText,
   };

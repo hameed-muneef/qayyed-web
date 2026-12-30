@@ -1,4 +1,3 @@
-/* eslint-disable no-undef -- this config runs in Node, where `process` is the build's environment. */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig } from 'vite';

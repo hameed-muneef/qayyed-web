@@ -12,7 +12,14 @@
  */
 
 import { exponentOf, isKnown } from '../../domain/currencies';
-import { addAmounts, compareAmounts, parseAmount, subtractAmounts, type Minor } from '../../domain/money';
+import {
+  addAmounts,
+  compareAmounts,
+  parseAmount,
+  scaleOf,
+  subtractAmounts,
+  type Minor,
+} from '../../domain/money';
 import { daysBetween, isIsoDate } from '../../lib/dates';
 import type { Budget, BudgetLine, BudgetPeriod, BudgetState } from '../../domain/types';
 import type { BudgetRefusal } from './strings';
@@ -363,10 +370,11 @@ export function budgetProgress(
   const daysLeft = Math.max(0, periodDays(budget.period) - elapsedDays(budget.period, today));
   // A share of what is left over the days left, rounded to the currency's own step: a figure a merchant can
   // spend today, not a fraction of a unit nobody can hand over.
+  const currencyStep = scaleOf(exponentOf(budget.currency));
   const availableToday =
     remaining === null || daysLeft <= 0 || today > budget.period.end
       ? null
-      : ((Math.round(Number(remaining) / daysLeft / 100) * 100) as unknown as Minor);
+      : ((Math.round(Number(remaining) / daysLeft / currencyStep) * currencyStep) as unknown as Minor);
   const timeShare = Math.round((elapsedDays(budget.period, today) * 100) / periodDays(budget.period));
   const spentShare =
     planned === 0 || spentKnown === false ? null : Math.round((Number(spent) * 100) / Number(planned));

@@ -10,6 +10,7 @@ import { addAmounts, minor, subtractAmounts, type Minor, formatDisplayIn } from 
 import type { Budget, CashEntry, CashItem, LedgerEntry, Party } from '../../domain/types';
 import { ageInDays, bucketOfDays, isOverdue, type AgedDebt, type AgingBucket } from './AgingCard';
 import type { OpenDebt } from '../debts/selectors';
+import { isDebtCash } from '../cashbook/selectors';
 
 export type DashboardAgingBand = 'd0' | 'd30' | 'd60' | 'd90';
 
@@ -114,7 +115,7 @@ export function budgetSummaryForCurrency(
   }
   let spent = minor(0);
   for (const item of cashItems) {
-    if (item.cancelled || item.kind !== 'EXPENSE' || item.currency !== currency) continue;
+    if (item.cancelled || item.kind !== 'EXPENSE' || item.currency !== currency || isDebtCash(item)) continue;
     if (item.dateIso < active.period.start || item.dateIso > active.period.end) continue;
     spent = addAmounts(spent, item.amountMinor);
   }
@@ -309,7 +310,12 @@ export function runSmartSearch(
   }
 
   if (filters.type === 'all' || filters.type === 'debts') {
+    const reversedIds = new Set<string>();
+    for (const e of data.entries) {
+      if (e.reversesEntryId !== null) reversedIds.add(e.reversesEntryId);
+    }
     for (const entry of data.entries) {
+      if (entry.type === 'REVERSAL' || reversedIds.has(entry.id)) continue;
       if (filters.todayOnly && entry.entryDate !== data.today) continue;
       if (filters.currency !== '' && entry.currency !== filters.currency) continue;
       if (filters.category !== '') continue;
@@ -338,6 +344,7 @@ export function runSmartSearch(
 
     if (!filters.todayOnly && filters.currency === '' && filters.category === '' && needle !== '') {
       for (const party of data.parties) {
+        if (party.archivedAt !== null) continue;
         if (
           norm(party.name).includes(needle) ||
           (party.phone !== null && norm(party.phone).includes(needle))

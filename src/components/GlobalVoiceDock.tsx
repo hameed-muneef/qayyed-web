@@ -557,7 +557,9 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
     event.preventDefault();
     setDebtError(null);
     if (debtSide === null) {
-      setDebtError(debtEntryType === 'PAYMENT' ? 'اختر هل قبضت منه أو دفعت له.' : 'اختر هل الدين لك أو عليك.');
+      setDebtError(
+        debtEntryType === 'PAYMENT' ? 'اختر هل قبضت منه أو دفعت له.' : 'اختر هل الدين لك أو عليك.',
+      );
       return;
     }
     if (debtLimitProjection?.blocked) {

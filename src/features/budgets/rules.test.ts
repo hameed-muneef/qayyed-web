@@ -189,6 +189,17 @@ describe('budget progress', () => {
     expect(progress.unclassified).toBeNull();
     expect(progress.overBy).toBeNull();
   });
+
+  it('rounds availableToday to the currency scale for zero-decimal currencies', () => {
+    const jpyBudget = {
+      ...budget(),
+      currency: 'JPY',
+      lines: [{ category: 'بقالة', budgetedMinor: minor(1_600), responsible: '', partyId: null }],
+    };
+    // 16 days left (Dec 16..31), 800 yen left => 50 yen/day (must NOT round to 100)
+    const progress = budgetProgress(jpyBudget, [{ ...row('بقالة', 800), currency: 'JPY' }], '2026-12-15');
+    expect(progress.availableToday).toBe(50);
+  });
 });
 
 describe('one category under three names', () => {

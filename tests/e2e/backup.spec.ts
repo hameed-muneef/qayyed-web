@@ -20,7 +20,7 @@ async function makeBackup(page: Page): Promise<string> {
   const download = page.waitForEvent('download');
   await page.getByTestId('backup-make').click();
   const file = await download;
-  expect(file.suggestedFilename()).toMatch(/^qayyed-\d{8}-\d{4}\.qyb$/);
+  expect(file.suggestedFilename()).toMatch(/^nskhh-qyd-\d{8}-\d{4}\.qyb$/);
   const path = await file.path();
   expect(path).not.toBeNull();
   return path ?? '';
@@ -108,7 +108,7 @@ test('a table exports as a CSV with a byte-order mark and Arabic headers', async
   const download = page.waitForEvent('download');
   await page.getByTestId('backup-download-settings-business').click();
   const file = await download;
-  expect(file.suggestedFilename()).toMatch(/^qayyed-settings-business-\d{8}-\d{4}\.csv$/);
+  expect(file.suggestedFilename()).toMatch(/^qyd-byanat-almtjr-\d{8}-\d{4}\.csv$/);
   const path = await file.path();
   const text = readFileSync(path ?? '', 'utf8');
   expect(text.charCodeAt(0)).toBe(0xfeff);
@@ -122,7 +122,7 @@ test('the whole book exports as one JSON file', async ({ page }) => {
   const download = page.waitForEvent('download');
   await page.getByTestId('backup-export-json').click();
   const file = await download;
-  expect(file.suggestedFilename()).toMatch(/^qayyed-book-\d{8}-\d{4}\.json$/);
+  expect(file.suggestedFilename()).toMatch(/^dftr-qyd-\d{8}-\d{4}\.json$/);
   const path = await file.path();
   const body = JSON.parse(readFileSync(path ?? '', 'utf8')) as { format: string; stores: unknown[] };
   expect(body.format).toBe('qybook-plain/1');

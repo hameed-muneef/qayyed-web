@@ -43,7 +43,7 @@ describe('Arabic Tafqeet (التفقيط العربي)', () => {
     // Fractional only: 0.75 USD -> 75 minor
     expect(amountInArabicWords(minor(75), 'USD')).toBe('خمسة وسبعون سنتاً فقط لا غير');
 
-    // Negative amounts use absolute value with Arabic sign prefix
-    expect(amountInArabicWords(minor(-10000), 'SAR')).toBe('سالب مائة ريال سعودي فقط لا غير');
+    // Negative amounts use absolute value with Arabic deficit wording
+    expect(amountInArabicWords(minor(-10000), 'SAR')).toBe('عجز مائة ريال سعودي فقط لا غير');
   });
 });

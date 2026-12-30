@@ -73,7 +73,7 @@ export const internalTransfersStore = defineStore<readonly InternalTransfer[]>('
 
 export type TransferOutcome =
   | { readonly ok: true; readonly value: InternalTransfer }
-  | { readonly ok: false; readonly reason: 'amount' | 'sameChannel' | 'date' };
+  | { readonly ok: false; readonly reason: 'amount' | 'sameChannel' | 'date' | 'refused' };
 
 export function recordInternalTransfer(input: {
   readonly dateIso: string;
@@ -83,6 +83,7 @@ export function recordInternalTransfer(input: {
   readonly to: TransferChannel;
   readonly note: string;
 }): TransferOutcome {
+  if (!internalTransfersStore.isWritable()) return { ok: false, reason: 'refused' };
   if (input.from === input.to) return { ok: false, reason: 'sameChannel' };
   if (!isIsoDate(input.dateIso)) return { ok: false, reason: 'date' };
   const amountMinor = parseAmountIn(input.currency, input.amountText.trim());
@@ -102,10 +103,12 @@ export function recordInternalTransfer(input: {
   return { ok: true, value: transfer };
 }
 
-export function cancelInternalTransfer(id: string): void {
+export function cancelInternalTransfer(id: string): boolean {
+  if (!internalTransfersStore.isWritable()) return false;
   internalTransfersStore.update((current) =>
     current.map((row) => (row.id === id ? { ...row, cancelled: true } : row)),
   );
+  return true;
 }
 
 /**
@@ -259,7 +262,8 @@ export type RecurringPostReason =
   | 'future';
 
 export type RecurringPostOutcome<R extends string = never> =
-  { readonly ok: true; readonly postedIso: string } | { readonly ok: false; readonly reason: 'already' | R };
+  | { readonly ok: true; readonly postedIso: string }
+  | { readonly ok: false; readonly reason: 'already' | 'refused' | R };
 
 export function postRecurringTemplate<R extends string>(input: {
   readonly template: RecurringTemplate;
@@ -276,6 +280,7 @@ export function postRecurringTemplate<R extends string>(input: {
   }) => { readonly ok: true } | { readonly ok: false; readonly reason: R };
 }): RecurringPostOutcome<R> {
   const { template, today, add } = input;
+  if (!recurringStore.isWritable()) return { ok: false, reason: 'refused' };
   // Not due means it is already posted for this period: the money is in the book, and writing it again would
   // count the same expense twice.
   if (!isRecurringDue(template, today)) return { ok: false, reason: 'already' };

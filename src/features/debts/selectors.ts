@@ -199,6 +199,7 @@ export function debtRemaining(
 ): Minor {
   const debt = entries.find((entry) => entry.id === debtEntryId);
   if (debt === undefined || debt.type !== 'DEBT') return 0 as Minor;
+  if (reversedEntryIds(entries).has(debtEntryId)) return 0 as Minor;
   const live = liveAllocations(entries, allocations).filter(
     (allocation) => allocation.debtEntryId === debtEntryId,
   );

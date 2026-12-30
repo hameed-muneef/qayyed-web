@@ -5,8 +5,8 @@
  * using a pure TypeScript ZIP STORE writer (with standard IEEE CRC-32) so Excel, Google Sheets,
  * LibreOffice Calc, and Apple Numbers open every report with:
  *  - Right-to-Left (`rightToLeft="1"`) worksheet layout
- *  - Styled Navy/Purple title banner, section headers, zebra tables, and bold totals
- *  - Auto-sized column widths and clean numeric formatting (`#,##0.##`)
+ *  - Styled Deep Navy (`#1E3A5F`) title banner and table headers, clean slate section headers, zebra tables, and bold totals
+ *  - Auto-sized column widths and clean numeric formatting (`#,##0` for whole numbers, `#,##0.00` when decimals exist)
  *  - Live Excel `=SUM(...)` formulas on numeric total rows
  *  - Separate worksheets per currency so currencies are NEVER mixed
  */
@@ -17,15 +17,15 @@ import type { UnifiedReportDocument } from './unifiedReportData';
 export type XlsxStyleId =
   | 0 // Default RTL text
   | 1 // Title banner (white bold on Navy #1E3A5F)
-  | 2 // Section heading (bold Navy on soft lavender #EEF2FF)
-  | 3 // Table column header (white bold on Purple #4C1D95)
+  | 2 // Section heading (bold Navy on calm slate #F1F5F9)
+  | 3 // Table column header (white bold on Navy #1E3A5F)
   | 4 // Bordered body text (RTL right)
   | 5 // Bordered zebra body text (#F8FAFC)
-  | 6 // Bordered numeric amount (#,##0.##)
-  | 7 // Bold total row (#EEF2F6, top/bottom border, #,##0.##)
+  | 6 // Bordered numeric amount (#,##0 or #,##0.00 when sheet has decimals)
+  | 7 // Bold total row (#E2E8F0, top/bottom Navy border, numeric #,##0 / #,##0.00)
   | 8 // Positive amount (teal bold)
   | 9 // Negative amount (crimson bold)
-  | 10; // Muted / metadata italic-like note
+  | 10; // Muted / metadata note
 
 export interface XlsxCell {
   readonly value: string | number;
@@ -94,9 +94,6 @@ export function parseDisplayNumber(raw: string): number | null {
 function buildStylesXml(): string {
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <numFmts count="1">
-    <numFmt numFmtId="164" formatCode="#,##0.##"/>
-  </numFmts>
   <fonts count="7">
     <font><sz val="11"/><color rgb="FF0F172A"/><name val="Calibri"/></font>
     <font><b/><sz val="14"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
@@ -110,8 +107,8 @@ function buildStylesXml(): string {
     <fill><patternFill patternType="none"/></fill>
     <fill><patternFill patternType="gray125"/></fill>
     <fill><patternFill patternType="solid"><fgColor rgb="FF1E3A5F"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FFEEF2FF"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FF4C1D95"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF1F5F9"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF1E3A5F"/></patternFill></fill>
     <fill><patternFill patternType="solid"><fgColor rgb="FFF8FAFC"/></patternFill></fill>
     <fill><patternFill patternType="solid"><fgColor rgb="FFE2E8F0"/></patternFill></fill>
   </fills>
@@ -131,23 +128,59 @@ function buildStylesXml(): string {
     </border>
   </borders>
   <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-  <cellXfs count="11">
+  <cellXfs count="16">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="right" vertical="center" readingOrder="2"/></xf>
     <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="right" vertical="center" readingOrder="2"/></xf>
     <xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" readingOrder="2"/></xf>
     <xf numFmtId="0" fontId="3" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" readingOrder="2" wrapText="1"/></xf>
     <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" readingOrder="2" wrapText="1"/></xf>
     <xf numFmtId="0" fontId="0" fillId="5" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" readingOrder="2" wrapText="1"/></xf>
-    <xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
-    <xf numFmtId="164" fontId="4" fillId="6" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" readingOrder="2"/></xf>
-    <xf numFmtId="164" fontId="5" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
-    <xf numFmtId="164" fontId="6" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="3" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" readingOrder="1"/></xf>
+    <xf numFmtId="3" fontId="4" fillId="6" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" readingOrder="1"/></xf>
+    <xf numFmtId="3" fontId="5" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" readingOrder="1"/></xf>
+    <xf numFmtId="3" fontId="6" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" readingOrder="1"/></xf>
     <xf numFmtId="0" fontId="2" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" readingOrder="2" wrapText="1"/></xf>
+    <xf numFmtId="4" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" readingOrder="1"/></xf>
+    <xf numFmtId="4" fontId="4" fillId="6" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" readingOrder="1"/></xf>
+    <xf numFmtId="4" fontId="5" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" readingOrder="1"/></xf>
+    <xf numFmtId="4" fontId="6" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" readingOrder="1"/></xf>
+    <xf numFmtId="0" fontId="4" fillId="6" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" readingOrder="2"/></xf>
   </cellXfs>
 </styleSheet>`;
 }
 
+const DECIMAL_STYLE_MAP: Readonly<Partial<Record<XlsxStyleId, number>>> = {
+  6: 11,
+  7: 12,
+  8: 13,
+  9: 14,
+};
+
+function sheetHasDecimals(sheet: XlsxSheetInput): boolean {
+  for (const row of sheet.rows) {
+    for (const rawCell of row) {
+      const value = typeof rawCell === 'object' && rawCell !== null ? rawCell.value : rawCell;
+      if (typeof value === 'number' && Number.isFinite(value) && !Number.isInteger(value)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function resolveCellStyle(cell: XlsxCell, isNumeric: boolean, useDecimals: boolean): number | undefined {
+  if (cell.style === undefined) return undefined;
+  if (!isNumeric) {
+    return cell.style === 7 ? 15 : cell.style;
+  }
+  if (useDecimals) {
+    return DECIMAL_STYLE_MAP[cell.style] ?? cell.style;
+  }
+  return cell.style;
+}
+
 function buildWorksheetXml(sheet: XlsxSheetInput, isFirst: boolean): string {
+  const useDecimals = sheetHasDecimals(sheet);
   const colsXml = sheet.colWidths
     .map(
       (width, i) =>
@@ -164,10 +197,13 @@ function buildWorksheetXml(sheet: XlsxSheetInput, isFirst: boolean): string {
           const ref = `${colLetter(cIdx)}${String(rNum)}`;
           const cell: XlsxCell =
             typeof rawCell === 'object' && rawCell !== null ? rawCell : { value: rawCell, style: 4 };
-          const sAttr = cell.style !== undefined ? ` s="${String(cell.style)}"` : '';
-          if (cell.formula !== undefined && cell.formula !== '') {
+          const hasFormula = cell.formula !== undefined && cell.formula !== '';
+          const isNumeric = hasFormula || (typeof cell.value === 'number' && Number.isFinite(cell.value));
+          const resolvedStyle = resolveCellStyle(cell, isNumeric, useDecimals);
+          const sAttr = resolvedStyle !== undefined ? ` s="${String(resolvedStyle)}"` : '';
+          if (hasFormula) {
             const valPart = typeof cell.value === 'number' ? `<v>${String(cell.value)}</v>` : '';
-            return `<c r="${ref}"${sAttr}><f>${escapeXml(cell.formula)}</f>${valPart}</c>`;
+            return `<c r="${ref}"${sAttr}><f>${escapeXml(cell.formula!)}</f>${valPart}</c>`;
           }
           if (typeof cell.value === 'number' && Number.isFinite(cell.value)) {
             return `<c r="${ref}"${sAttr}><v>${String(cell.value)}</v></c>`;
@@ -421,6 +457,19 @@ export function buildUnifiedXlsxBlob(doc: UnifiedReportDocument): Blob {
       { value: 'الهاتف', style: 10 },
       { value: doc.beneficiary.phone || '—', style: 4 },
     ]);
+    if (
+      doc.mode === 'business' &&
+      (doc.beneficiary.activity.trim() !== '' || doc.beneficiary.registry.trim() !== '')
+    ) {
+      rows.push([
+        { value: 'النشاط', style: 10 },
+        { value: doc.beneficiary.activity || '—', style: 4 },
+        { value: 'السجل التجاري', style: 10 },
+        { value: doc.beneficiary.registry || '—', style: 4 },
+        { value: '', style: 4 },
+        { value: '', style: 4 },
+      ]);
+    }
     rows.push([]);
 
     // KPI Summary
@@ -641,6 +690,23 @@ export function buildUnifiedXlsxBlob(doc: UnifiedReportDocument): Blob {
       const r = rows.length + 1;
       rows.push([
         { value: `ملاحظة: ${doc.options.footerNote.trim()}`, style: 10 },
+        { value: '', style: 10 },
+        { value: '', style: 10 },
+        { value: '', style: 10 },
+        { value: '', style: 10 },
+        { value: '', style: 10 },
+      ]);
+      merges.push(`A${String(r)}:F${String(r)}`);
+    }
+
+    if (doc.options.showBalanceConfirmation === true) {
+      rows.push([]);
+      const r = rows.length + 1;
+      rows.push([
+        {
+          value: 'إقرار مطابقة الرصيد: أقرّ بصحة الرصيد والحركات الموضحة أعلاه حتى تاريخ الإصدار.',
+          style: 10,
+        },
         { value: '', style: 10 },
         { value: '', style: 10 },
         { value: '', style: 10 },

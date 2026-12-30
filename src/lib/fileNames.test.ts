@@ -24,6 +24,7 @@ describe('a file name he can read in his own file manager', () => {
     expect(asciiFileName('تقرير-الجرد-والإغلاق-EGP-2026-12-28.pdf')).toBe(
       'tqryr-aljrd-walaghlaq-egp-2026-12-28.pdf',
     );
+    expect(asciiFileName('نسخة-قيّد-20261230-1502.qyb')).toBe('nskhh-qyd-20261230-1502.qyb');
     expect(asciiFileName('notes')).toBe('notes');
   });
 });

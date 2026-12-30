@@ -202,21 +202,30 @@ export function buildCsvImportCandidates(input: {
     const dateIso = normalizeDate(rawDate, input.defaultDateIso);
     const currency = normalizeCurrency(rawCur, input.defaultCurrency);
     const kind = normalizeKind(rawKind, rawAmount);
-    const cleanAmount = rawAmount.replace(/[,\s٬،+-]/g, '');
-    const amountMinor = cleanAmount !== '' ? parseAmountIn(currency, cleanAmount) : null;
+    const strippedAmount = rawAmount.replace(/[,\s٬،]/g, '');
+    const isNegativeAmount = strippedAmount.startsWith('-');
+    const unsignedAmount =
+      strippedAmount.startsWith('-') || strippedAmount.startsWith('+')
+        ? strippedAmount.slice(1)
+        : strippedAmount;
+    const amountMinor = unsignedAmount !== '' ? parseAmountIn(currency, unsignedAmount) : null;
     const category =
       rawCat !== '' ? rawCat.slice(0, 48) : kind === 'INCOME' ? 'إيرادات مستوردة' : 'مصروفات مستوردة';
     const method = normalizeMethod(rawMethod);
     const note = rawNote.slice(0, 140);
 
     let reason: string | null = null;
-    if (amountMinor === null || amountMinor <= 0) {
+    if (isNegativeAmount && kind === 'INCOME') {
+      reason = 'مبلغ سالب مع نوع دخل';
+    } else if (amountMinor === null || amountMinor <= 0) {
       reason = 'مبلغ غير صالح';
     } else if (dateIso === null) {
       reason = 'تاريخ غير صالح';
     } else if (dateIso > input.defaultDateIso) {
       reason = 'تاريخ مستقبلي';
     }
+
+    const cleanAmount = unsignedAmount;
 
     return {
       rowIndex: idx + 1,

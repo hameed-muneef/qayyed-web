@@ -12,29 +12,39 @@ async function stored(page: Page, key: string): Promise<unknown> {
   }, key);
 }
 
-async function addParty(page: Page, name: string, role: 'customer' | 'supplier'): Promise<void> {
-  await page.getByRole('button', { name: 'شخص جديد' }).click();
-  await page.getByLabel('الاسم').fill(name);
+async function addDebtWithParty(
+  page: Page,
+  name: string,
+  role: 'customer' | 'supplier',
+  amount: string,
+  phone = '',
+): Promise<void> {
+  await page.getByTestId('debts-add-debt').click();
   if (role === 'supplier') {
-    await page.getByLabel('عميل — دين لك').uncheck();
-    await page.getByLabel('مورّد — دين عليك').check();
+    await page.getByTestId('add-debt-side-payable').click();
   }
-  await page.getByRole('button', { name: 'حفظ', exact: true }).click();
+  const toggleNew = page.getByTestId('add-debt-toggle-new-party');
+  if ((await toggleNew.count()) > 0 && (await toggleNew.textContent())?.includes('شخص جديد')) {
+    await toggleNew.click();
+  }
+  await page.getByTestId('add-debt-new-name').fill(name);
+  if (phone !== '') {
+    await page.getByTestId('add-debt-new-phone').fill(phone);
+  }
+  await page.getByLabel('المبلغ').fill(amount);
+  await page.getByTestId('add-debt-submit').click();
+  await expect(page.getByTestId('add-debt-form')).toBeHidden();
+  await page.getByTestId('party-row').filter({ hasText: name }).click();
   await expect(page.getByTestId('party-view')).toBeVisible();
 }
 
 test('a debt, a payment placed on it, and the balance the merchant reads', async ({ page }) => {
   await page.goto('/#/debts');
-  await addParty(page, 'أحمد علي', 'customer');
+  await addDebtWithParty(page, 'أحمد علي', 'customer', '500.00', '777123456');
 
-  await page.getByRole('button', { name: 'دين لك' }).click();
-  await page.getByLabel('المبلغ').fill('500.00');
-  await page.getByRole('button', { name: 'حفظ القيد' }).click();
-
-  await expect(page.getByTestId('entry-view')).toBeVisible();
   await expect(page.getByText('D-000001')).toBeVisible();
+  await expect(page.getByText('777123456')).toBeVisible();
 
-  await page.getByRole('button', { name: 'رجوع' }).click();
   await page.getByRole('button', { name: 'سداد جديد' }).click();
   await page.getByLabel('المبلغ').fill('200.00');
   await page.getByRole('button', { name: 'حفظ القيد' }).click();
@@ -67,24 +77,26 @@ test('a debt, a payment placed on it, and the balance the merchant reads', async
 
 test('a refused amount writes nothing and says why', async ({ page }) => {
   await page.goto('/#/debts');
-  await addParty(page, 'سامي', 'customer');
-
-  await page.getByRole('button', { name: 'دين لك' }).click();
+  await page.getByTestId('debts-add-debt').click();
+  await page.getByTestId('add-debt-new-name').fill('سامي');
   await page.getByLabel('المبلغ').fill('0');
-  await page.getByRole('button', { name: 'حفظ القيد' }).click();
+  await page.getByTestId('add-debt-submit').click();
   await expect(page.getByTestId('refusal')).toHaveText('المبلغ يجب أن يكون أكبر من صفر.');
 
+  const parties = await stored(page, 'qy.debts.parties');
   const entries = await stored(page, 'qy.debts.entries');
+  expect(parties).toBeNull();
   expect(entries).toBeNull();
 });
 
 test('the customer and supplier lists, and archive then restore', async ({ page }) => {
   await page.goto('/#/debts');
-  await addParty(page, 'أحمد', 'customer');
+  await addDebtWithParty(page, 'أحمد', 'customer', '100.00');
   await page.getByRole('button', { name: 'رجوع' }).click();
-  await addParty(page, 'شركة اليمن', 'supplier');
+  await addDebtWithParty(page, 'شركة اليمن', 'supplier', '200.00');
   await page.getByRole('button', { name: 'رجوع' }).click();
 
+  await page.getByTestId('debts-filter-toggle').click();
   await page.getByRole('button', { name: 'العملاء', exact: true }).click();
   await expect(page.getByTestId('party-row')).toHaveCount(1);
   await expect(page.getByTestId('party-row').first()).toContainText('أحمد');
@@ -101,6 +113,7 @@ test('the customer and supplier lists, and archive then restore', async ({ page 
   expect(archived.data.filter((row) => row.archivedAt !== null)).toHaveLength(1);
 
   await page.getByRole('button', { name: 'رجوع' }).click();
+  await page.getByTestId('debts-filter-toggle').click();
   await page.getByRole('button', { name: 'المؤرشفون', exact: true }).click();
   await expect(page.getByTestId('party-row')).toHaveCount(1);
 
@@ -122,8 +135,8 @@ test('damaged debts data is named, not shown as zero', async ({ page }) => {
   await expect(state).toContainText('تعذّرت قراءة دفتر الديون');
   await expect(page.getByTestId('unreadable-retry')).toBeVisible();
   // No invented empty book, no balances, and no button that would write over the damaged rows.
-  await expect(page.getByText('لا يوجد أشخاص بعد')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'شخص جديد' })).toHaveCount(0);
+  await expect(page.getByText('لا توجد ديون بعد')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'إضافة دين' })).toHaveCount(0);
   await expect(page.getByText('دين لك')).toHaveCount(0);
 });
 
@@ -172,11 +185,7 @@ test('the debts screens keep their layout when the system asks for a larger font
   // screens and cannot start scrolling sideways.
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/#/debts');
-  await addParty(page, 'عبد الرحمن محمد صالح', 'customer');
-  await page.getByRole('button', { name: 'دين لك' }).click();
-  await page.getByLabel('المبلغ').fill('1234.50');
-  await page.getByRole('button', { name: 'حفظ القيد' }).click();
-  await page.getByRole('button', { name: 'رجوع' }).click();
+  await addDebtWithParty(page, 'عبد الرحمن محمد صالح', 'customer', '1234.50');
 
   await page.evaluate(() => {
     document.documentElement.style.fontSize = '32px';
@@ -199,11 +208,7 @@ test('the debts screens keep their layout when the system asks for a larger font
 test('at a doubled root font the statement gives the date its own line, unbroken', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/#/debts');
-  await addParty(page, 'عبد الرحمن محمد صالح', 'customer');
-  await page.getByRole('button', { name: 'دين لك' }).click();
-  await page.getByLabel('المبلغ').fill('1234.50');
-  await page.getByRole('button', { name: 'حفظ القيد' }).click();
-  await page.getByRole('button', { name: 'رجوع' }).click();
+  await addDebtWithParty(page, 'عبد الرحمن محمد صالح', 'customer', '1234.50');
 
   await page.evaluate(() => {
     document.documentElement.style.fontSize = '32px';

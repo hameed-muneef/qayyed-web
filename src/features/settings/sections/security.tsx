@@ -70,6 +70,10 @@ export function SecuritySection() {
 
   const save = async (): Promise<void> => {
     if (busy) return;
+    if (!prefsStore.isWritable()) {
+      fail('إعدادات الجهاز غير مقروءة — لن أكتب فوقها. استعد نسخة احتياطية أو راجع التخزين أولاً.');
+      return;
+    }
     if (record !== null && lockedFor > 0) {
       fail(refusal['pin-locked']);
       return;
@@ -94,6 +98,10 @@ export function SecuritySection() {
       }
       if (mode === 'remove') {
         writePrefs({ ...prefs, pin: null });
+        if (prefsStore.get().pin !== null) {
+          fail('تعذّر حفظ التغيير على الجهاز.');
+          return;
+        }
         setBiometricState(false, null);
         recordAuditEvent({
           area: 'settings',
@@ -107,6 +115,10 @@ export function SecuritySection() {
       }
       const created = await createPinRecord(pin, Date.now());
       writePrefs({ ...prefs, pin: { ...created, failedAttempts: 0, lockedUntil: 0 } });
+      if (prefsStore.get().pin === null) {
+        fail('تعذّر حفظ رمز القفل على الجهاز.');
+        return;
+      }
       markUnlocked();
       recordAuditEvent({
         area: 'settings',

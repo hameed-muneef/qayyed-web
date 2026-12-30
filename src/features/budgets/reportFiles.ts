@@ -21,6 +21,8 @@ export async function budgetReportPdf(
       brandLine,
       title: report.title,
       subtitle: report.name,
+      design: 'a4',
+      headings: { summary: 'ملخص الميزانية', table: 'بنود الميزانية' },
       facts: report.facts,
     },
     {

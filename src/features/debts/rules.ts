@@ -243,6 +243,7 @@ export function checkAllocations(
 ): Outcome<readonly AllocationRequest[]> {
   if (payment.type !== 'PAYMENT') return refuse('allocationWrongAccount');
   let total = 0;
+  const allocatedByDebt = new Map<string, number>();
   const kept: AllocationRequest[] = [];
   for (const row of requested) {
     if (row.amountMinor < 0) return refuse('allocationNegative');
@@ -256,7 +257,9 @@ export function checkAllocations(
     ) {
       return refuse('allocationWrongAccount');
     }
-    if (row.amountMinor > remainingByDebt(debt.id)) return refuse('allocationExceedsDebt');
+    const nextForDebt = (allocatedByDebt.get(debt.id) ?? 0) + row.amountMinor;
+    if (nextForDebt > remainingByDebt(debt.id)) return refuse('allocationExceedsDebt');
+    allocatedByDebt.set(debt.id, nextForDebt);
     total += row.amountMinor;
     if (total > paymentRemaining) return refuse('allocationExceedsPayment');
     kept.push({ debtEntryId: row.debtEntryId, amountMinor: row.amountMinor });

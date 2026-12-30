@@ -69,6 +69,7 @@ export function searchBook(
   for (const party of data.parties) partyById.set(party.id, party);
 
   const parties: SearchHitParty[] = data.parties
+    .filter((party) => party.archivedAt === null)
     .filter(
       (party) =>
         norm(party.name).includes(needle) || (party.phone !== null && norm(party.phone).includes(needle)),
@@ -97,7 +98,12 @@ export function searchBook(
       kind: row.kind,
     }));
 
+  const reversedIds = new Set<string>();
+  for (const entry of data.entries) {
+    if (entry.reversesEntryId !== null) reversedIds.add(entry.reversesEntryId);
+  }
   const entries: SearchHitEntry[] = data.entries
+    .filter((entry) => entry.type !== 'REVERSAL' && !reversedIds.has(entry.id))
     .filter((entry) => {
       const partyName = partyById.get(entry.partyId)?.name ?? '';
       const amount = formatDisplayIn(entry.currency, entry.amountMinor);

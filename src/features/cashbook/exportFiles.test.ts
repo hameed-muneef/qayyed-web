@@ -8,7 +8,7 @@ describe('cashbook exportFiles', () => {
   });
 
   it('formats pdf file name with date', () => {
-    expect(pdfFileName('2026-04-12')).toBe('cashbook-2026-04-12.pdf');
+    expect(pdfFileName('2026-04-12')).toBe('دفتر-الصندوق-2026-04-12.pdf');
   });
 
   it('builds a UTF-8 CSV blob', () => {
@@ -104,5 +104,22 @@ describe('cashbook exportFiles', () => {
     expect(outcome).toBe('unsupported');
     const sharedArg = shareMock.mock.calls[0]?.[0] as { files: File[] };
     expect(sharedArg.files[0]?.type).toBe('text/csv');
+  });
+
+  it('transliterates Arabic filenames passed to Web Share API to avoid WhatsApp mojibake', async () => {
+    const shareMock = vi.fn().mockResolvedValue(undefined);
+    const canShareMock = vi.fn().mockReturnValue(true);
+    vi.stubGlobal('navigator', { share: shareMock, canShare: canShareMock });
+
+    const outcome = await shareExportFile({
+      blob: new Blob(['%PDF-1.4'], { type: 'application/pdf' }),
+      fileName: 'كشف-حساب-علي-2026-12-30.pdf',
+      title: 'كشف حساب — علي',
+      text: 'ملخص',
+    });
+
+    expect(outcome).toBe('shared');
+    const sharedArg = shareMock.mock.calls[0]?.[0] as { files: File[] };
+    expect(sharedArg.files[0]?.name).toBe('kshf-hsab-aly-2026-12-30.pdf');
   });
 });

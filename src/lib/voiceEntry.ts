@@ -532,7 +532,6 @@ export async function logRecognitionLocaleDiagnostic(country?: string | null): P
       supported,
       deviceLocale: deviceLocale(),
     });
-    // eslint-disable-next-line no-console -- a build diagnostic, deliberately visible in logcat and nowhere else.
     console.log(
       `[voice-locale] arabic=${arabic.join(',') || 'none'} chosen=${describeRecognitionLocale(choice)}`,
     );
@@ -1007,10 +1006,7 @@ interface KnownPartyMatch {
 }
 
 /** Matches a real known party from the user's ledger anywhere in the sentence (including with a leading «لـ»). */
-function findKnownParty(
-  normalized: string,
-  knownParties: readonly string[] | undefined,
-): KnownPartyMatch {
+function findKnownParty(normalized: string, knownParties: readonly string[] | undefined): KnownPartyMatch {
   const none: KnownPartyMatch = { name: null, ambiguous: false };
   if (knownParties === undefined || knownParties.length === 0) return none;
   const tokens = normalized.split(' ').filter((w) => w !== '');
@@ -2032,9 +2028,7 @@ function decideIntent(
   if (
     hasParty &&
     hasAmount &&
-    (/(?:^|\s)ل[\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,}){0,2}\s+(?:عندي|عندى)(?=\s|$)/.test(
-      normalized,
-    ) ||
+    (/(?:^|\s)ل[\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,}){0,2}\s+(?:عندي|عندى)(?=\s|$)/.test(normalized) ||
       /(?:^|\s)(?:عندي|عندى)\s+ل[\u0621-\u064A]{2,}/.test(normalized))
   ) {
     return { kind: 'DEBT', debtSide: 'PAYABLE', conflicting: false, ambiguousDebtSide: false };
@@ -2391,7 +2385,12 @@ export function parseArabicVoiceEntry(rawText: string, options?: ParseVoiceOptio
     spokenCurrency !== null && bookCurrency !== '' && spokenCurrency.toUpperCase() !== bookCurrency;
   const amounts = scanAmounts(normalized, cleaned);
   const amountText = amounts.primary;
-  const decided = decideIntent(normalized, partyName !== null || ambiguousParty, amountText !== null, cleaned);
+  const decided = decideIntent(
+    normalized,
+    partyName !== null || ambiguousParty,
+    amountText !== null,
+    cleaned,
+  );
 
   // A verb with no figure and no one named records nothing, and a thing with no verb and no figure is not a purchase.
   const movement = decided.kind === 'EXPENSE' || decided.kind === 'PAYMENT';

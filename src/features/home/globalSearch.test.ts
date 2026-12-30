@@ -104,4 +104,62 @@ describe('searchBook global search', () => {
     expect(ref.entries).toHaveLength(1);
     expect(ref.entries[0]?.partyName).toBe('أحمد صالح');
   });
+
+  it('skips archived parties, reversal rows, and reversed ledger entries', () => {
+    const res = searchBook('مؤرشف', {
+      parties: [
+        ...parties,
+        {
+          id: 'p-arch',
+          name: 'عميل مؤرشف',
+          phone: null,
+          isCustomer: true,
+          isSupplier: false,
+          archivedAt: 100,
+          createdAt: 3,
+        },
+      ],
+      cash,
+      entries: [
+        ...entries,
+        {
+          id: 'e-old',
+          partyId: 'p1',
+          side: 'RECEIVABLE',
+          type: 'DEBT',
+          amountMinor: 9000 as Minor,
+          currency: 'YER',
+          reference: 'QY-999',
+          entryDate: '2026-03-10',
+          dueDate: null,
+          description: 'دين مؤرشف',
+          reversesEntryId: null,
+          correctionOfId: null,
+          actor: 'merchant',
+          purpose: '',
+          createdAt: 30,
+        },
+        {
+          id: 'e-old-rev',
+          partyId: 'p1',
+          side: 'RECEIVABLE',
+          type: 'REVERSAL',
+          amountMinor: 9000 as Minor,
+          currency: 'YER',
+          reference: 'R-999',
+          entryDate: '2026-03-11',
+          dueDate: null,
+          description: 'عكس دين مؤرشف',
+          reversesEntryId: 'e-old',
+          correctionOfId: null,
+          actor: 'merchant',
+          purpose: '',
+          createdAt: 31,
+        },
+      ],
+      budgets,
+    });
+    expect(res.parties).toHaveLength(0);
+    expect(res.entries).toHaveLength(0);
+  });
 });

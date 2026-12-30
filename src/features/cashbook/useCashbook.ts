@@ -9,6 +9,7 @@ import { mergeFeed, readDraft, type DraftInput, type DraftResult } from './selec
 import { readLedgerItems, type LedgerRead } from './ledgerRows';
 import { closingsStore, recordClosing, reviseClosing, type CloseOutcome, type DailyClosing } from './closing';
 import { internalTransfersStore } from './extras';
+import { currencyExchangesStore } from './exchange';
 import { formatIn } from '../../domain/money';
 import { recordAuditEvent } from '../../lib/auditLog';
 import { attachReceipt } from './extras';
@@ -247,6 +248,7 @@ export function useCashbook(): CashbookApi {
         items,
         today: todayIso(),
         transfers: internalTransfersStore.get(),
+        exchanges: currencyExchangesStore.get(),
       });
     },
     [items, ledger.failed],
@@ -265,6 +267,7 @@ export function useCashbook(): CashbookApi {
         items,
         today: todayIso(),
         transfers: internalTransfersStore.get(),
+        exchanges: currencyExchangesStore.get(),
       });
     },
     [items, ledger.failed],

@@ -321,6 +321,6 @@ export function amountInArabicWords(amountMinor: Minor | number, currencyCode: s
     );
   }
 
-  const prefix = negative ? 'سالب ' : '';
+  const prefix = negative ? 'عجز ' : '';
   return `${prefix}${pieces.join(' و')} فقط لا غير`;
 }

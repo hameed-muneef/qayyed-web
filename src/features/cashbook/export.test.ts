@@ -102,6 +102,17 @@ describe('the CSV file', () => {
   });
 
   it('names the file after the day it was made', () => {
-    expect(csvFileName(TODAY)).toBe('cashbook-2026-12-23.csv');
+    expect(csvFileName(TODAY)).toBe('دفتر-الصندوق-2026-12-23.csv');
+  });
+
+  it('neutralizes spreadsheet formula triggers without quoting plain Arabic text', () => {
+    expect(csvCell('=SUM(A1:A2)')).toBe("'=SUM(A1:A2)");
+    expect(csvCell('+1+1')).toBe("'+1+1");
+    expect(csvCell('-50')).toBe("'-50");
+    expect(csvCell('@cmd')).toBe("'@cmd");
+    expect(csvCell('\t=1+1')).toBe("'\t=1+1");
+    expect(csvCell('\r=1+1')).toBe('"\'\r=1+1"');
+    expect(csvCell('=1,2')).toBe('"\'=1,2"');
+    expect(csvCell('مبيعات')).toBe('مبيعات');
   });
 });

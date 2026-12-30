@@ -8,6 +8,7 @@
  * The ledger is append-only: a mistake is cancelled by a reversal row, never edited or deleted.
  */
 
+import { reversedEntryIds } from '../../domain/ledger';
 import { compareAmounts, formatIn, subtractAmounts, type Minor } from '../../domain/money';
 import { recordAuditEvent } from '../../lib/auditLog';
 import { todayIso } from '../../lib/dates';
@@ -342,9 +343,10 @@ export function oldestOpenDebts(
   const entries = entriesStore.get();
   const allocations = allocationsStore.get();
   const rows: { entry: LedgerEntry; remaining: Minor }[] = [];
+  const reversed = reversedEntryIds(entries);
   const live = liveAllocations(entries, allocations);
   for (const entry of entries) {
-    if (entry.type !== 'DEBT') continue;
+    if (entry.type !== 'DEBT' || reversed.has(entry.id)) continue;
     if (entry.partyId !== partyId || entry.side !== side || entry.currency !== currency) continue;
     const remaining = debtRemaining(entries, live, entry.id);
     if (compareAmounts(remaining, 0 as Minor) === 0) continue;

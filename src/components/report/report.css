@@ -386,9 +386,10 @@
 }
 
 .qy-report__table tfoot td {
-  background: #f8fafc;
-  font-weight: 700;
-  border-block-start: 1px solid var(--qy-border);
+  background: #eef2f7;
+  color: #1e3a5f;
+  font-weight: 800;
+  border-block-start: 2px solid #1e3a5f;
 }
 
 /* The blocks under a table are one stack: the table's width, one border, one set of corners, one padding. */

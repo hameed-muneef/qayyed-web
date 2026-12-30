@@ -21,6 +21,7 @@ import { fullCurrencyName } from './flags';
 import { feedOf } from './selectors';
 import { isCashMethod, type CashMethod } from './store';
 import { canShareFilesNatively, shareFileNatively } from '../../lib/nativeShare';
+import { asciiFileName } from '../../lib/fileNames';
 
 export type ExportFormat = 'pdf' | 'csv';
 export type ShareOutcome = 'shared' | 'cancelled' | 'unsupported' | 'failed';
@@ -66,7 +67,7 @@ function methodLabel(item: CashItem): string {
 }
 
 export function pdfFileName(today: string): string {
-  return 'cashbook-' + today + '.pdf';
+  return 'دفتر-الصندوق-' + today + '.pdf';
 }
 
 export function buildCashbookCsvBlob(items: readonly CashItem[]): Blob {
@@ -119,21 +120,22 @@ export async function buildCashbookPdfBlob(input: CashbookPdfInput): Promise<Blo
       brandLine,
       title: 'تقرير الصندوق',
       subtitle: curName,
+      design: 'a4',
+      headings: { summary: 'ملخص الصندوق', table: 'سجل الحركات' },
       facts: [
-        { label: 'التاريخ:', value: input.today },
-        { label: 'العملة:', value: curName },
-        { label: 'عدد الحركات:', value: String(input.activeCount) },
+        { label: 'التاريخ', value: input.today },
+        { label: 'العملة', value: curName },
+        { label: 'عدد الحركات', value: String(input.activeCount) },
         // The header grows for these two: a collection is not income, and the sheet says so where the figures are.
         ...(input.collectedMinor > 0
-          ? [{ label: 'تحصيل ديون:', value: formatDisplayIn(input.currency, input.collectedMinor) }]
+          ? [{ label: 'تحصيل ديون', value: formatDisplayIn(input.currency, input.collectedMinor) }]
           : []),
         ...(input.settledMinor > 0
-          ? [{ label: 'سداد ديون:', value: formatDisplayIn(input.currency, input.settledMinor) }]
+          ? [{ label: 'سداد ديون', value: formatDisplayIn(input.currency, input.settledMinor) }]
           : []),
       ],
     },
     {
-      line: 'تقرير صادر عن تطبيق قيّد',
       pageLabel: 'صفحة',
       signature: brand,
       issue: input.today,
@@ -254,7 +256,7 @@ export async function shareExportFile(input: {
     return 'unsupported';
   }
   const cleanMime = input.blob.type.split(';')[0]?.trim() || 'application/octet-stream';
-  const file = new File([input.blob], input.fileName, { type: cleanMime });
+  const file = new File([input.blob], asciiFileName(input.fileName, 'document'), { type: cleanMime });
   const canShareFiles =
     typeof navigator.canShare === 'function' ? navigator.canShare({ files: [file] }) : false;
 

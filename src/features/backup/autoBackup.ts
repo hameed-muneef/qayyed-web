@@ -24,7 +24,7 @@ import { BackupRefusal, writeBackup, type BackupPayload } from './container';
 import { newRecoveryKey, readRecoveryKey } from './recovery';
 
 export const AUTO_DIR = 'auto';
-export const AUTO_PREFIX = 'qayyed-auto-';
+export const AUTO_PREFIX = 'نسخة-تلقائية-';
 export const AUTO_SUFFIX = '.qyb';
 /** Five files is a week of openings at the usual rate, and small enough that the merchant's storage never notices. */
 export const AUTO_KEEP = 5;

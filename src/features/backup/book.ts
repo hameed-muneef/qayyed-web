@@ -238,10 +238,10 @@ export function recoverInterruptedSwap(storage: BookStorage): SwapRecovery {
     } catch {
       plan = {};
     }
-    const incoming = Array.isArray(plan.keys) ? plan.keys.filter((key) => typeof key === 'string') : [];
-    const previous = Array.isArray(plan.previous)
-      ? plan.previous.filter((key) => typeof key === 'string')
-      : [];
+    const isSafeBookKey = (key: unknown): key is string =>
+      typeof key === 'string' && KEY_PATTERN.test(key) && !isDeviceKey(key);
+    const incoming = Array.isArray(plan.keys) ? plan.keys.filter(isSafeBookKey) : [];
+    const previous = Array.isArray(plan.previous) ? plan.previous.filter(isSafeBookKey) : [];
     // Old keys the new book does not have go only after the new book is on the device.
     for (const key of previous) {
       if (!incoming.includes(key) && storage.getItem(STAGE_PREFIX + key) === null) storage.removeItem(key);

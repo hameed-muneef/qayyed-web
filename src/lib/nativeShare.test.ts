@@ -87,4 +87,16 @@ describe('sharing a file on the phone', () => {
     await shareFileNatively({ ...input, fileName: '../../etc/passwd.pdf' });
     expect(filesystem.writeFile).toHaveBeenCalledWith(expect.objectContaining({ path: 'shared/passwd.pdf' }));
   });
+
+  it('transliterates Arabic filenames so share targets like WhatsApp do not show mojibake', async () => {
+    await shareFileNatively({ ...input, fileName: 'كشف-حساب-علي-2026-12-30.pdf' });
+    expect(filesystem.writeFile).toHaveBeenCalledWith(
+      expect.objectContaining({ path: 'shared/kshf-hsab-aly-2026-12-30.pdf' }),
+    );
+    expect(share.share).toHaveBeenCalledWith(
+      expect.objectContaining({
+        files: ['file:///cache/shared/kshf-hsab-aly-2026-12-30.pdf'],
+      }),
+    );
+  });
 });

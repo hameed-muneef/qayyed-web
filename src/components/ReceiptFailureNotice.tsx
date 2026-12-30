@@ -6,7 +6,7 @@
  * receipts key itself, so a queued retry that lands the photo later takes it away again.
  */
 import { AlertTriangle, X } from 'lucide-react';
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { receiptsStore } from '../features/cashbook/extras';
 import { cashbookStore } from '../features/cashbook/store';
 import { clearReceiptFailure, receiptFailureReported, subscribeReceiptFailure } from '../lib/receiptNotice';
@@ -21,15 +21,13 @@ export function ReceiptFailureNotice() {
     receiptFailureReported,
   );
   // Any reported write re-renders this notice, so the two checks below are read fresh after a retry.
-  const lastWriteAt = useSyncExternalStore(
+  useSyncExternalStore(
     subscribeSaveHealth,
     () => saveHealth().at,
     () => null,
   );
-  const photoFailedAlone = useMemo(
-    () => writeFailureFor(receiptsStore.key) !== null && writeFailureFor(cashbookStore.key) === null,
-    [lastWriteAt],
-  );
+  const photoFailedAlone =
+    writeFailureFor(receiptsStore.key) !== null && writeFailureFor(cashbookStore.key) === null;
 
   useEffect(() => {
     const check = (): void => {

@@ -12,6 +12,7 @@
 
 import { exponentOf } from '../../domain/currencies';
 import { amountTextPlain, minor } from '../../domain/money';
+import { arabicFileStem } from '../../lib/fileNames';
 import type { BackupBusiness, StoredPayload } from './container';
 import { rowsIn, type BookSnapshot } from './book';
 
@@ -221,15 +222,29 @@ export function bookFile(snapshot: BookSnapshot, business: BackupBusiness | null
     stores: snapshot.stores,
   };
   return {
-    fileName: 'qayyed-book-' + stamp(now) + '.json',
+    fileName: 'دفتر-قيّد-' + stamp(now) + '.json',
     json: JSON.stringify(body, null, 2),
     storeCount: snapshot.stores.length,
     rowCount: snapshot.rowCount,
   };
 }
 
+const SLUG_AR: Record<string, string> = {
+  'settings-business': 'بيانات-المتجر',
+  'settings-currencies': 'العملات',
+  'settings-rates': 'أسعار-الصرف',
+  'debts-parties': 'الأشخاص',
+  'debts-entries': 'الديون-والسداد',
+  'debts-allocations': 'تخصيص-السداد',
+  'debts-audit': 'سجل-التعديلات',
+  'cashbook-entries': 'الصندوق',
+  'cashbook-closings': 'إغلاق-اليوم',
+  'budgets-books': 'الميزانيات',
+};
+
 export function fileNameForTable(slug: string, now: number): string {
-  return 'qayyed-' + slug + '-' + stamp(now) + '.csv';
+  const arabicSlug = SLUG_AR[slug] ?? arabicFileStem(slug, 'جدول');
+  return 'قيّد-' + arabicSlug + '-' + stamp(now) + '.csv';
 }
 
 function stamp(now: number): string {

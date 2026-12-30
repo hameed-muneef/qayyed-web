@@ -85,6 +85,10 @@ export function weekDays(
   today: string,
 ): readonly WeekDay[] {
   const end = new Date(today + 'T00:00:00');
+  const reversedIds = new Set<string>();
+  for (const entry of entries) {
+    if (entry.reversesEntryId !== null) reversedIds.add(entry.reversesEntryId);
+  }
   return Array.from({ length: 7 }, (_, index) => {
     const date = new Date(end);
     date.setDate(date.getDate() - (6 - index));
@@ -98,6 +102,7 @@ export function weekDays(
     let collected = 0;
     let raised = 0;
     for (const entry of entries) {
+      if (entry.type === 'REVERSAL' || reversedIds.has(entry.id)) continue;
       if (entry.side !== 'RECEIVABLE' || entry.currency !== currency || entry.entryDate !== iso) continue;
       if (entry.type === 'PAYMENT') collected += entry.amountMinor;
       if (entry.type === 'DEBT') raised += entry.amountMinor;

@@ -14,7 +14,7 @@ export function useStored<T>(store: Store<T>): readonly [T, (next: T) => void] {
   const write = useCallback(
     (next: T) => {
       store.set(next);
-      setValue(next);
+      setValue(store.get());
     },
     [store],
   );

@@ -87,6 +87,23 @@ describe('Dashboard helpers', () => {
     const over = budgetSummaryForCurrency([budget], [expense(12000)], 'YER', '2026-12-15', 80);
     expect(over.status).toBe('over');
     expect(over.remainingMinor).toBe(-2000);
+
+    const supplierSettlement: CashItem = {
+      ...expense(9000),
+      id: 'settle-1',
+      source: 'AUTO_SUPPLIER',
+      category: 'سداد مورد',
+      transactionType: 'PAYMENT',
+    };
+    const withSettlement = budgetSummaryForCurrency(
+      [budget],
+      [expense(5000), supplierSettlement],
+      'YER',
+      '2026-12-15',
+      80,
+    );
+    expect(withSettlement.spentMinor).toBe(5000);
+    expect(withSettlement.status).toBe('ok');
   });
 
   it('groups open receivables into 4 aging buckets with party phone for WhatsApp reminders', () => {

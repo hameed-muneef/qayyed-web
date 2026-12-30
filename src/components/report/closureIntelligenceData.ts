@@ -21,6 +21,7 @@ import {
   type DailyClosing,
 } from '../../features/cashbook/closing';
 import type { InternalTransfer } from '../../features/cashbook/extras';
+import type { CurrencyExchange } from '../../features/cashbook/exchange';
 import { fullCurrencyName } from '../../features/cashbook/flags';
 import { isDebtCash } from '../../features/cashbook/selectors';
 import type { ExecutiveDeltaBadge, ExecutiveInsight } from './executiveReportData';
@@ -103,6 +104,8 @@ export interface ClosureIntelligenceDocument {
   readonly issueDateArabic: string;
   readonly entityName: string;
   readonly ownerName: string;
+  readonly phone?: string;
+  readonly activity?: string;
   readonly showSignature: boolean;
   readonly showStamp: boolean;
   readonly showQr: boolean;
@@ -119,11 +122,14 @@ export interface BuildClosureIntelligenceInput {
   readonly today: string;
   readonly shopName: string;
   readonly ownerName: string;
+  readonly phone?: string;
+  readonly activity?: string;
   readonly showSignature: boolean;
   readonly showStamp: boolean;
   readonly showQr: boolean;
   readonly cashItems: readonly CashItem[];
   readonly transfers: readonly InternalTransfer[];
+  readonly exchanges?: readonly CurrencyExchange[];
   readonly closings: readonly DailyClosing[];
 }
 
@@ -247,7 +253,14 @@ function buildCurrencySection(
 
   // Compute sales & expenses strictly from active cashItems (internal transfers NEVER included)
   const periodFlows = periodSalesAndExpenses(input.cashItems, currency, periodStartIso, closingDateIso);
-  const dayFigures = figuresFor(input.cashItems, closingDateIso, currency, undefined, input.transfers);
+  const dayFigures = figuresFor(
+    input.cashItems,
+    closingDateIso,
+    currency,
+    undefined,
+    input.transfers,
+    input.exchanges,
+  );
 
   // The closing's own figures already keep the two apart (see closing.ts): income is trade, and the collections are
   // cash the drawer gained. Adding them back here is what made this report call a collected debt a sale.
@@ -654,6 +667,8 @@ export function buildClosureIntelligenceDocument(
     issueDateArabic: formatArabicDate(input.today),
     entityName,
     ownerName: input.ownerName.trim(),
+    phone: input.phone?.trim() ?? '',
+    activity: input.activity?.trim() ?? '',
     showSignature: input.showSignature,
     showStamp: input.showStamp,
     showQr: input.showQr,

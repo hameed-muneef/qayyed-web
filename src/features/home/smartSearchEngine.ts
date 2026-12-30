@@ -19,6 +19,7 @@ import { addAmounts, minor, parseAmountIn, type Minor, formatDisplayIn } from '.
 import type { Budget, CashItem, LedgerEntry, Party } from '../../domain/types';
 import { addDays, monthPeriod } from '../../lib/dates';
 import type { CustomReminder } from '../../lib/reminders';
+import { isDebtCash } from '../cashbook/selectors';
 import type { CurrencyExchange } from '../cashbook/exchange';
 import { isRecurringDue, type RecurringTemplate } from '../cashbook/extras';
 import type { OpenDebt } from '../debts/selectors';
@@ -36,6 +37,8 @@ export interface SmartSearchQuery {
   readonly query: string;
   readonly scope: SmartSearchScope;
   readonly timeframe: SmartSearchTimeframe;
+  readonly fromDate: string; // '' or YYYY-MM-DD
+  readonly toDate: string; // '' or YYYY-MM-DD
   readonly currency: string; // '' = all
   readonly category: string; // '' = all
   readonly flow: SmartSearchFlow;
@@ -48,6 +51,8 @@ export const DEFAULT_SMART_SEARCH_QUERY: SmartSearchQuery = {
   query: '',
   scope: 'all',
   timeframe: 'all',
+  fromDate: '',
+  toDate: '',
   currency: '',
   category: '',
   flow: 'all',
@@ -96,6 +101,8 @@ export interface SmartHit {
   readonly route: '/cashbook' | '/debts' | '/budgets' | '/settings';
   readonly debtsFilter?: 'customers' | 'suppliers';
   readonly whatsapp?: SmartHitWhatsApp;
+  /** False for entries that must never inflate live cash/open-debt totals (payments, closed debts, installments). */
+  readonly countInSummary?: boolean;
 }
 
 export interface CurrencySearchSummary {
@@ -163,12 +170,22 @@ function compactNumericNeedle(normalized: string): string {
   return normalized.replace(/[,،\s]/g, '');
 }
 
+/** Returns a plain-Arabic validation message when custom date range is inverted. */
+export function getDateRangeError(fromDate: string, toDate: string): string | null {
+  if (fromDate !== '' && toDate !== '' && fromDate > toDate) {
+    return 'تاريخ البداية لا يمكن أن يكون بعد تاريخ النهاية.';
+  }
+  return null;
+}
+
 /** True when any search query or non-default filter is currently engaged. */
 export function hasActiveSearchFilters(q: SmartSearchQuery): boolean {
   return (
     normalizeSearchText(q.query) !== '' ||
     q.scope !== 'all' ||
     q.timeframe !== 'all' ||
+    q.fromDate !== '' ||
+    q.toDate !== '' ||
     q.currency !== '' ||
     q.category !== '' ||
     q.flow !== 'all' ||
@@ -192,6 +209,8 @@ export function countAdvancedFilters(q: SmartSearchQuery): number {
 
 function matchesTimeframe(
   timeframe: SmartSearchTimeframe,
+  fromDate: string,
+  toDate: string,
   dateIso: string | null,
   overdue: boolean,
   today: string,
@@ -199,8 +218,15 @@ function matchesTimeframe(
   monthStart: string,
   monthEnd: string,
 ): boolean {
-  if (timeframe === 'all') return true;
-  if (timeframe === 'overdue') return overdue;
+  if (timeframe === 'overdue' && !overdue) return false;
+  if (fromDate !== '' || toDate !== '') {
+    if (dateIso === null) return false;
+    if (fromDate !== '' && toDate !== '' && fromDate > toDate) return false;
+    if (fromDate !== '' && dateIso < fromDate) return false;
+    if (toDate !== '' && dateIso > toDate) return false;
+    return true;
+  }
+  if (timeframe === 'all' || timeframe === 'overdue') return true;
   if (dateIso === null) return false;
   if (timeframe === 'today') return dateIso === today;
   if (timeframe === 'week') return dateIso >= weekStart && dateIso <= today;
@@ -228,6 +254,14 @@ function matchesAmountRange(
     if (parsedMax !== null && amountMinor > parsedMax) return false;
   }
   return true;
+}
+
+function activeReversedIds(entries: readonly LedgerEntry[]): Set<string> {
+  const reversed = new Set<string>();
+  for (const e of entries) {
+    if (e.reversesEntryId !== null) reversed.add(e.reversesEntryId);
+  }
+  return reversed;
 }
 
 function matchesNeedle(
@@ -297,7 +331,17 @@ export function executeSmartSearch(
     if (query.category !== '' && item.category !== query.category) continue;
     if (query.flow !== 'all' && query.flow !== item.kind) continue;
     if (
-      !matchesTimeframe(query.timeframe, item.dateIso, false, data.today, weekStart, month.start, month.end)
+      !matchesTimeframe(
+        query.timeframe,
+        query.fromDate,
+        query.toDate,
+        item.dateIso,
+        false,
+        data.today,
+        weekStart,
+        month.start,
+        month.end,
+      )
     ) {
       continue;
     }
@@ -348,19 +392,25 @@ export function executeSmartSearch(
     });
   }
 
-  // 2. DEBTS (LEDGER ENTRIES)
+  // 2. DEBTS (LEDGER ENTRIES — skip reversals and reversed entries so cancelled debts never leak)
+  const reversedIds = activeReversedIds(data.entries);
   if (query.category === '') {
     for (const entry of data.entries) {
+      if (entry.type === 'REVERSAL' || reversedIds.has(entry.id)) continue;
       if (query.currency !== '' && entry.currency !== query.currency) continue;
       if (query.flow !== 'all' && query.flow !== entry.side) continue;
 
       const openRow = openByEntryId.get(entry.id);
       const isLate = openRow !== undefined && openRow.overdue;
+      const isPayment = entry.type === 'PAYMENT';
+      const isClosedDebt = !isPayment && openRow === undefined;
       const effectiveAmount = openRow !== undefined ? openRow.remaining : entry.amountMinor;
 
       if (
         !matchesTimeframe(
           query.timeframe,
+          query.fromDate,
+          query.toDate,
           entry.entryDate,
           isLate,
           data.today,
@@ -377,7 +427,13 @@ export function executeSmartSearch(
 
       const party = partyById.get(entry.partyId);
       const partyName = party?.name ?? entry.reference;
-      const sideWord = entry.side === 'RECEIVABLE' ? 'دين لك' : 'دين عليك';
+      const sideWord = isPayment
+        ? entry.side === 'RECEIVABLE'
+          ? 'تحصيل من عميل'
+          : 'سداد لمورد'
+        : entry.side === 'RECEIVABLE'
+          ? 'دين لك'
+          : 'دين عليك';
       const formattedOriginal = formatDisplayIn(entry.currency, entry.amountMinor);
       const formattedEffective = formatDisplayIn(entry.currency, effectiveAmount);
 
@@ -389,6 +445,8 @@ export function executeSmartSearch(
           entry.description,
           entry.purpose,
           sideWord,
+          isPayment ? 'سداد' : '',
+          isClosedDebt ? 'مسدد' : '',
           formattedOriginal,
           formattedEffective,
           String(entry.amountMinor),
@@ -402,7 +460,8 @@ export function executeSmartSearch(
       const meta: string[] = [sideWord];
       if (isLate) meta.push('متأخر');
       else if (openRow !== undefined) meta.push('مفتوح');
-      else if (entry.type === 'PAYMENT') meta.push('سداد');
+      else if (isPayment) meta.push('دفعة');
+      else meta.push('مسدد');
       if (entry.reference !== '') meta.push(entry.reference);
       if (entry.description !== null && entry.description.trim() !== '') meta.push(entry.description.trim());
       meta.push(entry.entryDate);
@@ -411,8 +470,14 @@ export function executeSmartSearch(
         id: 'debt-' + entry.id,
         scope: 'debts',
         entity: 'debt',
-        badgeLabel: isLate ? 'دين متأخر' : sideWord,
-        tone: isLate ? 'danger' : entry.side === 'RECEIVABLE' ? 'purple' : 'warn',
+        badgeLabel: isLate ? 'دين متأخر' : isPayment ? 'سداد' : isClosedDebt ? 'دين مسدد' : sideWord,
+        tone: isLate
+          ? 'danger'
+          : isPayment || isClosedDebt
+            ? 'ok'
+            : entry.side === 'RECEIVABLE'
+              ? 'purple'
+              : 'warn',
         title: partyName,
         metaParts: meta,
         amountMinor: effectiveAmount,
@@ -424,6 +489,7 @@ export function executeSmartSearch(
         flow: entry.side,
         route: '/debts',
         debtsFilter: entry.side === 'RECEIVABLE' ? 'customers' : 'suppliers',
+        countInSummary: openRow !== undefined,
         whatsapp:
           openRow !== undefined && entry.side === 'RECEIVABLE'
             ? {
@@ -441,6 +507,8 @@ export function executeSmartSearch(
     if (
       needle !== '' &&
       query.timeframe === 'all' &&
+      query.fromDate === '' &&
+      query.toDate === '' &&
       query.minAmountText.trim() === '' &&
       query.maxAmountText.trim() === ''
     ) {
@@ -537,7 +605,14 @@ export function executeSmartSearch(
 
       let spent = minor(0);
       for (const item of data.cashItems) {
-        if (item.cancelled || item.kind !== 'EXPENSE' || item.currency !== budget.currency) continue;
+        if (
+          item.cancelled ||
+          item.kind !== 'EXPENSE' ||
+          item.currency !== budget.currency ||
+          isDebtCash(item)
+        ) {
+          continue;
+        }
         if (item.dateIso < budget.period.start || item.dateIso > budget.period.end) continue;
         spent = addAmounts(spent, item.amountMinor);
       }
@@ -545,20 +620,29 @@ export function executeSmartSearch(
       const pct = planned > 0 ? Math.round((spent / planned) * 100) : 0;
 
       if (query.timeframe === 'overdue' && !isOverBudget) continue;
-      if (
-        query.timeframe === 'today' &&
-        (data.today < budget.period.start || data.today > budget.period.end)
-      ) {
-        continue;
-      }
-      if (query.timeframe === 'week' && (budget.period.end < weekStart || budget.period.start > data.today)) {
-        continue;
-      }
-      if (
-        query.timeframe === 'month' &&
-        (budget.period.end < month.start || budget.period.start > month.end)
-      ) {
-        continue;
+      if (query.fromDate !== '' || query.toDate !== '') {
+        if (query.fromDate !== '' && query.toDate !== '' && query.fromDate > query.toDate) continue;
+        if (query.fromDate !== '' && budget.period.end < query.fromDate) continue;
+        if (query.toDate !== '' && budget.period.start > query.toDate) continue;
+      } else {
+        if (
+          query.timeframe === 'today' &&
+          (data.today < budget.period.start || data.today > budget.period.end)
+        ) {
+          continue;
+        }
+        if (
+          query.timeframe === 'week' &&
+          (budget.period.end < weekStart || budget.period.start > data.today)
+        ) {
+          continue;
+        }
+        if (
+          query.timeframe === 'month' &&
+          (budget.period.end < month.start || budget.period.start > month.end)
+        ) {
+          continue;
+        }
       }
 
       if (!matchesAmountRange(planned, budget.currency, query.minAmountText, query.maxAmountText)) {
@@ -625,6 +709,8 @@ export function executeSmartSearch(
       if (
         !matchesTimeframe(
           query.timeframe,
+          query.fromDate,
+          query.toDate,
           inst.dueDateIso,
           isLate,
           data.today,
@@ -684,6 +770,7 @@ export function executeSmartSearch(
         flow: inst.side,
         route: '/debts',
         debtsFilter: inst.side === 'RECEIVABLE' ? 'customers' : 'suppliers',
+        countInSummary: false,
         whatsapp:
           !isPaid && inst.side === 'RECEIVABLE'
             ? {
@@ -706,7 +793,17 @@ export function executeSmartSearch(
         continue;
       }
       if (
-        !matchesTimeframe(query.timeframe, ex.dateIso, false, data.today, weekStart, month.start, month.end)
+        !matchesTimeframe(
+          query.timeframe,
+          query.fromDate,
+          query.toDate,
+          ex.dateIso,
+          false,
+          data.today,
+          weekStart,
+          month.start,
+          month.end,
+        )
       ) {
         continue;
       }
@@ -769,8 +866,33 @@ export function executeSmartSearch(
     if (query.category !== '' && tpl.category !== query.category) continue;
     if (query.flow !== 'all' && query.flow !== tpl.kind) continue;
     const dueNow = isRecurringDue(tpl, data.today);
+    const lastPosted = tpl.lastPostedIso ?? null;
     if (query.timeframe === 'overdue' && !dueNow) continue;
     if (query.timeframe === 'today' && !dueNow) continue;
+    if (
+      query.timeframe === 'week' &&
+      !dueNow &&
+      (lastPosted === null || lastPosted < weekStart || lastPosted > data.today)
+    ) {
+      continue;
+    }
+    if (query.fromDate !== '' || query.toDate !== '') {
+      if (
+        !matchesTimeframe(
+          query.timeframe,
+          query.fromDate,
+          query.toDate,
+          tpl.lastPostedIso ?? null,
+          dueNow,
+          data.today,
+          weekStart,
+          month.start,
+          month.end,
+        )
+      ) {
+        continue;
+      }
+    }
     if (!matchesAmountRange(tpl.amountMinor, tpl.currency, query.minAmountText, query.maxAmountText)) {
       continue;
     }
@@ -819,6 +941,8 @@ export function executeSmartSearch(
       if (
         !matchesTimeframe(
           query.timeframe,
+          query.fromDate,
+          query.toDate,
           rem.dueDateIso,
           isLate,
           data.today,
@@ -913,8 +1037,16 @@ export function computeSearchSummary(hits: readonly SmartHit[]): readonly Curren
 
   for (const hit of hits) {
     if (hit.currency === null || hit.amountMinor === null) continue;
-    // Skip party summary rows when debt rows are also counted to avoid double counting
-    if (hit.entity === 'party' || hit.entity === 'budget' || hit.entity === 'recurring') continue;
+    // Skip summary/schedule rows, payments, and closed debts so cash & open-debt totals are never double-counted
+    if (
+      hit.countInSummary === false ||
+      hit.entity === 'party' ||
+      hit.entity === 'budget' ||
+      hit.entity === 'recurring' ||
+      hit.entity === 'installment'
+    ) {
+      continue;
+    }
     const slot = byCur.get(hit.currency) ?? {
       count: 0,
       income: minor(0),
@@ -970,6 +1102,10 @@ export function computeQuickPresetCounts(data: SmartSearchData): QuickPresetCoun
     data.templates.filter((t) => isRecurringDue(t, data.today)).length;
 
   const exchangesCount = data.exchanges.filter((e) => !e.cancelled).length;
+  const reversedIds = activeReversedIds(data.entries);
+  const activeEntriesCount = data.entries.filter(
+    (e) => e.type !== 'REVERSAL' && !reversedIds.has(e.id),
+  ).length;
 
   return {
     todayCash,
@@ -979,10 +1115,11 @@ export function computeQuickPresetCounts(data: SmartSearchData): QuickPresetCoun
     exchangesCount,
     totalRecords:
       activeCash +
-      data.entries.length +
+      activeEntriesCount +
       data.budgets.length +
       data.installments.length +
       exchangesCount +
+      data.templates.length +
       data.customReminders.length,
   };
 }

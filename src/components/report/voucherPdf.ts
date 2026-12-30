@@ -14,7 +14,7 @@ import QRCode from 'qrcode';
 import { currencyOf } from '../../domain/currencies';
 import { formatIn, type Minor } from '../../domain/money';
 import type { ReceiptCardData } from './receiptCard';
-import { loadPdfAssets, normalizeArabicForTajawal, tokenizeRtlPdfLine } from './unifiedPdf';
+import { loadPdfAssets, tokenizeRtlPdfLine } from './unifiedPdf';
 
 type Rgb = readonly [number, number, number];
 
@@ -72,18 +72,15 @@ export async function generateVoucherPdf(data: ReceiptCardData): Promise<Voucher
   }
 
   const setRunFont = (kind: 'arabic' | 'latin', weight: 'normal' | 'bold', size: number): void => {
-    if (hasTajawal) {
-      doc.setFont('Tajawal', weight === 'bold' && hasBold ? 'bold' : 'normal');
-    } else if (kind === 'arabic' && hasNoto) {
+    if (kind === 'arabic' && hasNoto) {
       doc.setFont('NotoArabic', 'normal');
+    } else if (hasTajawal) {
+      doc.setFont('Tajawal', weight === 'bold' && hasBold ? 'bold' : 'normal');
     } else {
       doc.setFont('helvetica', weight);
     }
     doc.setFontSize(size);
   };
-
-  const renderTok = (tok: { readonly kind: 'arabic' | 'latin' | 'space'; readonly text: string }): string =>
-    tok.kind === 'arabic' && hasTajawal ? normalizeArabicForTajawal(tok.text) : tok.text;
 
   const measureLine = (text: string, size: number, weight: 'normal' | 'bold'): number => {
     const tokens = tokenizeRtlPdfLine(text);
@@ -94,7 +91,7 @@ export async function generateVoucherPdf(data: ReceiptCardData): Promise<Voucher
         total += doc.getTextWidth(' ');
       } else {
         setRunFont(tok.kind, weight, size);
-        total += doc.getTextWidth(renderTok(tok));
+        total += doc.getTextWidth(tok.text);
       }
     }
     return total;
@@ -121,15 +118,31 @@ export async function generateVoucherPdf(data: ReceiptCardData): Promise<Voucher
         continue;
       }
       setRunFont(tok.kind, weight, size);
-      const rendered = renderTok(tok);
-      const w = doc.getTextWidth(rendered);
+      const w = doc.getTextWidth(tok.text);
       cursor -= w;
-      doc.text(rendered, cursor, y);
+      if (tok.kind === 'arabic' && weight === 'bold' && hasNoto) {
+        doc.setDrawColor(color[0], color[1], color[2]);
+        doc.setLineWidth(size * 0.014);
+        if (typeof doc.setLineJoin === 'function') {
+          doc.setLineJoin('round');
+        }
+        doc.text(tok.text, cursor, y, { renderingMode: 'fillThenStroke' });
+      } else {
+        doc.text(tok.text, cursor, y);
+      }
     }
   };
 
-  const isReceipt = data.receiptType === 'receipt';
-  const titleText = isReceipt ? 'سند قبض' : 'سند صرف';
+  const isDebt = data.receiptType === 'debt_receivable' || data.receiptType === 'debt_payable';
+  const isPositive = data.receiptType === 'receipt' || data.receiptType === 'debt_receivable';
+  const titleText =
+    data.receiptType === 'receipt'
+      ? 'سند قبض'
+      : data.receiptType === 'voucher'
+        ? 'سند صرف'
+        : data.receiptType === 'debt_receivable'
+          ? 'إيصال دين'
+          : 'إشعار دين';
   const curName = currencyOf(data.currency)?.nameAr ?? data.currency;
   const shopName = data.businessName.trim() !== '' ? data.businessName.trim() : 'تطبيق قيّد';
 
@@ -169,7 +182,15 @@ export async function generateVoucherPdf(data: ReceiptCardData): Promise<Voucher
   drawRtl(titleText, margin + badgeW / 2, 37, 11, 'bold', C.white, 'center');
 
   // Reference & Date strip inside bottom of header
-  drawRtl(`رقم السند: ${data.reference}`, rightEdge, 78, 8.5, 'normal', C.muted, 'right');
+  drawRtl(
+    `${isDebt ? 'رقم الإيصال' : 'رقم السند'}: ${data.reference}`,
+    rightEdge,
+    78,
+    8.5,
+    'normal',
+    C.muted,
+    'right',
+  );
   drawRtl(`التاريخ: ${formatArabicDate(data.dateIso)}`, margin, 78, 8.5, 'normal', C.muted, 'left');
 
   // Highlighted Amount Box
@@ -180,14 +201,22 @@ export async function generateVoucherPdf(data: ReceiptCardData): Promise<Voucher
   doc.setLineWidth(1);
   doc.roundedRect(margin, y, usableW, amtBoxH, 10, 10, 'FD');
 
-  drawRtl(isReceipt ? 'المبلغ المستلم' : 'المبلغ المدفوع', pageW / 2, y + 20, 9.5, 'bold', C.muted, 'center');
+  drawRtl(
+    isDebt ? 'قيمة الدين' : isPositive ? 'المبلغ المستلم' : 'المبلغ المدفوع',
+    pageW / 2,
+    y + 20,
+    9.5,
+    'bold',
+    C.muted,
+    'center',
+  );
   drawRtl(
     formatIn(data.currency, data.paidMinor),
     pageW / 2,
     y + 48,
     22,
     'bold',
-    isReceipt ? C.ok : C.danger,
+    isPositive ? C.ok : C.danger,
     'center',
   );
   drawRtl(`${curName} (${data.currency})`, pageW / 2, y + 64, 9.5, 'normal', C.muted, 'center');
@@ -204,17 +233,27 @@ export async function generateVoucherPdf(data: ReceiptCardData): Promise<Voucher
     y += 28;
   };
 
-  drawDetailRow(isReceipt ? 'استُلم من' : 'صُرف إلى', data.partyName);
+  drawDetailRow(
+    isDebt ? (isPositive ? 'مسجّل على' : 'مسجّل لصالح') : isPositive ? 'استُلم من' : 'صُرف إلى',
+    data.partyName,
+  );
   if (data.methodLabel && data.methodLabel.trim() !== '') {
     drawDetailRow('طريقة الدفع', data.methodLabel.trim());
   }
   drawDetailRow('العملة', `${curName} (${data.currency})`);
+  if (data.dueDateIso && data.dueDateIso.trim() !== '') {
+    drawDetailRow('تاريخ الاستحقاق', formatArabicDate(data.dueDateIso.trim()), C.navy);
+  }
 
   if (data.remainingMinor !== undefined && data.remainingMinor !== null) {
     const remAbs = Math.abs(data.remainingMinor) as Minor;
     const remText =
       data.remainingMinor === 0 ? '0 (مسدّد بالكامل)' : `${formatIn(data.currency, remAbs)} ${curName}`;
-    drawDetailRow('الرصيد المتبقي', remText, data.remainingMinor === 0 ? C.ok : C.navy);
+    drawDetailRow(
+      isDebt ? 'إجمالي الرصيد الحالي' : 'الرصيد المتبقي',
+      remText,
+      data.remainingMinor === 0 ? C.ok : C.navy,
+    );
   }
 
   if (data.note && data.note.trim() !== '') {
@@ -258,6 +297,14 @@ export async function generateVoucherPdf(data: ReceiptCardData): Promise<Voucher
   const out = doc.output('arraybuffer');
   const safeRef = data.reference.replace(/[^a-zA-Z0-9_-]/g, '');
   // Arabic on the phone: the name he reads in his file manager, next to the statement and the report.
-  const fileName = `${data.receiptType === 'receipt' ? 'سند-قبض' : 'سند-صرف'}-${safeRef || String(Date.now())}.pdf`;
+  const pdfPrefix =
+    data.receiptType === 'receipt'
+      ? 'سند-قبض'
+      : data.receiptType === 'voucher'
+        ? 'سند-صرف'
+        : data.receiptType === 'debt_receivable'
+          ? 'إيصال-دين'
+          : 'إشعار-دين';
+  const fileName = `${pdfPrefix}-${safeRef || String(Date.now())}.pdf`;
   return { bytes: new Uint8Array(out), fileName };
 }

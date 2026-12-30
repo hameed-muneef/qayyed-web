@@ -1,6 +1,16 @@
 import { useMemo, useState } from 'react';
-import { FileOutput, MessageCircle, ShieldAlert } from 'lucide-react';
+import {
+  Download,
+  FileSpreadsheet,
+  FileText,
+  FileType2,
+  Image as ImageIcon,
+  ShieldAlert,
+  Sparkles,
+  Table2,
+} from 'lucide-react';
 import { AmountInput } from '../../components/AmountInput';
+import { WhatsAppIcon } from '../../components/WhatsAppIcon';
 import { UnifiedExportSheet } from '../../components/report/UnifiedExportSheet';
 import { amountInArabicWords } from '../../components/report/arabicTafqeet';
 import { generateStatementCardPng } from '../../components/report/statementCardPng';
@@ -17,7 +27,7 @@ import { currencyLabel, currencyName, defaultCurrencyFor, formatDay, statementRe
 import { EntryForm } from './EntryForm';
 import { installmentsStore } from './installments';
 import { InstallmentsPanel } from './InstallmentsPanel';
-import { StatementTable, type StatementPeriod } from './StatementTable';
+import { StatementTable } from './StatementTable';
 import {
   statementCsv,
   statementPdf,
@@ -31,8 +41,8 @@ import { prefsStore } from '../settings/store';
 import { EXPORT_FOLDER, saveBytes, saveNote } from '../../lib/download';
 import { arabicFileStem } from '../../lib/fileNames';
 import { shareExportFile } from '../cashbook/exportFiles';
-import { whatsappLink, whatsappPhoneLink } from '../../lib/share';
-import { todayIso } from '../../lib/dates';
+import { whatsappPhoneLink } from '../../lib/share';
+import { isIsoDate, todayIso } from '../../lib/dates';
 import {
   buildReminderMessage,
   creditLimitPolicyStore,
@@ -41,6 +51,78 @@ import {
   setCreditLimit,
   setCreditLimitPolicy,
 } from './whatsapp';
+
+type ExportRangeMode = 'all' | 'month' | 'last30' | 'custom';
+type StatementFormat = 'pdf' | 'png' | 'xlsx' | 'csv' | 'txt';
+
+const STATEMENT_FORMATS: readonly {
+  readonly id: StatementFormat;
+  readonly label: string;
+  readonly short: string;
+  readonly sub: string;
+  readonly ext: string;
+  readonly mime: string;
+  readonly fileTitle: string;
+}[] = [
+  {
+    id: 'pdf',
+    label: 'PDF',
+    short: 'PDF',
+    sub: 'تقرير للطباعة',
+    ext: '.pdf',
+    mime: 'application/pdf',
+    fileTitle: 'كشف الحساب PDF',
+  },
+  {
+    id: 'png',
+    label: 'صورة PNG',
+    short: 'PNG',
+    sub: 'بطاقة سريعة',
+    ext: '.png',
+    mime: 'image/png',
+    fileTitle: 'بطاقة كشف الحساب PNG',
+  },
+  {
+    id: 'xlsx',
+    label: 'Excel',
+    short: 'Excel',
+    sub: 'جدول للتعديل',
+    ext: '.xlsx',
+    mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    fileTitle: 'ملف Excel',
+  },
+  {
+    id: 'csv',
+    label: 'CSV',
+    short: 'CSV',
+    sub: 'بيانات خفيفة',
+    ext: '.csv',
+    mime: 'text/csv;charset=utf-8',
+    fileTitle: 'ملف CSV',
+  },
+  {
+    id: 'txt',
+    label: 'نص TXT',
+    short: 'TXT',
+    sub: 'ملخص نصي',
+    ext: '.txt',
+    mime: 'text/plain;charset=utf-8',
+    fileTitle: 'الملف النصي',
+  },
+];
+
+function shiftIsoDays(iso: string, deltaDays: number): string {
+  const dt = new Date(iso + 'T00:00:00Z');
+  dt.setUTCDate(dt.getUTCDate() + deltaDays);
+  return dt.toISOString().slice(0, 10);
+}
+
+function monthEndIso(monthPrefix: string): string {
+  const dt = new Date(monthPrefix + '-01T00:00:00Z');
+  dt.setUTCMonth(dt.getUTCMonth() + 1);
+  dt.setUTCDate(0);
+  return dt.toISOString().slice(0, 10);
+}
 
 interface Props {
   readonly partyId: string;
@@ -66,10 +148,14 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
   } | null>(null);
   const [refusal, setRefusal] = useState<RefusalCode | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [exporting, setExporting] = useState(false);
   const [unifiedExportOpen, setUnifiedExportOpen] = useState(false);
-  // The sheet covers the period the reader picked on screen: the export must not quietly print a different one.
-  const [period, setPeriod] = useState<StatementPeriod>('all');
+  const today = todayIso();
+  // One unified date range drives both the on-screen preview and every exported/shared file.
+  const [exportRange, setExportRange] = useState<ExportRangeMode>('all');
+  const [customFrom, setCustomFrom] = useState<string>(() => today.slice(0, 7) + '-01');
+  const [customTo, setCustomTo] = useState<string>(() => today);
+  const [selectedFormat, setSelectedFormat] = useState<StatementFormat>('pdf');
+  const [busyAction, setBusyAction] = useState<'download' | 'share' | null>(null);
   const [editingLimit, setEditingLimit] = useState(false);
   const [limitText, setLimitText] = useState('');
   const [limitCurrency, setLimitCurrency] = useState(
@@ -91,24 +177,39 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
   const party = parties.find((candidate) => candidate.id === partyId);
   const balances = useMemo(() => partyBalances(entries, partyId), [entries, partyId]);
 
-  // What the export preview shows: per currency, what was charged, what was paid, and where it stands.
-  const preview = useMemo(() => {
-    const statement = statementOf(entries, partyId);
-    const codes: string[] = [];
-    for (const row of statement) if (!codes.includes(row.entry.currency)) codes.push(row.entry.currency);
-    return codes.map((code) => {
-      let paid = 0;
-      let debt = 0;
-      for (const row of statement) {
-        // A cancelled entry is not money: the cards count what still stands, and the sheet names the rest.
-        if (row.entry.currency !== code || row.reversed) continue;
-        if (row.entry.type === 'PAYMENT') paid += row.entry.amountMinor;
-        if (row.entry.type === 'DEBT') debt += row.entry.amountMinor;
+  const resolvedExportRange = useMemo(() => {
+    const monthPrefix = today.slice(0, 7);
+    if (exportRange === 'month') {
+      return {
+        valid: true as const,
+        from: monthPrefix + '-01',
+        to: today.startsWith(monthPrefix) ? today : monthEndIso(monthPrefix),
+      };
+    }
+    if (exportRange === 'last30') {
+      return { valid: true as const, from: shiftIsoDays(today, -29), to: today };
+    }
+    if (exportRange === 'custom') {
+      if (!isIsoDate(customFrom) || !isIsoDate(customTo)) {
+        return { valid: false as const, reason: 'يرجى تحديد تاريخ البداية والنهاية بشكل صحيح.' };
       }
-      const net = balances.find((row) => row.currency === code)?.balance ?? 0;
-      return { currency: code, paid: paid as Minor, debt: debt as Minor, net: Math.abs(net) as Minor };
-    });
-  }, [entries, partyId, balances]);
+      if (customFrom > customTo) {
+        return { valid: false as const, reason: 'تاريخ البداية يجب أن يكون قبل أو نفس تاريخ النهاية.' };
+      }
+      return { valid: true as const, from: customFrom, to: customTo };
+    }
+    return { valid: true as const, from: null, to: null };
+  }, [exportRange, customFrom, customTo, today]);
+
+  const exportRows = useMemo(() => {
+    const statement = statementOf(entries, partyId);
+    if (!resolvedExportRange.valid) return [];
+    const { from, to } = resolvedExportRange;
+    if (from === null || to === null) return statement;
+    return statement.filter((row) => row.entry.entryDate >= from && row.entry.entryDate <= to);
+  }, [entries, partyId, resolvedExportRange]);
+
+  const hasAnyEntries = useMemo(() => statementOf(entries, partyId).length > 0, [entries, partyId]);
 
   if (party === undefined) {
     return (
@@ -133,9 +234,7 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
 
   const statementFile = (): StatementFile => {
     const everything = statementOf(entries, partyId);
-    const month = todayIso().slice(0, 7);
-    const rows =
-      period === 'all' ? everything : everything.filter((row) => row.entry.entryDate.startsWith(month));
+    const rows = exportRows;
     // Each side is its own account. A person can owe the shop and be owed by it at the same time, and one running
     // balance taken from whichever row came last would drop the other side out of the closing figure.
     const openingFor = (currency: string, side: Side): number => {
@@ -224,22 +323,14 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       .map((row) => row.entry.entryDate)
       .filter((date) => date !== '')
       .sort();
-    const today = todayIso();
-    // The header names the period the reader asked for: a month runs from its first day to today (or its last
-    // day, if the month is already behind us), and the whole book runs from its first entry to its last.
-    const monthEnd = (): string => {
-      const first = month + '-01';
-      const next = new Date(first + 'T00:00:00Z');
-      next.setUTCMonth(next.getUTCMonth() + 1);
-      next.setUTCDate(0);
-      return next.toISOString().slice(0, 10);
-    };
+    // The header names the period the reader asked for: a chosen range prints «من … إلى …», and the whole book
+    // runs from its first entry to its last.
     // The period is written the way the header states it: «من … إلى …».
     const span = (from: string, to: string): string =>
       S.stmt.periodFrom + ' ' + formatDay(from) + ' ' + S.stmt.periodTo + ' ' + formatDay(to);
     const periodText =
-      period === 'month'
-        ? span(month + '-01', today.startsWith(month) ? today : monthEnd())
+      resolvedExportRange.valid && resolvedExportRange.from !== null && resolvedExportRange.to !== null
+        ? span(resolvedExportRange.from, resolvedExportRange.to)
         : dates.length === 0
           ? S.stmt.periodAll
           : span(dates[0] ?? '', dates[dates.length - 1] ?? '');
@@ -329,8 +420,8 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
       auditTitle: S.stmt.auditTitle,
       previousPeriod: ((): { label: string; value: string } | null => {
         // The month before this one, read the same way: the sheet's own month, or the month the entries end in.
-        const last = dates[dates.length - 1] ?? todayIso();
-        const anchor = period === 'month' ? month : last.slice(0, 7);
+        const last = dates[dates.length - 1] ?? today;
+        const anchor = exportRange === 'month' ? today.slice(0, 7) : last.slice(0, 7);
         const back = new Date(anchor + '-01T00:00:00Z');
         back.setUTCMonth(back.getUTCMonth() - 1);
         const key = back.toISOString().slice(0, 7);
@@ -435,92 +526,111 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
     };
   };
 
-  /**
-   * The share button hands the phone the statement itself, as the PDF we already build, so what arrives in WhatsApp is
-   * the document and not a message about it. When the phone will not take a file, the PDF is saved and the summary text
-   * is offered beside it, which is the only honest fallback: we cannot attach a file the share sheet refused.
-   */
-  const shareStatementPdf = async (): Promise<void> => {
-    if (party === undefined) return;
-    const file = statementFile();
-    const baseName = 'كشف-حساب-' + arabicFileStem(party.name) + '-' + todayIso();
-    const summary =
-      S.statementTitle +
-      ' — ' +
-      party.name +
-      '\n' +
-      S.summaryDebt +
-      ': ' +
-      file.summary.debt +
-      '\n' +
-      S.summaryPaid +
-      ': ' +
-      file.summary.paid +
-      '\n' +
-      S.summaryBalance +
-      ': ' +
-      file.summary.balance;
-    setShareNote(null);
-    const bytes = await statementPdf(file);
-    const blob = new Blob([new Uint8Array(bytes)], { type: 'application/pdf' });
-    const outcome = await shareExportFile({
-      blob,
-      fileName: baseName + '.pdf',
-      title: S.statementTitle + ' — ' + party.name,
-      text: summary,
-    });
-    if (outcome === 'shared') {
-      setShareNote({ text: 'تمت مشاركة كشف الحساب PDF.', whatsappUrl: null });
-      return;
-    }
-    if (outcome === 'cancelled') return;
-    // The share was refused. Say where the file really is: on the phone it is written to a folder a file manager can
-    // open, and if even that failed the sentence says so instead of claiming a statement the merchant cannot find.
-    setShareNote({
-      text: 'هاتفك لم يقبل مشاركة الملف مباشرة — جارٍ حفظ «' + baseName + '.pdf»…',
-      whatsappUrl: null,
-    });
-    const saved = await saveBytes(bytes, baseName + '.pdf', 'application/pdf');
-    setShareNote({
-      text: saved.ok
-        ? 'هاتفك لم يقبل مشاركة الملف مباشرة — ' +
-          saveNote(saved, 'كشف الحساب PDF').text +
-          ' تقدر تفتحه من مدير الملفات، واضغط «فتح واتساب» لإرسال الملخص وإرفاق الملف.'
-        : 'هاتفك لم يقبل مشاركة الملف مباشرة، وتعذّر حفظ الكشف على جهازك — ما في نسخة تقدر تفتحها من ملفات الهاتف. اضغط «فتح واتساب» لإرسال الملخص.',
-      whatsappUrl: whatsappLink(summary),
-    });
-  };
-
-  const exportStatement = (format: 'csv' | 'txt' | 'pdf' | 'xlsx' | 'png'): void => {
-    const file = statementFile();
-    // Arabic on the phone, which is the name he reads in his file manager and the name he asked for.
-    const name = 'كشف-حساب-' + arabicFileStem(party.name) + '-' + todayIso();
+  const buildStatementPayload = async (
+    format: StatementFormat,
+    file: StatementFile,
+  ): Promise<{ readonly bytes: Uint8Array; readonly blob: Blob }> => {
+    const meta = STATEMENT_FORMATS.find((item) => item.id === format)!;
     if (format === 'pdf') {
-      setShareNote({ text: 'جارٍ حفظ «' + name + '.pdf» في مجلد ' + EXPORT_FOLDER + '…', whatsappUrl: null });
-      void statementPdf(file).then(async (bytes) => {
-        const saved = await saveBytes(bytes, name + '.pdf', 'application/pdf');
-        setShareNote({ text: saveNote(saved, 'كشف الحساب PDF').text, whatsappUrl: null });
-      });
-      return;
+      const bytes = await statementPdf(file);
+      return { bytes, blob: new Blob([new Uint8Array(bytes)], { type: meta.mime }) };
+    }
+    if (format === 'png') {
+      const blob = await generateStatementCardPng(file);
+      const buf = await blob.arrayBuffer();
+      return { bytes: new Uint8Array(buf), blob };
     }
     if (format === 'xlsx') {
       const bytes = buildStatementXlsxBytes(file);
-      saveBytes(bytes, name + '.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-      return;
-    }
-    if (format === 'png') {
-      void generateStatementCardPng(file).then((blob) =>
-        blob.arrayBuffer().then((buf) => saveBytes(new Uint8Array(buf), name + '.png', 'image/png')),
-      );
-      return;
+      return { bytes, blob: new Blob([new Uint8Array(bytes)], { type: meta.mime }) };
     }
     const body = format === 'csv' ? statementCsv(file) : statementText(file);
-    saveBytes(
-      new TextEncoder().encode('\ufeff' + body),
-      name + (format === 'csv' ? '.csv' : '.txt'),
-      format === 'csv' ? 'text/csv;charset=utf-8' : 'text/plain;charset=utf-8',
-    );
+    const bytes = new TextEncoder().encode('\ufeff' + body);
+    return { bytes, blob: new Blob([new Uint8Array(bytes)], { type: meta.mime }) };
   };
+
+  /**
+   * Shares the currently selected format directly through the device share sheet (WhatsApp, etc.).
+   * When direct file sharing is unavailable, saves the file honestly and offers WhatsApp with the text summary.
+   */
+  const shareStatement = async (format: StatementFormat): Promise<void> => {
+    if (party === undefined || busyAction !== null) return;
+    if (!resolvedExportRange.valid) {
+      setShareNote({ text: resolvedExportRange.reason, whatsappUrl: null });
+      return;
+    }
+    const meta = STATEMENT_FORMATS.find((item) => item.id === format)!;
+    const file = statementFile();
+    const baseName = 'كشف-حساب-' + arabicFileStem(party.name) + '-' + todayIso();
+    const fullName = baseName + meta.ext;
+    const summary = [
+      S.statementTitle + ' — ' + party.name,
+      S.summaryDebt + ': ' + file.summary.debt,
+      S.summaryPaid + ': ' + file.summary.paid,
+      S.summaryBalance + ': ' + file.summary.balance,
+    ]
+      .map((line) => '\u200F' + line)
+      .join('\n');
+    setBusyAction('share');
+    setShareNote(null);
+    try {
+      const { bytes, blob } = await buildStatementPayload(format, file);
+      const outcome = await shareExportFile({
+        blob,
+        fileName: fullName,
+        title: S.statementTitle + ' — ' + party.name,
+        text: summary,
+      });
+      if (outcome === 'shared') {
+        setShareNote({ text: 'تمت مشاركة ' + meta.fileTitle + '.', whatsappUrl: null });
+        return;
+      }
+      if (outcome === 'cancelled') return;
+      const saved = await saveBytes(bytes, fullName, meta.mime);
+      setShareNote({
+        text: saved.ok
+          ? 'هاتفك لم يقبل مشاركة الملف مباشرة — ' +
+            saveNote(saved, meta.fileTitle).text +
+            ' تقدر تفتحه من مدير الملفات، واضغط «فتح واتساب» لإرسال الملخص وإرفاق الملف.'
+          : 'هاتفك لم يقبل مشاركة الملف مباشرة، وتعذّر حفظ ' +
+            meta.fileTitle +
+            ' على جهازك. اضغط «فتح واتساب» لإرسال الملخص.',
+        whatsappUrl: whatsappPhoneLink(party.phone, summary),
+      });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const exportStatement = async (format: StatementFormat): Promise<void> => {
+    if (busyAction !== null) return;
+    if (!resolvedExportRange.valid) {
+      setShareNote({ text: resolvedExportRange.reason, whatsappUrl: null });
+      return;
+    }
+    const meta = STATEMENT_FORMATS.find((item) => item.id === format)!;
+    const file = statementFile();
+    const baseName = 'كشف-حساب-' + arabicFileStem(party.name) + '-' + todayIso();
+    const fullName = baseName + meta.ext;
+    setBusyAction('download');
+    setShareNote({
+      text: 'جارٍ حفظ «' + fullName + '» في مجلد ' + EXPORT_FOLDER + '…',
+      whatsappUrl: null,
+    });
+    try {
+      const { bytes } = await buildStatementPayload(format, file);
+      const saved = await saveBytes(bytes, fullName, meta.mime);
+      setShareNote({
+        text: saveNote(saved, meta.fileTitle).text,
+        whatsappUrl:
+          format === 'png' ? whatsappPhoneLink(party.phone, `${S.statementTitle} — ${party.name}`) : null,
+      });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const activeFormatMeta = STATEMENT_FORMATS.find((item) => item.id === selectedFormat)!;
 
   const currentLimit = limits[party.id];
   const receivables = balances
@@ -578,7 +688,7 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
               className="qy-btn qy-btn--tonal qy-btn--sm"
               data-testid="party-whatsapp-remind"
             >
-              <MessageCircle size={16} aria-hidden="true" />
+              <WhatsAppIcon size={16} />
               <span>تذكير عبر واتساب</span>
             </a>
           ) : null}
@@ -798,32 +908,187 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
 
       <section className="qy-card qy-stack" data-testid="party-statement">
         <div className="qy-debts__statementhead">
-          <h3>{S.statement}</h3>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <div>
+            <h3>{S.statement}</h3>
+            {hasAnyEntries ? (
+              <p className="qy-stmt-bar__meta" style={{ margin: '2px 0 0' }}>
+                {resolvedExportRange.valid ? `${exportRows.length} حركة` : 'فترة غير صحيحة'}
+              </p>
+            ) : null}
+          </div>
+          {hasAnyEntries ? (
             <button
               type="button"
-              className="qy-btn qy-btn--primary qy-btn--sm"
+              className="qy-stmt-bar__studio-btn"
               data-testid="party-unified-export-open"
               onClick={() => setUnifiedExportOpen(true)}
             >
-              <FileOutput size={14} aria-hidden="true" />
-              <span>تصدير A4</span>
+              <Sparkles size={14} aria-hidden="true" />
+              <span>تصميم A4 مخصّص</span>
             </button>
-            <button
-              type="button"
-              className="qy-btn qy-btn--tonal qy-btn--sm"
-              data-testid="party-export-open"
-              onClick={() => setExporting(true)}
-            >
-              {S.exportOpen}
-            </button>
-          </div>
+          ) : null}
         </div>
+
+        {hasAnyEntries ? (
+          <div className="qy-stmt-bar" data-testid="statement-controls">
+            {/* Single Date Range Filter driving both preview and exports */}
+            <div className="qy-stmt-bar__group">
+              <span className="qy-stmt-bar__label">الفترة الزمنية</span>
+              <div className="qy-stmt-bar__periods" role="group" aria-label="تخصيص فترة كشف الحساب">
+                {(
+                  [
+                    { id: 'all', label: 'الكل' },
+                    { id: 'month', label: 'هذا الشهر' },
+                    { id: 'last30', label: 'آخر 30 يوم' },
+                    { id: 'custom', label: 'فترة مخصصة' },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="qy-stmt-bar__period-btn"
+                    aria-pressed={exportRange === item.id}
+                    data-testid={`party-export-period-${item.id}`}
+                    onClick={() => {
+                      setExportRange(item.id);
+                      setShareNote(null);
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+
+              {exportRange === 'custom' ? (
+                <div className="qy-stmt-bar__dates" data-testid="party-export-custom-dates">
+                  <label className="qy-stmt-bar__date-field">
+                    <span>من تاريخ</span>
+                    <input
+                      type="date"
+                      value={customFrom}
+                      data-testid="party-export-from"
+                      onChange={(e) => setCustomFrom(e.target.value)}
+                    />
+                  </label>
+                  <label className="qy-stmt-bar__date-field">
+                    <span>إلى تاريخ</span>
+                    <input
+                      type="date"
+                      value={customTo}
+                      data-testid="party-export-to"
+                      onChange={(e) => setCustomTo(e.target.value)}
+                    />
+                  </label>
+                </div>
+              ) : null}
+
+              {!resolvedExportRange.valid ? (
+                <p className="qy-debts__refusal" role="alert" data-testid="party-export-range-error">
+                  {resolvedExportRange.reason}
+                </p>
+              ) : null}
+            </div>
+
+            {/* Step 1: Choose Format/Type */}
+            <div className="qy-stmt-bar__group">
+              <span className="qy-stmt-bar__label">أولاً: اختر نوع الملف</span>
+              <div className="qy-stmt-bar__formats" role="group" aria-label="اختر نوع ملف كشف الحساب">
+                {STATEMENT_FORMATS.map((fmt) => {
+                  const Icon =
+                    fmt.id === 'pdf'
+                      ? FileText
+                      : fmt.id === 'png'
+                        ? ImageIcon
+                        : fmt.id === 'xlsx'
+                          ? FileSpreadsheet
+                          : fmt.id === 'csv'
+                            ? Table2
+                            : FileType2;
+                  return (
+                    <button
+                      key={fmt.id}
+                      type="button"
+                      className="qy-stmt-bar__fmt"
+                      aria-pressed={selectedFormat === fmt.id}
+                      data-testid={`statement-format-${fmt.id}`}
+                      onClick={() => {
+                        setSelectedFormat(fmt.id);
+                        setShareNote(null);
+                      }}
+                    >
+                      <span className="qy-stmt-bar__fmt-top">
+                        <Icon size={15} aria-hidden="true" />
+                        <span>{fmt.label}</span>
+                      </span>
+                      <span className="qy-stmt-bar__fmt-sub">{fmt.sub}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Step 2: Download or Share the Selected Format */}
+            <div className="qy-stmt-bar__group">
+              <span className="qy-stmt-bar__label">ثانياً: تحميل أو مشاركة</span>
+              <div className="qy-stmt-bar__actions">
+                <button
+                  type="button"
+                  className="qy-stmt-bar__btn qy-stmt-bar__btn--download"
+                  disabled={!resolvedExportRange.valid || busyAction !== null}
+                  data-testid="statement-action-download"
+                  onClick={() => void exportStatement(selectedFormat)}
+                >
+                  <Download size={17} aria-hidden="true" />
+                  <span>
+                    {busyAction === 'download'
+                      ? `جارٍ تجهيز ${activeFormatMeta.label}…`
+                      : `تحميل ${activeFormatMeta.label}`}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="qy-stmt-bar__btn qy-stmt-bar__btn--wa"
+                  disabled={!resolvedExportRange.valid || busyAction !== null}
+                  data-testid="statement-action-share"
+                  onClick={() => void shareStatement(selectedFormat)}
+                >
+                  <WhatsAppIcon size={18} />
+                  <span>
+                    {busyAction === 'share'
+                      ? `جارٍ تجهيز ${activeFormatMeta.label}…`
+                      : `مشاركة ${activeFormatMeta.label} عبر واتساب`}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {shareNote !== null ? (
+              <div className="qy-debt__share-note" role="status" data-testid="party-share-note">
+                <span>{shareNote.text}</span>
+                {shareNote.whatsappUrl !== null ? (
+                  <a
+                    href={shareNote.whatsappUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="qy-debt__share-link"
+                  >
+                    <WhatsAppIcon size={15} />
+                    <span>فتح واتساب</span>
+                  </a>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
         <StatementTable
           party={party}
           entries={entries}
-          period={period}
-          onPeriod={setPeriod}
+          range={{
+            fromIso: resolvedExportRange.valid ? resolvedExportRange.from : null,
+            toIso: resolvedExportRange.valid ? resolvedExportRange.to : null,
+            valid: resolvedExportRange.valid,
+          }}
           brand={brand}
           brandLine={registry}
           onOpenEntry={onOpenEntry}
@@ -837,118 +1102,6 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
         initialCurrency={defaultCurrencyFor(entries, party.id)}
         initialPartyId={party.id}
       />
-
-      {exporting ? (
-        <div
-          className="qy-debts__sheet"
-          role="dialog"
-          aria-modal="true"
-          aria-label={S.exportTitle}
-          data-testid="party-export-sheet"
-        >
-          <div className="qy-debts__panel">
-            <div className="qy-debts__sheethead">
-              <h2>{S.exportTitle}</h2>
-              <button
-                type="button"
-                className="qy-btn qy-btn--ghost"
-                data-testid="party-export-close"
-                onClick={() => setExporting(false)}
-              >
-                {S.exportClose}
-              </button>
-            </div>
-
-            <table className="qy-debts__preview" data-testid="party-export-preview">
-              <thead>
-                <tr>
-                  <th scope="col">{S.stmt.currencyColumn}</th>
-                  <th scope="col">{S.summaryPaid}</th>
-                  <th scope="col">{S.summaryDebt}</th>
-                  <th scope="col">{S.colNet}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {preview.map((row) => (
-                  <tr key={row.currency}>
-                    <td>{currencyName(row.currency)}</td>
-                    <td>{formatDisplayIn(row.currency, row.paid)}</td>
-                    <td>{formatDisplayIn(row.currency, row.debt)}</td>
-                    <td>{formatDisplayIn(row.currency, row.net)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-
-            <div className="qy-debts__formats">
-              <button
-                type="button"
-                className="qy-btn qy-btn--tonal"
-                data-testid="party-export-pdf"
-                onClick={() => exportStatement('pdf')}
-              >
-                {S.exportPdf}
-              </button>
-              <button
-                type="button"
-                className="qy-btn qy-btn--tonal"
-                data-testid="party-export-xlsx"
-                onClick={() => exportStatement('xlsx')}
-              >
-                Excel (.xlsx)
-              </button>
-              <button
-                type="button"
-                className="qy-btn qy-btn--tonal"
-                data-testid="party-export-png"
-                onClick={() => exportStatement('png')}
-              >
-                بطاقة واتساب (PNG)
-              </button>
-              <button
-                type="button"
-                className="qy-btn qy-btn--tonal"
-                data-testid="party-export-csv"
-                onClick={() => exportStatement('csv')}
-              >
-                {S.exportCsv}
-              </button>
-              <button
-                type="button"
-                className="qy-btn qy-btn--tonal"
-                data-testid="party-export-txt"
-                onClick={() => exportStatement('txt')}
-              >
-                {S.exportTxt}
-              </button>
-              {/* The statement itself is handed to the phone's share sheet, so a PDF is what gets attached. */}
-              <button
-                type="button"
-                className="qy-btn qy-btn--tonal"
-                data-testid="party-share-whatsapp"
-                onClick={() => void shareStatementPdf()}
-              >
-                {S.share}
-              </button>
-            </div>
-            {shareNote !== null ? (
-              <div className="qy-debt__share-note" role="status" data-testid="party-share-note">
-                <span>{shareNote.text}</span>
-                {shareNote.whatsappUrl !== null ? (
-                  <a
-                    href={shareNote.whatsappUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="qy-debt__share-link"
-                  >
-                    فتح واتساب
-                  </a>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
     </section>
   );
 }

@@ -79,7 +79,7 @@ export function ClosingPanel({
   const closing = blocked ? undefined : latestClosing(closings, day, currency);
   const last = closing === undefined ? undefined : closing.revisions[closing.revisions.length - 1];
   const figures = blocked ? null : figuresFor(items, day, currency, undefined, transfers, exchanges);
-  const stale = closing === undefined ? false : isStale(closing, items);
+  const stale = closing === undefined ? false : isStale(closing, items, transfers, exchanges);
   const previewCounted: Minor | null =
     blocked || countedText.trim() === '' ? null : parseAmountIn(currency, countedText.trim());
   const previewDifference: Minor | null =

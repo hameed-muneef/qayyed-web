@@ -8,6 +8,7 @@
 import { currencyOf, exponentOf } from '../../domain/currencies';
 import { addAmounts, parseAmount, type Minor } from '../../domain/money';
 import type { Mode } from '../../domain/types';
+import { isIsoDate } from '../../lib/dates';
 import { defineStore } from '../../lib/storage';
 import { newId } from '../../lib/ids';
 
@@ -94,12 +95,13 @@ export function addSavingsGoal(input: {
   if (currencyOf(input.currency) === undefined) return { ok: false, code: 'currencyUnknown' };
 
   const exp = exponentOf(input.currency);
-  const target = parseAmount(input.targetText, exp);
+  const stripGrouping = (s: string): string => s.replace(/[\u066c,\u00a0\s]/g, '');
+  const target = parseAmount(stripGrouping(input.targetText), exp);
   if (target === null) return { ok: false, code: 'targetInvalid' };
   if (target <= 0) return { ok: false, code: 'targetZero' };
 
   let saved = 0 as Minor;
-  const initRaw = (input.initialText ?? '').trim();
+  const initRaw = stripGrouping(input.initialText ?? '');
   if (initRaw !== '') {
     const parsedInit = parseAmount(initRaw, exp);
     if (parsedInit === null || parsedInit < 0) return { ok: false, code: 'amountInvalid' };
@@ -107,7 +109,7 @@ export function addSavingsGoal(input: {
   }
 
   const rawDate = (input.targetDate ?? '').trim();
-  const targetDate = rawDate !== '' && ISO_DAY.test(rawDate) ? rawDate : null;
+  const targetDate = rawDate !== '' && isIsoDate(rawDate) ? rawDate : null;
 
   const goal: SavingsGoal = {
     id: newId(),
@@ -128,7 +130,7 @@ export function contributeSavingsGoal(id: string, amountText: string): GoalResul
   const found = list.find((g) => g.id === id);
   if (found === undefined) return { ok: false, code: 'goalMissing' };
 
-  const parsed = parseAmount(amountText, exponentOf(found.currency));
+  const parsed = parseAmount(amountText.replace(/[\u066c,\u00a0\s]/g, ''), exponentOf(found.currency));
   if (parsed === null) return { ok: false, code: 'amountInvalid' };
   if (parsed <= 0) return { ok: false, code: 'amountZero' };
 

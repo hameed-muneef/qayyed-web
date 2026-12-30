@@ -94,6 +94,8 @@ export interface DebtsIntelligenceDocument {
   readonly mode: Mode;
   readonly entityName: string;
   readonly ownerName: string;
+  readonly phone?: string;
+  readonly activity?: string;
   readonly showQr: boolean;
   readonly qrPayload: string;
   readonly fileStem: string;
@@ -107,6 +109,8 @@ export interface BuildDebtsIntelligenceInput {
   readonly mode: Mode;
   readonly shopName: string;
   readonly ownerName: string;
+  readonly phone?: string;
+  readonly activity?: string;
   readonly showQr: boolean;
   readonly parties: readonly Party[];
   readonly entries: readonly LedgerEntry[];
@@ -622,6 +626,8 @@ export function buildDebtsIntelligenceDocument(
     mode: input.mode,
     entityName,
     ownerName: input.ownerName.trim(),
+    phone: input.phone?.trim() ?? '',
+    activity: input.activity?.trim() ?? '',
     showQr: input.showQr,
     qrPayload,
     fileStem: `تقرير-الديون-${curSlug}-${input.today}`,

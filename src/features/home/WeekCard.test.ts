@@ -74,6 +74,44 @@ describe('the last seven days', () => {
     expect(day?.raised).toBe(9000);
     expect(days.reduce((sum, each) => sum + each.raised, 0)).toBe(9000);
   });
+
+  it('ignores reversed debts, reversed payments, and reversal rows in the weekly bars', () => {
+    const days = weekDays(
+      [
+        entry({
+          id: 'orig-debt',
+          type: 'DEBT',
+          amountMinor: 5000 as LedgerEntry['amountMinor'],
+          entryDate: '2026-12-22',
+        }),
+        entry({
+          id: 'rev-debt',
+          type: 'REVERSAL',
+          reversesEntryId: 'orig-debt',
+          amountMinor: 5000 as LedgerEntry['amountMinor'],
+          entryDate: '2026-12-22',
+        }),
+        entry({
+          id: 'orig-pay',
+          type: 'PAYMENT',
+          amountMinor: 2000 as LedgerEntry['amountMinor'],
+          entryDate: '2026-12-22',
+        }),
+        entry({
+          id: 'rev-pay',
+          type: 'REVERSAL',
+          reversesEntryId: 'orig-pay',
+          amountMinor: 2000 as LedgerEntry['amountMinor'],
+          entryDate: '2026-12-22',
+        }),
+      ],
+      'YER',
+      '2026-12-23',
+    );
+    const day = days.find((each) => each.iso === '2026-12-22');
+    expect(day?.collected).toBe(0);
+    expect(day?.raised).toBe(0);
+  });
 });
 
 describe('the people a card counts', () => {

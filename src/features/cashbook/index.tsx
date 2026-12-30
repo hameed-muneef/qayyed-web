@@ -36,14 +36,7 @@ import { newId } from '../../lib/ids';
 import { businessStore, prefsStore } from '../settings/store';
 import { useStored } from '../debts/useStored';
 import './cashbook.css';
-import {
-  activeFilterCount,
-  filterItems,
-  NO_FILTER,
-  type FeedFilter,
-  type KindFilter,
-  type PeriodPreset,
-} from './filters';
+import { activeFilterCount, filterItems, NO_FILTER, type FeedFilter } from './filters';
 import { categoriesOf, currenciesOf, feedOf, totalsFor, type FeedLine } from './selectors';
 import { openingCurrency } from './currency';
 import { CashEntryModal } from './CashEntryModal';
@@ -104,19 +97,6 @@ const METHOD_LABELS: Readonly<Record<CashMethod, string>> = {
   cheque: S.methodCheque,
   wallet: S.methodWallet,
 };
-
-const QUICK_PERIODS: readonly { readonly value: PeriodPreset; readonly label: string }[] = [
-  { value: 'all', label: 'الكل' },
-  { value: 'day', label: 'اليوم' },
-  { value: 'week', label: 'أسبوع' },
-  { value: 'month', label: 'شهر' },
-];
-
-const QUICK_KINDS: readonly { readonly value: KindFilter; readonly label: string }[] = [
-  { value: 'all', label: 'الكل' },
-  { value: 'INCOME', label: S.income },
-  { value: 'EXPENSE', label: S.expense },
-];
 
 function yesterdayIso(today: string): string {
   const parts = today.split('-').map((n) => Number.parseInt(n, 10));
@@ -221,7 +201,7 @@ export default function CashbookScreen() {
     if (todayClosing === undefined) {
       return { label: 'غير مُغلق', tone: 'idle' as const };
     }
-    if (isStale(todayClosing, items)) {
+    if (isStale(todayClosing, items, transfers, exchanges)) {
       return { label: 'يحتاج جرد', tone: 'warn' as const };
     }
     const last = todayClosing.revisions[todayClosing.revisions.length - 1];
@@ -229,7 +209,7 @@ export default function CashbookScreen() {
     if (last.status === 'BALANCED') return { label: 'مطابق', tone: 'ok' as const };
     if (last.status === 'SHORTAGE') return { label: 'عجز', tone: 'bad' as const };
     return { label: 'فائض', tone: 'warn' as const };
-  }, [mode, closings, today, viewCurrency, items]);
+  }, [mode, closings, today, viewCurrency, items, transfers, exchanges]);
 
   // Sheets & Quick-Add Composer state
   const [activeSheet, setActiveSheet] = useState<ActiveSheet>(null);
@@ -250,6 +230,7 @@ export default function CashbookScreen() {
   const [voucherData, setVoucherData] = useState<ReceiptCardData | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [filter, setFilter] = useState<FeedFilter>(NO_FILTER);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   // Recurring template draft state
@@ -287,6 +268,19 @@ export default function CashbookScreen() {
 
   const bookCurrencies = useMemo(() => currenciesOf(items), [items]);
   const activeCount = activeFilterCount(filter);
+
+  const getFilterPreview = (candidate: FeedFilter): { count: number; error: string | null } => {
+    const res = filterItems(items, candidate, today);
+    if (res.problems.length > 0) {
+      return {
+        count: 0,
+        error: res.problems.some((problem) => problem.code === 'range')
+          ? S.filterRangeRefused
+          : S.filterAmountRefused,
+      };
+    }
+    return { count: res.items.length, error: null };
+  };
 
   // Real notifications derived from book state
   const notifications = useMemo(() => {
@@ -371,7 +365,11 @@ export default function CashbookScreen() {
     const outcome = postRecurringTemplate({ template: tpl, today, add });
     if (!outcome.ok) {
       showTplNote(
-        outcome.reason === 'already' ? recurringAlreadyPosted(tpl.label) : REASONS[outcome.reason],
+        outcome.reason === 'already'
+          ? recurringAlreadyPosted(tpl.label)
+          : outcome.reason === 'refused'
+            ? 'سجل القوالب المتكررة غير مقروء على هذا الجهاز — ما اتسجلتش الحركة. استعد نسخة احتياطية أولاً.'
+            : REASONS[outcome.reason],
         'error',
       );
       return;
@@ -416,7 +414,13 @@ export default function CashbookScreen() {
       note: trNote,
     });
     if (!outcome.ok) {
-      setTrNotice({ text: S.amountRefused, tone: 'error' });
+      setTrNotice({
+        text:
+          outcome.reason === 'refused'
+            ? 'سجل التحويلات غير مقروء على هذا الجهاز — ما اتسجلش التحويل. استعد نسخة احتياطية أولاً.'
+            : S.amountRefused,
+        tone: 'error',
+      });
       return;
     }
     setTrAmount('');
@@ -884,504 +888,564 @@ export default function CashbookScreen() {
         onPreviewReceipt={(url) => setViewingReceipt(url)}
       />
 
-      {/* MODAL B: "الحركات المالية" Sheet (Search, Filters, Full Ledger Feed, Recurring Templates) */}
+      {/* MODAL B: "الحركات المالية" Sheet (Blue-Framed Professional Ledger, Search, Filters, Recurring, Transfers) */}
       {activeSheet === 'movements' ? (
         <div
           className="qy-cash__sheet"
           role="dialog"
           aria-modal="true"
           aria-label="الحركات المالية"
-          onClick={() => setActiveSheet(null)}
+          onClick={() => {
+            setFiltersOpen(false);
+            setActiveSheet(null);
+          }}
         >
           <div
-            className="qy-cash__sheet-panel qy-cash__sheet-panel--tall"
+            className="qy-cash__sheet-panel qy-cash__sheet-panel--tall qy-cash__sheet-panel--movements"
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="qy-cash__sheet-head">
-              <h2 className="qy-cash__sheet-title">الحركات المالية</h2>
+            <div className="qy-mov__header">
+              <div className="qy-mov__header-main">
+                <span className="qy-mov__header-ico" aria-hidden="true">
+                  <NotebookText size={20} strokeWidth={2.2} />
+                </span>
+                <div className="qy-mov__header-text">
+                  <h2 className="qy-mov__title">الحركات المالية</h2>
+                  <p className="qy-mov__subtitle">
+                    {movementsTab === 'list'
+                      ? filtersOpen
+                        ? 'تخصيص الفلاتر'
+                        : `${String(feed.length)} ${feed.length === 1 ? 'حركة معروضة' : 'حركات معروضة'}`
+                      : movementsTab === 'recurring'
+                        ? `${String(templates.length)} ${templates.length === 1 ? 'قالب متكرر' : 'قوالب متكررة'}`
+                        : 'تحويل السيولة بين النقد والبنك'}
+                  </p>
+                </div>
+              </div>
               <button
                 type="button"
-                className="qy-cash__close-btn"
+                className="qy-mov__close-btn"
                 aria-label="إغلاق"
-                onClick={() => setActiveSheet(null)}
+                onClick={() => {
+                  setFiltersOpen(false);
+                  setActiveSheet(null);
+                }}
               >
                 <X size={18} aria-hidden="true" />
               </button>
             </div>
 
-            <div className="qy-cash__sheet-tabs" role="tablist">
-              <button
-                type="button"
-                role="tab"
-                className="qy-cash__sheet-tab"
-                aria-selected={movementsTab === 'list'}
-                onClick={() => setMovementsTab('list')}
-              >
-                السجل
-              </button>
-              <button
-                type="button"
-                role="tab"
-                className="qy-cash__sheet-tab"
-                aria-selected={movementsTab === 'recurring'}
-                onClick={() => setMovementsTab('recurring')}
-              >
-                المتكررة ({String(templates.length)})
-              </button>
-              <button
-                type="button"
-                role="tab"
-                className="qy-cash__sheet-tab"
-                aria-selected={movementsTab === 'transfer'}
-                onClick={() => setMovementsTab('transfer')}
-              >
-                تحويل داخلي
-              </button>
-            </div>
+            <div className="qy-mov__body">
+              <div className="qy-mov__tabs" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  className="qy-mov__tab"
+                  aria-selected={movementsTab === 'list'}
+                  onClick={() => setMovementsTab('list')}
+                >
+                  السجل
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  className="qy-mov__tab"
+                  aria-selected={movementsTab === 'recurring'}
+                  onClick={() => {
+                    setFiltersOpen(false);
+                    setMovementsTab('recurring');
+                  }}
+                >
+                  <span>المتكررة</span>
+                  {templates.length > 0 ? (
+                    <span className="qy-mov__tab-count">{String(templates.length)}</span>
+                  ) : null}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  className="qy-mov__tab"
+                  aria-selected={movementsTab === 'transfer'}
+                  onClick={() => {
+                    setFiltersOpen(false);
+                    setMovementsTab('transfer');
+                  }}
+                >
+                  تحويل داخلي
+                </button>
+              </div>
 
-            {movementsTab === 'list' ? (
-              <div className="qy-stack">
-                <div className="qy-inline" style={{ width: '100%' }}>
-                  <div className="qy-cash__search-box">
-                    <Search size={16} className="qy-cash__search-icon" aria-hidden="true" />
+              {movementsTab === 'list' ? (
+                <div className="qy-mov__content">
+                  <div className="qy-mov__search-box">
+                    <Search size={17} className="qy-mov__search-icon" aria-hidden="true" />
                     <input
                       ref={searchInputRef}
-                      className="qy-cash__search-input"
+                      className="qy-mov__search-input"
                       data-testid="cashbook-filter-text"
                       type="search"
-                      placeholder="بحث..."
+                      placeholder="ابحث بالتصنيف أو الطرف أو الملاحظة..."
                       value={filter.text}
                       onChange={(event) => setFilter({ ...filter, text: event.target.value })}
                     />
-                  </div>
-                  {activeCount > 0 ? (
-                    <button
-                      type="button"
-                      className="qy-btn qy-btn--tonal qy-btn--sm"
-                      onClick={() => setFilter(NO_FILTER)}
-                    >
-                      <RotateCcw size={14} aria-hidden="true" />
-                      <span>مسح</span>
-                    </button>
-                  ) : null}
-                </div>
-
-                <div className="qy-cash__quickbar">
-                  <div className="qy-cash__seg" role="group" aria-label="الفترة">
-                    {QUICK_PERIODS.map((p) => (
+                    {filter.text !== '' ? (
                       <button
-                        key={p.value}
                         type="button"
-                        aria-pressed={filter.period === p.value}
-                        onClick={() => setFilter({ ...filter, period: p.value })}
+                        className="qy-mov__search-clear"
+                        aria-label="مسح البحث"
+                        onClick={() => setFilter({ ...filter, text: '' })}
                       >
-                        {p.label}
+                        <X size={15} aria-hidden="true" />
                       </button>
-                    ))}
+                    ) : null}
                   </div>
-                  <div className="qy-cash__seg" role="group" aria-label="النوع">
-                    {QUICK_KINDS.map((k) => (
-                      <button
-                        key={k.value}
-                        type="button"
-                        aria-pressed={filter.kind === k.value}
-                        onClick={() => setFilter({ ...filter, kind: k.value })}
-                      >
-                        {k.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
 
-                <FiltersBar
-                  filter={filter}
-                  onChange={setFilter}
-                  categories={categories}
-                  currencies={bookCurrencies}
-                  activeCount={activeCount}
-                />
+                  <FiltersBar
+                    filter={filter}
+                    onChange={setFilter}
+                    categories={categories}
+                    currencies={bookCurrencies}
+                    activeCount={activeCount}
+                    open={filtersOpen}
+                    onOpenChange={setFiltersOpen}
+                    getPreview={getFilterPreview}
+                  />
 
-                {problemNote !== null ? (
-                  <p className="qy-cash__error" role="alert" data-testid="cashbook-filter-error">
-                    {problemNote}
-                  </p>
-                ) : feed.length === 0 ? (
-                  <div className="qy-cash__empty" data-testid="cashbook-no-rows">
-                    <p className="qy-muted">{items.length === 0 ? S.empty : S.noMatches}</p>
-                  </div>
-                ) : (
-                  <div className="qy-stack">
-                    {dayGroups.map((group) => (
-                      <div key={group.dateIso} className="qy-cash__day-group">
-                        <div className="qy-cash__day-header">
-                          <span>{dayHeading(group.dateIso, today, yesterday)}</span>
-                          <span>{group.dateIso}</span>
-                        </div>
-                        <div className="qy-cash__rows">
-                          {group.lines.map((line) => {
-                            const receipt = receipts[line.item.id];
-                            const methodText =
-                              line.item.transactionType !== null && line.item.transactionType in METHOD_LABELS
-                                ? METHOD_LABELS[line.item.transactionType as CashMethod]
-                                : null;
-                            return (
-                              <article
-                                className="qy-cash__row"
-                                key={line.item.id}
-                                data-testid={`cashbook-row-${line.item.id}`}
-                                data-cancelled={line.item.cancelled}
-                                data-source={line.item.source}
-                              >
-                                <div className="qy-cash__row-main">
-                                  <span
-                                    className="qy-cash__row-icon"
-                                    data-kind={line.item.kind}
-                                    aria-hidden="true"
-                                  >
-                                    {line.item.kind === 'INCOME' ? (
-                                      <ArrowDownLeft size={17} />
-                                    ) : (
-                                      <ArrowUpRight size={17} />
-                                    )}
-                                  </span>
-                                  <div className="qy-cash__row-text">
-                                    <span className="qy-cash__row-title">{line.item.category}</span>
-                                    <div className="qy-cash__row-meta">
-                                      {line.item.partyName !== null ? (
-                                        <span>{line.item.partyName}</span>
-                                      ) : null}
-                                      {methodText !== null ? <span>{methodText}</span> : null}
-                                      {line.item.note !== null ? <span>{line.item.note}</span> : null}
-                                      {line.item.cancelled ? (
-                                        <span className="qy-cash__tag--cancelled">{S.cancelledRow}</span>
-                                      ) : null}
+                  {filtersOpen ? null : problemNote !== null ? (
+                    <p className="qy-cash__error" role="alert" data-testid="cashbook-filter-error">
+                      {problemNote}
+                    </p>
+                  ) : feed.length === 0 ? (
+                    <div className="qy-cash__empty" data-testid="cashbook-no-rows">
+                      <p className="qy-muted">{items.length === 0 ? S.empty : S.noMatches}</p>
+                    </div>
+                  ) : (
+                    <div className="qy-mov__feed">
+                      {dayGroups.map((group) => (
+                        <div key={group.dateIso} className="qy-mov__day">
+                          <div className="qy-mov__day-head">
+                            <span className="qy-mov__day-label">
+                              {dayHeading(group.dateIso, today, yesterday)}
+                            </span>
+                            <span className="qy-mov__day-meta">
+                              <bdi dir="ltr">{group.dateIso}</bdi> · {String(group.lines.length)}{' '}
+                              {group.lines.length === 1 ? 'حركة' : 'حركات'}
+                            </span>
+                          </div>
+                          <div className="qy-mov__rows">
+                            {group.lines.map((line) => {
+                              const receipt = receipts[line.item.id];
+                              const methodText =
+                                line.item.transactionType !== null &&
+                                line.item.transactionType in METHOD_LABELS
+                                  ? METHOD_LABELS[line.item.transactionType as CashMethod]
+                                  : null;
+                              const metaParts = [line.item.partyName, methodText, line.item.note].filter(
+                                (part): part is string => part !== null && part !== '',
+                              );
+
+                              return (
+                                <article
+                                  className="qy-mov__row"
+                                  key={line.item.id}
+                                  data-testid={`cashbook-row-${line.item.id}`}
+                                  data-cancelled={line.item.cancelled}
+                                  data-source={line.item.source}
+                                >
+                                  <div className="qy-mov__row-top">
+                                    <div className="qy-mov__row-main">
+                                      <span
+                                        className="qy-mov__row-icon"
+                                        data-kind={line.item.kind}
+                                        aria-hidden="true"
+                                      >
+                                        {line.item.kind === 'INCOME' ? (
+                                          <ArrowDownLeft size={15} strokeWidth={2.2} />
+                                        ) : (
+                                          <ArrowUpRight size={15} strokeWidth={2.2} />
+                                        )}
+                                      </span>
+                                      <div className="qy-mov__row-info">
+                                        <span className="qy-mov__row-title">{line.item.category}</span>
+                                        <span className="qy-mov__row-meta">
+                                          <span className="qy-mov__row-kind" data-kind={line.item.kind}>
+                                            {line.item.kind === 'INCOME' ? S.income : S.expense}
+                                          </span>
+                                          {metaParts.map((part, idx) => (
+                                            <span key={idx}> · {part}</span>
+                                          ))}
+                                          {line.item.cancelled ? (
+                                            <span className="qy-cash__tag--cancelled">
+                                              {' '}
+                                              · {S.cancelledRow}
+                                            </span>
+                                          ) : null}
+                                        </span>
+                                      </div>
+                                    </div>
+
+                                    <div className="qy-mov__row-amount" data-kind={line.item.kind}>
+                                      <bdi
+                                        className="qy-cash__amount-text"
+                                        dir="ltr"
+                                        data-testid={`cashbook-amount-${line.item.id}`}
+                                      >
+                                        {line.signedText}
+                                      </bdi>
+                                      <span className="qy-mov__row-cur">
+                                        {fullCurrencyName(line.item.currency)}
+                                      </span>
                                     </div>
                                   </div>
-                                </div>
 
-                                <div className="qy-cash__row-end">
-                                  {receipt !== undefined ? (
-                                    <img
-                                      src={receipt}
-                                      alt="صورة الإيصال"
-                                      className="qy-receipt-thumb"
-                                      onClick={() => setViewingReceipt(receipt)}
-                                    />
-                                  ) : null}
-                                  <span className="qy-cash__row-amount" data-kind={line.item.kind}>
-                                    <bdi
-                                      className="qy-cash__amount-text"
-                                      dir="ltr"
-                                      data-testid={`cashbook-amount-${line.item.id}`}
-                                    >
-                                      {line.signedText}
-                                    </bdi>
-                                    <span className="qy-cash__currency">
-                                      {fullCurrencyName(line.item.currency)}
-                                    </span>
-                                  </span>
-                                  {line.item.cancelled ? null : (
-                                    <button
-                                      type="button"
-                                      className="qy-btn qy-btn--ghost qy-btn--sm"
-                                      aria-label="إصدار سند PDF"
-                                      data-testid={`cashbook-voucher-${line.item.id}`}
-                                      onClick={() =>
-                                        setVoucherData({
-                                          receiptType: line.item.kind === 'INCOME' ? 'receipt' : 'voucher',
-                                          businessName: business.name,
-                                          partyName: line.item.partyName ?? line.item.category,
-                                          reference:
-                                            line.item.reference ??
-                                            `CSH-${line.item.id.slice(0, 6).toUpperCase()}`,
-                                          dateIso: line.item.dateIso,
-                                          paidMinor: line.item.amountMinor,
-                                          currency: line.item.currency,
-                                          methodLabel: methodText,
-                                          note: line.item.note ?? line.item.category,
-                                        })
-                                      }
-                                    >
-                                      <FileText size={14} aria-hidden="true" />
-                                      <span>سند</span>
-                                    </button>
-                                  )}
-                                  {line.item.cancelled ? null : line.item.source === 'MANUAL' ? (
-                                    <button
-                                      type="button"
-                                      className="qy-btn qy-btn--ghost qy-btn--sm"
-                                      data-testid={`cashbook-cancel-${line.item.id}`}
-                                      onClick={() => cancel(line.item.id)}
-                                    >
-                                      {S.cancelRow}
-                                    </button>
-                                  ) : null}
-                                </div>
+                                  {!line.item.cancelled ||
+                                  receipt !== undefined ||
+                                  line.item.source !== 'MANUAL' ? (
+                                    <div className="qy-mov__row-foot">
+                                      <div className="qy-mov__row-origin">
+                                        {receipt !== undefined ? (
+                                          <button
+                                            type="button"
+                                            className="qy-mov__receipt-btn"
+                                            aria-label="معاينة صورة الإيصال"
+                                            onClick={() => setViewingReceipt(receipt)}
+                                          >
+                                            <img
+                                              src={receipt}
+                                              alt="صورة الإيصال"
+                                              className="qy-receipt-thumb"
+                                            />
+                                            <span>الإيصال</span>
+                                          </button>
+                                        ) : null}
+                                        {line.item.source !== 'MANUAL' ? (
+                                          <span
+                                            className="qy-mov__source-text"
+                                            data-testid={`cashbook-source-${line.item.id}`}
+                                          >
+                                            {S.fromLedger}
+                                            {line.item.reference === null ? '' : ' · ' + line.item.reference}
+                                          </span>
+                                        ) : null}
+                                      </div>
 
-                                {line.item.source === 'MANUAL' ? null : (
-                                  <span className="qy-cash__row-source">
-                                    <span
-                                      className="qy-cash__tag--source"
-                                      data-testid={`cashbook-source-${line.item.id}`}
-                                    >
-                                      {S.fromLedger}
-                                      {line.item.reference === null ? '' : ' · ' + line.item.reference}
-                                    </span>
-                                  </span>
-                                )}
-                              </article>
-                            );
-                          })}
+                                      {line.item.cancelled ? null : (
+                                        <div className="qy-mov__row-actions">
+                                          <button
+                                            type="button"
+                                            className="qy-mov__action-btn"
+                                            aria-label="إصدار سند PDF"
+                                            data-testid={`cashbook-voucher-${line.item.id}`}
+                                            onClick={() =>
+                                              setVoucherData({
+                                                receiptType:
+                                                  line.item.kind === 'INCOME' ? 'receipt' : 'voucher',
+                                                businessName: business.name,
+                                                partyName: line.item.partyName ?? line.item.category,
+                                                reference:
+                                                  line.item.reference ??
+                                                  `CSH-${line.item.id.slice(0, 6).toUpperCase()}`,
+                                                dateIso: line.item.dateIso,
+                                                paidMinor: line.item.amountMinor,
+                                                currency: line.item.currency,
+                                                methodLabel: methodText,
+                                                note: line.item.note ?? line.item.category,
+                                              })
+                                            }
+                                          >
+                                            <FileText size={12} aria-hidden="true" />
+                                            <span>سند</span>
+                                          </button>
+                                          {line.item.source === 'MANUAL' ? (
+                                            <button
+                                              type="button"
+                                              className="qy-mov__action-btn qy-mov__action-btn--danger"
+                                              data-testid={`cashbook-cancel-${line.item.id}`}
+                                              onClick={() => cancel(line.item.id)}
+                                            >
+                                              {S.cancelRow}
+                                            </button>
+                                          ) : null}
+                                        </div>
+                                      )}
+                                    </div>
+                                  ) : null}
+                                </article>
+                              );
+                            })}
+                          </div>
                         </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ) : movementsTab === 'recurring' ? (
-              <div className="qy-stack" data-testid="cashbook-recurring">
-                <div className="qy-row">
-                  <strong className="qy-cash__section-title">قوالب سريعة</strong>
-                  <button
-                    type="button"
-                    className="qy-btn qy-btn--primary qy-btn--sm"
-                    data-testid="recurring-add-toggle"
-                    onClick={() => setAddingTemplate(!addingTemplate)}
-                  >
-                    <Plus size={15} aria-hidden="true" />
-                    <span>{addingTemplate ? 'إغلاق' : 'قالب جديد'}</span>
-                  </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
+              ) : movementsTab === 'recurring' ? (
+                <div className="qy-mov__content" data-testid="cashbook-recurring">
+                  <div className="qy-mov__section-head">
+                    <div>
+                      <strong className="qy-cash__section-title">قوالب سريعة</strong>
+                      <p className="qy-cash__sub">سجّل المصاريف أو الدخل المتكرر بضغطة واحدة.</p>
+                    </div>
+                    <button
+                      type="button"
+                      className="qy-mov__primary-btn"
+                      data-testid="recurring-add-toggle"
+                      onClick={() => setAddingTemplate(!addingTemplate)}
+                    >
+                      <Plus size={15} aria-hidden="true" />
+                      <span>{addingTemplate ? 'إغلاق' : 'قالب جديد'}</span>
+                    </button>
+                  </div>
 
-                {tplNote !== null ? (
-                  <p
-                    className={tplNoteTone === 'error' ? 'qy-cash__error' : 'qy-cash__ok'}
-                    role={tplNoteTone === 'error' ? 'alert' : 'status'}
-                    data-testid="recurring-note"
-                  >
-                    {tplNote}
-                  </p>
-                ) : null}
+                  {tplNote !== null ? (
+                    <p
+                      className={tplNoteTone === 'error' ? 'qy-cash__error' : 'qy-cash__ok'}
+                      role={tplNoteTone === 'error' ? 'alert' : 'status'}
+                      data-testid="recurring-note"
+                    >
+                      {tplNote}
+                    </p>
+                  ) : null}
 
-                {addingTemplate ? (
-                  <div className="qy-stack">
+                  {addingTemplate ? (
+                    <div className="qy-mov__card">
+                      <div className="qy-cash__kind">
+                        <button
+                          type="button"
+                          data-kind="INCOME"
+                          aria-pressed={tplKind === 'INCOME'}
+                          onClick={() => setTplKind('INCOME')}
+                        >
+                          دخل
+                        </button>
+                        <button
+                          type="button"
+                          data-kind="EXPENSE"
+                          aria-pressed={tplKind === 'EXPENSE'}
+                          onClick={() => setTplKind('EXPENSE')}
+                        >
+                          مصروف
+                        </button>
+                      </div>
+                      <div className="qy-cash__grid">
+                        <label className="qy-cash__field">
+                          الاسم
+                          <input
+                            value={tplLabel}
+                            placeholder="مثال: إيجار"
+                            data-testid="recurring-label"
+                            onChange={(event) => setTplLabel(event.target.value)}
+                          />
+                        </label>
+                        <label className="qy-cash__field">
+                          المبلغ ({entryCurName})
+                          <AmountInput
+                            value={tplAmount}
+                            placeholder="0.00"
+                            data-testid="recurring-amount"
+                            onValueChange={setTplAmount}
+                          />
+                        </label>
+                        <label className="qy-cash__field">
+                          التصنيف
+                          <input
+                            value={tplCategory}
+                            placeholder="التصنيف"
+                            onChange={(event) => setTplCategory(event.target.value)}
+                          />
+                        </label>
+                        <label className="qy-cash__field">
+                          التكرار
+                          <select
+                            value={tplFreq}
+                            onChange={(event) => setTplFreq(event.target.value as RecurringFrequency)}
+                          >
+                            <option value="monthly">شهرياً</option>
+                            <option value="weekly">أسبوعياً</option>
+                          </select>
+                        </label>
+                        {tplFreq === 'monthly' ? (
+                          <label className="qy-cash__field">
+                            يوم الشهر
+                            <input
+                              type="number"
+                              min={1}
+                              max={31}
+                              value={tplDay}
+                              onChange={(event) => setTplDay(event.target.value)}
+                            />
+                          </label>
+                        ) : null}
+                      </div>
+                      <button
+                        type="button"
+                        className="qy-mov__submit-btn"
+                        data-testid="recurring-save"
+                        onClick={saveTemplate}
+                      >
+                        حفظ القالب
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {templates.length === 0 ? (
+                    <div className="qy-cash__empty">
+                      <p className="qy-muted">لا توجد قوالب متكررة بعد.</p>
+                    </div>
+                  ) : (
+                    <div className="qy-mov__rows">
+                      {templates.map((tpl) => (
+                        <div key={tpl.id} className="qy-mov__tpl-row">
+                          <div className="qy-mov__tpl-info">
+                            <strong className="qy-mov__row-title">{tpl.label}</strong>
+                            <span className="qy-mov__row-meta">
+                              <span className="qy-mov__row-kind" data-kind={tpl.kind}>
+                                {tpl.kind === 'INCOME' ? 'دخل' : 'مصروف'}
+                              </span>{' '}
+                              ·{' '}
+                              <bdi className="qy-cash__amount-text" dir="ltr">
+                                {formatDisplayIn(tpl.currency, tpl.amountMinor)}
+                              </bdi>{' '}
+                              {fullCurrencyName(tpl.currency)} ·{' '}
+                              {tpl.frequency === 'monthly'
+                                ? `شهرياً (يوم ${String(tpl.dayOfMonth)})`
+                                : 'أسبوعياً'}
+                            </span>
+                          </div>
+                          <div className="qy-mov__row-actions">
+                            <button
+                              type="button"
+                              className="qy-mov__primary-btn qy-mov__primary-btn--sm"
+                              data-testid={'recurring-post-' + tpl.id}
+                              onClick={() => postTemplate(tpl)}
+                            >
+                              تسجيل
+                            </button>
+                            <button
+                              type="button"
+                              className="qy-mov__icon-danger"
+                              aria-label={'حذف ' + tpl.label}
+                              onClick={() => removeTemplate(tpl.id)}
+                            >
+                              <Trash2 size={16} aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="qy-mov__content" data-testid="cashbook-internal-transfer">
+                  <div className="qy-mov__card">
+                    <p className="qy-cash__sub">
+                      نقل السيولة بين النقد والبنك أو المحفظة دون احتسابه كدخل أو مصروف في التقارير.
+                    </p>
+
                     <div className="qy-cash__kind">
                       <button
                         type="button"
                         data-kind="INCOME"
-                        aria-pressed={tplKind === 'INCOME'}
-                        onClick={() => setTplKind('INCOME')}
+                        aria-pressed={trFrom === 'drawer'}
+                        onClick={() => setTrFrom('drawer')}
                       >
-                        دخل
+                        <ArrowLeftRight size={14} aria-hidden="true" />
+                        <span>نقداً ← بنك</span>
                       </button>
                       <button
                         type="button"
                         data-kind="EXPENSE"
-                        aria-pressed={tplKind === 'EXPENSE'}
-                        onClick={() => setTplKind('EXPENSE')}
+                        aria-pressed={trFrom === 'bank'}
+                        onClick={() => setTrFrom('bank')}
                       >
-                        مصروف
+                        <ArrowLeftRight size={14} aria-hidden="true" />
+                        <span>بنك ← نقداً</span>
                       </button>
                     </div>
+
                     <div className="qy-cash__grid">
-                      <label className="qy-cash__field">
-                        الاسم
-                        <input
-                          value={tplLabel}
-                          placeholder="مثال: إيجار"
-                          data-testid="recurring-label"
-                          onChange={(event) => setTplLabel(event.target.value)}
-                        />
-                      </label>
                       <label className="qy-cash__field">
                         المبلغ ({entryCurName})
                         <AmountInput
-                          value={tplAmount}
+                          value={trAmount}
                           placeholder="0.00"
-                          data-testid="recurring-amount"
-                          onValueChange={setTplAmount}
+                          data-testid="transfer-amount"
+                          onValueChange={(next) => {
+                            setTrAmount(next);
+                            setTrNotice(null);
+                          }}
                         />
                       </label>
                       <label className="qy-cash__field">
-                        التصنيف
+                        ملاحظة (اختياري)
                         <input
-                          value={tplCategory}
-                          placeholder="التصنيف"
-                          onChange={(event) => setTplCategory(event.target.value)}
+                          value={trNote}
+                          placeholder="مثال: إيداع بنكي"
+                          onChange={(event) => setTrNote(event.target.value)}
                         />
                       </label>
-                      <label className="qy-cash__field">
-                        التكرار
-                        <select
-                          value={tplFreq}
-                          onChange={(event) => setTplFreq(event.target.value as RecurringFrequency)}
-                        >
-                          <option value="monthly">شهرياً</option>
-                          <option value="weekly">أسبوعياً</option>
-                        </select>
-                      </label>
-                      {tplFreq === 'monthly' ? (
-                        <label className="qy-cash__field">
-                          يوم الشهر
-                          <input
-                            type="number"
-                            min={1}
-                            max={31}
-                            value={tplDay}
-                            onChange={(event) => setTplDay(event.target.value)}
-                          />
-                        </label>
-                      ) : null}
                     </div>
+
+                    {trNotice !== null ? (
+                      <p
+                        className={trNotice.tone === 'error' ? 'qy-cash__error' : 'qy-cash__ok'}
+                        role="status"
+                      >
+                        {trNotice.text}
+                      </p>
+                    ) : null}
+
                     <button
                       type="button"
-                      className="qy-cash__action-btn qy-cash__action-btn--income"
-                      data-testid="recurring-save"
-                      onClick={saveTemplate}
+                      className="qy-mov__submit-btn"
+                      data-testid="transfer-submit"
+                      onClick={submitInternalTransfer}
                     >
-                      حفظ القالب
+                      تنفيذ التحويل الداخلي
                     </button>
                   </div>
-                ) : null}
 
-                {templates.length === 0 ? (
-                  <div className="qy-cash__empty">
-                    <p className="qy-muted">لا توجد قوالب متكررة بعد.</p>
-                  </div>
-                ) : (
-                  <div className="qy-cash__tpl-list">
-                    {templates.map((tpl) => (
-                      <div key={tpl.id} className="qy-cash__tpl-item">
-                        <div className="qy-stack" style={{ gap: '2px', minWidth: 0 }}>
-                          <strong>{tpl.label}</strong>
-                          <span className="qy-cash__sub">
-                            {tpl.kind === 'INCOME' ? 'دخل' : 'مصروف'} ·{' '}
-                            <bdi className="qy-cash__amount-text" dir="ltr">
-                              {formatDisplayIn(tpl.currency, tpl.amountMinor)}
-                            </bdi>{' '}
-                            {fullCurrencyName(tpl.currency)}
-                          </span>
-                        </div>
-                        <div className="qy-inline">
-                          <button
-                            type="button"
-                            className="qy-btn qy-btn--primary qy-btn--sm"
-                            data-testid={'recurring-post-' + tpl.id}
-                            onClick={() => postTemplate(tpl)}
-                          >
-                            تسجيل
-                          </button>
-                          <button
-                            type="button"
-                            className="qy-cash__close-btn"
-                            aria-label={'حذف ' + tpl.label}
-                            onClick={() => removeTemplate(tpl.id)}
-                          >
-                            <Trash2 size={15} aria-hidden="true" />
-                          </button>
-                        </div>
+                  {transfers.filter((t) => !t.cancelled).length > 0 ? (
+                    <div className="qy-mov__day">
+                      <div className="qy-mov__day-head">
+                        <span className="qy-mov__day-label">التحويلات الأخيرة</span>
                       </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="qy-stack" data-testid="cashbook-internal-transfer">
-                <p className="qy-cash__sub">
-                  نقل السيولة بين النقد والبنك/المحفظة دون احتسابه كدخل أو مصروف في التقارير.
-                </p>
-
-                <div className="qy-cash__kind">
-                  <button
-                    type="button"
-                    data-kind="INCOME"
-                    aria-pressed={trFrom === 'drawer'}
-                    onClick={() => setTrFrom('drawer')}
-                  >
-                    <ArrowLeftRight size={14} aria-hidden="true" />
-                    <span>نقداً ← بنك</span>
-                  </button>
-                  <button
-                    type="button"
-                    data-kind="EXPENSE"
-                    aria-pressed={trFrom === 'bank'}
-                    onClick={() => setTrFrom('bank')}
-                  >
-                    <ArrowLeftRight size={14} aria-hidden="true" />
-                    <span>بنك ← نقداً</span>
-                  </button>
+                      <div className="qy-mov__rows">
+                        {transfers
+                          .filter((t) => !t.cancelled)
+                          .slice(0, 8)
+                          .map((tr) => (
+                            <div key={tr.id} className="qy-mov__tpl-row">
+                              <div className="qy-mov__tpl-info">
+                                <strong className="qy-mov__row-title">
+                                  {tr.from === 'drawer' ? 'نقداً ← بنك' : 'بنك ← نقداً'}
+                                </strong>
+                                <span className="qy-mov__row-meta">
+                                  <bdi dir="ltr">{tr.dateIso}</bdi> ·{' '}
+                                  <bdi className="qy-cash__amount-text" dir="ltr">
+                                    {formatDisplayIn(tr.currency, tr.amountMinor)}
+                                  </bdi>{' '}
+                                  {fullCurrencyName(tr.currency)}
+                                  {tr.note !== null ? ' · ' + tr.note : ''}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                className="qy-mov__action-btn"
+                                aria-label="إلغاء التحويل"
+                                onClick={() => cancelInternalTransfer(tr.id)}
+                              >
+                                <RotateCcw size={14} aria-hidden="true" />
+                                <span>إلغاء</span>
+                              </button>
+                            </div>
+                          ))}
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
-
-                <div className="qy-cash__grid">
-                  <label className="qy-cash__field">
-                    المبلغ ({entryCurName})
-                    <AmountInput
-                      value={trAmount}
-                      placeholder="0.00"
-                      data-testid="transfer-amount"
-                      onValueChange={(next) => {
-                        setTrAmount(next);
-                        setTrNotice(null);
-                      }}
-                    />
-                  </label>
-                  <label className="qy-cash__field">
-                    ملاحظة (اختياري)
-                    <input
-                      value={trNote}
-                      placeholder="مثال: إيداع بنكي"
-                      onChange={(event) => setTrNote(event.target.value)}
-                    />
-                  </label>
-                </div>
-
-                {trNotice !== null ? (
-                  <p className={trNotice.tone === 'error' ? 'qy-cash__error' : 'qy-cash__ok'} role="status">
-                    {trNotice.text}
-                  </p>
-                ) : null}
-
-                <button
-                  type="button"
-                  className="qy-cash__action-btn qy-cash__action-btn--income"
-                  data-testid="transfer-submit"
-                  onClick={submitInternalTransfer}
-                >
-                  تنفيذ التحويل الداخلي
-                </button>
-
-                {transfers.filter((t) => !t.cancelled).length > 0 ? (
-                  <div className="qy-cash__tpl-list">
-                    {transfers
-                      .filter((t) => !t.cancelled)
-                      .slice(0, 8)
-                      .map((tr) => (
-                        <div key={tr.id} className="qy-cash__tpl-item">
-                          <div className="qy-stack" style={{ gap: '2px', minWidth: 0 }}>
-                            <strong>{tr.from === 'drawer' ? 'نقداً ← بنك' : 'بنك ← نقداً'}</strong>
-                            <span className="qy-cash__sub">
-                              {tr.dateIso} ·{' '}
-                              <bdi className="qy-cash__amount-text" dir="ltr">
-                                {formatDisplayIn(tr.currency, tr.amountMinor)}
-                              </bdi>{' '}
-                              {fullCurrencyName(tr.currency)}
-                              {tr.note !== null ? ' · ' + tr.note : ''}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            className="qy-cash__close-btn"
-                            aria-label="إلغاء التحويل"
-                            onClick={() => cancelInternalTransfer(tr.id)}
-                          >
-                            <RotateCcw size={15} aria-hidden="true" />
-                          </button>
-                        </div>
-                      ))}
-                  </div>
-                ) : null}
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </div>
       ) : null}

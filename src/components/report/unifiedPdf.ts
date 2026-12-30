@@ -16,7 +16,7 @@
  */
 
 import { ArabicShaper } from 'arabic-persian-reshaper';
-import { jsPDF } from 'jspdf';
+import { GState, jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
 import { base64 } from './files';
 import { exportPageFooter } from './exportFooter';
@@ -63,61 +63,6 @@ const PALETTE = {
   barTrack: [226, 232, 240] as Rgb,
   faded: [148, 163, 184] as Rgb,
 } as const;
-
-/**
- * Tajawal Regular & Bold include 100% of Arabic initial, medial, final, and Lam-Alef ligatures
- * in Presentation Forms-B, while mapping isolated letter forms to standard Unicode (U+0621..U+064A).
- * Normalizing those 36 isolated forms lets jsPDF render crisp native Tajawal Regular & Bold
- * uniformly across Arabic, Latin, and numbers — eliminating fuzzy stroke-faked bold.
- */
-const ISOLATED_PFB_TO_BASE: Readonly<Record<number, number>> = {
-  0xfe80: 0x0621,
-  0xfe81: 0x0622,
-  0xfe83: 0x0623,
-  0xfe85: 0x0624,
-  0xfe87: 0x0625,
-  0xfe89: 0x0626,
-  0xfe8d: 0x0627,
-  0xfe8f: 0x0628,
-  0xfe93: 0x0629,
-  0xfe95: 0x062a,
-  0xfe99: 0x062b,
-  0xfe9d: 0x062c,
-  0xfea1: 0x062d,
-  0xfea5: 0x062e,
-  0xfea9: 0x062f,
-  0xfeab: 0x0630,
-  0xfead: 0x0631,
-  0xfeaf: 0x0632,
-  0xfeb1: 0x0633,
-  0xfeb5: 0x0634,
-  0xfeb9: 0x0635,
-  0xfebd: 0x0636,
-  0xfec1: 0x0637,
-  0xfec5: 0x0638,
-  0xfec9: 0x0639,
-  0xfecd: 0x063a,
-  0xfed1: 0x0641,
-  0xfed5: 0x0642,
-  0xfed9: 0x0643,
-  0xfedd: 0x0644,
-  0xfee1: 0x0645,
-  0xfee5: 0x0646,
-  0xfee9: 0x0647,
-  0xfeed: 0x0648,
-  0xfeef: 0x0649,
-  0xfef1: 0x064a,
-};
-
-export function normalizeArabicForTajawal(shaped: string): string {
-  let out = '';
-  for (let i = 0; i < shaped.length; i += 1) {
-    const code = shaped.charCodeAt(i);
-    const base = ISOLATED_PFB_TO_BASE[code];
-    out += base !== undefined ? String.fromCharCode(base) : shaped[i]!;
-  }
-  return out;
-}
 
 export interface CachedAssets {
   notoArabicB64: string | null;
@@ -267,18 +212,14 @@ class UnifiedPdfWriter {
   }
 
   private setRunFont(kind: 'arabic' | 'latin', weight: 'normal' | 'bold', size: number): void {
-    if (this.hasTajawal) {
-      this.doc.setFont('Tajawal', weight === 'bold' && this.hasBold ? 'bold' : 'normal');
-    } else if (kind === 'arabic' && this.hasNotoArabic) {
+    if (kind === 'arabic' && this.hasNotoArabic) {
       this.doc.setFont('NotoArabic', 'normal');
+    } else if (this.hasTajawal) {
+      this.doc.setFont('Tajawal', weight === 'bold' && this.hasBold ? 'bold' : 'normal');
     } else {
       this.doc.setFont('helvetica', weight);
     }
     this.doc.setFontSize(size);
-  }
-
-  private renderTokenText(tok: RtlPdfToken): string {
-    return tok.kind === 'arabic' && this.hasTajawal ? normalizeArabicForTajawal(tok.text) : tok.text;
   }
 
   private fill(c: Rgb): void {
@@ -307,7 +248,7 @@ class UnifiedPdfWriter {
         total += sp;
       } else {
         this.setRunFont(tok.kind, weight, size);
-        total += this.doc.getTextWidth(this.renderTokenText(tok));
+        total += this.doc.getTextWidth(tok.text);
       }
     }
     return total;
@@ -335,14 +276,22 @@ class UnifiedPdfWriter {
         continue;
       }
       this.setRunFont(tok.kind, weight, size);
-      const rendered = this.renderTokenText(tok);
-      const w = this.doc.getTextWidth(rendered);
-      if (minLeftX > 0 && cursor - w < minLeftX) {
+      const w = this.doc.getTextWidth(tok.text);
+      if (minLeftX > 0 && cursor - w < minLeftX - 1.5) {
         this.setRunFont('latin', weight, size);
         this.doc.text('…', cursor, baselineY, { align: 'right' });
         return;
       }
-      this.doc.text(rendered, cursor, baselineY, { align: 'right' });
+      if (tok.kind === 'arabic' && weight === 'bold' && this.hasNotoArabic) {
+        this.stroke(colour);
+        this.doc.setLineWidth(size * 0.014);
+        if (typeof this.doc.setLineJoin === 'function') {
+          this.doc.setLineJoin('round');
+        }
+        this.doc.text(tok.text, cursor, baselineY, { align: 'right', renderingMode: 'fillThenStroke' });
+      } else {
+        this.doc.text(tok.text, cursor, baselineY, { align: 'right' });
+      }
       cursor -= w;
     }
   }
@@ -363,102 +312,91 @@ class UnifiedPdfWriter {
     this.drawRtl(text, rightX, baselineY, size, colour, weight, minLeft);
   }
 
-  /** Draw a metadata line flush to `this.margin` with muted label and crisp dark value. */
-  private drawMetaRowLeft(
-    label: string,
-    value: string,
-    baselineY: number,
-    size: number,
-    valueColour: Rgb,
-    valueWeight: 'normal' | 'bold',
-    maxWidth = 210,
-  ): void {
-    const labelText = `${label} `;
-    const labelW = this.measureRtl(labelText, Math.max(7.4, size - 0.3), 'normal');
-    const sp = this.spaceWidth(size);
-    const valueW = this.measureRtl(value, size, valueWeight);
-    const totalW = Math.min(labelW + sp + valueW, maxWidth);
-    const rightX = this.margin + totalW;
-    this.drawRtl(
-      labelText,
-      rightX,
-      baselineY,
-      Math.max(7.4, size - 0.3),
-      PALETTE.muted,
-      'normal',
-      this.margin,
-    );
-    this.drawRtl(value, rightX - labelW - sp, baselineY, size, valueColour, valueWeight, this.margin);
-  }
-
-  /** Draw the calm executive white header with a thin navy top strip and hairline divider. */
+  /** Draw the Navy → Royal Purple gradient header (or calm white header when printFriendly is enabled). */
   private drawHeaderBanner(report: UnifiedReportDocument, currencyLabel: string, statusNote?: string): void {
     const isBiz = report.mode === 'business';
+    const isPrint = report.options.printFriendly === true;
     const ben = report.beneficiary;
     const bizContactParts = [
       ben.phone !== '' ? ben.phone : '',
       ben.registry !== '' ? `سجل: ${ben.registry}` : '',
     ].filter((s) => s !== '');
     const bizContactLine = isBiz ? bizContactParts.join(' · ') : '';
-    const bannerH = statusNote !== undefined && statusNote !== '' ? 94 : 88;
+    const bannerH = statusNote !== undefined && statusNote !== '' ? 102 : 96;
 
-    this.fill(PALETTE.white);
-    this.doc.rect(0, 0, this.pageW, bannerH, 'F');
-    this.fill(PALETTE.navy);
-    this.doc.rect(0, 0, this.pageW, 4, 'F');
-    this.stroke(PALETTE.border);
-    this.doc.setLineWidth(1);
-    this.doc.line(this.margin, bannerH, this.rightEdge, bannerH);
+    if (isPrint) {
+      this.fill(PALETTE.white);
+      this.doc.rect(0, 0, this.pageW, bannerH, 'F');
+      this.fill(PALETTE.navy);
+      this.doc.rect(0, 0, this.pageW, 5, 'F');
+      this.stroke(PALETTE.navy);
+      this.doc.setLineWidth(1.1);
+      this.doc.line(this.margin, bannerH, this.rightEdge, bannerH);
+    } else {
+      // Smooth Navy -> Purple gradient banner (matching the reference format across all reports).
+      const steps = 64;
+      const bandW = this.pageW / steps + 0.5;
+      for (let i = 0; i < steps; i += 1) {
+        const t = i / (steps - 1);
+        const r = Math.round(26 + (109 - 26) * Math.pow(t, 1.35));
+        const g = Math.round(46 + (40 - 46) * Math.pow(t, 1.1));
+        const b = Math.round(76 + (217 - 76) * Math.pow(t, 1.2));
+        this.fill([r, g, b]);
+        this.doc.rect(i * (this.pageW / steps), 0, bandW, bannerH, 'F');
+      }
+    }
 
-    // Right side: Custom business logo (if uploaded) or Qayyed mark + Brand / Business entity title
+    const titleColor: Rgb = isPrint ? PALETTE.navy : PALETTE.white;
+    const subColor: Rgb = isPrint ? PALETTE.muted : [226, 232, 248];
+    const sub2Color: Rgb = isPrint ? PALETTE.muted : [203, 213, 235];
+
+    // Right side: White rounded logo tile + Brand / Business entity title
     let brandRight = this.rightEdge;
     const activeLogo = report.options.customLogoDataUrl ?? this.logo;
+    const box = 48;
+    const lx = this.rightEdge - box;
+    const ly = Math.round((bannerH - box) / 2);
+    this.fill(PALETTE.white);
+    if (isPrint) {
+      this.stroke(PALETTE.border);
+      this.doc.setLineWidth(0.7);
+      this.doc.roundedRect(lx, ly, box, box, 10, 10, 'FD');
+    } else {
+      this.doc.roundedRect(lx, ly, box, box, 10, 10, 'F');
+    }
     if (activeLogo !== null) {
-      const box = 46;
-      const lx = this.rightEdge - box;
-      const ly = Math.round((bannerH - box) / 2);
       try {
-        this.doc.addImage(activeLogo, detectImageFormat(activeLogo), lx, ly, box, box);
+        this.doc.addImage(activeLogo, detectImageFormat(activeLogo), lx + 4, ly + 4, box - 8, box - 8);
       } catch {
         // Ignore image decoding failure in headless/test contexts
       }
-      brandRight = lx - 12;
     }
+    brandRight = lx - 12;
 
     const brandTitle = isBiz && ben.entityName.trim() !== '' ? ben.entityName : 'قيّد • Qayyed';
-    const minBrandLeft = this.margin + 215;
+    const minBrandLeft = this.margin + 228;
 
     if (isBiz) {
       if (bizContactLine !== '') {
-        this.drawRtl(brandTitle, brandRight, 34, 15.5, PALETTE.navy, 'bold', minBrandLeft);
-        this.drawRtl(bizContactLine, brandRight, 50, 8.2, PALETTE.slate700, 'normal', minBrandLeft);
-        this.drawRtl('صادر عبر تطبيق قيّد', brandRight, 64, 7.6, PALETTE.muted, 'normal', minBrandLeft);
+        this.drawRtl(brandTitle, brandRight, 38, 16, titleColor, 'bold', minBrandLeft);
+        this.drawRtl(bizContactLine, brandRight, 55, 8.2, subColor, 'normal', minBrandLeft);
+        this.drawRtl('صادر عبر تطبيق قيّد', brandRight, 69, 7.6, sub2Color, 'normal', minBrandLeft);
       } else {
-        this.drawRtl(brandTitle, brandRight, 41, 16, PALETTE.navy, 'bold', minBrandLeft);
-        this.drawRtl(
-          'صادر عبر تطبيق قيّد للإدارة المالية',
-          brandRight,
-          59,
-          8.6,
-          PALETTE.muted,
-          'normal',
-          minBrandLeft,
-        );
+        this.drawRtl(brandTitle, brandRight, 45, 16.5, titleColor, 'bold', minBrandLeft);
+        this.drawRtl('صادر عبر تطبيق قيّد للإدارة المالية', brandRight, 63, 8.6, subColor, 'normal', minBrandLeft);
       }
     } else {
-      this.drawRtl(brandTitle, brandRight, 43, 18, PALETTE.navy, 'bold', minBrandLeft);
-      this.drawRtl(
-        'تطبيق الإدارة المالية والمحاسبية',
-        brandRight,
-        62,
-        9.2,
-        PALETTE.muted,
-        'normal',
-        minBrandLeft,
-      );
+      if (ben.phone !== '') {
+        this.drawRtl(brandTitle, brandRight, 38, 17, titleColor, 'bold', minBrandLeft);
+        this.drawRtl(ben.phone, brandRight, 55, 8.6, subColor, 'normal', minBrandLeft);
+        this.drawRtl('تطبيق الإدارة المالية والمحاسبية', brandRight, 70, 8.6, sub2Color, 'normal', minBrandLeft);
+      } else {
+        this.drawRtl(brandTitle, brandRight, 45, 18, titleColor, 'bold', minBrandLeft);
+        this.drawRtl('تطبيق الإدارة المالية والمحاسبية', brandRight, 64, 9, subColor, 'normal', minBrandLeft);
+      }
     }
 
-    // Left side metadata rows (muted label + crisp navy value, flush to the far-left margin)
+    // Left side: White rounded metadata pill card sitting cleanly inside the banner.
     const metaRows: readonly {
       readonly label: string;
       readonly value: string;
@@ -466,46 +404,74 @@ class UnifiedPdfWriter {
       readonly weight: 'normal' | 'bold';
       readonly colour: Rgb;
     }[] = [
-      { label: 'رقم التقرير:', value: report.reportNumber, size: 8.8, weight: 'bold', colour: PALETTE.navy },
+      { label: 'رقم التقرير:', value: report.reportNumber, size: 8.6, weight: 'bold', colour: PALETTE.navy },
       {
         label: 'تاريخ الإصدار:',
         value: report.issueDateArabic,
-        size: 8.2,
+        size: 8.1,
         weight: 'normal',
         colour: PALETTE.navy,
       },
       {
         label: 'الفترة:',
         value: formatReadableArabicPeriod(report.periodArabic),
-        size: 8.2,
+        size: 8.1,
         weight: 'normal',
         colour: PALETTE.navy,
       },
-      { label: 'العملة:', value: currencyLabel, size: 8.2, weight: 'normal', colour: PALETTE.navy },
+      { label: 'العملة:', value: currencyLabel, size: 8.1, weight: 'normal', colour: PALETTE.navy },
     ];
-    let my = 24;
-    for (const row of metaRows) {
-      this.drawMetaRowLeft(row.label, row.value, my, row.size, row.colour, row.weight, 210);
-      my += 15;
-    }
-    if (statusNote !== undefined && statusNote !== '') {
-      const noteW = Math.min(this.measureRtl(statusNote, 7.6, 'bold'), 210);
-      this.fill(PALETTE.ok);
-      this.doc.circle(this.margin + noteW + 5, my - 2.3, 2, 'F');
-      this.drawRtl(statusNote, this.margin + noteW, my, 7.6, PALETTE.okDark, 'bold', this.margin);
+    const hasNote = statusNote !== undefined && statusNote !== '';
+    const cardW = 222;
+    const cardH = (metaRows.length + (hasNote ? 1 : 0)) * 14.5 + 16;
+    const cardTop = Math.round((bannerH - cardH) / 2);
+    this.fill(PALETTE.white);
+    if (isPrint) {
+      this.stroke(PALETTE.border);
+      this.doc.setLineWidth(0.7);
+      this.doc.roundedRect(this.margin, cardTop, cardW, cardH, 9, 9, 'FD');
+    } else {
+      this.doc.roundedRect(this.margin, cardTop, cardW, cardH, 9, 9, 'F');
     }
 
-    this.y = bannerH + 14;
+    let my = cardTop + 16;
+    const innerRight = this.margin + cardW - 11;
+    const innerLeft = this.margin + 11;
+    for (const row of metaRows) {
+      const lblText = `${row.label} `;
+      const lblSize = Math.max(7.4, row.size - 0.3);
+      const lblW = this.measureRtl(lblText, lblSize, 'normal');
+      const sp = this.spaceWidth(row.size);
+      this.drawRtl(lblText, innerRight, my, lblSize, PALETTE.muted, 'normal', innerLeft);
+      this.drawRtl(row.value, innerRight - lblW - sp, my, row.size, row.colour, row.weight, innerLeft);
+      my += 14.5;
+    }
+    if (hasNote) {
+      const noteW = Math.min(this.measureRtl(statusNote, 7.6, 'bold'), cardW - 30);
+      this.fill(PALETTE.ok);
+      this.doc.circle(innerLeft + noteW + 5, my - 2.3, 2, 'F');
+      this.drawRtl(statusNote, innerLeft + noteW, my, 7.6, PALETTE.okDark, 'bold', innerLeft);
+    }
+
+    this.y = bannerH + 18;
   }
 
-  /** Clean unboxed Executive Report Title Strip with crisp bottom divider. */
+  /** Clean centered Report Title Strip matching the reference layout. */
   private drawTitleBanner(report: UnifiedReportDocument): void {
-    this.drawRtl(report.title, this.rightEdge, this.y + 13, 13.5, PALETTE.navy, 'bold', this.margin);
-    this.drawRtl(report.subtitle, this.rightEdge, this.y + 27, 8.5, PALETTE.muted, 'normal', this.margin);
-    this.stroke(PALETTE.border);
-    this.doc.setLineWidth(1);
-    this.doc.line(this.margin, this.y + 35, this.rightEdge, this.y + 35);
-    this.y += 45;
+    this.drawRtlCentered(report.title, this.pageW / 2, this.y + 13, 15, PALETTE.navy, 'bold', this.usableW);
+    this.drawRtlCentered(
+      report.subtitle,
+      this.pageW / 2,
+      this.y + 27,
+      8.5,
+      PALETTE.muted,
+      'normal',
+      this.usableW,
+    );
+    this.stroke([203, 213, 225]);
+    this.doc.setLineWidth(0.8);
+    this.doc.line(this.pageW / 2 - 58, this.y + 37, this.pageW / 2 + 58, this.y + 37);
+    this.y += 48;
   }
 
   /** Streamlined 2-column Beneficiary metadata strip. */
@@ -517,8 +483,10 @@ class UnifiedPdfWriter {
 
     this.fill(PALETTE.slateBg);
     this.stroke(PALETTE.border);
-    this.doc.setLineWidth(0.65);
-    this.doc.roundedRect(this.margin, this.y, this.usableW, cardH, 7, 7, 'FD');
+    this.doc.setLineWidth(0.7);
+    this.doc.rect(this.margin, this.y, this.usableW, cardH, 'FD');
+    this.fill(PALETTE.navy);
+    this.doc.rect(this.margin, this.y, this.usableW, 1.8, 'F');
 
     const midX = this.margin + this.usableW / 2;
     this.stroke(PALETTE.hairline);
@@ -634,47 +602,78 @@ class UnifiedPdfWriter {
   }
 
   private drawSectionHeading(title: string): void {
-    // Sleek vertical Deep Navy accent bar on right + bold navy title + delicate hairline divider
-    this.fill(PALETTE.navy);
-    this.doc.roundedRect(this.rightEdge - 3, this.y, 3, 12, 1, 1, 'F');
-    this.drawRtl(title, this.rightEdge - 9, this.y + 9.5, 10, PALETTE.navy, 'bold');
+    // Sleek vertical Purple accent bar on right + bold navy title + delicate hairline divider
+    this.fill([109, 40, 217]);
+    this.doc.roundedRect(this.rightEdge - 3, this.y, 3, 13, 1.5, 1.5, 'F');
+    this.drawRtl(title, this.rightEdge - 9, this.y + 10, 10, PALETTE.navy, 'bold');
     this.stroke(PALETTE.border);
-    this.doc.setLineWidth(0.7);
-    this.doc.line(this.margin, this.y + 15.5, this.rightEdge, this.y + 15.5);
-    this.y += 22;
+    this.doc.setLineWidth(0.65);
+    this.doc.line(this.margin, this.y + 16, this.rightEdge, this.y + 16);
+    this.y += 26;
   }
 
-  /** 4 Executive / Debt Summary KPI cards side-by-side (separated number & currency, quiet status text). */
+  /** 4 KPI cards matching the reference: 3 white colored-bottom cards + 1 Dark Navy filled hero card. */
   private drawExecutiveKpis(section: UnifiedCurrencySection, showCashNote: boolean): void {
-    this.ensureSpace(90);
+    this.ensureSpace(98);
     this.drawSectionHeading(section.kpisHeading);
     const gap = 8;
     const count = section.kpis.length;
     const cardW = (this.usableW - gap * (count - 1)) / count;
-    const cardH = 64;
+    const cardH = 74;
+    const bottomAccents: readonly Rgb[] = [
+      [148, 163, 184],
+      [59, 130, 246],
+      [16, 185, 129],
+    ];
 
     section.kpis.forEach((kpi, idx) => {
-      // Right-to-left card ordering: index 0 on the far right
+      // Right-to-left card ordering: index 0 on the far right; last card is the Dark Navy hero card.
+      const isPrimary = idx === count - 1;
       const x = this.rightEdge - cardW - idx * (cardW + gap);
+      const center = x + cardW / 2;
+
+      if (isPrimary) {
+        const isMinus = kpi.sign === 'minus';
+        const isPlus = kpi.sign === 'plus';
+        this.fill([27, 45, 71]);
+        this.stroke(isMinus ? [248, 113, 113] : isPlus ? [52, 211, 153] : [96, 165, 250]);
+        this.doc.setLineWidth(1.1);
+        this.doc.roundedRect(x, this.y, cardW, cardH, 8, 8, 'FD');
+
+        this.drawRtlCentered(kpi.label, center, this.y + 17, 7.8, [226, 232, 240], 'bold', cardW - 12);
+        const valColour: Rgb = isMinus ? [252, 129, 129] : isPlus ? [110, 231, 183] : PALETTE.white;
+        const amtSize = this.measureRtl(kpi.amountText, 14, 'bold') > cardW - 16 ? 11 : 14;
+        this.drawRtlCentered(kpi.amountText, center, this.y + 37, amtSize, valColour, 'bold', cardW - 12);
+        this.drawRtlCentered(kpi.currencyName, center, this.y + 49, 7, [203, 213, 225], 'normal', cardW - 12);
+
+        if (kpi.badge !== undefined) {
+          const pillBg: Rgb = isMinus ? [254, 226, 226] : [220, 252, 231];
+          const pillFg: Rgb = isMinus ? [153, 27, 27] : [22, 101, 52];
+          const bw = Math.min(this.measureRtl(kpi.badge.label, 7) + 18, cardW - 16);
+          this.fill(pillBg);
+          this.doc.roundedRect(center - bw / 2, this.y + 55, bw, 13.5, 6.75, 6.75, 'F');
+          this.drawRtlCentered(kpi.badge.label, center, this.y + 64.5, 7, pillFg, 'bold', bw - 8);
+        }
+        return;
+      }
+
+      const accent = bottomAccents[idx % bottomAccents.length] ?? [148, 163, 184];
       this.fill(PALETTE.white);
       this.stroke(PALETTE.border);
       this.doc.setLineWidth(0.7);
-      this.doc.roundedRect(x, this.y, cardW, cardH, 7, 7, 'FD');
+      this.doc.roundedRect(x, this.y, cardW, cardH, 8, 8, 'FD');
+      this.fill(accent);
+      this.doc.roundedRect(x + 4, this.y + cardH - 2.8, cardW - 8, 2.8, 1.4, 1.4, 'F');
 
-      const rightInner = x + cardW - 10;
-      const minLeft = x + 6;
-      this.drawRtl(kpi.label, rightInner, this.y + 14, 7.6, PALETTE.muted, 'normal', minLeft);
-
+      this.drawRtlCentered(kpi.label, center, this.y + 18, 7.6, PALETTE.muted, 'bold', cardW - 12);
       const valColour: Rgb =
         kpi.sign === 'minus' ? PALETTE.dangerDark : kpi.sign === 'plus' ? PALETTE.okDark : PALETTE.navy;
-
-      const amtSize = this.measureRtl(kpi.amountText, 12, 'bold') > cardW - 16 ? 10.2 : 12;
-      this.drawRtl(kpi.amountText, rightInner, this.y + 32, amtSize, valColour, 'bold', minLeft);
-      this.drawRtl(kpi.currencyName, rightInner, this.y + 43, 7.2, PALETTE.muted, 'normal', minLeft);
+      const amtSize = this.measureRtl(kpi.amountText, 14, 'bold') > cardW - 16 ? 11 : 14;
+      this.drawRtlCentered(kpi.amountText, center, this.y + 38, amtSize, valColour, 'bold', cardW - 12);
+      this.drawRtlCentered(kpi.currencyName, center, this.y + 51, 7, PALETTE.muted, 'normal', cardW - 12);
 
       if (kpi.badge !== undefined) {
-        const by = this.y + 55;
-        this.drawRtl(kpi.badge.label, rightInner, by, 7.2, PALETTE.slate700, 'bold', minLeft);
+        this.drawRtlCentered(kpi.badge.label, center, this.y + 63, 7, PALETTE.slate700, 'bold', cardW - 12);
       }
     });
 
@@ -710,26 +709,31 @@ class UnifiedPdfWriter {
     }
   }
 
-  /** Draw formal Arabic Tafqeet bar right below KPIs when enabled. */
+  /** Draw white Arabic Tafqeet bar with purple right accent matching the reference layout. */
   private drawTafqeetStrip(tafqeet: string, printFriendly: boolean): void {
-    this.ensureSpace(32);
-    const h = 24;
-    this.fill(printFriendly ? PALETTE.white : PALETTE.slateBg);
+    this.ensureSpace(36);
+    const h = 30;
+    this.fill(PALETTE.white);
     this.stroke(PALETTE.border);
-    this.doc.setLineWidth(0.65);
-    this.doc.roundedRect(this.margin, this.y, this.usableW, h, 5, 5, 'FD');
-    this.fill(PALETTE.navy);
-    this.doc.rect(this.rightEdge - 3, this.y + 4, 3, h - 8, 'F');
-    this.drawRtlCentered(
+    this.doc.setLineWidth(0.75);
+    this.doc.roundedRect(this.margin, this.y, this.usableW, h, 7, 7, 'FD');
+    if (!printFriendly) {
+      this.fill([109, 40, 217]);
+      this.doc.roundedRect(this.rightEdge - 3.5, this.y, 3.5, h, 1.8, 1.8, 'F');
+    } else {
+      this.fill(PALETTE.navy);
+      this.doc.rect(this.rightEdge - 3, this.y, 3, h, 'F');
+    }
+    this.drawRtl(
       `المبلغ كتابةً: ${tafqeet}`,
-      this.pageW / 2,
-      this.y + 15.2,
-      8.2,
+      this.rightEdge - 12,
+      this.y + 18.5,
+      8.5,
       PALETTE.navy,
       'bold',
-      this.usableW - 22,
+      this.margin + 10,
     );
-    this.y += h + 12;
+    this.y += h + 14;
   }
 
   /** Scheduled installments table for party statements. */
@@ -984,11 +988,11 @@ class UnifiedPdfWriter {
       this.doc.addPage();
       this.y = this.margin;
     }
-    const totH = 24;
-    this.fill(PALETTE.headBg);
+    const totH = 25;
+    this.fill([238, 242, 247]);
     this.doc.rect(this.margin, this.y, this.usableW, totH, 'F');
-    this.stroke(PALETTE.headRule);
-    this.doc.setLineWidth(0.9);
+    this.stroke(PALETTE.navy);
+    this.doc.setLineWidth(1.8);
     this.doc.line(this.margin, this.y, this.rightEdge, this.y);
     const tBase = this.y + 15.5;
     this.drawRtl('المجموع الكلي', boxes[0]!.right - 8, tBase, 8.5, PALETTE.navy, 'bold', boxes[0]!.left + 4);
@@ -1094,11 +1098,11 @@ class UnifiedPdfWriter {
     });
 
     // Totals row ("الإجمالي")
-    const totH = 24;
-    this.fill(PALETTE.headBg);
+    const totH = 25;
+    this.fill([238, 242, 247]);
     this.doc.rect(this.margin, this.y, this.usableW, totH, 'F');
-    this.stroke(PALETTE.headRule);
-    this.doc.setLineWidth(0.9);
+    this.stroke(PALETTE.navy);
+    this.doc.setLineWidth(1.8);
     this.doc.line(this.margin, this.y, this.rightEdge, this.y);
     const tBase = this.y + 15.5;
     this.drawRtl('الإجمالي', boxes[0]!.right - 8, tBase, 8.4, PALETTE.navy, 'bold', boxes[0]!.left + 4);
@@ -1301,11 +1305,11 @@ class UnifiedPdfWriter {
         this.doc.addPage();
         this.y = this.margin;
       }
-      const totH = 24;
-      this.fill(PALETTE.headBg);
+      const totH = 25;
+      this.fill([238, 242, 247]);
       this.doc.rect(this.margin, this.y, this.usableW, totH, 'F');
-      this.stroke(PALETTE.headRule);
-      this.doc.setLineWidth(0.9);
+      this.stroke(PALETTE.navy);
+      this.doc.setLineWidth(1.8);
       this.doc.line(this.margin, this.y, this.rightEdge, this.y);
       const tBase = this.y + 15.5;
       const totNetColor: Rgb =
@@ -1802,34 +1806,32 @@ class UnifiedPdfWriter {
       }
 
       const endPage = this.doc.getNumberOfPages();
-      if (report.options.showWatermark === true && section.watermarkText !== undefined) {
+      const wmText =
+        section.watermarkText !== undefined && section.watermarkText.trim() !== ''
+          ? section.watermarkText.trim()
+          : report.beneficiary.entityName.trim() !== ''
+            ? report.beneficiary.entityName.trim()
+            : 'قيّد • Qayyed';
+      if (report.options.showWatermark === true) {
         for (let p = startPage; p <= endPage; p += 1) {
-          pageWatermark.set(p, section.watermarkText);
+          pageWatermark.set(p, wmText);
         }
       }
     });
 
-    // Stamp the bottom footer line (and optional subtle watermark) on EVERY page
+    // Stamp the bottom footer line (and optional crisp diagonal watermark) on EVERY page
     const totalPages = this.doc.getNumberOfPages();
     for (let page = 1; page <= totalPages; page += 1) {
       this.doc.setPage(page);
 
       const wm = pageWatermark.get(page);
       if (wm !== undefined && wm !== '') {
-        this.drawRtlCentered(
-          wm,
-          this.pageW / 2,
-          this.pageH * 0.56,
-          36,
-          [238, 241, 248],
-          'bold',
-          this.usableW,
-        );
+        this.drawDiagonalWatermark(wm);
       }
 
       const lineY = this.pageH - 26;
-      this.stroke(PALETTE.border);
-      this.doc.setLineWidth(0.6);
+      this.stroke(PALETTE.navy);
+      this.doc.setLineWidth(0.85);
       this.doc.line(this.margin, lineY, this.rightEdge, lineY);
       const footerText = exportPageFooter(page, totalPages);
       this.drawRtlCentered(
@@ -1844,6 +1846,71 @@ class UnifiedPdfWriter {
     }
 
     return new Uint8Array(this.doc.output('arraybuffer') as ArrayBuffer);
+  }
+
+  /** Draw a subtle, legible diagonal RTL watermark centered on the current PDF page using real alpha opacity. */
+  private drawDiagonalWatermark(text: string): void {
+    const tokens = tokenizeRtlPdfLine(text);
+    if (tokens.length === 0) return;
+
+    const maxDiagonalW = this.usableW * 0.92;
+    let size = 44;
+    let measured = this.measureRtl(text, size, 'bold');
+    if (measured > maxDiagonalW && measured > 0) {
+      size = Math.max(20, size * (maxDiagonalW / measured));
+      measured = this.measureRtl(text, size, 'bold');
+    }
+
+    const angleDeg = 28;
+    const rad = (angleDeg * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const cx = this.pageW / 2;
+    const cy = this.pageH * 0.52;
+    const sp = this.spaceWidth(size);
+
+    let cursorX = cx + (measured / 2) * cos;
+    let cursorY = cy - (measured / 2) * sin;
+
+    const hasGState = typeof GState === 'function' && typeof this.doc.setGState === 'function';
+    const canSave =
+      typeof this.doc.saveGraphicsState === 'function' && typeof this.doc.restoreGraphicsState === 'function';
+
+    if (canSave) this.doc.saveGraphicsState();
+    if (hasGState) {
+      this.doc.setGState(new GState({ opacity: 0.085, 'stroke-opacity': 0.085 }));
+      this.ink(PALETTE.navy);
+    } else {
+      this.ink([218, 226, 236]);
+    }
+
+    for (const tok of tokens) {
+      if (tok.kind === 'space') {
+        cursorX -= sp * cos;
+        cursorY += sp * sin;
+        continue;
+      }
+      this.setRunFont(tok.kind, 'bold', size);
+      const w = this.doc.getTextWidth(tok.text);
+      if (tok.kind === 'arabic' && this.hasNotoArabic) {
+        this.stroke(hasGState ? PALETTE.navy : [218, 226, 236]);
+        this.doc.setLineWidth(size * 0.014);
+        if (typeof this.doc.setLineJoin === 'function') {
+          this.doc.setLineJoin('round');
+        }
+        this.doc.text(tok.text, cursorX, cursorY, {
+          align: 'right',
+          angle: angleDeg,
+          renderingMode: 'fillThenStroke',
+        });
+      } else {
+        this.doc.text(tok.text, cursorX, cursorY, { align: 'right', angle: angleDeg });
+      }
+      cursorX -= w * cos;
+      cursorY += w * sin;
+    }
+
+    if (canSave) this.doc.restoreGraphicsState();
   }
 }
 

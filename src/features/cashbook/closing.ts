@@ -280,11 +280,37 @@ export function figuresFor(
  * arrived in does not change it. Two days with the same money in the same rows have the same fingerprint, and a
  * cancellation or a new row changes it. FNV-1a, because it is four lines and this is not a security boundary.
  */
-export function fingerprintOf(items: readonly CashItem[], day: string, currency: string): string {
+export function fingerprintOf(
+  items: readonly CashItem[],
+  day: string,
+  currency: string,
+  transfers: readonly InternalTransfer[] = [],
+  exchanges: readonly CurrencyExchange[] = [],
+): string {
   const parts = items
     .filter((item) => !item.cancelled && item.currency === currency && item.dateIso === day)
-    .map((item) => [item.id, item.kind, item.source, String(item.amountMinor)].join(':'))
-    .sort();
+    .map((item) => [item.id, item.kind, item.source, String(item.amountMinor)].join(':'));
+  for (const transfer of transfers) {
+    if (transfer.cancelled || transfer.currency !== currency || transfer.dateIso !== day) continue;
+    parts.push(['tr', transfer.id, transfer.from, transfer.to, String(transfer.amountMinor)].join(':'));
+  }
+  for (const exchange of exchanges) {
+    if (exchange.cancelled || exchange.dateIso !== day) continue;
+    if (exchange.fromCurrency !== currency && exchange.toCurrency !== currency) continue;
+    parts.push(
+      [
+        'ex',
+        exchange.id,
+        exchange.fromCurrency,
+        exchange.fromChannel,
+        String(exchange.fromAmountMinor),
+        exchange.toCurrency,
+        exchange.toChannel,
+        String(exchange.toAmountMinor),
+      ].join(':'),
+    );
+  }
+  parts.sort();
   const text = parts.join('|');
   let hash = 0x811c9dc5;
   for (let index = 0; index < text.length; index += 1) {
@@ -311,10 +337,15 @@ export function latestClosing(
 }
 
 /** True when the day's rows changed after the last revision was written. */
-export function isStale(closing: DailyClosing, items: readonly CashItem[]): boolean {
+export function isStale(
+  closing: DailyClosing,
+  items: readonly CashItem[],
+  transfers: readonly InternalTransfer[] = [],
+  exchanges: readonly CurrencyExchange[] = [],
+): boolean {
   const last = closing.revisions[closing.revisions.length - 1];
   if (last === undefined) return true;
-  return last.fingerprint !== fingerprintOf(items, closing.dateIso, closing.currency);
+  return last.fingerprint !== fingerprintOf(items, closing.dateIso, closing.currency, transfers, exchanges);
 }
 
 /* ---------- the store ---------- */
@@ -457,7 +488,13 @@ function revisionOf(
     note: note.length === 0 ? null : note,
     correctionReason,
     methodsKnown: true,
-    fingerprint: fingerprintOf(input.items, input.day.trim(), input.currency),
+    fingerprint: fingerprintOf(
+      input.items,
+      input.day.trim(),
+      input.currency,
+      input.transfers,
+      input.exchanges,
+    ),
   };
 }
 
@@ -530,7 +567,14 @@ export function reviseClosing(input: ReviseInput): CloseOutcome {
   const revisionNumber = (last?.revision ?? 0) + 1;
   if (blockingEntries(input.items, day, input.currency).length > 0) return { ok: false, reason: 'method' };
 
-  const figures = figuresFor(input.items, day, input.currency, input.methodOf, input.transfers);
+  const figures = figuresFor(
+    input.items,
+    day,
+    input.currency,
+    input.methodOf,
+    input.transfers,
+    input.exchanges,
+  );
   const revision = revisionOf(figures, counted, input, revisionNumber, reason);
   closingsStore.set(withRevision(closingsStore.get(), day, input.currency, revision));
   return {

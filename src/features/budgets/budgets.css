@@ -565,14 +565,14 @@ body:has(.qy-budgets) .qy-nav {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  min-height: 36px;
-  padding: 0 12px;
-  border-radius: 10px;
+  gap: 4px;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
   border: 1px solid transparent;
   font: inherit;
-  font-size: 0.8125rem;
-  font-weight: 700;
+  font-size: 0.72rem;
+  font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -598,18 +598,65 @@ body:has(.qy-budgets) .qy-nav {
   color: #6d28d9;
 }
 
-.qy-budgets__lines-list {
+.qy-budgets__lines-controls {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  flex-shrink: 0;
+}
+
+.qy-budgets__lines-controls > .qy-cash__search-box {
+  flex: none;
+  inline-size: 100%;
+}
+
+.qy-budgets__empty-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 24px 16px;
+  border-radius: 16px;
+  border: 1px dashed #cbd5e1;
+  background: #f8fafc;
+}
+
+.qy-budgets__empty-card .qy-budgets__action-btn {
+  width: 100%;
+  margin-top: 4px;
+}
+
+.qy-budgets__empty-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 46px;
+  block-size: 46px;
+  border-radius: 14px;
+  background: #f5f3ff;
+  color: #6d28d9;
+}
+
+.qy-budgets__empty-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+  color: #1e3a5f;
+}
+
+.qy-budgets__lines-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .qy-budgets__line-card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px;
-  border-radius: 16px;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 12px;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
 }
@@ -624,29 +671,29 @@ body:has(.qy-budgets) .qy-nav {
 .qy-budgets__line-title-group {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
 }
 
 .qy-budgets__line-name {
-  font-size: 0.95rem;
-  font-weight: 800;
-  color: #1e3a5f;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #0f172a;
 }
 
 .qy-budgets__line-resp {
-  font-size: 0.78rem;
+  font-size: 0.71rem;
   color: #64748b;
 }
 
 .qy-budgets__line-state {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 10px;
+  gap: 4px;
+  padding: 2px 8px;
   border-radius: 999px;
-  font-size: 0.75rem;
-  font-weight: 700;
+  font-size: 0.69rem;
+  font-weight: 600;
 }
 
 .qy-budgets__line-state--ok {
@@ -693,22 +740,22 @@ body:has(.qy-budgets) .qy-nav {
 .qy-budgets__line-nums {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: 10px;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: 9px;
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  font-size: 0.85rem;
+  font-size: 0.79rem;
 }
 
 .qy-budgets__line-nums > div {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 
 .qy-budgets__line-num-label {
-  font-size: 0.72rem;
+  font-size: 0.67rem;
   color: #64748b;
 }
 
@@ -722,8 +769,8 @@ body:has(.qy-budgets) .qy-nav {
 .qy-budgets__linked-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding-top: 8px;
+  gap: 5px;
+  padding-top: 7px;
   border-top: 1px dashed #cbd5e1;
 }
 
@@ -732,17 +779,17 @@ body:has(.qy-budgets) .qy-nav {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 10px;
-  border-radius: 10px;
+  padding: 7px 9px;
+  border-radius: 9px;
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  font-size: 0.85rem;
+  font-size: 0.78rem;
 }
 
 .qy-budgets__linked-info {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
 }
 
@@ -750,16 +797,16 @@ body:has(.qy-budgets) .qy-nav {
 .qy-budgets__manage-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
 }
 
 .qy-budgets__manage-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: 14px;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
 }
@@ -809,8 +856,8 @@ body:has(.qy-budgets) .qy-nav {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  font-size: 0.9rem;
+  gap: 8px;
+  font-size: 0.82rem;
 }
 
 .qy-budgets__pace-divider {
@@ -821,26 +868,26 @@ body:has(.qy-budgets) .qy-nav {
 .qy-budgets__alert-settings {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .qy-budgets__toggle-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: 12px;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 11px;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
-  font-size: 0.875rem;
-  font-weight: 700;
+  font-size: 0.8rem;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .qy-budgets__toggle-row input[type='checkbox'] {
-  inline-size: 18px;
-  block-size: 18px;
+  inline-size: 16px;
+  block-size: 16px;
   accent-color: #6d28d9;
 }
 
@@ -848,18 +895,18 @@ body:has(.qy-budgets) .qy-nav {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   padding: 4px 6px;
 }
 
 .qy-budgets__alert-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: 12px;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 11px;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
-  font-size: 0.875rem;
+  font-size: 0.8rem;
   font-weight: 600;
 }

@@ -43,7 +43,7 @@ describe('the backup container', () => {
     expect(read).toEqual(payload());
     expect(written.storeCount).toBe(2);
     expect(written.rowCount).toBe(3);
-    expect(written.fileName).toMatch(/^qayyed-\d{8}-\d{4}\.qyb$/);
+    expect(written.fileName).toMatch(/^نسخة-قيّد-\d{8}-\d{4}\.qyb$/);
   });
 
   it('reads back with the recovery key instead of the password', async () => {
