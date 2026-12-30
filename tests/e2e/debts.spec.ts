@@ -43,7 +43,9 @@ test('a debt, a payment placed on it, and the balance the merchant reads', async
   await addDebtWithParty(page, 'أحمد علي', 'customer', '500.00', '777123456');
 
   await expect(page.getByText('D-000001')).toBeVisible();
-  await expect(page.getByText('777123456')).toBeVisible();
+  // Scoped to the party card: the phone is also printed inside the unified export sheet now.
+  // Exact, and inside the party view: the same number is printed again in the statement sheet as «رقم الهاتف: …».
+  await expect(page.getByTestId('party-view').getByText('777123456', { exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'سداد جديد' }).click();
   await page.getByLabel('المبلغ').fill('200.00');

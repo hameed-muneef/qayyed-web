@@ -52,8 +52,8 @@ async function ledgerRowGeometry(page: Page, rowId: string) {
   return page.evaluate((id) => {
     const row = document.querySelector('[data-testid="cashbook-row-' + id + '"]');
     if (row === null) throw new Error('no row ' + id);
-    const amount = row.querySelector('.qy-cash__row-amount');
-    const tag = row.querySelector('.qy-cash__tag--source');
+    const amount = row.querySelector('.qy-mov__row-amount');
+    const tag = row.querySelector('.qy-mov__source-text');
     if (amount === null || tag === null) throw new Error('no amount or no caption in ' + id);
     const a = amount.getBoundingClientRect();
     const t = tag.getBoundingClientRect();
@@ -288,7 +288,7 @@ test('an amount is its own LTR island, in every currency, with no sign in front 
   const currencyOutside = await page
     .getByTestId(/^cashbook-row-/)
     .filter({ hasText: 'إيجار' })
-    .locator('.qy-cash__currency')
+    .locator('.qy-mov__row-cur')
     .evaluate((node) => getComputedStyle(node).direction);
   expect(currencyOutside).toBe('rtl');
 });
@@ -409,7 +409,7 @@ test('rows typed on the same day come back newest first', async ({ page }) => {
   await openMovements(page);
 
   const order = await page
-    .locator('.qy-cash__row')
+    .locator('.qy-mov__row')
     .evaluateAll((rows) => rows.map((row) => row.textContent ?? ''));
   expect(order).toHaveLength(3);
   expect(order[0]).toContain('ثالث');
