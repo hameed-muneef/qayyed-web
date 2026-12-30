@@ -58,7 +58,11 @@ test('a duplicate category is refused and the stored budget does not change', as
   await fillBudget(page, 'ميزانية المحل', 'بقالة', '500.00');
 
   // A second line with the same category: the editor has to say so and keep the store as it was.
-  await page.getByRole('button', { name: 'إضافة بند' }).first().click();
+  // Scoped to the editor: the budgets screen now carries its own «إضافة بند» button behind the dialog.
+  await page
+    .getByRole('dialog', { name: 'إدارة الميزانيات' })
+    .getByRole('button', { name: 'إضافة بند' })
+    .click();
   await page.locator('input').nth(5).fill('بقالة');
   await page.locator('input').nth(6).fill('100.00');
   await page.getByRole('button', { name: 'حفظ', exact: true }).click();
