@@ -16,6 +16,7 @@ import { classifyAskIntent } from './nlu';
 import {
   cashboxSums,
   cashRowsOf,
+  currencyNameOf,
   groupedSums,
   lastCashRow,
   moneyText,
@@ -1124,15 +1125,43 @@ function partyBalance(query: AskQuery, data: AskData): AskAnswer {
     net.set(currency, minor((receivable.get(currency) ?? 0) - (payable.get(currency) ?? 0)));
   }
   const carrying = [...net.entries()].filter(([, amount]) => amount !== 0);
-  const netTotal = [...net.values()].reduce((sum, amount) => sum + amount, 0);
+  // The way a balance points is the property of that account, in that currency. Adding a receivable in one currency to a
+  // payable in another and reading the sign of the sum would name a direction out of two different monies; and when the
+  // sum is zero it used to fall back to a default, which is a direction nobody's account said. So: each currency reads
+  // its own account, and when they disagree the answer is the question, never a picked side.
+  const pointing = carrying.map(([currency, amount]) => ({
+    currency,
+    direction: (amount > 0 ? 'OWED_TO_ME' : 'OWED_BY_ME') as AskDirection,
+  }));
+  const sides = new Set(pointing.map((entry) => entry.direction));
+  if (query.directionStated !== true && sides.size > 1) {
+    const owedToMe = pointing
+      .filter((entry) => entry.direction === 'OWED_TO_ME')
+      .map((entry) => currencyNameOf(entry.currency))
+      .join('، ');
+    const owedByMe = pointing
+      .filter((entry) => entry.direction === 'OWED_BY_ME')
+      .map((entry) => currencyNameOf(entry.currency))
+      .join('، ');
+    return {
+      kind: 'unknown',
+      headline:
+        'حساب ' +
+        party.name +
+        ' فيه اتجاهين: لك عليه بـ' +
+        owedToMe +
+        '، وله عندك بـ' +
+        owedByMe +
+        '. أي حساب تقصد؟',
+      period: '',
+      lines: [],
+      understoodAs: null,
+    };
+  }
   const direction: AskDirection =
     query.directionStated === true
-      ? (query.direction ?? 'OWED_TO_ME')
-      : netTotal > 0
-        ? 'OWED_TO_ME'
-        : netTotal < 0
-          ? 'OWED_BY_ME'
-          : (query.direction ?? 'OWED_TO_ME');
+      ? (query.direction ?? pointing[0]?.direction ?? 'OWED_TO_ME')
+      : (pointing[0]?.direction ?? 'OWED_TO_ME');
   const side: Side = direction === 'OWED_BY_ME' ? 'PAYABLE' : 'RECEIVABLE';
   // The figure is the one that answers the question: the side the sentence named, or the side the balance points to.
   const totals =
