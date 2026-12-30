@@ -7,7 +7,7 @@
  * Run with: npx tsx audit/corpus/user-queries.ts
  */
 import { readFileSync, writeFileSync } from 'node:fs';
-import { askLocally, matchAskQuery, type AskCashRow, type AskData } from '../../src/lib/ask';
+import { askLocally, gatedIntent, matchAskQuery, type AskCashRow, type AskData } from '../../src/lib/ask';
 import { minor } from '../../src/domain/money';
 
 interface UserLine {
@@ -532,7 +532,9 @@ const data = askData();
 function judge(text: string, want: string): Row {
   const matched = matchAskQuery(text, data.parties, CATEGORIES);
   const answer = askLocally(text, data);
-  const engine = matched === null ? null : matched.intent;
+  // The app answers through the classifier gate when the rule engine has no reading, so the harness judges the intent
+  // that actually answered — otherwise a sentence the app now answers correctly is scored as wrong.
+  const engine = matched === null ? gatedIntent(text) : matched.intent;
   const direction =
     matched !== null && 'direction' in matched
       ? String((matched as { direction?: string }).direction ?? '')
