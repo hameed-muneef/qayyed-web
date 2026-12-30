@@ -76,7 +76,9 @@ function right(c: ReferenceReading, stage: Stage): boolean {
 }
 
 describe('the reference corpus, stage by stage', () => {
-  it('scores each stage and prints the failures with their stage', () => {
+  // Its own budget: the corpus parses every sentence in the file, and on a slow runner that ran past vitest's 5s default
+  // and turned main red without a single assertion failing. The assertions are untouched.
+  it('scores each stage and prints the failures with their stage', { timeout: 60_000 }, () => {
     const stages: Stage[] = [
       'kind',
       'amount',
