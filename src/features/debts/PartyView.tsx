@@ -23,7 +23,14 @@ import { useStored } from './useStored';
 import { partyBalances, statementOf } from './selectors';
 import { setPartyArchived } from './write';
 import { REFUSALS, S, type RefusalCode } from './strings';
-import { currencyLabel, currencyName, defaultCurrencyFor, formatDay, statementReference } from './format';
+import {
+  currencyLabel,
+  currencyName,
+  defaultCurrencyFor,
+  directionOf,
+  formatDay,
+  statementReference,
+} from './format';
 import { EntryForm } from './EntryForm';
 import { installmentsStore } from './installments';
 import { InstallmentsPanel } from './InstallmentsPanel';
@@ -717,13 +724,21 @@ export function PartyView({ partyId, onBack, onOpenEntry }: Props) {
           <div className="qy-debts__grid">
             {balances.map((row) => (
               <div key={row.side + row.currency} className="qy-debts__money">
-                {/* The word comes from the side the balance is on, not from the sign of the number: balancesOf reports a
-                    payable balance as a positive figure too, so the sign alone called a debt the shop owes «لك عنده». */}
+                {/* The account and its figure together: a payable balance is a positive number too, and a receivable
+                    account can carry a negative line after a payment in another currency. */}
                 <span className="qy-caption">
-                  {row.balance === 0 ? S.stateSettled : row.side === 'RECEIVABLE' ? S.owedToYou : S.owedByYou}
+                  {directionOf(row.side, row.balance) === 'settled'
+                    ? S.stateSettled
+                    : directionOf(row.side, row.balance) === 'owedToYou'
+                      ? S.owedToYou
+                      : S.owedByYou}
                 </span>
                 <span
-                  className={row.side === 'RECEIVABLE' ? 'qy-debts__money-in' : 'qy-debts__money-out'}
+                  className={
+                    directionOf(row.side, row.balance) === 'owedToYou'
+                      ? 'qy-debts__money-in'
+                      : 'qy-debts__money-out'
+                  }
                   data-testid="party-total"
                 >
                   <span className="qy-amount">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { allAmountsLabel, currencyLabel, currencyName, statementReference } from './format';
-import { balanceDirection } from './format';
+import { balanceDirection, directionOf } from './format';
 
 describe('the statement reference', () => {
   it('gives one statement one number, and another period another', () => {
@@ -37,5 +37,22 @@ describe('which way a balance points', () => {
     expect(balanceDirection(20000)).toBe('owedToYou');
     expect(balanceDirection(-500)).toBe('owedByYou');
     expect(balanceDirection(0)).toBe('settled');
+  });
+});
+
+describe('which way an account points, from the account and its figure', () => {
+  it('reads a payable balance as money the shop owes, not money owed to it', () => {
+    // The ledger reports a balance as positive on its own account: +20,000 payable is a debt the shop owes.
+    expect(directionOf('PAYABLE', 20000)).toBe('owedByYou');
+    expect(directionOf('RECEIVABLE', 20000)).toBe('owedToYou');
+    // And an advance on a receivable account is money the shop owes back, whatever the side says.
+    expect(directionOf('RECEIVABLE', -500)).toBe('owedByYou');
+    expect(directionOf('PAYABLE', -500)).toBe('owedToYou');
+    expect(directionOf('PAYABLE', 0)).toBe('settled');
+    expect(directionOf('RECEIVABLE', 0)).toBe('settled');
+  });
+
+  it('is the opposite of the sign-only reading on a payable account, which is why the row printed the wrong word', () => {
+    expect(directionOf('PAYABLE', 20000)).not.toBe(balanceDirection(20000));
   });
 });

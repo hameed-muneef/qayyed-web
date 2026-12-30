@@ -27,7 +27,7 @@ import { ReceiptShareModal } from '../../components/report/ReceiptShareModal';
 import type { ReceiptCardData } from '../../components/report/receiptCard';
 import { UnifiedExportSheet } from '../../components/report/UnifiedExportSheet';
 import { addAmounts, minor, subtractAmounts, type Minor, formatDisplayIn } from '../../domain/money';
-import { balanceDirection } from './format';
+import { directionOf } from './format';
 import type { LedgerEntry, Mode, Party } from '../../domain/types';
 import { todayIso } from '../../lib/dates';
 import { privacyStore } from '../../lib/privacy';
@@ -858,19 +858,19 @@ function DebtsList({
                                 <span
                                   key={row.side + row.currency}
                                   className={
-                                    row.balance >= 0
+                                    directionOf(row.side, row.balance) === 'owedToYou'
                                       ? 'qy-debts__money qy-debts__money-in'
                                       : 'qy-debts__money qy-debts__money-out'
                                   }
                                   data-testid="party-balance"
                                 >
-                                  {/* The words follow the sign of the balance, not the side of the entry that made it: a
-                                      payment in another currency leaves a negative line, and calling that «لك عنده»
-                                      says the opposite of the figure beside it. */}
+                                  {/* The word comes from the account and its figure together: the ledger reports a
+                                      payable balance as a positive number too, so the sign alone called a debt the shop
+                                      owes «لك عنده». */}
                                   <span className="qy-caption">
-                                    {balanceDirection(row.balance) === 'settled'
+                                    {directionOf(row.side, row.balance) === 'settled'
                                       ? S.stateSettled
-                                      : balanceDirection(row.balance) === 'owedToYou'
+                                      : directionOf(row.side, row.balance) === 'owedToYou'
                                         ? S.owedToYou
                                         : S.owedByYou}
                                   </span>
