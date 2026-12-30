@@ -573,8 +573,9 @@ export class Sheet {
     const customerFact =
       party?.columns
         .flatMap((c) => c.facts)
-        .find((f) => f.label.includes('العميل') || f.label.includes('الطرف') || f.label.includes('المستفيد')) ??
-      party?.columns[1]?.facts[0];
+        .find(
+          (f) => f.label.includes('العميل') || f.label.includes('الطرف') || f.label.includes('المستفيد'),
+        ) ?? party?.columns[1]?.facts[0];
     if (customerFact !== undefined && customerFact.value.trim() !== '') {
       const pillText = customerFact.label + ': ' + customerFact.value.trim();
       const pillW = Math.min(this.mixedWidth(pillText, 8.8) + 28, this.usable - 40);
@@ -681,7 +682,13 @@ export class Sheet {
           this.fill(isDue ? [220, 38, 38] : [22, 163, 74]);
           this.doc.circle(chipX + chipW - 8, chipY + chipH / 2, 1.9, 'F');
           const tw = this.mixedWidth(card.chip.text, 7.2);
-          this.mixed(card.chip.text, centre + tw / 2 - 3, chipY + 10.5, 7.2, isDue ? [153, 27, 27] : [22, 101, 52]);
+          this.mixed(
+            card.chip.text,
+            centre + tw / 2 - 3,
+            chipY + 10.5,
+            7.2,
+            isDue ? [153, 27, 27] : [22, 101, 52],
+          );
         }
         return;
       }

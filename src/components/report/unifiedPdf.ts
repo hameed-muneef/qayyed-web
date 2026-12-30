@@ -383,13 +383,29 @@ class UnifiedPdfWriter {
         this.drawRtl('صادر عبر تطبيق قيّد', brandRight, 69, 7.6, sub2Color, 'normal', minBrandLeft);
       } else {
         this.drawRtl(brandTitle, brandRight, 45, 16.5, titleColor, 'bold', minBrandLeft);
-        this.drawRtl('صادر عبر تطبيق قيّد للإدارة المالية', brandRight, 63, 8.6, subColor, 'normal', minBrandLeft);
+        this.drawRtl(
+          'صادر عبر تطبيق قيّد للإدارة المالية',
+          brandRight,
+          63,
+          8.6,
+          subColor,
+          'normal',
+          minBrandLeft,
+        );
       }
     } else {
       if (ben.phone !== '') {
         this.drawRtl(brandTitle, brandRight, 38, 17, titleColor, 'bold', minBrandLeft);
         this.drawRtl(ben.phone, brandRight, 55, 8.6, subColor, 'normal', minBrandLeft);
-        this.drawRtl('تطبيق الإدارة المالية والمحاسبية', brandRight, 70, 8.6, sub2Color, 'normal', minBrandLeft);
+        this.drawRtl(
+          'تطبيق الإدارة المالية والمحاسبية',
+          brandRight,
+          70,
+          8.6,
+          sub2Color,
+          'normal',
+          minBrandLeft,
+        );
       } else {
         this.drawRtl(brandTitle, brandRight, 45, 18, titleColor, 'bold', minBrandLeft);
         this.drawRtl('تطبيق الإدارة المالية والمحاسبية', brandRight, 64, 9, subColor, 'normal', minBrandLeft);

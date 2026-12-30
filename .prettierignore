@@ -8,3 +8,6 @@ test-results
 
 # His acceptance set is stored exactly as he sent it: reformatting it would make it no longer his file.
 audit/corpus/user-queries.json
+
+# Generated model weights, not source: prettier would reflow them into a 15,000-line whitespace diff.
+src/lib/nlu/*.json

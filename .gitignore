@@ -2,6 +2,8 @@ node_modules/
 dist/
 coverage/
 *.tsbuildinfo
+# Secrets never enter the repo: the server keys (GEMINI, GROQ, OPENROUTER) live in .env, which stays local.
+.env
 .env.local
 .env.*.local
 
