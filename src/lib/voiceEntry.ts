@@ -374,6 +374,13 @@ export const VOICE_OFFLINE_NEEDS_CONNECTION_MESSAGE =
 export const VOICE_SILENCE_NOTICE_MS = 2_000;
 
 /**
+ * How long a listening session may go without one word of result before the panel stops claiming it is hearing
+ * something. The phone's recognizer reports itself listening and then never answers — offline, that is the whole story —
+ * and a panel that waits on it says «جارٍ الاستماع» for as long as the merchant is willing to stand there.
+ */
+export const VOICE_LISTENING_CAP_MS = 10_000;
+
+/**
  * Watches a listening session for the moment the merchant stops talking and nothing comes back.
  *
  * The phone's recognizer can sit listening with no result for a long time — offline it may never answer at all — and a
@@ -387,8 +394,12 @@ export function watchVoiceSilence(options: {
   readonly onQuiet: () => void;
   readonly silentAfterMs?: number;
   readonly pollMs?: number;
+  /** A session that is still listening after this long with no result is not hearing anything. */
+  readonly maxListeningMs?: number;
 }): { stop: () => void } {
   const silentAfterMs = options.silentAfterMs ?? VOICE_SILENCE_NOTICE_MS;
+  const maxListeningMs = options.maxListeningMs ?? VOICE_LISTENING_CAP_MS;
+  const startedAt = Date.now();
   const pollMs = options.pollMs ?? 400;
   let stopped = false;
   let armed = false;
@@ -412,9 +423,15 @@ export function watchVoiceSilence(options: {
     }
     if (stopped) return;
     if (listening) {
-      // It heard something: the quiet clock starts again from the next pause, and no notice is owed yet.
       armed = true;
       clearQuiet();
+      // A recognizer that keeps saying it is listening and never answers is the same silence to the merchant: the
+      // words are not coming, and the panel owes him that sentence rather than another minute of «جارٍ الاستماع».
+      if (Date.now() - startedAt >= maxListeningMs) {
+        stopped = true;
+        options.onQuiet();
+        return;
+      }
     } else if (armed && quiet === null) {
       quiet = setTimeout(() => {
         quiet = null;

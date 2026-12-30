@@ -12,6 +12,7 @@ import {
   stopNativeSpeechRecognition,
   transcribeWithGroq,
   VOICE_NO_ENGINE_MESSAGE,
+  VOICE_LISTENING_CAP_MS,
   VOICE_OFFLINE_NEEDS_CONNECTION_MESSAGE,
   watchVoiceSilence,
   voiceConfigStore,
@@ -131,6 +132,7 @@ export function useVoiceCapture(onParsed: (parsed: ParsedVoiceEntry) => void): V
     // state — and a result that arrives after that is still used.
     const watch = watchVoiceSilence({
       isStillListening: () => nativeSpeechIsListening(),
+      maxListeningMs: VOICE_LISTENING_CAP_MS,
       onQuiet: () => {
         if (dismissedRef.current) return;
         nativeListeningRef.current = false;

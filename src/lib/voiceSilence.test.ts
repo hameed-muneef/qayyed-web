@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   VOICE_OFFLINE_NEEDS_CONNECTION_MESSAGE,
+  VOICE_LISTENING_CAP_MS,
   VOICE_SILENCE_NOTICE_MS,
   watchVoiceSilence,
 } from './voiceEntry';
@@ -36,10 +37,10 @@ describe('the silence after the merchant stops talking', () => {
     watch.stop();
   });
 
-  it('stays quiet itself while the recognizer is still listening', async () => {
+  it('stays quiet itself while the recognizer is listening and still within its time', async () => {
     const quiet = vi.fn();
     const watch = watchVoiceSilence({ isStillListening: () => true, onQuiet: quiet, pollMs: 400 });
-    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(VOICE_LISTENING_CAP_MS - 2_000);
     expect(quiet).not.toHaveBeenCalled();
     watch.stop();
   });
@@ -76,6 +77,17 @@ describe('the silence after the merchant stops talking', () => {
       pollMs: 400,
     });
     await vi.advanceTimersByTimeAsync(4_000);
+    expect(quiet).toHaveBeenCalledTimes(1);
+    watch.stop();
+  });
+
+  it('stops claiming to hear a recognizer that never answers', async () => {
+    // The emulator's recognizer reports itself listening for as long as anyone waits: offline it never answers.
+    const quiet = vi.fn();
+    const watch = watchVoiceSilence({ isStillListening: () => true, onQuiet: quiet, pollMs: 400 });
+    await vi.advanceTimersByTimeAsync(VOICE_LISTENING_CAP_MS - 1_000);
+    expect(quiet).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2_000);
     expect(quiet).toHaveBeenCalledTimes(1);
     watch.stop();
   });
