@@ -41,4 +41,17 @@ adb forward tcp:9222 localabstract:"$DEVTOOLS_SOCKET"
 node scripts/checkup-android.mjs relaunch | tee "$OUT/relaunch.log"
 adb shell screencap -p /sdcard/2.png && adb pull /sdcard/2.png "$OUT/2-after-relaunch.png" >/dev/null
 
+# The microphone with the network off: the panel must stop saying «جارٍ الاستماع» by itself and say that the
+# transcription needs a connection. The network is cut at the device, not in the page, so the recognizer is really
+# offline the way it was on his phone.
+adb shell svc wifi disable || true
+adb shell svc data disable || true
+adb shell cmd connectivity airplane-mode enable || true
+sleep 3
+node scripts/checkup-android.mjs mic-offline | tee "$OUT/mic-offline.log"
+adb shell screencap -p /sdcard/4.png && adb pull /sdcard/4.png "$OUT/4-mic-offline.png" >/dev/null
+adb shell cmd connectivity airplane-mode disable || true
+adb shell svc wifi enable || true
+adb shell svc data enable || true
+
 echo "checkup finished"

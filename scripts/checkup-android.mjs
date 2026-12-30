@@ -397,6 +397,41 @@ async function firstRun(cdp) {
   return screen === 'home';
 }
 
+/**
+ * The microphone with the network off, driven from the home screen.
+ *
+ * The complaint was about what a person sees: press the mic, and the panel says «جارٍ الاستماع…» and never stops saying
+ * it. So this presses the dock's mic button, samples the voice bar every half second for ten seconds, and reports the
+ * sequence: whether the bar left the listening state by itself, and which sentence it left with.
+ */
+const MIC_PRESS = `(async () => {
+  location.hash = '#/';
+  await new Promise((r) => setTimeout(r, 1200));
+  const mic = document.querySelector('[data-testid="quick-btn-voice"]');
+  if (mic === null) return { error: 'no mic button on the home screen' };
+  mic.click();
+  const started = Date.now();
+  const seen = [];
+  let last = '';
+  while (Date.now() - started < 10000) {
+    const bar = document.querySelector('[data-testid="voice-entry-status"]');
+    const text = bar === null ? '' : bar.textContent.replace(/\\s+/g, ' ').trim();
+    if (text !== last) {
+      seen.push({ ms: Date.now() - started, text });
+      last = text;
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  const bar = document.querySelector('[data-testid="voice-entry-status"]');
+  const final = bar === null ? '' : bar.textContent.replace(/\\s+/g, ' ').trim();
+  const stillListening = final.includes('جارٍ الاستماع');
+  const close = bar === null ? null : bar.querySelector('.qy-voice-close');
+  if (close !== null) close.click();
+  await new Promise((r) => setTimeout(r, 800));
+  const gone = document.querySelector('[data-testid="voice-entry-status"]') === null;
+  return { seen, final, stillListening, closed: gone };
+})()`;
+
 async function main() {
   const page = await findPage();
   if (page === null) {
@@ -410,6 +445,27 @@ async function main() {
 
   const screen = await waitFor(cdp, SCREEN, 60000);
   log('screen', { screen });
+
+  if (MODE === 'mic-offline') {
+    if (screen === 'onboarding') {
+      const opened = await firstRun(cdp);
+      if (!opened) {
+        log('error', { stage: 'firstRun', detail: 'the book never opened; the mic could not be pressed' });
+        cdp.close();
+        process.exit(3);
+      }
+    }
+    await sleep(1500);
+    const probe = await evaluate(cdp, MIC_PRESS);
+    log('mic', probe);
+    // Usable afterwards: the quick-add sheet still opens and still carries its fields.
+    log('afterMic', await evaluate(cdp, OPEN_SHEET));
+    const sheet = await waitFor(cdp, SHEET_READY, 15000);
+    log('usable', { sheet: sheet === true });
+    await screenshot(cdp, '4-mic-offline');
+    cdp.close();
+    process.exit(0);
+  }
 
   if (MODE === 'seed') {
     if (screen === 'onboarding') {
