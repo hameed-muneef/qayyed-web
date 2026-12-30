@@ -54,3 +54,5 @@ echo "emulator smoke passed for $APP_ID"
 
 # A comment on this file only, so the emulator smoke gate runs on this commit as well: the parser change itself
 # touches no path that smoke watches.
+
+# Touched so this branch runs the smoke gate too: .gitignore alone is outside the smoke path filter.
