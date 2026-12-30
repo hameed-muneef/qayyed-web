@@ -48,52 +48,8 @@ export interface AssistDeps {
   readonly knownParties?: readonly string[];
   /** The book's currency, so a sentence in another currency is flagged rather than recorded silently. */
   readonly bookCurrency?: string;
-  /** When false, skip the server proxy `/api/ai/voice-entry` and only use local/BYOK parsing. */
-  readonly serverProxy?: boolean;
   /** Override whether to run the embedded offline ML intent classifier when server/BYOK are unavailable. */
   readonly offlineMl?: boolean;
-}
-
-function canUseServerProxy(deps: AssistDeps): boolean {
-  if (deps.serverProxy === false) return false;
-  if (deps.serverProxy === true) return true;
-  if (deps.apiKey !== undefined) return false;
-  try {
-    return typeof window !== 'undefined' && window.location.protocol.startsWith('http');
-  } catch {
-    return false;
-  }
-}
-
-async function callServerVoiceEntry(
-  text: string,
-  knownParties: readonly string[],
-  bookCurrency: string | undefined,
-  fetchImpl: typeof fetch,
-): Promise<unknown | 'quota' | 'not_configured' | null> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 9_000);
-  try {
-    const res = await fetchImpl('/api/ai/voice-entry', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        text,
-        partyNames: knownParties.slice(0, 60),
-        bookCurrency: bookCurrency ?? null,
-      }),
-      signal: controller.signal,
-    });
-    if (res.status === 503) return 'not_configured';
-    if (res.status === 429) return 'quota';
-    if (!res.ok) return null;
-    const payload = (await res.json()) as { ok?: unknown; data?: unknown };
-    return payload.ok === true ? (payload.data ?? null) : null;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 function defaultStorage(): AssistStorage | null {
@@ -416,13 +372,6 @@ export async function understandVoiceEntry(text: string, deps: AssistDeps = {}):
   };
 
   // 1. Prefer the server-side AI translator chain (Gemini Flash -> Groq -> OpenRouter).
-  if (canUseServerProxy(deps)) {
-    const serverRaw = await callServerVoiceEntry(text, deps.knownParties ?? [], deps.bookCurrency, fetchImpl);
-    if (serverRaw !== null && serverRaw !== 'quota' && serverRaw !== 'not_configured') {
-      const improved = validateAssist(serverRaw, text, base);
-      if (improved !== null) return saveAndReturn(improved);
-    }
-  }
 
   // 2. Optional user-supplied BYOK Groq key fallback.
   if (store.quotaDay !== today) {
