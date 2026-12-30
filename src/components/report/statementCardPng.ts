@@ -447,8 +447,7 @@ async function renderCardCanvas(spec: CardSpec): Promise<Blob> {
     const cx = W - PAD - cardW - idx * (cardW + gap);
 
     if (isPrimary) {
-      const borderCol =
-        kpi.accent === 'crimson' ? '#F87171' : kpi.accent === 'teal' ? '#34D399' : '#60A5FA';
+      const borderCol = kpi.accent === 'crimson' ? '#F87171' : kpi.accent === 'teal' ? '#34D399' : '#60A5FA';
       ctx.fillStyle = '#1B2D47';
       roundRect(ctx, cx, y, cardW, 134, 16);
       ctx.fill();
@@ -461,8 +460,7 @@ async function renderCardCanvas(spec: CardSpec): Promise<Blob> {
       ctx.font = `700 19px ${FONT}`;
       ctx.fillText(truncateText(ctx, kpi.label, cardW - 24), cx + cardW / 2, y + 36);
 
-      ctx.fillStyle =
-        kpi.accent === 'crimson' ? '#FC8181' : kpi.accent === 'teal' ? '#6EE7B7' : '#FFFFFF';
+      ctx.fillStyle = kpi.accent === 'crimson' ? '#FC8181' : kpi.accent === 'teal' ? '#6EE7B7' : '#FFFFFF';
       ctx.font = `800 32px ${FONT}`;
       ctx.fillText(truncateText(ctx, kpi.value, cardW - 20), cx + cardW / 2, y + 82);
 
