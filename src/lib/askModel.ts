@@ -66,55 +66,8 @@ export interface AskAssistDeps {
   readonly fetchImpl?: typeof fetch;
   readonly now?: () => number;
   readonly online?: boolean;
-  /** When false, skip the server proxy `/api/ai/ask-plan` and only use explicit BYOK key if any. */
-  readonly serverProxy?: boolean;
   /** Compact previous-turn metadata (no amounts or rows) so follow-ups resolve cleanly. */
   readonly recentContext?: AskRecentContext | null;
-}
-
-function canUseServerProxy(deps: AskAssistDeps): boolean {
-  if (deps.serverProxy === false) return false;
-  if (deps.serverProxy === true) return true;
-  // Preserve direct BYOK behavior when callers explicitly provide apiKey (including null in unit tests).
-  if (deps.apiKey !== undefined) return false;
-  try {
-    return typeof window !== 'undefined' && window.location.protocol.startsWith('http');
-  } catch {
-    return false;
-  }
-}
-
-async function callServerAskPlan(
-  question: string,
-  partyNames: readonly string[],
-  categoryNames: readonly string[],
-  recentContext: AskRecentContext | null,
-  fetchImpl: typeof fetch,
-): Promise<unknown | 'quota' | 'not_configured' | null> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 9_000);
-  try {
-    const res = await fetchImpl('/api/ai/ask-plan', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        question,
-        partyNames: partyNames.slice(0, 60),
-        categoryNames: categoryNames.slice(0, 60),
-        recentContext,
-      }),
-      signal: controller.signal,
-    });
-    if (res.status === 503) return 'not_configured';
-    if (res.status === 429) return 'quota';
-    if (!res.ok) return null;
-    const payload = (await res.json()) as { ok?: unknown; data?: unknown };
-    return payload.ok === true ? (payload.data ?? null) : null;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 function defaultStorage(): AskAssistStorage | null {
@@ -519,23 +472,7 @@ export async function askQuestion(
     return null;
   };
 
-  // 1. Prefer the server-side AI translator chain (Gemini Flash -> Groq -> OpenRouter).
-  //    Only question text, party names, category names, and compact context leave the device — never figures or rows.
-  if (canUseServerProxy(deps)) {
-    const serverRaw = await callServerAskPlan(
-      question,
-      parties.filter((p) => p.archivedAt === null).map((p) => p.name),
-      knownCategories,
-      deps.recentContext ?? null,
-      fetchImpl,
-    );
-    if (serverRaw !== null && serverRaw !== 'quota' && serverRaw !== 'not_configured') {
-      const validated = validateOutcome(serverRaw);
-      if (validated !== null) return validated;
-    }
-  }
-
-  // 2. Optional user-supplied BYOK Groq key fallback (works even if no server proxy is configured).
+  // Optional user-supplied BYOK Groq key. The app has no server router: nothing here calls the AI route.
   if (store.quotaDay === today) return null;
   const apiKey = deps.apiKey === undefined ? await loadGroqApiKey() : deps.apiKey;
   if (apiKey === null || apiKey === '') return null;

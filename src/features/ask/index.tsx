@@ -342,7 +342,6 @@ export default function AskScreen(): React.ReactElement {
         const parsedMovement = await understandVoiceEntry(trimmed, {
           knownParties,
           bookCurrency: data.displayCurrency,
-          serverProxy: false,
         });
         const offer = movementOfferFor(parsedMovement, { bookCurrency: data.displayCurrency, knownParties });
         if (offer !== null && !parsedMovement.isQuestion) {

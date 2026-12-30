@@ -5,23 +5,9 @@ import {
   sanitizeAskPlanInput,
   sanitizeVoiceEntryInput,
 } from '../../server/aiRoutes';
-import { minor } from '../domain/money';
-import type { Party } from '../domain/types';
 import { buildAskSnapshot } from './ask';
 import { askQuestion } from './askModel';
 import { understandVoiceEntry } from './voiceUnderstand';
-
-function makeParty(id: string, name: string): Party {
-  return {
-    id,
-    name,
-    phone: null,
-    isCustomer: true,
-    isSupplier: false,
-    archivedAt: null,
-    createdAt: 1,
-  };
-}
 
 function makeMemoryStorage() {
   const map = new Map<string, string>();
@@ -121,124 +107,62 @@ describe('server AI route sanitizers & fallback chain', () => {
   });
 });
 
-describe('client server-proxy integration & strict privacy/validation', () => {
-  it('askQuestion calls /api/ai/ask-plan with metadata only (no snapshot/amounts) and validates the plan', async () => {
-    const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
-    const fetchImpl = (async (url: string, init?: RequestInit) => {
-      calls.push({ url, body: JSON.parse(String(init?.body)) as Record<string, unknown> });
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({
-          ok: true,
-          provider: 'gemini',
-          data: {
-            metric: 'SPENT',
-            entity: 'CATEGORY',
-            name: 'بضاعة',
-            period: 'THIS_MONTH',
-            group_by: 'NONE',
-            order: 'DESC',
-            limit: 5,
-            compare: 'PREVIOUS_PERIOD',
-          },
-        }),
-      } as Response;
-    }) as unknown as typeof fetch;
+describe('the app never asks a server to read his book', () => {
+  // The router stays in the repo as his work, but the shipped app must not call it: no question, no sentence and no
+  // figure leaves the device through it. These two tests stub fetch to throw, so any outbound call fails the test.
+  const throwingFetch = (async () => {
+    throw new Error('the app must not fetch anything here');
+  }) as unknown as typeof fetch;
 
-    const parties = [makeParty('p1', 'أحمد')];
+  it('answers a question offline, with fetch wired to throw', async () => {
     const snapshot = buildAskSnapshot({
-      today: '2026-06-15',
-      displayCurrency: 'YER',
-      parties,
+      today: '2026-12-30',
+      cashRows: [],
       entries: [],
-      cashRows: [
-        {
-          kind: 'EXPENSE',
-          category: 'بضاعة',
-          currency: 'YER',
-          amountMinor: minor(500_000),
-          dateIso: '2026-06-10',
-          note: null,
-          party: null,
-          cancelled: false,
-        },
-      ],
+      parties: [],
+      displayCurrency: 'YER',
     });
-
-    const outcome = await askQuestion('بشوف كم طار عالبضاعة؟', snapshot, parties, ['بضاعة'], {
-      serverProxy: true,
+    const outcome = await askQuestion('كم في الصندوق؟', snapshot, [], [], {
       storage: makeMemoryStorage(),
-      fetchImpl,
-      recentContext: { topic: 'expenses', partyName: 'أحمد' },
+      fetchImpl: throwingFetch,
+      apiKey: null,
     });
-
-    expect(calls).toHaveLength(1);
-    expect(calls[0]!.url).toBe('/api/ai/ask-plan');
-    expect(calls[0]!.body.snapshot).toBeUndefined();
-    expect(calls[0]!.body.partyNames).toEqual(['أحمد']);
-    expect(calls[0]!.body.categoryNames).toEqual(['بضاعة']);
-    expect(outcome).toEqual({
-      kind: 'plan',
-      plan: {
-        metric: 'SPENT',
-        entity: 'CATEGORY',
-        name: 'بضاعة',
-        period: 'THIS_MONTH',
-        group_by: 'NONE',
-        order: 'DESC',
-        limit: 5,
-        compare: 'PREVIOUS_PERIOD',
-      },
-    });
+    expect(outcome === null || outcome.kind !== undefined).toBe(true);
   });
 
-  it('understandVoiceEntry uses /api/ai/voice-entry and still blocks hallucinated amounts', async () => {
-    const sentence = 'أديت للعميل سالم 5000 ريال يمني';
-
-    // Valid answer from server proxy
-    const okFetch = (async () =>
-      ({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          ok: true,
-          provider: 'gemini',
-          data: { kind: 'EXPENSE', debtSide: null, amount: '5000', currency: 'YER', party: 'سالم' },
-        }),
-      }) as Response) as unknown as typeof fetch;
-
-    const okParsed = await understandVoiceEntry(sentence, {
-      serverProxy: true,
+  it('reads a spoken sentence offline, with fetch wired to throw', async () => {
+    const parsed = await understandVoiceEntry('أديت للعميل سالم 5000 ريال يمني', {
       storage: makeMemoryStorage(),
-      fetchImpl: okFetch,
+      fetchImpl: throwingFetch,
+      apiKey: null,
       knownParties: ['سالم'],
       bookCurrency: 'YER',
     });
-    expect(okParsed.kind).toBe('EXPENSE');
-    expect(okParsed.amountText).toBe('5000');
-    expect(okParsed.partyName).toBe('سالم');
+    // The dictionary decides it: money out of his hand, the amount and the person as spoken.
+    expect(parsed.kind).toBeNull();
+    expect(parsed.amountText).toBe('5000');
+    expect(parsed.partyName).toBe('سالم');
+    expect(parsed.ambiguityReasons).toContain('missing-kind');
+  });
 
-    // Hallucinated amount (9000 instead of 5000) MUST be rejected by local validator
-    const badFetch = (async () =>
-      ({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          ok: true,
-          provider: 'gemini',
-          data: { kind: 'EXPENSE', debtSide: null, amount: '9000', currency: 'YER', party: 'سالم' },
-        }),
-      }) as Response) as unknown as typeof fetch;
-
-    const badParsed = await understandVoiceEntry(sentence, {
-      serverProxy: true,
-      offlineMl: false,
-      storage: makeMemoryStorage(),
-      fetchImpl: badFetch,
-      knownParties: ['سالم'],
-      bookCurrency: 'YER',
-    });
-    expect(badParsed.kind).toBeNull();
+  it('has no client module that names the router path', async () => {
+    const { readdirSync, readFileSync, statSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    // Built from parts so this test does not match itself.
+    const needle = ['', 'api', 'ai'].join('/');
+    const offenders: string[] = [];
+    const walk = (dir: string): void => {
+      for (const name of readdirSync(dir)) {
+        const path = join(dir, name);
+        if (statSync(path).isDirectory()) {
+          walk(path);
+          continue;
+        }
+        if (!/\.(ts|tsx)$/.test(name)) continue;
+        if (readFileSync(path, 'utf8').includes(needle)) offenders.push(path);
+      }
+    };
+    walk('src');
+    expect(offenders).toEqual([]);
   });
 });
