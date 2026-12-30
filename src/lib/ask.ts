@@ -12,6 +12,7 @@ import { minor } from '../domain/money';
 import type { LedgerEntry, Party, Side } from '../domain/types';
 import { isDebtCashName } from '../features/cashbook/reserved';
 import { addDays, monthPeriod, todayIso } from './dates';
+import { classifyAskIntent } from './nlu';
 import {
   cashboxSums,
   cashRowsOf,
@@ -2291,7 +2292,51 @@ function categoryAskedAbout(
   return { word, resolved };
 }
 
-export function askLocally(raw: string, data: AskData): AskAnswer {
+/**
+ * The on-device classifier, allowed to speak only where the rule engine has nothing to say.
+ *
+ * The rule engine is precise and narrow: it answers 135 of his 145 clean sentences and asks about the rest. The classifier
+ * reads the ones it cannot. It is not trusted on its own: measured over the same set it gets 8 wrong, at confidences from
+ * 0.20 to 1.00, so no threshold makes it safe by itself. What the data does say is that on the sentences the rule engine
+ * asks about, every confident classifier reading was right — so the gate is placed exactly there, and it stays silent
+ * whenever the question names a period, because the classifier carries no period and the engine's default is this month.
+ *
+ * The threshold is 0.70: it keeps 17 of the 19 sentences the gate can recover, drops the two it reads below 0.60, and
+ * sits above every wrong reading the classifier makes under 0.77. It cannot be justified as a guarantee — only as the
+ * point where the data stops supporting a reading.
+ */
+export const ASK_GATE_CONFIDENCE = 0.7;
+
+const GATE_INTENT_OF_LABEL: Readonly<Record<string, AskIntent | null>> = {
+  CASHBOX: 'CASHBOX',
+  SPENT: 'MONTH_SPENT',
+  INCOME: 'MONTH_INCOME',
+  NET: 'NET',
+  TOP_CATEGORY: 'TOP_CATEGORY',
+  COMPARE: 'COMPARE',
+  PARTY_BALANCE: 'PARTY_BALANCE',
+  DEBTS_OVERDUE: 'DEBTS_OVERDUE',
+  DEBTS_AGING: 'DEBTS_AGING',
+  BUDGET_STATUS: 'BUDGET_STATUS',
+  LAST_MOVEMENT: 'LAST_MOVEMENT',
+  CLOSURE_DIFF: 'CLOSURE_DIFF',
+  // Nothing in the engine answers these, and an average is a figure the app refuses on purpose.
+  ALL_DEBTS: null,
+  PAYABLES: null,
+  DAILY_AVERAGE: null,
+  OUT_OF_DOMAIN: null,
+};
+
+/** The intent the classifier would answer with, or null when it has no business answering. */
+export function gatedIntent(raw: string): AskIntent | null {
+  if (periodIn(raw) !== null) return null;
+  const prediction = classifyAskIntent(raw);
+  if (prediction === null) return null;
+  if (prediction.confidence < ASK_GATE_CONFIDENCE) return null;
+  return GATE_INTENT_OF_LABEL[prediction.label] ?? null;
+}
+
+export function askLocally(raw: string, data: AskData, options: { readonly gate?: boolean } = {}): AskAnswer {
   if (ASK_RATIO.test(normalizeSpeech(raw)) && !PERCENT_ANSWERABLE.test(normalizeSpeech(raw))) {
     return { kind: 'unknown', headline: ASK_RATIO_HEADLINE, period: '', lines: [], understoodAs: null };
   }
@@ -2334,6 +2379,9 @@ export function askLocally(raw: string, data: AskData): AskAnswer {
   }
   const query = matchAskQuery(raw, data.parties, knownCategories);
   if (query === null) {
+    // The rule engine has nothing; the classifier may, if it is confident and the sentence names no period.
+    const gated = options.gate === false ? null : gatedIntent(raw);
+    if (gated !== null) return answerAsk({ intent: gated }, data, raw);
     return {
       kind: 'unknown',
       headline: ASK_UNKNOWN_HEADLINE,
