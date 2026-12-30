@@ -1803,7 +1803,14 @@ export default function HomeScreen() {
                     />
                   </div>
                 ) : (
-                  <select value={debtPartyId} onChange={(e) => setDebtPartyId(e.target.value)}>
+                  <select
+                    value={debtPartyId}
+                    data-testid="quick-debt-party-select"
+                    onChange={(e) => setDebtPartyId(e.target.value)}
+                  >
+                    {/* A real empty option: without it the browser shows the first party while the state holds none,
+                        and the save refuses «اختر الشخص أو العميل أولاً.» over a name he can see on screen. */}
+                    <option value="">اختر الشخص</option>
                     {activeParties.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
