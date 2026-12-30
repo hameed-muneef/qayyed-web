@@ -2,7 +2,7 @@
 
 import { CURRENCIES, currencyOf, exponentOf } from '../../domain/currencies';
 import type { Minor } from '../../domain/money';
-import type { LedgerEntry } from '../../domain/types';
+import type { LedgerEntry, Side } from '../../domain/types';
 
 /** 2026-12-23 -> 23/12/2026. A day is a day: no time, no zone. */
 export function formatDay(iso: string): string {
@@ -59,12 +59,25 @@ export function amountForInput(amount: Minor, currency: string): string {
 export type BalanceDirection = 'settled' | 'owedToYou' | 'owedByYou';
 
 /**
- * Which way a balance points, from the figure alone.
+ * Which way an account's balance points, from the account and its figure.
  *
- * The side of the entry that created a line says what the account is; it does not say which way the money goes today. A
- * payment in another currency leaves a negative line on a receivable account, and that line is money the shop owes - so a
- * caption taken from the side prints the opposite of the figure beside it. Every surface that names a direction asks
- * this, so there is one answer instead of one per screen.
+ * Both halves are needed. The ledger reports a balance as positive on its own account whether that account is receivable
+ * or payable: +20,000 on a payable account is money the shop owes, not money owed to it. So the sign alone cannot name a
+ * direction - reading it alone printed «لك عنده» over a debt the shop owes. And the account alone cannot either: a
+ * payment in another currency leaves a negative line on a receivable account, which is money the shop owes too.
+ */
+export function directionOf(side: Side, balance: number): BalanceDirection {
+  if (balance === 0) return 'settled';
+  const positive: BalanceDirection = side === 'RECEIVABLE' ? 'owedToYou' : 'owedByYou';
+  const negative: BalanceDirection = side === 'RECEIVABLE' ? 'owedByYou' : 'owedToYou';
+  return balance > 0 ? positive : negative;
+}
+
+/**
+ * Which way a single figure points, for the places that hold a net figure rather than an account.
+ *
+ * Only for a figure that is already normalised as «positive means owed to you». An account row must use directionOf:
+ * its sign is positive on its own side, which is the opposite meaning on a payable account.
  */
 export function balanceDirection(balance: number): BalanceDirection {
   if (balance === 0) return 'settled';

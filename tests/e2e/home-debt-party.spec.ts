@@ -60,15 +60,13 @@ test.describe('the home debt composer picks a party honestly', () => {
     await expect(sheet).toBeVisible();
     const select = sheet.getByTestId('quick-debt-party-select');
 
-    // The empty option exists and is first: that is what the browser shows when the state holds no party, instead of
-    // printing the first party's name over an empty state.
+    // The composer opens on the placeholder, every time, even though the book has two parties.
     await expect(select.locator('option')).toHaveText(['اختر الشخص', 'سامي', 'أحمد علي']);
     expect(await select.locator('option').first().getAttribute('value')).toBe('');
-
-    // Choosing it is choosing nobody: the screen says «اختر الشخص», and the save is refused in words, writing nothing.
-    await select.selectOption('');
     await expect(select).toHaveValue('');
     await expect(select.locator('option:checked')).toHaveText('اختر الشخص');
+
+    // With nobody chosen the save is refused in words, and it writes nothing.
     await sheet.getByLabel(/المبلغ/).fill('500');
     await sheet.getByRole('button', { name: /حفظ/ }).first().click();
     await expect(sheet.getByText('اختر الشخص أو العميل أولاً.')).toBeVisible();

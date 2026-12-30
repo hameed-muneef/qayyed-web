@@ -351,7 +351,8 @@ export default function HomeScreen() {
     setDebtEntryType('DEBT');
     setDebtSide('RECEIVABLE');
     setDebtCurrency(viewCurrency);
-    setDebtPartyId(activeParties[0]?.id ?? '');
+    // Nothing is chosen until he chooses: the composer opens on «اختر الشخص», never on the first party.
+    setDebtPartyId('');
     setDebtCreatingParty(activeParties.length === 0);
     setDebtNewParty('');
     setDebtNewPartyPhone('');
