@@ -57,6 +57,7 @@ import {
   phraseWeight,
   type VoiceMethod,
 } from './voiceLexicon';
+import { BROUGHT_TO_ME_SHAPES, PARTY_HAS_IT_SHAPES } from './moneyShapes';
 
 export type VoiceEngineLayer = 'groq' | 'native' | 'system-online' | 'system-offline' | 'manual';
 
@@ -2141,7 +2142,9 @@ function decideIntent(
   // The side comes from the preposition on the person and the «عندي» after it, never from the verb and never from the
   // word order, so «باقي له عندي ٥٠٠» reads exactly like «له عندي ٥٠٠ باقي». The sentence names no one, so it carries no
   // party: a guessed name here would put the row on the wrong person.
-  const partyHasItAtMe = /(?:^|\s)(?:له|لها|لهم|ليه|ليها|لينا)\s+عندي(?=\s|$)/.test(normalized);
+  // The shapes come from the one table the query layer reads too (lib/moneyShapes.ts), so «له عندي» cannot mean one
+  // thing when he asks and another when he records.
+  const partyHasItAtMe = PARTY_HAS_IT_SHAPES.some((shape) => isPhraseIn(normalized, shape));
   if (
     hasAmount &&
     (partyHasItAtMe || QUESTION_LOOKALIKE_STATEMENTS.some((phrase) => normalized.startsWith(phrase + ' ')))
@@ -2161,7 +2164,7 @@ function decideIntent(
   // «جاب لي سالم ١٠٠٠» — his ruling, 31 December: «جاب لي ممكن تكون رد دين أو سدد أو مدخول». A person and an amount
   // with no settlement named is three ways at once, so the sheet asks instead of picking the collection. The collection
   // rule below still holds for the sentences that do name a settlement.
-  const broughtToMe = /(?:^|\s)(?:جاب\s+لي|جاب\s+لى|جابلي)(?=\s|$)/.test(normalized);
+  const broughtToMe = BROUGHT_TO_ME_SHAPES.some((shape) => isPhraseIn(normalized, shape));
   const settlementNamed =
     /(?:^|\s)(?:سدد|سددت|سداد|صفيت|وفيت|رد\s+دين|دين|حساب|باقي|فاضل|منه|منها)(?=\s|$)/.test(normalized);
   if (broughtToMe && hasParty && hasAmount && !settlementNamed) {
