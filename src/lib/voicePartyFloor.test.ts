@@ -9,6 +9,25 @@ import { parseArabicVoiceEntry } from './voiceEntry';
  * short real name still resolves.
  */
 
+describe('«له عندي» and his «ليه عندي»', () => {
+  it('is money the merchant owes, and names no one', () => {
+    for (const sentence of ['له عندي 2000 جنيه', 'ليه عندي 2000 جنيه', 'لها عندي 500']) {
+      const parsed = parseArabicVoiceEntry(sentence);
+      expect(parsed.kind, sentence).toBe('DEBT');
+      expect(parsed.debtSide, sentence).toBe('PAYABLE');
+      expect(parsed.partyName, sentence).toBeNull();
+    }
+  });
+
+  it('leaves the sentences beside it where they were', () => {
+    // A bare «عندي» still decides nothing, and «عليّ … ل<name>» is still payable.
+    expect(parseArabicVoiceEntry('عندي 2000 جنيه').kind).toBeNull();
+    const owed = parseArabicVoiceEntry('عليّ 2000 لمحمد');
+    expect(owed.kind).toBe('DEBT');
+    expect(owed.debtSide).toBe('PAYABLE');
+  });
+});
+
 describe('a guessed name', () => {
   it('is never a two-letter fragment of the sentence', () => {
     const parsed = parseArabicVoiceEntry('ليه عندي 2000 جنيه');

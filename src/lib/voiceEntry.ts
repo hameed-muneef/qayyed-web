@@ -1256,6 +1256,15 @@ function findParty(cleaned: string, normalized: string, knownParties?: readonly 
     if (cleanExtended !== null) return cleanExtended;
   }
 
+  // «جاب لي سالم ١٠٠٠»: the person is named straight after «جاب لي», which is not a marker the list below knows.
+  const broughtBy = cleaned.match(
+    /(?:^|\s)(?:جاب\s+لي|جاب\s+لى|جابلي)\s+([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)/,
+  );
+  if (broughtBy?.[1] !== undefined) {
+    const extracted = withoutVerbName(filterPartyWords(broughtBy[1].split(' ')));
+    if (extracted !== null) return extracted;
+  }
+
   // «على حساب محمود 4000»: «حساب» is not a name, and it ate the «على» marker, so the name after it was lost. Read the
   // account phrase first, before the generic markers can take «حساب» as the person.
   const accountMatch = cleaned.match(
@@ -2128,6 +2137,12 @@ function decideIntent(
     return { kind: null, debtSide: null, conflicting: false, ambiguousDebtSide: false };
   }
 
+  // «له عندي ٢٠٠٠» — and his «ليه عندي ٢٠٠٠» — says the money sits with him: the party has it, so the merchant owes it.
+  // The sentence names no one, so it carries no party: a guessed name here would put the row on the wrong person.
+  if (hasAmount && QUESTION_LOOKALIKE_STATEMENTS.some((phrase) => normalized.startsWith(phrase + ' '))) {
+    return { kind: 'DEBT', debtSide: 'PAYABLE', conflicting: false, ambiguousDebtSide: false };
+  }
+
   if (
     hasParty &&
     hasAmount &&
@@ -2135,6 +2150,16 @@ function decideIntent(
       /(?:^|\s)(?:عندي|عندى)\s+ل[\u0621-\u064A]{2,}/.test(normalized))
   ) {
     return { kind: 'DEBT', debtSide: 'PAYABLE', conflicting: false, ambiguousDebtSide: false };
+  }
+
+  // «جاب لي سالم ١٠٠٠» — his ruling, 31 December: «جاب لي ممكن تكون رد دين أو سدد أو مدخول». A person and an amount
+  // with no settlement named is three ways at once, so the sheet asks instead of picking the collection. The collection
+  // rule below still holds for the sentences that do name a settlement.
+  const broughtToMe = /(?:^|\s)(?:جاب\s+لي|جاب\s+لى|جابلي)(?=\s|$)/.test(normalized);
+  const settlementNamed =
+    /(?:^|\s)(?:سدد|سددت|سداد|صفيت|وفيت|رد\s+دين|دين|حساب|باقي|فاضل|منه|منها)(?=\s|$)/.test(normalized);
+  if (broughtToMe && hasParty && hasAmount && !settlementNamed) {
+    return { kind: null, debtSide: null, conflicting: false, ambiguousDebtSide: false };
   }
 
   // Money arriving from a person against a balance is a collection, never income: «دفع لي ٧٠٠» and «جاب لي ٥٠٠» were
