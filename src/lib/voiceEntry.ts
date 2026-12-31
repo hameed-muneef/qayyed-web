@@ -1370,6 +1370,9 @@ function findParty(cleaned: string, normalized: string, knownParties?: readonly 
   return null;
 }
 
+/** The shortest word that can be a person's name when the book does not already know it: «يه» out of «ليه» is not one. */
+const MIN_GUESSED_NAME_LETTERS = 3;
+
 function filterPartyWords(rawWords: readonly string[]): string | null {
   const words: string[] = [];
   for (const word of rawWords) {
@@ -1380,6 +1383,10 @@ function filterPartyWords(rawWords: readonly string[]): string | null {
     }
     if (isNotAName(word)) break;
     if (words.length === 0 && NAME_MARKER_WORDS.includes(normalizeSpeech(word))) continue;
+    // A guessed name is the word the sentence gave us, and a two-letter fragment is a piece of the sentence rather than
+    // a person: «ليه عندي ٢٠٠٠» was carrying «يه» as the customer. A name the book already knows is matched before any
+    // guessing, so a short real name still resolves.
+    if (words.length === 0 && word.length < MIN_GUESSED_NAME_LETTERS) break;
     words.push(word);
     if (words.length === 2 + (words.includes('بن') || words.includes('ابن') ? 1 : 0)) break;
   }
@@ -2190,13 +2197,8 @@ function decideIntent(
     /(?:^|\s)(?:دفعت|دفعنا|دفع)\s+(?:[0-9\u0660-\u0669]+\s+)?ل[\u0621-\u064A]{2,}/.test(normalized) &&
     !/(?:^|\s)لل(?:عميل|مورد|زبون|بائع)(?=\s|$)/.test(normalized)
   ) {
-    // A payment to a person is money spent at his shop. Only a sentence that also names a settlement — «سددت»، «دين»،
-    // «حساب»، «باقي» — stays two-way, and then the sheet asks for the type instead of saving a row with none.
-    const settlementCue =
-      /(?:^|\s)(?:سددت|سددنا|صفيت|وفيت|سداد|دين|الديون|حساب|باقي|فاضل|عليه|عليها)(?=\s|$)/.test(normalized);
-    if (!settlementCue) {
-      return { kind: 'EXPENSE', debtSide: null, conflicting: false, ambiguousDebtSide: false };
-    }
+    // «دفعت لسالم ٥٠٠» is two-way — money spent at his shop, or a settlement of what the merchant owes him — and the
+    // merchant answered that it must stay a question rather than a guess: the sheet asks for the type.
     return { kind: null, debtSide: null, conflicting: false, ambiguousDebtSide: false };
   }
 

@@ -113,9 +113,7 @@ export const MOVEMENTS: readonly MovementLine[] = [
   { text: 'قبضت منه ٣٠٠٠ سداد', want: 'PAYMENT', amount: '3000' },
   { text: 'سدّد كل اللي عليه', want: 'ASK', why: 'a full payment with no figure: the app must ask how much' },
   // --- genuinely two-way: the app must ask, never guess ------------------------------------
-  // A payment verb with a person and an amount is money spent at his shop. The sheet used to open undecided here and
-  // the merchant had to type a row he had already said out loud.
-  { text: 'دفعت ٥٠٠ لسالم', want: 'EXPENSE', amount: '500', party: 'سالم' },
+  { text: 'دفعت ٥٠٠ لسالم', want: 'ASK', why: 'payment to him, or an expense at his shop' },
   { text: 'سالم ٥٠٠', want: 'ASK', why: 'a name and a figure, no verb' },
   { text: 'حولت ٥٠٠ لسالم', want: 'ASK', why: 'a transfer: expense, payment, or neither' },
   { text: 'خمسمية من سالم', want: 'ASK', why: 'direction unstated' },
@@ -131,7 +129,7 @@ export const MOVEMENTS: readonly MovementLine[] = [
   { text: 'جالي ١٥٠٠ من الزبون', want: 'INCOME', amount: '1500' },
   { text: 'عليا دين لمحمد ٢٠٠٠', want: 'DEBT', amount: '2000', side: 'PAYABLE' },
   { text: 'أخدت من أحمد ٥٠٠ بالتقسيط', want: 'DEBT', amount: '500', party: 'أحمد', side: 'RECEIVABLE' },
-  { text: 'دفعت لأحمد ٧٠٠', want: 'EXPENSE', amount: '700', party: 'أحمد' },
+  { text: 'دفعت لأحمد ٧٠٠', want: 'ASK', why: 'same two-way ambiguity in Egyptian' },
   // --- deliberately malformed --------------------------------------------------------------
   { text: 'صرفت', want: 'ASK', why: 'a verb and nothing else' },
   { text: '٥٠٠', want: 'ASK', why: 'a figure and nothing else' },
@@ -275,7 +273,11 @@ export const MOVEMENTS: readonly MovementLine[] = [
   { text: 'أبو بكر الصديق ١٠٠٠ دين', want: 'DEBT', amount: '1000', party: 'أبو بكر', side: 'RECEIVABLE' },
   { text: 'سالم اليماني ٥٠٠ باقي', want: 'DEBT', amount: '500', party: 'سالم', side: 'RECEIVABLE' },
   { text: 'وصلني من أحمد ٣٠٠٠ مبيعات', want: 'INCOME', amount: '3000', party: 'أحمد' },
-  { text: 'دفعت لأبو بكر ١٢٠٠ بضاعة', want: 'EXPENSE', amount: '1200', party: 'أبو بكر' },
+  {
+    text: 'دفعت لأبو بكر ١٢٠٠ بضاعة',
+    want: 'ASK',
+    why: 'paid to him: expense at his shop, or a settlement of what I owe him',
+  },
 ];
 
 export interface QueryLine {
