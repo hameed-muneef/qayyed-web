@@ -401,7 +401,7 @@ async function firstRun(cdp) {
  * The microphone with the network off, driven from the home screen.
  *
  * The complaint was about what a person sees: press the mic, and the panel says «جارٍ الاستماع…» and never stops saying
- * it. So this presses the dock's mic button, samples the voice bar every half second for ten seconds, and reports the
+ * it. So this presses the dock's mic button, samples the voice bar every half second for fifteen seconds, and reports the
  * sequence: whether the bar left the listening state by itself, and which sentence it left with.
  */
 const MIC_PRESS = `(async () => {
@@ -413,7 +413,7 @@ const MIC_PRESS = `(async () => {
   const started = Date.now();
   const seen = [];
   let last = '';
-  while (Date.now() - started < 10000) {
+  while (Date.now() - started < 15000) {
     const bar = document.querySelector('[data-testid="voice-entry-status"]');
     const text = bar === null ? '' : bar.textContent.replace(/\\s+/g, ' ').trim();
     if (text !== last) {
