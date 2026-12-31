@@ -537,6 +537,10 @@ const HELP_DRIVE = `(async () => {
   return { screen: screen !== null, topicCount: topics.length, titles, searched, bridge, opened };
 })()`;
 
+/** The text a selector holds, empty when it is not on the page. */
+const TEXT = (selector) =>
+  `(() => { const el = document.querySelector('${selector}'); return el === null ? '' : el.textContent.replace(/\\s+/g, ' ').trim(); })()`;
+
 /** Whether a selector is on the page, for the waits below. */
 const HAS = (selector) => `document.querySelector('${selector}') !== null`;
 
