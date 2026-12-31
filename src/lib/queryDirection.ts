@@ -21,6 +21,9 @@ export type { QueryDirection };
 export interface DirectionMatch {
   readonly direction: Exclude<QueryDirection, 'NET'>;
   readonly phrase: string;
+  /** Where the phrase sits in the normalized question, so a caller can see what follows it. */
+  readonly start: number;
+  readonly end: number;
 }
 
 export interface QueryDirectionResult {
@@ -94,7 +97,7 @@ export function detectQueryDirection(rawText: string, options?: QueryDirectionOp
     for (const phrase of DIRECTION_PHRASES[direction]) {
       for (const found of phraseMatches(normalized, phrase)) {
         if (insideKnownName(found.start, found.end, normalized, partyNames)) continue;
-        matches.push({ direction, phrase });
+        matches.push({ direction, phrase, start: found.start, end: found.end });
       }
     }
   }

@@ -175,3 +175,46 @@ describe('what the direction is used for', () => {
     expect(isDebtDirection('NET')).toBe(false);
   });
 });
+
+describe('what decides when two phrases compete', () => {
+  it('takes the longer phrase «له عندي» over «كم له» in the same question', () => {
+    const reading = detectQueryDirection('كم له عندي');
+    expect(reading.direction).toBe('I_OWE');
+    expect(reading.phrase).toBe('له عندي');
+  });
+
+  it('reports the phrase and where it sits, so a caller can read what follows it', () => {
+    const reading = detectQueryDirection('كم لي عند الناس');
+    expect(reading.phrase).toBe('لي عند');
+    const match = reading.matches[0]!;
+    // «الناس» follows the phrase: the question is about the book, not about one person.
+    expect('كم لي عند الناس'.slice(match.start, match.end)).toContain('لي عند');
+    expect('كم لي عند الناس'.slice(match.end).trim()).toBe('الناس');
+  });
+
+  it('reads «و» before a phrase as the conjunction, not as the start of a name', () => {
+    expect(direction('وكم علي للناس')).toBe('I_OWE');
+    expect(direction('وكم لي عند الناس')).toBe('TO_ME');
+  });
+
+  it('reads the attached «ل» of «دفعت لأحمد» as money out to a person', () => {
+    expect(direction('دفعت لأحمد 500')).toBe('OUTFLOW');
+    expect(direction('حولت لمحمد 4000')).toBe('OUTFLOW');
+  });
+
+  it('reads the two verbs he lists without a preposition, «عطيت» out and «سلمني» in', () => {
+    expect(direction('عطيت سالم 500')).toBe('OUTFLOW');
+    expect(direction('سلمني سالم 500')).toBe('INFLOW');
+  });
+
+  it('does not fire a marker that only looks like a name when the book does not hold it', () => {
+    // No book is handed over here, so the guard has nothing to check: the layer reads the phrase as written.
+    const reading = detectQueryDirection('كم علي ل علي لطفي');
+    expect(reading.direction).toBe('I_OWE');
+  });
+
+  it('keeps «كم باقي عند خالد» on the receivables side, and leaves the person to the caller', () => {
+    // The layer names the side; whether the book can place «خالد» is the ask layer's business, not this one's.
+    expect(direction('كم باقي عند خالد')).toBe('TO_ME');
+  });
+});

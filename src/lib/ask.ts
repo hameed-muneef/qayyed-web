@@ -8,11 +8,12 @@
 
 import { formatDisplayIn, type Minor } from '../domain/money';
 import { balanceOf, accountKeyOf } from '../domain/ledger';
-import { minor } from '../domain/money';
+import { addAmounts, minor, subtractAmounts } from '../domain/money';
 import type { LedgerEntry, Party, Side } from '../domain/types';
 import { isDebtCashName } from '../features/cashbook/reserved';
 import { addDays, monthPeriod, todayIso } from './dates';
 import { classifyAskIntent } from './nlu';
+import { detectQueryDirection, isDebtDirection, type QueryDirectionResult } from './queryDirection';
 import {
   cashboxSums,
   cashRowsOf,
@@ -58,7 +59,13 @@ export type AskIntent =
   /** A customer-account question with no name in it: the answer is «which customer», never the drawer's figure. */
   | 'PARTY_NEEDED'
   /** A credit-limit question: the limit is the debts screen's figure, not the balance. */
-  | 'CREDIT_LIMIT';
+  | 'CREDIT_LIMIT'
+  /** What people owe him, read from the direction of the question (his query-direction layer). */
+  | 'DEBTS_TO_ME'
+  /** What he owes, read from the direction of the question. */
+  | 'DEBTS_I_OWE'
+  /** A question that names both sides: the answer prints both and the net, and picks neither. */
+  | 'DEBTS_BOTH';
 
 export type AskDirection = 'OWED_TO_ME' | 'OWED_BY_ME';
 
@@ -996,7 +1003,24 @@ export function matchAskQuery(
   // Nothing in the lists matched. Before refusing, read the shape of the question: the asking word, what it is about, and
   // the span it names. The lists carry the phrasings he happens to use; the shape carries the ones he has not used yet,
   // which is what a refusal on a clear sentence means.
-  return shapeQuery(normalized, resolved, span);
+  const shaped = shapeQuery(normalized, resolved, span);
+  if (shaped !== null) return shaped;
+
+  // His query-direction layer, 31 December 2026: a question that names a side of the book is answered on that side, and a
+  // question that names both sides is answered with all three figures rather than a chosen one. It runs here, after every
+  // rule above, so it can only fill a refusal and never takes a question another rule already answers.
+  if (resolved === null) {
+    const reading = detectQueryDirection(normalized, {
+      knownParties: parties.map((party) => party.name),
+    });
+    // Only a question about the whole book is answered here. «كم باقي عند خالد» and «كم له عندي» name a person, and a
+    // person the book cannot place stays refused: this layer reads a side, it never supplies a missing party.
+    const sides = wholeBookDebtSides(normalized, reading);
+    if (sides.length > 1) return { intent: 'DEBTS_BOTH' };
+    if (sides[0] === 'TO_ME') return { intent: 'DEBTS_TO_ME' };
+    if (sides[0] === 'I_OWE') return { intent: 'DEBTS_I_OWE' };
+  }
+  return null;
 }
 
 /*
@@ -2055,6 +2079,142 @@ function debtsOverdue(data: AskData): AskAnswer {
   };
 }
 
+/** Words that make a debt question about everyone rather than about one person. */
+const WHOLE_BOOK_WORDS: readonly string[] = [
+  'الناس',
+  'النا',
+  'للناس',
+  'الكل',
+  'العالم',
+  'الجميع',
+  'العملاء',
+  'الموردين',
+  'الموردين',
+  'السوق',
+];
+
+/** Asking words that open a second question clause: «وكم» names no person, so the question is still about the book. */
+const ASK_WORD_CONTINUATIONS: readonly string[] = ['كم', 'كام', 'وش', 'ايش', 'إيش', 'قديش', 'بكم'];
+
+/**
+ * Phrases whose person is a pronoun and nothing else: «كم له عندي» asks which person, not how much, so the book
+ * refuses it exactly as it did before this layer existed.
+ */
+const PARTY_PRONOUN_PHRASES: readonly string[] = [
+  'له عندي',
+  'ليه عندي',
+  'لهم عندي',
+  'كم له',
+  'له كم',
+  'أطلبه',
+  'يطلبني',
+  'يطلبنا',
+  'يبيني',
+  'عليه كم',
+  'عليه كام',
+  'عليهم كم',
+];
+
+/**
+ * The debt sides this question names, keeping only the ones it asks about the whole book.
+ *
+ * One phrase per side decides: the longest match, so «لي عند الناس» speaks for the side and not the «كم لي» inside it.
+ * A side whose decisive phrase is followed by a person, or whose phrase is a pronoun with no name in the sentence, is
+ * dropped: this layer reads a side, it never supplies a missing party.
+ */
+function wholeBookDebtSides(
+  normalized: string,
+  reading: QueryDirectionResult,
+): (typeof reading.matches)[number]['direction'][] {
+  type Match = (typeof reading.matches)[number];
+  const decisive = new Map<Match['direction'], Match>();
+  for (const match of reading.matches) {
+    const held = decisive.get(match.direction);
+    if (held === undefined || normalizeSpeech(match.phrase).length > normalizeSpeech(held.phrase).length) {
+      decisive.set(match.direction, match);
+    }
+  }
+  const sides: Match['direction'][] = [];
+  for (const [direction, match] of decisive) {
+    if (!isDebtDirection(direction)) continue;
+    const phrase = normalizeSpeech(match.phrase);
+    if (PARTY_PRONOUN_PHRASES.some((pronoun) => normalizeSpeech(pronoun) === phrase)) continue;
+    const after = normalized.slice(match.end).trim();
+    if (after !== '') {
+      const next = (after.split(/\s+/)[0] ?? '').replace(/^(و|ف)/u, '');
+      if (!WHOLE_BOOK_WORDS.includes(next) && !ASK_WORD_CONTINUATIONS.includes(next)) continue;
+    }
+    sides.push(direction);
+  }
+  return sides;
+}
+
+/** One side of the book, per currency, from the same per-party sums the rest of the layer reads. */
+function sideTotals(data: AskData, side: Side): Map<string, Minor> {
+  const totals = new Map<string, Minor>();
+  for (const party of data.parties) {
+    for (const [currency, amount] of partyAccountSums(data, party.id, side)) {
+      if (amount <= 0) continue;
+      totals.set(currency, addAmounts(totals.get(currency) ?? minor(0), amount));
+    }
+  }
+  return totals;
+}
+
+/**
+ * «لك عند الناس» and «عليك للناس», said the way the merchant says them.
+ *
+ * The direction is stated in words in the answer, not left to be read off a figure: the two sides of this book are
+ * mirror images, and an answer that only prints a number makes the merchant do the reading.
+ */
+function debtsSideAnswer(data: AskData, side: Side): AskAnswer {
+  const totals = sideTotals(data, side);
+  const amounts = byCurrency(totals, data.displayCurrency);
+  const toMe = side === 'RECEIVABLE';
+  const understood = toMe ? 'كم لي عند الناس' : 'كم عليّ للناس';
+  const nothing = toMe ? 'ما لك عند أحد شيء.' : 'ما عليك لأحد شيء.';
+  if (amounts.length === 0) {
+    return { kind: 'answer', headline: nothing, period: 'حتى اليوم', lines: [], understoodAs: understood };
+  }
+  const headline = toMe ? `لك عند الناس: ${amounts[0]!}` : `عليك للناس: ${amounts[0]!}`;
+  return {
+    kind: 'answer',
+    headline,
+    period: 'حتى اليوم',
+    lines: amounts.slice(1).map((line) => `بباقي العملات: ${line}`),
+    understoodAs: understood,
+  };
+}
+
+/**
+ * The reply when a question names both sides: all three figures, in words, with a zero said out loud.
+ *
+ * His specification, 31 December 2026: «عند رجوع NET (غموض)، لا تخمّن اتجاهاً واحداً؛ اعرض الثلاثة معاً بوضوح:
+ * (لك عليه / له عندك / الصافي مع كلمة الاتجاه)».
+ */
+function debtsBothAnswer(data: AskData): AskAnswer {
+  const mine = byCurrency(sideTotals(data, 'RECEIVABLE'), data.displayCurrency);
+  const theirs = byCurrency(sideTotals(data, 'PAYABLE'), data.displayCurrency);
+  const mineMinor = sideTotals(data, 'RECEIVABLE').get(data.displayCurrency) ?? minor(0);
+  const theirsMinor = sideTotals(data, 'PAYABLE').get(data.displayCurrency) ?? minor(0);
+  const net = subtractAmounts(mineMinor, theirsMinor);
+  const netWord = net > 0 ? 'فائض لك' : net < 0 ? 'عجز عليك' : 'الحسابات متوازنة';
+  const netFigure = money(net < 0 ? minor(-net) : net, data.displayCurrency);
+  const lines = [
+    `لك عليه: ${mine.length > 0 ? mine.join(' · ') : money(minor(0), data.displayCurrency)}`,
+    `له عندك: ${theirs.length > 0 ? theirs.join(' · ') : money(minor(0), data.displayCurrency)}`,
+  ];
+  for (const extra of mine.slice(1)) lines.push(`لك عليه بعملة أخرى: ${extra}`);
+  for (const extra of theirs.slice(1)) lines.push(`له عندك بعملة أخرى: ${extra}`);
+  return {
+    kind: 'answer',
+    headline: `الصافي: ${netFigure} ${netWord}`,
+    period: 'حتى اليوم',
+    lines,
+    understoodAs: 'لك عليه وله عندك والصافي',
+  };
+}
+
 function whoOwes(data: AskData): AskAnswer {
   // The parties in the order their first receivable row appears, each with its balance read once (compute.ts).
   const owed = new Map<string, Map<string, Minor>>();
@@ -2104,6 +2264,12 @@ export function answerAsk(query: AskQuery, data: AskData, raw = ''): AskAnswer {
       return cashbox(data);
     case 'WHO_OWES':
       return whoOwes(data);
+    case 'DEBTS_TO_ME':
+      return debtsSideAnswer(data, 'RECEIVABLE');
+    case 'DEBTS_I_OWE':
+      return debtsSideAnswer(data, 'PAYABLE');
+    case 'DEBTS_BOTH':
+      return debtsBothAnswer(data);
     case 'DEBTS_AGING':
       return debtsAging(data, raw);
     case 'DEBTS_OVERDUE':
