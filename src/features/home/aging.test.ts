@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ageInDays, agingCurrencies, agingReport, bucketOfDays, type AgedDebt } from './AgingCard';
+import { ageInDays, agingCurrencies, agingReport, bucketOfDays, isOverdue, type AgedDebt } from './AgingCard';
 import type { Minor } from '../../domain/money';
 
 const debt = (over: Partial<AgedDebt> = {}): AgedDebt => ({
@@ -14,9 +14,10 @@ const debt = (over: Partial<AgedDebt> = {}): AgedDebt => ({
 const today = '2026-03-15';
 
 describe('ageInDays', () => {
-  it('ages from the due date when the entry has one', () => {
-    // Due 15 January, entered 1 January: 59 days, not 73.
-    expect(ageInDays(debt({ dueDate: '2026-01-15' }), today)).toBe(59);
+  it('ages from the entry date, whatever the due date says', () => {
+    // Entered 1 January, due 15 January: the debt is 73 days old on 15 March, and 73 is the age the debts feature
+    // has always used.
+    expect(ageInDays(debt({ entryDate: '2026-01-01', dueDate: '2026-01-15' }), today)).toBe(73);
   });
 
   it('ages from the entry date when there is no due date', () => {
@@ -24,11 +25,27 @@ describe('ageInDays', () => {
   });
 
   it('never goes below zero when the date is still ahead', () => {
-    expect(ageInDays(debt({ dueDate: '2026-04-01' }), today)).toBe(0);
+    expect(ageInDays(debt({ entryDate: '2026-04-01', dueDate: '2026-04-01' }), today)).toBe(0);
   });
 
   it('reports an unreadable date as null rather than zero', () => {
     expect(ageInDays(debt({ dueDate: 'x', entryDate: 'y' }), today)).toBeNull();
+  });
+});
+
+describe('a book with dated and undated debts', () => {
+  // Two debts that the old rule sorted the wrong way round: the old one was due next week, the new one fell due long ago.
+  const longAgoDueSoon = debt({ partyName: 'قديم', entryDate: '2025-08-27', dueDate: '2026-03-20' });
+  const newButLate = debt({ partyName: 'متأخر', entryDate: '2026-03-14', dueDate: '2026-01-14' });
+
+  it('bands the old debt as old and the new one as young', () => {
+    expect(bucketOfDays(ageInDays(longAgoDueSoon, today))).toBe('d90');
+    expect(bucketOfDays(ageInDays(newButLate, today))).toBe('d0');
+  });
+
+  it('still reports the new debt as late, because lateness reads the due date', () => {
+    expect(isOverdue(newButLate, today)).toBe(true);
+    expect(isOverdue(longAgoDueSoon, today)).toBe(false);
   });
 });
 

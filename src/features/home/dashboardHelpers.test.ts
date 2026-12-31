@@ -365,7 +365,8 @@ describe('the aging card keeps each debt in its own band', () => {
     expect(open).toHaveLength(2);
     const buckets = agingBucketsForCurrency(open, [party], 'YER', '2026-12-25');
     expect(buckets[3]?.totalMinor).toBe(40_000); // +90: 400.00, the September debt, 101 days old
-    expect(buckets[0]?.totalMinor).toBe(120_050); // 0–30: 1,200.50, the December debt alone
+    // 1,200.50 entered on 15 November, so it is 40 days old on 25 December: the age of the debt, not of its due date.
+    expect(buckets[1]?.totalMinor).toBe(120_050);
   });
 
   it('keeps the old band right after the payment that settles the old debt', () => {
@@ -381,7 +382,7 @@ describe('the aging card keeps each debt in its own band', () => {
     const open = openDebts(entries, [], '2026-12-25');
     const buckets = agingBucketsForCurrency(open, [party], 'YER', '2026-12-25');
     expect(buckets[3]?.totalMinor).toBe(0);
-    expect(buckets[0]?.totalMinor).toBe(110_025); // 1,100.25 left once the payment settles the old debt
+    expect(buckets[1]?.totalMinor).toBe(110_025); // 1,100.25 left once the payment settles the old debt
   });
 
   it('supports PAYABLE side, semantic status labels, and oldestAgeDays per party', () => {
