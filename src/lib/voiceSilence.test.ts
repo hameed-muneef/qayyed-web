@@ -45,11 +45,28 @@ describe('the silence after the merchant stops talking', () => {
     watch.stop();
   });
 
-  it('never speaks before the microphone has listened at all', async () => {
+  it('closes the panel even when the recognizer cannot say whether it is listening', async () => {
+    // A plugin that throws, or reports false forever, must not be able to hold the sheet open: the clock owns it.
     const quiet = vi.fn();
     const watch = watchVoiceSilence({ isStillListening: () => false, onQuiet: quiet, pollMs: 400 });
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(VOICE_LISTENING_CAP_MS - 2_000);
     expect(quiet).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(quiet).toHaveBeenCalledTimes(1);
+    watch.stop();
+  });
+
+  it('closes the panel on the clock even when the recognizer throws every time', async () => {
+    const quiet = vi.fn();
+    const watch = watchVoiceSilence({
+      isStillListening: () => {
+        throw new Error('plugin not available');
+      },
+      onQuiet: quiet,
+      pollMs: 400,
+    });
+    await vi.advanceTimersByTimeAsync(VOICE_LISTENING_CAP_MS + 2_000);
+    expect(quiet).toHaveBeenCalledTimes(1);
     watch.stop();
   });
 

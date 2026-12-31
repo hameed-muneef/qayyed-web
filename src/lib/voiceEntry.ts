@@ -422,16 +422,16 @@ export function watchVoiceSilence(options: {
       listening = false;
     }
     if (stopped) return;
+    // The cap does not ask the recognizer anything: a plugin that cannot say whether it is listening, or says it is
+    // listening and never answers, must not be able to hold the panel open. The clock owns the sheet.
+    if (Date.now() - startedAt >= maxListeningMs) {
+      stopped = true;
+      options.onQuiet();
+      return;
+    }
     if (listening) {
       armed = true;
       clearQuiet();
-      // A recognizer that keeps saying it is listening and never answers is the same silence to the merchant: the
-      // words are not coming, and the panel owes him that sentence rather than another minute of «جارٍ الاستماع».
-      if (Date.now() - startedAt >= maxListeningMs) {
-        stopped = true;
-        options.onQuiet();
-        return;
-      }
     } else if (armed && quiet === null) {
       quiet = setTimeout(() => {
         quiet = null;

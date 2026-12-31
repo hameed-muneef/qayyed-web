@@ -136,6 +136,9 @@ export function useVoiceCapture(onParsed: (parsed: ParsedVoiceEntry) => void): V
       onQuiet: () => {
         if (dismissedRef.current) return;
         nativeListeningRef.current = false;
+        // The phone is not going to answer, so the app stops waiting on it and closes the listening state itself: the
+        // panel ends with the sentence rather than another minute of «جارٍ الاستماع».
+        void stopNativeSpeechRecognition();
         setPhase('fallback');
         setEngineLabel('أوفلاين');
         setMessage(VOICE_OFFLINE_NEEDS_CONNECTION_MESSAGE);
