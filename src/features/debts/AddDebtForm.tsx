@@ -14,6 +14,7 @@ import { entriesStore } from './store';
 import { REFUSALS, S, type RefusalCode } from './strings';
 import { useStored } from './useStored';
 import { creditLimitPolicyStore, creditLimitsStore, projectCreditLimit } from './whatsapp';
+import { recordPaymentAndAllocate } from './public';
 import { addEntry, addParty } from './write';
 
 interface AddDebtFormProps {
@@ -167,7 +168,9 @@ export function AddDebtForm({ mode, parties, defaultCurrency, onClose, onSaved }
         return;
       }
 
-      const saved = await addEntry({
+      // A collection is placed on the party's open debts as it is saved, the same way the ledger screen and an
+      // instalment do it. Without this the payment landed unallocated and the merchant had to go and place it himself.
+      const input = {
         partyId: targetParty.id,
         type: entryType,
         side,
@@ -176,7 +179,8 @@ export function AddDebtForm({ mode, parties, defaultCurrency, onClose, onSaved }
         entryDate,
         dueDate,
         description,
-      });
+      };
+      const saved = entryType === 'PAYMENT' ? await recordPaymentAndAllocate(input) : await addEntry(input);
       if (!saved.ok) {
         setRefusal(saved.code);
         return;
@@ -366,6 +370,7 @@ export function AddDebtForm({ mode, parties, defaultCurrency, onClose, onSaved }
           <span className="qy-label">{S.amount}</span>
           <AmountInput
             value={amountText}
+            data-testid="add-debt-amount"
             calculator
             exponent={exponent}
             autoFocus={!isNew}
