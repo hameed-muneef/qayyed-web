@@ -30,11 +30,12 @@ describe('«باقي عليه» and the side it sits on', () => {
 });
 
 describe('a payment to a person', () => {
-  it('is an expense on that person, not a row with no type', () => {
+  it('asks for the type instead of guessing, and reads the person and the amount', () => {
+    // «دفعت لمحمد ٨٠٠» is money spent at his shop or a settlement of what the merchant owes him, and the merchant chose
+    // the question over a guess. What must not happen is a row saved with no type at all.
     const parsed = parseArabicVoiceEntry('دفعت لمحمد 800 ريال');
-    expect(parsed.kind).toBe('EXPENSE');
+    expect(parsed.kind).toBeNull();
     expect(parsed.partyName).toBe('محمد');
-    // Nothing to confirm: the sentence decided it.
-    expect(needsKindConfirmation(parsed)).toBe(false);
+    expect(needsKindConfirmation(parsed)).toBe(true);
   });
 });

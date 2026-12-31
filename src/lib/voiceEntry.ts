@@ -2197,13 +2197,8 @@ function decideIntent(
     /(?:^|\s)(?:دفعت|دفعنا|دفع)\s+(?:[0-9\u0660-\u0669]+\s+)?ل[\u0621-\u064A]{2,}/.test(normalized) &&
     !/(?:^|\s)لل(?:عميل|مورد|زبون|بائع)(?=\s|$)/.test(normalized)
   ) {
-    // A payment to a person is money spent at his shop. Only a sentence that also names a settlement — «سددت»، «دين»،
-    // «حساب»، «باقي» — stays two-way, and then the sheet asks for the type instead of saving a row with none.
-    const settlementCue =
-      /(?:^|\s)(?:سددت|سددنا|صفيت|وفيت|سداد|دين|الديون|حساب|باقي|فاضل|عليه|عليها)(?=\s|$)/.test(normalized);
-    if (!settlementCue) {
-      return { kind: 'EXPENSE', debtSide: null, conflicting: false, ambiguousDebtSide: false };
-    }
+    // «دفعت لسالم ٥٠٠» is two-way — money spent at his shop, or a settlement of what the merchant owes him — and the
+    // merchant answered that it must stay a question rather than a guess: the sheet asks for the type.
     return { kind: null, debtSide: null, conflicting: false, ambiguousDebtSide: false };
   }
 
