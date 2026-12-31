@@ -771,7 +771,15 @@ function partyCandidatesByWord(normalized: string, parties: readonly Party[]): r
   const said = normalized
     .split(' ')
     .map((word) => word.trim())
-    .filter((word) => word.length >= 3 && !NAME_WORD_STOP.includes(word));
+    .filter((word) => word.length >= 3 && !NAME_WORD_STOP.includes(word))
+    // A name carries the little word in front of it: «لسالم» and «بسالم» are «سالم» with a preposition, and refusing
+    // them refuses a question the book can answer. The rest of the word still has to be a name of its own.
+    .flatMap((word) => {
+      const first = word[0] ?? '';
+      if (!'لبوف'.includes(first)) return [word];
+      const rest = word.slice(1);
+      return rest.length >= 3 ? [word, rest] : [word];
+    });
   if (said.length === 0) return [];
   return parties.filter((party) => {
     // The given name is the first word: «أحمد» belongs to «أحمد الحميري», not to «أبو أحمد», whose first word is the
