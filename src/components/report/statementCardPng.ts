@@ -14,6 +14,7 @@ import { drawText } from './canvasBidi';
 import {
   formatArabicCount,
   formatReadableArabicPeriod,
+  wordsWithoutDirection,
   type UnifiedReportDocument,
 } from './unifiedReportData';
 
@@ -102,16 +103,6 @@ function truncateText(ctx: CanvasRenderingContext2D, text: string, maxWidth: num
     out = out.slice(0, -1);
   }
   return out + '…';
-}
-
-/**
- * The amount in words, without the direction marker.
- *
- * The words line already sits beside the KPIs and the rows that carry the direction, so «(لك)» on the end of the
- * sentence is a second, glued-on answer to a question the card has already answered.
- */
-function wordsWithoutDirection(text: string): string {
-  return text.replace(/\s*\((?:لك|عليك)\)\s*$/u, '').trim();
 }
 
 function drawQrOnCanvas(

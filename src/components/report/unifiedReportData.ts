@@ -368,6 +368,17 @@ export function resolveExportPeriod(
 }
 
 /** Deterministic report serial number: `#QYD-YYYY-XXXX`. */
+/**
+ * The amount in words without the balance direction marker.
+ *
+ * The marker (« (لك)» / « (عليك)») is appended to the sentence here, and every artifact that shows the sentence already
+ * carries the direction beside it in its KPIs and its rows: a document should say it once, not twice, and never glued
+ * onto the end of the words.
+ */
+export function wordsWithoutDirection(text: string): string {
+  return text.replace(/\s*\((?:لك|عليك)\)\s*$/u, '').trim();
+}
+
 export function generateReportNumber(seed: string, today: string): string {
   const year = /^\d{4}/.test(today) ? today.slice(0, 4) : '2026';
   let hash = 2166136261;

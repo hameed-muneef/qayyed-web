@@ -34,6 +34,7 @@ import {
   type PartySummaryTotal,
   type UnifiedCurrencySection,
   type UnifiedReportDocument,
+  wordsWithoutDirection,
 } from './unifiedReportData';
 
 function detectImageFormat(dataUrl: string): 'PNG' | 'JPEG' {
@@ -727,6 +728,7 @@ class UnifiedPdfWriter {
 
   /** Draw white Arabic Tafqeet bar with purple right accent matching the reference layout. */
   private drawTafqeetStrip(tafqeet: string, printFriendly: boolean): void {
+    const words = wordsWithoutDirection(tafqeet);
     this.ensureSpace(36);
     const h = 30;
     this.fill(PALETTE.white);
@@ -741,7 +743,7 @@ class UnifiedPdfWriter {
       this.doc.rect(this.rightEdge - 3, this.y, 3, h, 'F');
     }
     this.drawRtl(
-      `المبلغ كتابةً: ${tafqeet}`,
+      `المبلغ كتابةً: ${words}`,
       this.rightEdge - 12,
       this.y + 18.5,
       8.5,
