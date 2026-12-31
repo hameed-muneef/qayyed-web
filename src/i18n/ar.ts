@@ -76,6 +76,7 @@ export const ar = {
   'backup.items.3': 'استيراد ملف من التطبيق الأصلي (Kotlin) عبر .qyb',
 
   'audit.title': 'سجل التدقيق والمحذوفات',
+  'help.title': 'مساعدة',
 
   'onboarding.title': 'البداية',
   'onboarding.purpose': 'أول تشغيل: اسم المتجر، البلد والعملة، ثم اختيار دفتر تجاري أو شخصي.',
