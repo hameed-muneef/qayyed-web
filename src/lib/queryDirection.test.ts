@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectQueryDirection, isDebtDirection } from './queryDirection';
+import { detectQueryDirection, isDebtDirection, normalizeForDirection } from './queryDirection';
 
 /**
  * The direction of a money question, before any figure is produced.
@@ -216,5 +216,166 @@ describe('what decides when two phrases compete', () => {
   it('keeps «كم باقي عند خالد» on the receivables side, and leaves the person to the caller', () => {
     // The layer names the side; whether the book can place «خالد» is the ask layer's business, not this one's.
     expect(direction('كم باقي عند خالد')).toBe('TO_ME');
+  });
+});
+
+/**
+ * The second specification, 1 January 2027: every case below is written the way the market writes it — no shadda, no
+ * harakat — and every one names what it separates.
+ */
+describe('his market dialects, written without a single haraka', () => {
+  it('reads «كم زلط لي عند سالم» as money people owe him, because «زلط» is money', () => {
+    expect(direction('كم زلط لي عند سالم')).toBe('TO_ME');
+  });
+
+  it('reads «باقي عاد عند سالم» as his, because «عاد عند» is on his own list', () => {
+    expect(direction('باقي عاد عند سالم')).toBe('TO_ME');
+  });
+
+  it('reads «سالم يطلبني كم» as money he owes, because the person is asking him for it', () => {
+    expect(direction('سالم يطلبني كم')).toBe('I_OWE');
+  });
+
+  it('reads «عطاني سالم كم» as money arriving', () => {
+    expect(direction('عطاني سالم كم')).toBe('INFLOW');
+  });
+
+  it('reads «جاب لي سالم كم» as money arriving, not as a sentence to record', () => {
+    expect(direction('جاب لي سالم كم')).toBe('INFLOW');
+  });
+
+  it('reads the Egyptian «كام» exactly as «كم»', () => {
+    expect(direction('كام لي عند سالم')).toBe('TO_ME');
+    expect(direction('كام علي دين')).toBe('I_OWE');
+  });
+
+  it('reads «ليا» as «لي» even when the asking word sits inside the shape', () => {
+    expect(direction('ليا كم عند سالم')).toBe('TO_ME');
+  });
+
+  it('reads «عليا كام عندي» as money he owes, through two spellings at once', () => {
+    expect(direction('عليا كام عندي')).toBe('I_OWE');
+  });
+
+  it('reads «ليه عندي كم» as money he owes', () => {
+    expect(direction('ليه عندي كم')).toBe('I_OWE');
+  });
+
+  it('reads the Egyptian «عايز مني كم» as money he owes', () => {
+    expect(direction('عايز مني كم')).toBe('I_OWE');
+  });
+
+  it('reads the Egyptian «دخلتلي كم» as money arriving', () => {
+    expect(direction('دخلتلي كم')).toBe('INFLOW');
+  });
+
+  it('reads «وش لي عند سالم» as money people owe him', () => {
+    expect(direction('وش لي عند سالم')).toBe('TO_ME');
+  });
+
+  it('reads the Gulf «يبيني سالم كم» as money he owes', () => {
+    expect(direction('يبيني سالم كم')).toBe('I_OWE');
+  });
+
+  it('reads the Levantine «بده مني كم» as money he owes', () => {
+    expect(direction('بده مني كم')).toBe('I_OWE');
+  });
+
+  it('reads «حولت له كم» as money leaving, not as money arriving', () => {
+    expect(direction('حولت له كم')).toBe('OUTFLOW');
+  });
+});
+
+describe('the trap of «علي», resolved by where the word sits and nothing else', () => {
+  it('reads «كم دين علي» as a person and a question with no side in it', () => {
+    const reading = detectQueryDirection('كم دين علي');
+    expect(reading.direction).toBe('NET');
+    expect(reading.party).toBe('علي');
+  });
+
+  it('reads «كم علي دين» as money he owes, with no party at all', () => {
+    const reading = detectQueryDirection('كم علي دين');
+    expect(reading.direction).toBe('I_OWE');
+    expect(reading.party).toBeNull();
+  });
+
+  it('reads «كم علي لعلي» as money he owes, and names the second «علي» as the person', () => {
+    const reading = detectQueryDirection('كم علي لعلي');
+    expect(reading.direction).toBe('I_OWE');
+    expect(reading.party).toBe('علي');
+  });
+
+  it('reads «كم لي عند علي» as money owed to him, and names علي as the person', () => {
+    const reading = detectQueryDirection('كم لي عند علي');
+    expect(reading.direction).toBe('TO_ME');
+    expect(reading.party).toBe('علي');
+  });
+
+  it('reads «علي دفع لي كم» as money arriving, with علي as the person who paid', () => {
+    const reading = detectQueryDirection('علي دفع لي كم');
+    expect(reading.direction).toBe('INFLOW');
+    expect(reading.party).toBe('علي');
+  });
+
+  it('reads «دفعت لعلي كم» as money leaving, with the ل written onto the name', () => {
+    const reading = detectQueryDirection('دفعت لعلي كم');
+    expect(reading.direction).toBe('OUTFLOW');
+    expect(reading.party).toBe('علي');
+  });
+
+  it('takes the person out of the question before it reads the direction', () => {
+    const reading = detectQueryDirection('كم باقي عند علي لطفي', { knownParties: ['علي لطفي'] });
+    expect(reading.party).toBe('علي لطفي');
+    expect(reading.direction).toBe('TO_ME');
+    // The name is gone from the residue, so no phrase can fire on its letters.
+    expect(reading.residue).not.toContain('لطفي');
+  });
+});
+
+describe('the spelling slips he named', () => {
+  it('reads «علية كم» as «عليه كم»: what the person still has on him', () => {
+    expect(direction('علية كم')).toBe('TO_ME');
+  });
+
+  it('reads «لية كام عندي» as money he owes', () => {
+    expect(direction('لية كام عندي')).toBe('I_OWE');
+  });
+
+  it('reads «الي علي كم» as money he owes, with «الي» read as «اللي»', () => {
+    expect(direction('الي علي كم')).toBe('I_OWE');
+  });
+
+  it('normalizes the harakat away, unifies the letters, and leaves the words', () => {
+    expect(normalizeForDirection('كَمْ عَلَيَّ دَيْنٌ')).toBe('كم علي دين');
+    expect(normalizeForDirection('عليا كام')).toBe('علي كم');
+    expect(normalizeForDirection('رصيد على')).toBe('رصيد علي');
+  });
+});
+
+describe('a question that names a person and no side', () => {
+  it('answers NET for «حساب أحمد» and keeps the person, spelled the way the layer writes it', () => {
+    const reading = detectQueryDirection('حساب أحمد');
+    expect(reading.direction).toBe('NET');
+    // The party comes back normalized (alef unified), the way the direction was read; the ask layer resolves it to the
+    // book's own spelling before it answers.
+    expect(reading.party).toBe('احمد');
+  });
+
+  it('answers NET for «رصيد خالد» and keeps the person', () => {
+    const reading = detectQueryDirection('رصيد خالد');
+    expect(reading.direction).toBe('NET');
+    expect(reading.party).toBe('خالد');
+  });
+
+  it('answers NET for «له كم وعليه كم», the example he wrote', () => {
+    const reading = detectQueryDirection('له كم وعليه كم');
+    expect(reading.direction).toBe('NET');
+    expect(reading.matches.map((match) => match.direction)).toContain('I_OWE');
+    expect(reading.matches.map((match) => match.direction)).toContain('TO_ME');
+  });
+
+  it('never turns a collective into a person', () => {
+    expect(detectQueryDirection('كم لي عند الناس').party).toBeNull();
+    expect(detectQueryDirection('كم باقي عند الكل').party).toBeNull();
   });
 });

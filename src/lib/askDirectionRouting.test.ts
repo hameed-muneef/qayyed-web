@@ -123,3 +123,47 @@ describe('what the layer must leave alone', () => {
     expect(answer.headline).not.toContain('الناس');
   });
 });
+
+// The book with a customer who is called «علي», which is the trap his specification names.
+const ALI_BOOK: AskData = {
+  ...BOOK,
+  parties: [...BOOK.parties, party('p4', 'علي')],
+  entries: [
+    ...BOOK.entries,
+    entry({ id: 'd4', partyId: 'p4', side: 'RECEIVABLE', amountMinor: minor(100_000) }),
+    entry({ id: 'd5', partyId: 'p4', side: 'PAYABLE', amountMinor: minor(400_000) }),
+  ],
+};
+
+describe('a person named and no side, which his §5 answers with all three', () => {
+  it('answers «حساب أحمد» with his three figures rather than refusing', () => {
+    const answer = askLocally('حساب أحمد', BOOK);
+    expect(answer.kind).toBe('answer');
+    expect(answer.headline).toContain('أحمد');
+    expect(answer.headline).toContain('الصافي');
+    expect(answer.lines.join('\n')).toContain('لك عليه: 12,000');
+    // He owes Ahmed nothing, and the line says zero instead of disappearing.
+    expect(answer.lines.join('\n')).toContain('له عندك: 0');
+  });
+
+  it('says «عليك» when the person is owed more than he owes him', () => {
+    const answer = askLocally('حساب أبو أحمد', BOOK);
+    expect(answer.headline).toContain('عليك');
+    expect(answer.lines.join('\n')).toContain('لك عليه: 0');
+    expect(answer.lines.join('\n')).toContain('له عندك: 5,000');
+  });
+
+  it('keeps «رصيد خالد» refused, because the book does not hold him', () => {
+    expect(askLocally('رصيد خالد', BOOK).kind).toBe('unknown');
+  });
+
+  it('does not let a customer called «علي» hijack «كم علي ديون»', () => {
+    const answer = askLocally('كم علي ديون', ALI_BOOK);
+    expect(answer.headline).toContain('عليك للناس');
+    expect(answer.headline).not.toContain('علي ');
+  });
+
+  it('answers «كم عليّ للموردين» on the payables side, the line from his own set', () => {
+    expect(askLocally('كم عليّ للموردين', BOOK).headline).toContain('عليك للناس');
+  });
+});
