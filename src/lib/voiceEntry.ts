@@ -1370,6 +1370,9 @@ function findParty(cleaned: string, normalized: string, knownParties?: readonly 
   return null;
 }
 
+/** The shortest word that can be a person's name when the book does not already know it: «يه» out of «ليه» is not one. */
+const MIN_GUESSED_NAME_LETTERS = 3;
+
 function filterPartyWords(rawWords: readonly string[]): string | null {
   const words: string[] = [];
   for (const word of rawWords) {
@@ -1380,6 +1383,10 @@ function filterPartyWords(rawWords: readonly string[]): string | null {
     }
     if (isNotAName(word)) break;
     if (words.length === 0 && NAME_MARKER_WORDS.includes(normalizeSpeech(word))) continue;
+    // A guessed name is the word the sentence gave us, and a two-letter fragment is a piece of the sentence rather than
+    // a person: «ليه عندي ٢٠٠٠» was carrying «يه» as the customer. A name the book already knows is matched before any
+    // guessing, so a short real name still resolves.
+    if (words.length === 0 && word.length < MIN_GUESSED_NAME_LETTERS) break;
     words.push(word);
     if (words.length === 2 + (words.includes('بن') || words.includes('ابن') ? 1 : 0)) break;
   }
