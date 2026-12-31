@@ -537,6 +537,10 @@ const HELP_DRIVE = `(async () => {
   return { screen: screen !== null, topicCount: topics.length, titles, searched, bridge, opened };
 })()`;
 
+/** The text a selector holds, empty when it is not on the page. */
+const TEXT = (selector) =>
+  `(() => { const el = document.querySelector('${selector}'); return el === null ? '' : el.textContent.replace(/\\s+/g, ' ').trim(); })()`;
+
 /** Whether a selector is on the page, for the waits below. */
 const HAS = (selector) => `document.querySelector('${selector}') !== null`;
 
@@ -588,6 +592,22 @@ async function main() {
     log('share-save-press', await evaluate(cdp, PRESS('[data-testid="statement-action-download"]')));
     await sleep(6000);
     log('share-saved-folder', deviceSavedNames());
+    // What the app itself said after the download, and what the device holds where MediaStore would put it.
+    log('share-save-note', await evaluate(cdp, TEXT('[data-testid="party-share-note"]')));
+    log(
+      'share-saved-fallback',
+      (() => {
+        try {
+          const listing = execFileSync('adb', ['shell', 'ls', '-t', '/sdcard/Download'], {
+            encoding: 'utf8',
+            timeout: 20000,
+          }).trim();
+          return { names: listing.split('\n').slice(0, 10) };
+        } catch (error) {
+          return { error: String(error).slice(0, 160) };
+        }
+      })(),
+    );
 
     // The receipt: back to the party, open a movement, open its card, press share for the PDF and for the image.
     await evaluate(cdp, `location.hash = '#/debts'; true`);
