@@ -28,6 +28,24 @@ describe('«له عندي» and his «ليه عندي»', () => {
   });
 });
 
+describe('«ل<name> عندي» — the shape he named himself', () => {
+  it('is money the merchant owes that person, with the name read from the sentence', () => {
+    // His words, 31 December: «لو قلت لسالم عندي ٣٠٠٠٠ معناه عندي دين لسالم».
+    const parsed = parseArabicVoiceEntry('لسالم عندي 30000');
+    expect(parsed.kind).toBe('DEBT');
+    expect(parsed.debtSide).toBe('PAYABLE');
+    expect(parsed.partyName).toBe('سالم');
+    expect(parsed.amountText).toBe('30000');
+  });
+
+  it('reads the name the book already knows', () => {
+    const parsed = parseArabicVoiceEntry('لأحمد عندي 5000 ريال', { knownParties: ['أحمد الحميري'] });
+    expect(parsed.kind).toBe('DEBT');
+    expect(parsed.debtSide).toBe('PAYABLE');
+    expect(parsed.partyName).toBe('أحمد الحميري');
+  });
+});
+
 describe('a guessed name', () => {
   it('is never a two-letter fragment of the sentence', () => {
     const parsed = parseArabicVoiceEntry('ليه عندي 2000 جنيه');
