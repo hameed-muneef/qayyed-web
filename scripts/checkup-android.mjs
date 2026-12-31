@@ -562,7 +562,8 @@ async function main() {
         cdp,
         `(() => {
       const rows = [...document.querySelectorAll('[data-testid="statement-row"]')];
-      const row = rows[0];
+      // The receipt lives on a real movement, not on the opening-balance row.
+      const row = rows.find((item) => /سداد|دفعة|فاتورة/.test(item.innerText || '')) ?? rows[rows.length - 1];
       if (row === undefined) return { clicked: false };
       row.click();
       return { clicked: true, text: (row.innerText || '').replace(/\\s+/g, ' ').slice(0, 60) };
@@ -570,7 +571,20 @@ async function main() {
       ),
     );
     await sleep(1500);
-    log('share-receipt-open-card', await evaluate(cdp, PRESS('[data-testid="entry-payment-receipt-image"]')));
+    log(
+      'share-receipt-open-card',
+      await evaluate(
+        cdp,
+        `(() => {
+      const button =
+        document.querySelector('[data-testid="entry-payment-receipt-image"]') ??
+        document.querySelector('[data-testid="entry-debt-receipt-image"]');
+      if (button === null) return { pressed: false };
+      button.click();
+      return { pressed: true };
+    })()`,
+      ),
+    );
     await sleep(2500);
     log('share-receipt-pdf-press', await evaluate(cdp, PRESS('[data-testid="receipt-share-pdf"]')));
     await sleep(7000);
