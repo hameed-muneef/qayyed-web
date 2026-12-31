@@ -14,7 +14,7 @@ const file: StatementFile = {
   heading: 'كشف حساب',
   shopName: 'بقانة البركة',
   registry: 'السجل التجاري: 5512',
-  reference: 'S-2026-000123',
+  reference: '#QYD-2026-5187',
   referenceLabel: 'رقم الكشف',
   qrCaption: '',
   partyName: 'أحمد علي',
@@ -71,7 +71,7 @@ const file: StatementFile = {
   reconciliationTitle: 'من أين جاء الرصيد:',
   previousPeriod: null,
   signature: 'توقيع أو ختم المحل:',
-  balanceInWords: 'ثمانون ألف ريال يمني',
+  balanceInWords: 'ثمانون ألف ريال يمني فقط لا غير (لك)',
 };
 
 interface DrawnText {
@@ -206,7 +206,7 @@ describe('the statement card as it is drawn', () => {
     const has = (needle: string): boolean => lines.some((line) => line.chars.includes(needle));
 
     // The document number and the period, which a customer quotes back when something is wrong.
-    expect(has('S-2026-000123'), 'the reference reads letter first').toBe(true);
+    expect(has('#QYD-2026-5187'), 'the reference reads hash, letters, then digits').toBe(true);
     expect(has('01/12/2026'), 'the period start reads day first').toBe(true);
     expect(has('23/12/2026'), 'the period end reads day first').toBe(true);
     // A movement row's date and figure, and a headline figure.
@@ -215,12 +215,20 @@ describe('the statement card as it is drawn', () => {
 
     // The composed lines: each mixed line keeps its runs, its separators and the gaps between them.
     const composed = canvas.composed();
+    // The document number keeps its hash in front, where a document number is written.
     expect(
-      composed.some((line) => line === 'S-2026-000123 :رقم المستند'),
+      composed.some((line) => line === '#QYD-2026-5187 :رقم المستند'),
       'the document number line reads as one piece with its label',
     ).toBe(true);
-    expect(composed.some((line) => line.includes('S-2026-000123 :رقم المستند'))).toBe(true);
-    expect(composed.some((line) => line.includes('321000-6202-S'))).toBe(false);
+    expect(composed.some((line) => line.includes('QYD-2026-5187#'))).toBe(false);
+
+    // The amount in words carries no direction marker: the KPIs and the rows already say which way the balance runs.
+    expect(
+      composed.some((line) => line.includes('فقط لا غير')),
+      'the words line',
+    ).toBe(true);
+    expect(composed.some((line) => line.includes('(لك)'))).toBe(false);
+    expect(composed.some((line) => line.includes('(عليك)'))).toBe(false);
 
     // And nothing leans on a bidi control character: this canvas drops them.
     const text = canvas.drawn.map((item) => item.text).join('');

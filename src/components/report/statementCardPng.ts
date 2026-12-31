@@ -104,6 +104,16 @@ function truncateText(ctx: CanvasRenderingContext2D, text: string, maxWidth: num
   return out + '…';
 }
 
+/**
+ * The amount in words, without the direction marker.
+ *
+ * The words line already sits beside the KPIs and the rows that carry the direction, so «(لك)» on the end of the
+ * sentence is a second, glued-on answer to a question the card has already answered.
+ */
+function wordsWithoutDirection(text: string): string {
+  return text.replace(/\s*\((?:لك|عليك)\)\s*$/u, '').trim();
+}
+
 function drawQrOnCanvas(
   ctx: CanvasRenderingContext2D,
   payload: string,
@@ -272,7 +282,8 @@ async function renderCardCanvas(spec: CardSpec): Promise<Blob> {
   const FONT = '"Tajawal", "Noto Sans Arabic", system-ui, -apple-system, sans-serif';
 
   const hasCounterparty = spec.counterpartyValue !== undefined && spec.counterpartyValue.trim() !== '';
-  const hasTafqeet = spec.tafqeet !== undefined && spec.tafqeet.trim() !== '';
+  const tafqeet = spec.tafqeet !== undefined ? wordsWithoutDirection(spec.tafqeet) : '';
+  const hasTafqeet = tafqeet !== '';
   const hasRows = spec.rows.length > 0;
   const hasInst = spec.installmentsNote !== undefined && spec.installmentsNote.trim() !== '';
   const hasFooterNote = spec.footerNote !== undefined && spec.footerNote.trim() !== '';
@@ -514,7 +525,7 @@ async function renderCardCanvas(spec: CardSpec): Promise<Blob> {
     ctx.textAlign = 'right';
     ctx.fillStyle = '#1E3A5F';
     ctx.font = `700 20px ${FONT}`;
-    drawText(ctx, truncateText(ctx, `المبلغ كتابةً: ${spec.tafqeet ?? ''}`, INNER - 44), W - PAD - 24, y + 33);
+    drawText(ctx, truncateText(ctx, `المبلغ كتابةً: ${tafqeet}`, INNER - 44), W - PAD - 24, y + 33);
     y += tafqeetH;
   }
 
@@ -915,7 +926,7 @@ async function renderAgingCardCanvas(doc: UnifiedReportDocument, sectionIndex: n
     ctx.font = `700 19px ${FONT}`;
     drawText(
       ctx,
-      truncateText(ctx, `المبلغ كتابةً: ${section.headlineTafqeet ?? ''}`, INNER - 44),
+      truncateText(ctx, `المبلغ كتابةً: ${wordsWithoutDirection(section.headlineTafqeet ?? '')}`, INNER - 44),
       W - PAD - 24,
       y + 32,
     );
