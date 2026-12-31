@@ -614,7 +614,8 @@ const FILLER: readonly CorpusCase[] = [
   { text: 'عطاني المدير 2000 ريال', dialect: 'يمني', kind: 'INCOME', amount: '2000', currency: 'YER' },
   { text: 'اللي عند أحمد من دين 3000', dialect: 'يمني', kind: 'DEBT', side: 'RECEIVABLE', amount: '3000' },
   { text: 'دين 1000', dialect: 'يمني', kind: 'DEBT', amount: '1000' },
-  { text: 'باقي له عندي 500', dialect: 'يمني', kind: 'DEBT', side: 'RECEIVABLE', amount: '500' },
+  // His ruling, 31 December: the side comes from the preposition on the person, not from the word order.
+  { text: 'باقي له عندي 500', dialect: 'يمني', kind: 'DEBT', side: 'PAYABLE', amount: '500' },
   { text: 'سلفة', dialect: 'يمني', kind: 'DEBT', side: 'RECEIVABLE' },
   {
     text: 'سددت للمورد 3000 ريال يمني عشان البضاعة',

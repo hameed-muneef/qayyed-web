@@ -19,6 +19,13 @@ describe('«له عندي» and his «ليه عندي»', () => {
     }
   });
 
+  it('keeps its side whatever order the words come in', () => {
+    // His ruling, 31 December: the side comes from the preposition on the person, never from the word order.
+    for (const sentence of ['له عندي 500 باقي', 'باقي له عندي 500', 'باقي لها عندي 300']) {
+      expect(parseArabicVoiceEntry(sentence).debtSide, sentence).toBe('PAYABLE');
+    }
+  });
+
   it('leaves the sentences beside it where they were', () => {
     // A bare «عندي» still decides nothing, and «عليّ … ل<name>» is still payable.
     expect(parseArabicVoiceEntry('عندي 2000 جنيه').kind).toBeNull();

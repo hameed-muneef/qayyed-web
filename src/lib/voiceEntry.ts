@@ -2138,8 +2138,14 @@ function decideIntent(
   }
 
   // «له عندي ٢٠٠٠» — and his «ليه عندي ٢٠٠٠» — says the money sits with him: the party has it, so the merchant owes it.
-  // The sentence names no one, so it carries no party: a guessed name here would put the row on the wrong person.
-  if (hasAmount && QUESTION_LOOKALIKE_STATEMENTS.some((phrase) => normalized.startsWith(phrase + ' '))) {
+  // The side comes from the preposition on the person and the «عندي» after it, never from the verb and never from the
+  // word order, so «باقي له عندي ٥٠٠» reads exactly like «له عندي ٥٠٠ باقي». The sentence names no one, so it carries no
+  // party: a guessed name here would put the row on the wrong person.
+  const partyHasItAtMe = /(?:^|\s)(?:له|لها|لهم|ليه|ليها|لينا)\s+عندي(?=\s|$)/.test(normalized);
+  if (
+    hasAmount &&
+    (partyHasItAtMe || QUESTION_LOOKALIKE_STATEMENTS.some((phrase) => normalized.startsWith(phrase + ' ')))
+  ) {
     return { kind: 'DEBT', debtSide: 'PAYABLE', conflicting: false, ambiguousDebtSide: false };
   }
 
