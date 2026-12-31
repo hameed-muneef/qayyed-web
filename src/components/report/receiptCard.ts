@@ -41,10 +41,120 @@ function roundRectPath(
   ctx.closePath();
 }
 
+/** The slice of the 2D context this file needs, so the drawing can be checked without a canvas. */
+export interface TextContext {
+  measureText(text: string): { width: number };
+  fillText(text: string, x: number, y: number): void;
+  textAlign: CanvasTextAlign;
+  direction: CanvasDirection;
+}
+
+/** One stretch of a string in a single script: Arabic reads right to left, everything else left to right. */
+export interface ScriptRun {
+  readonly text: string;
+  readonly ltr: boolean;
+}
+
+const ARABIC_LETTER = /[\u0621-\u064A]/;
+
+/**
+ * Split a string into the runs that must each keep their own direction: «50,000 ريال يمني» is a Latin run and an Arabic
+ * run, and «D-000002» is one Latin run.
+ */
+export function splitScriptRuns(text: string): readonly ScriptRun[] {
+  const runs: ScriptRun[] = [];
+  let current = '';
+  let currentLtr = false;
+  for (const character of text) {
+    const arabic = ARABIC_LETTER.test(character);
+    const latin = /[A-Za-z0-9]/.test(character);
+    // Spaces and punctuation belong to the run they sit in: a space between two Arabic words must not split them.
+    if (arabic || latin) {
+      const ltr = latin;
+      if (current !== '' && ltr !== currentLtr) {
+        runs.push({ text: current, ltr: currentLtr });
+        current = '';
+      }
+      currentLtr = ltr;
+    }
+    current += character;
+  }
+  if (current !== '') runs.push({ text: current, ltr: currentLtr });
+  return runs;
+}
+
+/**
+ * Draw a left-to-right run character by character, so the canvas cannot reorder it.
+ *
+ * This WebView's canvas reverses any run carrying Latin letters or hyphens while the context direction is rtl, and it
+ * does not honour the LTR isolate characters: a receipt for 2026-12-31 came out «6202-12-13» and a reference D-000002
+ * came out «200000-D», and both were baked into the PNG a customer receives. Placing the characters at measured
+ * positions makes the order on the paper the order given here, whatever the canvas thinks about direction.
+ */
+export function drawLtrRun(ctx: TextContext, text: string, x: number, y: number): number {
+  const previousAlign = ctx.textAlign;
+  const previousDirection = ctx.direction;
+  ctx.textAlign = 'left';
+  ctx.direction = 'ltr';
+  let cursor = x;
+  for (const character of text) {
+    ctx.fillText(character, cursor, y);
+    cursor += ctx.measureText(character).width;
+  }
+  ctx.textAlign = previousAlign;
+  ctx.direction = previousDirection;
+  return cursor - x;
+}
+
+/** The width a string takes when it is drawn run by run. */
+export function measureMixed(ctx: TextContext, text: string): number {
+  return splitScriptRuns(text).reduce((total, run) => total + ctx.measureText(run.text).width, 0);
+}
+
+/**
+ * Draw a string that mixes Arabic with Latin letters, digits or hyphens, keeping each run in its own direction.
+ *
+ * `x` is the left edge of the whole string. The runs are laid out left to right physically, and the Arabic runs are
+ * right-aligned inside their own slot, which is the order an Arabic reader expects: «ريال يمني» then its figure.
+ */
+export function drawMixedText(
+  ctx: TextContext,
+  text: string,
+  x: number,
+  y: number,
+): { readonly width: number } {
+  const runs = splitScriptRuns(text);
+  const widths = runs.map((run) => ctx.measureText(run.text).width);
+  const total = widths.reduce((sum, width) => sum + width, 0);
+  const previousAlign = ctx.textAlign;
+  const previousDirection = ctx.direction;
+  let cursor = x;
+  runs.forEach((run, index) => {
+    const width = widths[index] ?? 0;
+    if (run.ltr) {
+      drawLtrRun(ctx, run.text, cursor, y);
+    } else {
+      ctx.direction = 'rtl';
+      ctx.textAlign = 'right';
+      ctx.fillText(run.text, cursor + width, y);
+    }
+    cursor += width;
+  });
+  ctx.textAlign = previousAlign;
+  ctx.direction = previousDirection;
+  return { width: total };
+}
+
+/**
+ * A date as it must read: day-month-year, in that order, with no bidi isolate characters.
+ *
+ * The isolates were there to make the run read left to right, and this WebView's canvas ignored them - so the run was
+ * drawn reversed instead. The order is now the drawer's job (drawLtrRun), not the string's.
+ */
 function formatArabicDate(iso: string): string {
   const parts = iso.split('-');
-  if (parts.length !== 3) return `\u2066${iso}\u2069`;
-  return `\u2066${parts[2]}-${parts[1]}-${parts[0]}\u2069`;
+  if (parts.length !== 3) return iso;
+  return `${parts[2]}-${parts[1]}-${parts[0]}`;
 }
 
 /**
@@ -127,7 +237,11 @@ export async function renderReceiptCardPng(data: ReceiptCardData): Promise<{
   ctx.textAlign = 'right';
   ctx.fillStyle = '#1E3A5F';
   ctx.font = `800 32px ${fontStack}`;
-  ctx.fillText('قيّد · Qayyed', pad + cardW - 34, pad + 66);
+  {
+    const brand = 'قيّد · Qayyed';
+    const brandWidth = measureMixed(ctx, brand);
+    drawMixedText(ctx, brand, pad + cardW - 34 - brandWidth, pad + 66);
+  }
 
   ctx.fillStyle = '#475569';
   ctx.font = `600 22px ${fontStack}`;
@@ -160,14 +274,24 @@ export async function renderReceiptCardPng(data: ReceiptCardData): Promise<{
   ctx.textAlign = 'right';
   ctx.fillStyle = '#64748B';
   ctx.font = `600 17px ${fontStack}`;
-  ctx.fillText(
-    `${isDebt ? 'رقم الإيصال' : 'رقم السند'}: \u2066${data.reference}\u2069`,
-    pad + cardW - 34,
+  const referenceLabel = `${isDebt ? 'رقم الإيصال' : 'رقم السند'}:`;
+  const referenceRight = pad + cardW - 34;
+  ctx.fillText(referenceLabel, referenceRight, pad + 158);
+  // The reference is a Latin run: placed to the left of its label, one character at a time.
+  const referenceWidth = ctx.measureText(data.reference).width;
+  drawLtrRun(
+    ctx,
+    data.reference,
+    referenceRight - ctx.measureText(referenceLabel).width - 10 - referenceWidth,
     pad + 158,
   );
 
-  ctx.textAlign = 'left';
-  ctx.fillText(`التاريخ: ${formatArabicDate(data.dateIso)}`, pad + 34, pad + 158);
+  // The date, left of its own label, in the order it must appear.
+  const dateText = formatArabicDate(data.dateIso);
+  const dateWidth = drawLtrRun(ctx, dateText, pad + 34, pad + 158);
+  ctx.direction = 'rtl';
+  ctx.textAlign = 'right';
+  ctx.fillText('التاريخ:', pad + 34 + dateWidth + 8 + ctx.measureText('التاريخ:').width, pad + 158);
 
   // Amount highlight box
   let y = pad + headerH + 34;
@@ -196,7 +320,11 @@ export async function renderReceiptCardPng(data: ReceiptCardData): Promise<{
 
   ctx.fillStyle = '#6D28D9';
   ctx.font = `700 20px ${fontStack}`;
-  ctx.fillText(curName, pad + cardW / 2, y + 130);
+  {
+    const currencyLine = `${curName} (${data.currency})`;
+    const lineWidth = measureMixed(ctx, currencyLine);
+    drawMixedText(ctx, currencyLine, pad + cardW / 2 - lineWidth / 2, y + 130);
+  }
 
   // Detail rows
   y += boxH + 30;
@@ -215,10 +343,9 @@ export async function renderReceiptCardPng(data: ReceiptCardData): Promise<{
     }
     ctx.fillText(label, labelX, y);
 
-    ctx.textAlign = 'left';
     ctx.fillStyle = '#1E3A5F';
     ctx.font = `800 21px ${fontStack}`;
-    ctx.fillText(val, pad + 36, y);
+    drawMixedText(ctx, val, pad + 36, y);
 
     // Subtle hairline separator
     ctx.beginPath();
