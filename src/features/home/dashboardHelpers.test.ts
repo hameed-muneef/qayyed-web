@@ -52,6 +52,43 @@ describe('Dashboard helpers', () => {
     expect(found).toEqual(['SAR']);
   });
 
+  it('counts only the spend of the budgeted categories, the way the budget screen does', () => {
+    // A month where part of the spend belongs to no budget line: counting it here would print a spent figure and a
+    // remaining figure the budget screen never shows, under the same budget's name.
+    const budget: Budget = {
+      id: 'b-depth',
+      name: 'ميزانية العمق',
+      currency: 'YER',
+      period: { start: '2026-12-01', end: '2026-12-31' },
+      lines: [{ category: 'مقاضي', budgetedMinor: minor(1_250_000_00), responsible: '', partyId: null }],
+    };
+    const spend = (id: string, category: string, amount: number): CashItem => ({
+      id,
+      kind: 'EXPENSE',
+      source: 'MANUAL',
+      category,
+      currency: 'YER',
+      amountMinor: minor(amount),
+      dateIso: '2026-12-10',
+      note: null,
+      partyName: null,
+      linkedEntryId: null,
+      cancelled: false,
+      reference: null,
+      transactionType: 'cash',
+    });
+    const summary = budgetSummaryForCurrency(
+      [budget],
+      [spend('s1', 'مقاضي', 135_200_00), spend('s2', 'مواصلات ووقود', 75_000_00)],
+      'YER',
+      '2026-12-15',
+      80,
+    );
+    expect(summary.spentMinor).toBe(135_200_00);
+    expect(summary.remainingMinor).toBe(1_250_000_00 - 135_200_00);
+    expect(summary.percent).toBe(11);
+  });
+
   it('computes single-currency budget status (ok / near / over) from real cashbook expenses', () => {
     const budget: Budget = {
       id: 'b1',
@@ -328,7 +365,8 @@ describe('the aging card keeps each debt in its own band', () => {
     expect(open).toHaveLength(2);
     const buckets = agingBucketsForCurrency(open, [party], 'YER', '2026-12-25');
     expect(buckets[3]?.totalMinor).toBe(40_000); // +90: 400.00, the September debt, 101 days old
-    expect(buckets[0]?.totalMinor).toBe(120_050); // 0–30: 1,200.50, the December debt alone
+    // 1,200.50 entered on 15 November, so it is 40 days old on 25 December: the age of the debt, not of its due date.
+    expect(buckets[1]?.totalMinor).toBe(120_050);
   });
 
   it('keeps the old band right after the payment that settles the old debt', () => {
@@ -344,7 +382,7 @@ describe('the aging card keeps each debt in its own band', () => {
     const open = openDebts(entries, [], '2026-12-25');
     const buckets = agingBucketsForCurrency(open, [party], 'YER', '2026-12-25');
     expect(buckets[3]?.totalMinor).toBe(0);
-    expect(buckets[0]?.totalMinor).toBe(110_025); // 1,100.25 left once the payment settles the old debt
+    expect(buckets[1]?.totalMinor).toBe(110_025); // 1,100.25 left once the payment settles the old debt
   });
 
   it('supports PAYABLE side, semantic status labels, and oldestAgeDays per party', () => {

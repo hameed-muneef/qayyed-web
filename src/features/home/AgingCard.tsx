@@ -46,9 +46,17 @@ export interface AgingReport {
   readonly count: number;
 }
 
-/** How old one debt is, in whole days: its due date when it has one, otherwise the day it was entered. */
+/**
+ * How old one debt is, in whole days: the day it was entered, never its due date.
+ *
+ * The due date answers a different question — is it late — and the overdue view asks it. Ageing from the due date put a
+ * debt recorded a hundred days ago and due next week in the youngest band, and a debt recorded yesterday and long past
+ * due in the second: two meanings on one scale, and a debt moved bands whenever someone set a date on it. The debts
+ * feature has always aged from the entry date (`selectors.ts`), and this is that same rule, so the card, the screen and
+ * the report agree.
+ */
 export function ageInDays(debt: AgedDebt, today: string): number | null {
-  const from = debt.dueDate === null || debt.dueDate === '' ? debt.entryDate : debt.dueDate;
+  const from = debt.entryDate;
   const start = Date.parse(from + 'T00:00:00');
   const now = Date.parse(today + 'T00:00:00');
   if (!Number.isFinite(start) || !Number.isFinite(now)) return null;

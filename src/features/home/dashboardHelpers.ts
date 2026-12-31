@@ -11,6 +11,7 @@ import type { Budget, CashEntry, CashItem, LedgerEntry, Party } from '../../doma
 import { ageInDays, bucketOfDays, isOverdue, type AgedDebt, type AgingBucket } from './AgingCard';
 import type { OpenDebt } from '../debts/selectors';
 import { isDebtCash } from '../cashbook/selectors';
+import { canonicalCategory } from '../budgets/rules';
 
 export type DashboardAgingBand = 'd0' | 'd30' | 'd60' | 'd90';
 
@@ -113,10 +114,15 @@ export function budgetSummaryForCurrency(
   for (const line of active.lines) {
     planned = addAmounts(planned, line.budgetedMinor);
   }
+  // Only the spend of the budget's own lines. The budget screen sums its lines, and money that belongs to no line is
+  // reported there on its own; counting every expense of the month here would print a spent figure, a remaining figure
+  // and a percentage that the budget screen never shows, under that budget's name.
+  const budgeted = new Set(active.lines.map((line) => canonicalCategory(line.category)));
   let spent = minor(0);
   for (const item of cashItems) {
     if (item.cancelled || item.kind !== 'EXPENSE' || item.currency !== currency || isDebtCash(item)) continue;
     if (item.dateIso < active.period.start || item.dateIso > active.period.end) continue;
+    if (!budgeted.has(canonicalCategory(item.category))) continue;
     spent = addAmounts(spent, item.amountMinor);
   }
   const remaining = subtractAmounts(planned, spent);
