@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { currencyOf } from '../../domain/currencies';
 import { formatIn } from '../../domain/money';
 import { EXPORT_FOLDER, saveBytes, saveNote } from '../../lib/download';
+import { canShareFilesNatively, shareFileNatively } from '../../lib/nativeShare';
 import { whatsappPhoneLink } from '../../lib/share';
 import { renderReceiptCardPng, type ReceiptCardData } from './receiptCard';
 import { generateVoucherPdf } from './voucherPdf';
@@ -124,8 +125,54 @@ export function ReceiptShareModal({ open, data, onClose }: ReceiptShareModalProp
     }
   };
 
+  const handleSharePdf = async (): Promise<void> => {
+    if (pdfBusy || data === null) return;
+    setPdfBusy(true);
+    setFeedback(null);
+    try {
+      const pdf = await generateVoucherPdf(data);
+      if (canShareFilesNatively()) {
+        const outcome = await shareFileNatively({
+          blob: new Blob([new Uint8Array(pdf.bytes)], { type: 'application/pdf' }),
+          fileName: pdf.fileName,
+          title,
+          text: summaryText,
+        });
+        if (outcome === 'shared') {
+          setFeedback('تمت مشاركة «' + pdf.fileName + '».');
+          return;
+        }
+        if (outcome === 'cancelled') return;
+      }
+      const saved = await saveBytes(pdf.bytes, pdf.fileName, 'application/pdf');
+      setFeedback(
+        saved.ok
+          ? saveNote(saved, 'السند بصيغة PDF (A5)').text + ' جاهز للطباعة والمشاركة.'
+          : `تعذّر حفظ السند: ${saved.reason ?? 'ما في ملف محفوظ'}.`,
+      );
+    } catch {
+      setFeedback('تعذّر إنشاء ملف PDF للسند حالياً.');
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
   const handleShareWhatsApp = async (): Promise<void> => {
     if (blob === null) return;
+    // On the phone the system chooser takes the file itself, with the same Arabic name it would be saved under. The
+    // browser call above only exists in a browser, and a receipt that fell back to a save was never really shared.
+    if (canShareFilesNatively()) {
+      setFeedback('جارٍ تجهيز «' + fileName + '» للمشاركة…');
+      const outcome = await shareFileNatively({ blob, fileName, title, text: summaryText });
+      if (outcome === 'shared') {
+        setFeedback('تمت مشاركة «' + fileName + '».');
+        return;
+      }
+      if (outcome === 'cancelled') {
+        setFeedback(null);
+        return;
+      }
+    }
     const shared = await tryNativeShareFile(blob, fileName, title, summaryText);
     if (shared) {
       setFeedback('تم فتح المشاركة بنجاح.');
@@ -198,6 +245,16 @@ export function ReceiptShareModal({ open, data, onClose }: ReceiptShareModalProp
             >
               <FileText size={16} aria-hidden="true" />
               <span>{pdfBusy ? 'جارٍ التجهيز…' : 'حفظ سند PDF'}</span>
+            </button>
+            <button
+              type="button"
+              className="qy-uexp__btn qy-uexp__btn--save"
+              disabled={pdfBusy}
+              onClick={() => void handleSharePdf()}
+              data-testid="receipt-share-pdf"
+            >
+              <FileText size={16} aria-hidden="true" />
+              <span>مشاركة PDF</span>
             </button>
             <button
               type="button"

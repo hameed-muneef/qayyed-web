@@ -88,15 +88,54 @@ describe('sharing a file on the phone', () => {
     expect(filesystem.writeFile).toHaveBeenCalledWith(expect.objectContaining({ path: 'shared/passwd.pdf' }));
   });
 
-  it('transliterates Arabic filenames so share targets like WhatsApp do not show mojibake', async () => {
+  it('hands over the Arabic name the merchant reads, not a transliteration of it', async () => {
+    // His words: «لما يصل للواتساب بيتخرّب الاسم». The name the chooser receives is the name the file was saved with.
     await shareFileNatively({ ...input, fileName: 'كشف-حساب-علي-2026-12-30.pdf' });
     expect(filesystem.writeFile).toHaveBeenCalledWith(
-      expect.objectContaining({ path: 'shared/kshf-hsab-aly-2026-12-30.pdf' }),
+      expect.objectContaining({ path: 'shared/كشف-حساب-علي-2026-12-30.pdf' }),
     );
     expect(share.share).toHaveBeenCalledWith(
       expect.objectContaining({
-        files: ['file:///cache/shared/kshf-hsab-aly-2026-12-30.pdf'],
+        files: ['file:///cache/shared/كشف-حساب-علي-2026-12-30.pdf'],
       }),
     );
+  });
+
+  it('gives every document kind the same Arabic name it is saved with', async () => {
+    // The six kinds he exports. Each name is built by its own feature; the share copy must not change a letter of it.
+    const names = [
+      'كشف-حساب-محمد-علي-2026-12-31.pdf',
+      'إغلاق-اليوم-2026-12-31.pdf',
+      'ميزانية-ديسمبر-2026.pdf',
+      'أعمار-الديون-2026-12-31.xlsx',
+      'دفتر-الصندوق-2026-12-31.pdf',
+      'سند-قبض-محمد-2026-12-31.pdf',
+      'سند-قبض-محمد-2026-12-31.png',
+    ];
+    for (const fileName of names) {
+      vi.clearAllMocks();
+      capacitor.isNativePlatform.mockReturnValue(true);
+      share.canShare.mockResolvedValue({ value: true });
+      share.share.mockResolvedValue(undefined);
+      const outcome = await shareFileNatively({ ...input, fileName });
+      expect(outcome, fileName).toBe('shared');
+      expect(filesystem.writeFile, fileName).toHaveBeenCalledWith(
+        expect.objectContaining({ path: 'shared/' + fileName }),
+      );
+      expect(share.share, fileName).toHaveBeenCalledWith(
+        expect.objectContaining({ files: ['file:///cache/shared/' + fileName] }),
+      );
+    }
+  });
+
+  it('keeps the Arabic name the save path would keep, letter for letter', async () => {
+    const { phoneFileName } = await import('./fileNames');
+    for (const name of ['كشف-حساب-علي-2026-12-30.pdf', 'سند-قبض-محمد 2026-12-31.png']) {
+      expect(phoneFileName(name), name).toBe(name);
+    }
+    // Only separators and reserved symbols are removed; the Arabic is never transliterated.
+    expect(phoneFileName('../etc/passwd.pdf')).toBe('passwd.pdf');
+    expect(phoneFileName('كشف/حساب.pdf')).toBe('حساب.pdf');
+    expect(phoneFileName('')).toBe('قيّد');
   });
 });

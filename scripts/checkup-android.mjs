@@ -496,6 +496,14 @@ const HELP_DRIVE = `(async () => {
   return { screen: screen !== null, topicCount: topics.length, titles, searched, bridge, opened };
 })()`;
 
+/** Press a selector and wait, reporting whether it was there at all. */
+const PRESS = (selector) => `(() => {
+  const el = document.querySelector('${selector}');
+  if (el === null) return { pressed: false };
+  el.click();
+  return { pressed: true };
+})()`;
+
 async function main() {
   const page = await findPage();
   if (page === null) {
@@ -509,6 +517,68 @@ async function main() {
 
   const screen = await waitFor(cdp, SCREEN, 60000);
   log('screen', { screen });
+
+  if (MODE === 'share-names') {
+    // The statement: open the party, open its export bar, press share, and read what landed in the app's cache.
+    await evaluate(cdp, `location.hash = '#/debts'; true`);
+    await waitFor(cdp, HAS('[data-testid="party-row"]'), 20000);
+    log(
+      'share-statement-open-party',
+      await evaluate(
+        cdp,
+        `(() => {
+      const rows = [...document.querySelectorAll('[data-testid="party-row"]')];
+      const row = rows[0];
+      if (row === undefined) return { clicked: false };
+      (row.querySelector('.qy-debts__row-hit') ?? row).click();
+      return { clicked: true };
+    })()`,
+      ),
+    );
+    await waitFor(cdp, HAS('[data-testid="statement-format-pdf"]'), 20000);
+    log('share-statement-press', await evaluate(cdp, PRESS('[data-testid="statement-action-share"]')));
+    await sleep(7000);
+    log('share-statement-file', deviceShared());
+
+    // The receipt: back to the party, open a movement, open its card, press share for the PDF and for the image.
+    await evaluate(cdp, `location.hash = '#/debts'; true`);
+    await sleep(1500);
+    await evaluate(
+      cdp,
+      `(() => {
+      const rows = [...document.querySelectorAll('[data-testid="party-row"]')];
+      const row = rows[0];
+      if (row !== undefined) (row.querySelector('.qy-debts__row-hit') ?? row).click();
+      return true;
+    })()`,
+    );
+    await waitFor(cdp, HAS('[data-testid="statement-row"]'), 20000);
+    log(
+      'share-receipt-open-entry',
+      await evaluate(
+        cdp,
+        `(() => {
+      const rows = [...document.querySelectorAll('[data-testid="statement-row"]')];
+      const row = rows[0];
+      if (row === undefined) return { clicked: false };
+      row.click();
+      return { clicked: true, text: (row.innerText || '').replace(/\\s+/g, ' ').slice(0, 60) };
+    })()`,
+      ),
+    );
+    await sleep(1500);
+    log('share-receipt-open-card', await evaluate(cdp, PRESS('[data-testid="entry-payment-receipt-image"]')));
+    await sleep(2500);
+    log('share-receipt-pdf-press', await evaluate(cdp, PRESS('[data-testid="receipt-share-pdf"]')));
+    await sleep(7000);
+    log('share-receipt-pdf-file', deviceShared());
+    log('share-receipt-png-press', await evaluate(cdp, PRESS('[data-testid="receipt-share-whatsapp"]')));
+    await sleep(7000);
+    log('share-receipt-png-file', deviceShared());
+    await screenshot(cdp, '6-share-names');
+    cdp.close();
+    process.exit(0);
+  }
 
   if (MODE === 'help') {
     if (screen === 'onboarding') {

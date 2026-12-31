@@ -11,7 +11,7 @@
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
-import { asciiFileName } from './fileNames';
+import { phoneFileName } from './fileNames';
 
 export type NativeShareOutcome = 'shared' | 'cancelled' | 'unsupported' | 'failed';
 
@@ -49,8 +49,9 @@ export async function shareFileNatively(input: {
   readonly text: string;
 }): Promise<NativeShareOutcome> {
   if (!canShareFilesNatively()) return 'unsupported';
-  const rawName = input.fileName.split(/[\\/]/).pop() ?? 'document';
-  const safeName = asciiFileName(rawName, 'document');
+  // The share copy carries the same Arabic name as the saved one: a merchant who opens WhatsApp must see the name he
+  // would say out loud, not a transliteration of it. Only path separators and reserved symbols are removed.
+  const safeName = phoneFileName(input.fileName, 'مستند');
   try {
     const data = await blobToBase64(input.blob);
     const written = await Filesystem.writeFile({

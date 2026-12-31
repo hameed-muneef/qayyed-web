@@ -101,3 +101,20 @@ export function asciiFileName(fileName: string, fallback = 'qayyed'): string {
     (/^[A-Za-z0-9]+$/.test(extension) ? '.' + extension : '')
   );
 }
+
+/**
+ * The name the phone itself keeps: Arabic kept, path separators and reserved symbols removed.
+ *
+ * One name for one document, whether it is saved into Download/qayyed or handed to the share sheet. The merchant reads
+ * it in his file manager and in WhatsApp, and it has to be the name he would say out loud.
+ */
+export function phoneFileName(fileName: string, fallback = 'قيّد'): string {
+  const lastSegment = fileName.split(/[\\/]/).pop() ?? '';
+  const cleaned = [...lastSegment.trim()]
+    .filter((ch) => ch.charCodeAt(0) >= 32 && !/[<>:"/\\|?*]/.test(ch))
+    .join('')
+    .replace(/\.\.+/g, '.')
+    .replace(/^\.+/, '')
+    .trim();
+  return cleaned === '' ? fallback : cleaned;
+}

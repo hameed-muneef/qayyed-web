@@ -11,7 +11,7 @@
  */
 
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import { asciiFileName } from './fileNames';
+import { asciiFileName, phoneFileName } from './fileNames';
 
 interface FilesBridge {
   saveToDownloads(options: {
@@ -23,17 +23,6 @@ interface FilesBridge {
 
 /** The app's own tiny native plugin: MediaStore Downloads, where another app may actually open the file. */
 const QayyedFiles = registerPlugin<FilesBridge>('QayyedFiles');
-
-/** Keeps Arabic letters and safe characters while stripping path separators and OS-reserved symbols. */
-function safeExportFileName(fileName: string): string {
-  const cleaned = [...fileName.trim()]
-    .filter((ch) => ch.charCodeAt(0) >= 32 && !/[<>:"/\\|?*]/.test(ch))
-    .join('')
-    .replace(/\.\.+/g, '.')
-    .replace(/^\.+/, '')
-    .trim();
-  return cleaned === '' ? 'قيّد' : cleaned;
-}
 
 /** Where a saved file ended up: a folder the merchant can open, or nowhere. */
 export interface SaveOutcome {
@@ -63,7 +52,7 @@ function toBase64(bytes: Uint8Array): string {
 }
 
 export async function saveBytes(bytes: Uint8Array, fileName: string, mimeType: string): Promise<SaveOutcome> {
-  const finalName = safeExportFileName(fileName);
+  const finalName = phoneFileName(fileName);
   // The device's own filesystem is tried first, and the browser anchor is the fallback - not the other way round. Only a
   // page that is really the web goes to the anchor, and if the write itself fails the caller is told, because an anchor
   // download inside the WebView accepts the click and writes nothing.
