@@ -41,6 +41,10 @@ adb forward tcp:9222 localabstract:"$DEVTOOLS_SOCKET"
 node scripts/checkup-android.mjs relaunch | tee "$OUT/relaunch.log"
 adb shell screencap -p /sdcard/2.png && adb pull /sdcard/2.png "$OUT/2-after-relaunch.png" >/dev/null
 
+# The names the share sheet receives: a statement and a receipt, read off the app's cache afterwards.
+node scripts/checkup-android.mjs share-names | tee "$OUT/share-names.log"
+adb shell screencap -p /sdcard/6.png && adb pull /sdcard/6.png "$OUT/6-share-names.png" >/dev/null
+
 # The help section on the phone: settings -> «مساعدة», every topic, one search, and the bridge from the ask screen.
 node scripts/checkup-android.mjs help | tee "$OUT/help.log"
 adb shell screencap -p /sdcard/5.png && adb pull /sdcard/5.png "$OUT/5-help.png" >/dev/null

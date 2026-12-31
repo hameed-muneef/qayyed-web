@@ -50,6 +50,47 @@ function log(kind, value) {
  * real PDF leave the app" is answered by the cache directory itself: the newest file in cache/shared, its byte size, and
  * its first bytes. The debug build is run-as-able, which is what makes this readable at all.
  */
+/**
+ * The names in Download/qayyed, where a saved document actually lands.
+ *
+ * The complaint was about names, and the share copy is only half of it: this reads the folder the merchant opens in his
+ * file manager, so the saved name is a fact off the phone and not a reading of the code.
+ */
+function deviceSavedNames() {
+  try {
+    const listing = execFileSync('adb', ['shell', 'ls', '-t', '/sdcard/Download/qayyed'], {
+      encoding: 'utf8',
+      timeout: 20000,
+    }).trim();
+    const names = listing
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line !== '');
+    const newest = names[0] ?? null;
+    let bytes = null;
+    let head = null;
+    if (newest !== null) {
+      try {
+        bytes = Number(
+          execFileSync('adb', ['shell', 'stat', '-c', '%s', '/sdcard/Download/qayyed/' + newest], {
+            encoding: 'utf8',
+            timeout: 15000,
+          }).trim(),
+        );
+        head = execFileSync('adb', ['shell', 'head', '-c', '5', '/sdcard/Download/qayyed/' + newest], {
+          encoding: 'utf8',
+          timeout: 15000,
+        }).trim();
+      } catch {
+        /* the listing is still the answer that matters */
+      }
+    }
+    return { names, newest, bytes, head };
+  } catch (error) {
+    return { names: [], newest: null, error: String(error).slice(0, 200) };
+  }
+}
+
 function deviceShared() {
   try {
     const listing = execFileSync('adb', ['shell', 'run-as', PACKAGE, 'ls', '-t', 'cache/shared'], {
@@ -496,6 +537,17 @@ const HELP_DRIVE = `(async () => {
   return { screen: screen !== null, topicCount: topics.length, titles, searched, bridge, opened };
 })()`;
 
+/** Whether a selector is on the page, for the waits below. */
+const HAS = (selector) => `document.querySelector('${selector}') !== null`;
+
+/** Press a selector and wait, reporting whether it was there at all. */
+const PRESS = (selector) => `(() => {
+  const el = document.querySelector('${selector}');
+  if (el === null) return { pressed: false };
+  el.click();
+  return { pressed: true };
+})()`;
+
 async function main() {
   const page = await findPage();
   if (page === null) {
@@ -509,6 +561,90 @@ async function main() {
 
   const screen = await waitFor(cdp, SCREEN, 60000);
   log('screen', { screen });
+
+  if (MODE === 'share-names') {
+    // The statement: open the party, open its export bar, press share, and read what landed in the app's cache.
+    await evaluate(cdp, `location.hash = '#/debts'; true`);
+    await waitFor(cdp, HAS('[data-testid="party-row"]'), 20000);
+    log(
+      'share-statement-open-party',
+      await evaluate(
+        cdp,
+        `(() => {
+      const rows = [...document.querySelectorAll('[data-testid="party-row"]')];
+      const row = rows[0];
+      if (row === undefined) return { clicked: false };
+      (row.querySelector('.qy-debts__row-hit') ?? row).click();
+      return { clicked: true };
+    })()`,
+      ),
+    );
+    await waitFor(cdp, HAS('[data-testid="statement-format-pdf"]'), 20000);
+    log('share-statement-press', await evaluate(cdp, PRESS('[data-testid="statement-action-share"]')));
+    await sleep(7000);
+    log('share-statement-file', deviceShared());
+
+    // The saved copy: press download, then read the folder the merchant opens in his file manager.
+    log('share-save-press', await evaluate(cdp, PRESS('[data-testid="statement-action-download"]')));
+    await sleep(6000);
+    log('share-saved-folder', deviceSavedNames());
+
+    // The receipt: back to the party, open a movement, open its card, press share for the PDF and for the image.
+    await evaluate(cdp, `location.hash = '#/debts'; true`);
+    await sleep(1500);
+    await evaluate(
+      cdp,
+      `(() => {
+      const rows = [...document.querySelectorAll('[data-testid="party-row"]')];
+      const row = rows[0];
+      if (row !== undefined) (row.querySelector('.qy-debts__row-hit') ?? row).click();
+      return true;
+    })()`,
+    );
+    await waitFor(cdp, HAS('[data-testid="statement-row"]'), 20000);
+    log(
+      'share-receipt-open-entry',
+      await evaluate(
+        cdp,
+        `(() => {
+      const rows = [...document.querySelectorAll('[data-testid="statement-row"]')];
+      // The receipt lives on a real movement, not on the opening-balance row.
+      const row = rows.find((item) => /سداد|دفعة|فاتورة/.test(item.innerText || '')) ?? rows[rows.length - 1];
+      if (row === undefined) return { clicked: false };
+      row.click();
+      return { clicked: true, text: (row.innerText || '').replace(/\\s+/g, ' ').slice(0, 60) };
+    })()`,
+      ),
+    );
+    log('share-receipt-entry-view', await waitFor(cdp, HAS('[data-testid="entry-view"]'), 20000));
+    log(
+      'share-receipt-open-card',
+      await evaluate(
+        cdp,
+        `(() => {
+      const button =
+        document.querySelector('[data-testid="entry-payment-receipt-image"]') ??
+        document.querySelector('[data-testid="entry-debt-receipt-image"]');
+      if (button === null) {
+        const ids = [...document.querySelectorAll('[data-testid]')].map((el) => el.getAttribute('data-testid'));
+        return { pressed: false, ids: ids.slice(0, 30) };
+      }
+      button.click();
+      return { pressed: true };
+    })()`,
+      ),
+    );
+    await sleep(2500);
+    log('share-receipt-pdf-press', await evaluate(cdp, PRESS('[data-testid="receipt-share-pdf"]')));
+    await sleep(7000);
+    log('share-receipt-pdf-file', deviceShared());
+    log('share-receipt-png-press', await evaluate(cdp, PRESS('[data-testid="receipt-share-whatsapp"]')));
+    await sleep(7000);
+    log('share-receipt-png-file', deviceShared());
+    await screenshot(cdp, '6-share-names');
+    cdp.close();
+    process.exit(0);
+  }
 
   if (MODE === 'help') {
     if (screen === 'onboarding') {
