@@ -6,11 +6,15 @@ import {
   isNativeVoicePlatform,
   isSystemSpeechSupported,
   loadGroqApiKey,
+  nativeSpeechIsListening,
   startNativeSpeechRecognition,
   startSystemSpeechRecognition,
   stopNativeSpeechRecognition,
   transcribeWithGroq,
   VOICE_NO_ENGINE_MESSAGE,
+  VOICE_LISTENING_CAP_MS,
+  VOICE_OFFLINE_NEEDS_CONNECTION_MESSAGE,
+  watchVoiceSilence,
   voiceConfigStore,
   type ParsedVoiceEntry,
   type SystemSpeechHandle,
@@ -123,7 +127,25 @@ export function useVoiceCapture(onParsed: (parsed: ParsedVoiceEntry) => void): V
     setEngineLabel('النظام (الهاتف)');
     setMessage(fallbackNotice ?? 'تحدث الآن — مثلاً: صرفت 500 ريال بنزين…');
     nativeListeningRef.current = true;
+    // The phone's recognizer can sit listening with no result for twenty seconds, and offline it may never answer. Once
+    // it falls quiet the panel waits two seconds for the words, then says what is missing and leaves the listening
+    // state — and a result that arrives after that is still used.
+    const watch = watchVoiceSilence({
+      isStillListening: () => nativeSpeechIsListening(),
+      maxListeningMs: VOICE_LISTENING_CAP_MS,
+      onQuiet: () => {
+        if (dismissedRef.current) return;
+        nativeListeningRef.current = false;
+        // The phone is not going to answer, so the app stops waiting on it and closes the listening state itself: the
+        // panel ends with the sentence rather than another minute of «جارٍ الاستماع».
+        void stopNativeSpeechRecognition();
+        setPhase('fallback');
+        setEngineLabel('أوفلاين');
+        setMessage(VOICE_OFFLINE_NEEDS_CONNECTION_MESSAGE);
+      },
+    });
     const result = await startNativeSpeechRecognition({ country: activeBookCountry() });
+    watch.stop();
     nativeListeningRef.current = false;
     setDiagnostic(result.diagnostic);
     if (dismissedRef.current) return;
