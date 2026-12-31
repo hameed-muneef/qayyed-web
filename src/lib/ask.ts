@@ -13,7 +13,12 @@ import type { LedgerEntry, Party, Side } from '../domain/types';
 import { isDebtCashName } from '../features/cashbook/reserved';
 import { addDays, monthPeriod, todayIso } from './dates';
 import { classifyAskIntent } from './nlu';
-import { detectQueryDirection, isDebtDirection, type QueryDirectionResult } from './queryDirection';
+import {
+  detectQueryDirection,
+  isDebtDirection,
+  normalizeForDirection,
+  type QueryDirectionResult,
+} from './queryDirection';
 import {
   cashboxSums,
   cashRowsOf,
@@ -65,7 +70,8 @@ export type AskIntent =
   /** What he owes, read from the direction of the question. */
   | 'DEBTS_I_OWE'
   /** A question that names both sides: the answer prints both and the net, and picks neither. */
-  | 'DEBTS_BOTH';
+  | 'DEBTS_BOTH'
+  | 'PARTY_BOTH';
 
 export type AskDirection = 'OWED_TO_ME' | 'OWED_BY_ME';
 
@@ -856,7 +862,12 @@ export function matchAskQuery(
   const trimmed = raw.trim();
   if (trimmed === '') return null;
   const normalized = normalizeSpeech(trimmed);
-  const party = partyInQuestion(trimmed, parties);
+  // His §3: «علي» after «كم» is the pronoun of obligation, never the customer who happens to be called علي. The layer
+  // reads the sentence first, and the book's match only stands when the layer agrees a person is named.
+  const reading = detectQueryDirection(trimmed, { knownParties: parties.map((candidate) => candidate.name) });
+  const matched = partyInQuestion(trimmed, parties);
+  const party =
+    matched !== null && reading.party === null && isDirectionLookalikeName(matched.name) ? null : matched;
   const category = categoryIn(normalized, knownCategories);
   const span = periodIn(normalized);
 
@@ -921,7 +932,11 @@ export function matchAskQuery(
   // neither can be answered, and the screen says so instead of guessing who he meant.
   // A merchant says the first name and the book holds the full one: «باقي عند أحمد كام» against «أحمد الحميري».
   // One match answers; two ask which customer, because answering about the wrong one is worse than asking.
-  const partial = party === null ? partyCandidatesByWord(normalized, parties) : [];
+  const partial = (party === null ? partyCandidatesByWord(normalized, parties) : []).filter(
+    // The same rule the veto above applies, for the name matched word by word: a customer called علي is not the answer
+    // to «كم علي ديون», because there the word is the pronoun.
+    (candidate) => !(reading.party === null && isDirectionLookalikeName(candidate.name)),
+  );
   const resolved = party ?? (partial.length === 1 ? partial[0]! : null);
   const ambiguous = party === null && partial.length > 1;
 
@@ -1009,17 +1024,16 @@ export function matchAskQuery(
   // His query-direction layer, 31 December 2026: a question that names a side of the book is answered on that side, and a
   // question that names both sides is answered with all three figures rather than a chosen one. It runs here, after every
   // rule above, so it can only fill a refusal and never takes a question another rule already answers.
-  if (resolved === null) {
-    const reading = detectQueryDirection(normalized, {
-      knownParties: parties.map((party) => party.name),
-    });
-    // Only a question about the whole book is answered here. «كم باقي عند خالد» and «كم له عندي» name a person, and a
-    // person the book cannot place stays refused: this layer reads a side, it never supplies a missing party.
-    const sides = wholeBookDebtSides(normalized, reading);
-    if (sides.length > 1) return { intent: 'DEBTS_BOTH' };
-    if (sides[0] === 'TO_ME') return { intent: 'DEBTS_TO_ME' };
-    if (sides[0] === 'I_OWE') return { intent: 'DEBTS_I_OWE' };
-  }
+  // Only a question about the whole book is answered on a side. «كم باقي عند خالد» and «كم له عندي» name a person, and
+  // a person the book cannot place stays refused: this layer reads a side, it never supplies a missing party.
+  const sides = wholeBookDebtSides(reading);
+  if (sides.length > 1) return { intent: 'DEBTS_BOTH' };
+  if (sides[0] === 'TO_ME') return { intent: 'DEBTS_TO_ME' };
+  if (sides[0] === 'I_OWE') return { intent: 'DEBTS_I_OWE' };
+  // His §5: a question that names a person and no side («حساب أحمد»، «رصيد خالد»، «دين علي») shows that person's three
+  // figures rather than refusing, and rather than picking one side for him.
+  const namedParty = resolved ?? (reading.party !== null ? partyByMention(parties, reading.party) : null);
+  if (namedParty !== null) return { intent: 'PARTY_BOTH', partyName: namedParty.name };
   return null;
 }
 
@@ -2122,10 +2136,7 @@ const PARTY_PRONOUN_PHRASES: readonly string[] = [
  * A side whose decisive phrase is followed by a person, or whose phrase is a pronoun with no name in the sentence, is
  * dropped: this layer reads a side, it never supplies a missing party.
  */
-function wholeBookDebtSides(
-  normalized: string,
-  reading: QueryDirectionResult,
-): (typeof reading.matches)[number]['direction'][] {
+function wholeBookDebtSides(reading: QueryDirectionResult): (typeof reading.matches)[number]['direction'][] {
   type Match = (typeof reading.matches)[number];
   const decisive = new Map<Match['direction'], Match>();
   for (const match of reading.matches) {
@@ -2139,7 +2150,7 @@ function wholeBookDebtSides(
     if (!isDebtDirection(direction)) continue;
     const phrase = normalizeSpeech(match.phrase);
     if (PARTY_PRONOUN_PHRASES.some((pronoun) => normalizeSpeech(pronoun) === phrase)) continue;
-    const after = normalized.slice(match.end).trim();
+    const after = reading.residue.slice(match.end).trim();
     if (after !== '') {
       const next = (after.split(/\s+/)[0] ?? '').replace(/^(و|ف)/u, '');
       if (!WHOLE_BOOK_WORDS.includes(next) && !ASK_WORD_CONTINUATIONS.includes(next)) continue;
@@ -2147,6 +2158,27 @@ function wholeBookDebtSides(
     sides.push(direction);
   }
   return sides;
+}
+
+/** Names that are also direction words: «علي» is the one this book has to be careful with. */
+function isDirectionLookalikeName(name: string): boolean {
+  return normalizeForDirection(name) === 'علي';
+}
+
+/**
+ * The book's party a mention points at, or null.
+ *
+ * A mention is compared the way the layer wrote it, against the party's full name and against his first word, and a
+ * mention two parties could mean is nobody: the answer names one person, so it is given only when one person fits.
+ */
+function partyByMention(parties: readonly Party[], mention: string): Party | null {
+  const wanted = normalizeForDirection(mention);
+  if (wanted === '') return null;
+  const fits = parties.filter((party) => {
+    const name = normalizeForDirection(party.name);
+    return name === wanted || name.startsWith(`${wanted} `) || name.split(' ')[0] === wanted;
+  });
+  return fits.length === 1 ? fits[0]! : null;
 }
 
 /** One side of the book, per currency, from the same per-party sums the rest of the layer reads. */
@@ -2215,6 +2247,37 @@ function debtsBothAnswer(data: AskData): AskAnswer {
   };
 }
 
+/**
+ * One person, all three figures.
+ *
+ * His §5: when the question names a person and no side, the reply does not pick a side. It prints what that person owes
+ * him, what he owes that person, and the net with the direction said in words — and a side that is zero is printed as
+ * zero rather than dropped.
+ */
+function partyBothAnswer(query: AskQuery, data: AskData): AskAnswer {
+  const partyName = query.partyName ?? '';
+  const party = data.parties.find((candidate) => candidate.name === partyName) ?? null;
+  if (party === null) return partyAmbiguous({ intent: 'PARTY_BOTH', partyName });
+  const mine = byCurrency(partyAccountSums(data, party.id, 'RECEIVABLE'), data.displayCurrency);
+  const theirs = byCurrency(partyAccountSums(data, party.id, 'PAYABLE'), data.displayCurrency);
+  const mineMinor = partyAccountSums(data, party.id, 'RECEIVABLE').get(data.displayCurrency) ?? minor(0);
+  const theirsMinor = partyAccountSums(data, party.id, 'PAYABLE').get(data.displayCurrency) ?? minor(0);
+  const net = subtractAmounts(mineMinor, theirsMinor);
+  const netWord = net > 0 ? 'لك' : net < 0 ? 'عليك' : 'الحسابات متوازنة';
+  const netFigure = money(net < 0 ? minor(-net) : net, data.displayCurrency);
+  const lines = [
+    `لك عليه: ${mine.length > 0 ? mine.join(' · ') : money(minor(0), data.displayCurrency)}`,
+    `له عندك: ${theirs.length > 0 ? theirs.join(' · ') : money(minor(0), data.displayCurrency)}`,
+  ];
+  return {
+    kind: 'answer',
+    headline: `${party.name} — الصافي: ${netFigure} ${netWord}`,
+    period: 'حتى اليوم',
+    lines,
+    understoodAs: `${party.name}: لك عليه وله عندك والصافي`,
+  };
+}
+
 function whoOwes(data: AskData): AskAnswer {
   // The parties in the order their first receivable row appears, each with its balance read once (compute.ts).
   const owed = new Map<string, Map<string, Minor>>();
@@ -2270,6 +2333,8 @@ export function answerAsk(query: AskQuery, data: AskData, raw = ''): AskAnswer {
       return debtsSideAnswer(data, 'PAYABLE');
     case 'DEBTS_BOTH':
       return debtsBothAnswer(data);
+    case 'PARTY_BOTH':
+      return partyBothAnswer(query, data);
     case 'DEBTS_AGING':
       return debtsAging(data, raw);
     case 'DEBTS_OVERDUE':
