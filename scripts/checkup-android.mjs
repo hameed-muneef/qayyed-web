@@ -441,6 +441,13 @@ const MIC_PRESS = `(async () => {
 const HELP_DRIVE = `(async () => {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const text = (el) => (el === null ? '' : el.textContent.replace(/\\s+/g, ' ').trim());
+  const setValue = (el, value) => {
+    const proto = Object.getPrototypeOf(el);
+    const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+    if (setter) setter.call(el, value);
+    else el.value = value;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  };
   location.hash = '#/settings';
   await wait(1200);
   const entry = document.querySelector('[data-testid="settings-to-help"]');
@@ -453,9 +460,7 @@ const HELP_DRIVE = `(async () => {
   const search = document.querySelector('[data-testid="help-search"]');
   let searched = null;
   if (search !== null) {
-    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
-    setter.call(search, 'قسط');
-    search.dispatchEvent(new Event('input', { bubbles: true }));
+    setValue(search, 'قسط');
     await wait(600);
     searched = {
       count: document.querySelectorAll('[data-testid="help-topic"]').length,
@@ -469,9 +474,7 @@ const HELP_DRIVE = `(async () => {
   let bridge = null;
   let opened = null;
   if (input !== null && send !== null) {
-    const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
-    setter.call(input, 'كيف أسجل دين جديد');
-    input.dispatchEvent(new Event('input', { bubbles: true }));
+    setValue(input, 'كيف أسجل دين جديد');
     await wait(200);
     send.click();
     for (let i = 0; i < 20 && document.querySelector('[data-testid="ask-help-bridge"]') === null; i += 1) {
