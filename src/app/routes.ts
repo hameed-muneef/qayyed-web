@@ -10,6 +10,7 @@ export type RoutePath =
   | '/settings'
   | '/settings/backup'
   | '/settings/audit'
+  | '/help'
   | '/onboarding';
 
 export type NavIcon = 'home' | 'cashbook' | 'budgets' | 'debts' | 'settings';
@@ -69,6 +70,12 @@ export const ROUTES: readonly RouteDef[] = [
     path: '/settings/backup',
     titleKey: 'backup.title',
     component: lazy(() => import('../features/backup')),
+    parent: '/settings',
+  },
+  {
+    path: '/help',
+    titleKey: 'help.title',
+    component: lazy(() => import('../features/help')),
     parent: '/settings',
   },
   {

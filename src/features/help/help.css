@@ -1,0 +1,89 @@
+.qy-help {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 14px 28px;
+}
+
+.qy-help__head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.qy-help__title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--qy-text);
+}
+
+.qy-help__intro {
+  margin: 0;
+  font-size: 13px;
+  color: var(--qy-text-muted);
+  line-height: 1.6;
+}
+
+.qy-help__search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--qy-surface);
+  border: 1px solid var(--qy-border);
+  color: var(--qy-text-muted);
+}
+
+.qy-help__search input {
+  flex: 1;
+  min-inline-size: 0;
+  border: none;
+  background: transparent;
+  color: var(--qy-text);
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+}
+
+.qy-help__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.qy-help__topic {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 13px 14px;
+  border-radius: 16px;
+  background: var(--qy-surface);
+  border: 1px solid var(--qy-border);
+}
+
+.qy-help__topic-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--qy-text);
+}
+
+.qy-help__topic-answer {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.85;
+  color: var(--qy-text);
+}
+
+.qy-help__empty,
+.qy-help__count {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--qy-text-muted);
+  text-align: center;
+}

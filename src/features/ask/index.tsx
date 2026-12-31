@@ -23,6 +23,7 @@ import {
   RotateCcw,
   Send,
   Square,
+  HelpCircle,
 } from 'lucide-react';
 import { useRouter } from '../../app/router';
 import { UnifiedExportSheet } from '../../components/report/UnifiedExportSheet';
@@ -31,6 +32,8 @@ import { useVoiceCapture } from '../../components/useVoiceCapture';
 import { todayIso } from '../../lib/dates';
 import {
   ASK_EXAMPLES,
+  ASK_UNKNOWN_HEADLINE,
+  isHowToQuestion,
   answerAsk,
   buildAskSnapshot,
   partyInQuestion,
@@ -333,6 +336,19 @@ export default function AskScreen(): React.ReactElement {
         };
 
         /**
+         * A how-to is not a question about the book: «كيف أسجل دين جديد» asks for the way, and the way is in the help
+         * section. Answered as the generic refusal so the bridge under it can take him there - before the movement
+         * offer and before any layer reads a word of it as a figure.
+         */
+        if (isHowToQuestion(trimmed)) {
+          pushReply(
+            { kind: 'unknown', headline: ASK_UNKNOWN_HEADLINE, period: '', lines: [], understoodAs: null },
+            trimmed,
+          );
+          return;
+        }
+
+        /**
          * A movement is not a question, and it is decided first.
          *
          * «دفعت ٥٠٠ لسالم» used to be answered with Salem's balance, which reads as if the payment had been recorded.
@@ -607,6 +623,23 @@ export default function AskScreen(): React.ReactElement {
                       <p className="qy-bot__learned-note" data-testid="ask-learned-note">
                         {msg.learnedNote}
                       </p>
+                    ) : null}
+
+                    {isUnknown && answer.headline === ASK_UNKNOWN_HEADLINE ? (
+                      <div className="qy-bot__help-bridge" data-testid="ask-help-bridge">
+                        <p className="qy-bot__help-line">
+                          مش فاهم السؤال. لو بتسأل عن طريقة الاستخدام، المساعدة فيها الشرح.
+                        </p>
+                        <button
+                          type="button"
+                          className="qy-bot__help-btn"
+                          data-testid="ask-help-open"
+                          onClick={() => navigate('/help')}
+                        >
+                          <HelpCircle size={14} aria-hidden="true" />
+                          <span>افتح المساعدة</span>
+                        </button>
+                      </div>
                     ) : null}
 
                     {isUnknown ? (

@@ -41,6 +41,10 @@ adb forward tcp:9222 localabstract:"$DEVTOOLS_SOCKET"
 node scripts/checkup-android.mjs relaunch | tee "$OUT/relaunch.log"
 adb shell screencap -p /sdcard/2.png && adb pull /sdcard/2.png "$OUT/2-after-relaunch.png" >/dev/null
 
+# The help section on the phone: settings -> «مساعدة», every topic, one search, and the bridge from the ask screen.
+node scripts/checkup-android.mjs help | tee "$OUT/help.log"
+adb shell screencap -p /sdcard/5.png && adb pull /sdcard/5.png "$OUT/5-help.png" >/dev/null
+
 # The microphone with the network off: the panel must stop saying «جارٍ الاستماع» by itself and say that the
 # transcription needs a connection. The network is cut at the device, not in the page, so the recognizer is really
 # offline the way it was on his phone.

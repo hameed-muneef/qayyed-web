@@ -9,7 +9,17 @@
  */
 
 import { useEffect, useState } from 'react';
-import { Bell, Database, FileOutput, History, Lock, ShieldCheck, Store, User } from 'lucide-react';
+import {
+  Bell,
+  Database,
+  FileOutput,
+  History,
+  Lock,
+  ShieldCheck,
+  Store,
+  User,
+  HelpCircle,
+} from 'lucide-react';
 import { Link, useRouter } from '../../app/router';
 import { BookSwitcher } from '../../components/BookSwitcher';
 import { UnifiedExportSheet } from '../../components/report/UnifiedExportSheet';
@@ -228,6 +238,14 @@ export default function SettingsScreen() {
             <span className="qy-more__tool-title">مركز التقارير</span>
             <span className="qy-more__tool-sub">PDF و Excel</span>
           </button>
+
+          <Link className="qy-more__tool-card" to="/help" data-testid="settings-to-help">
+            <span className="qy-more__tool-ico qy-more__tool-ico--ok" aria-hidden="true">
+              <HelpCircle size={18} />
+            </span>
+            <span className="qy-more__tool-title">مساعدة</span>
+            <span className="qy-more__tool-sub">شرح طريقة الاستخدام</span>
+          </Link>
 
           <Link className="qy-more__tool-card" to="/settings/audit" data-testid="settings-to-audit">
             <span className="qy-more__tool-ico qy-more__tool-ico--navy" aria-hidden="true">

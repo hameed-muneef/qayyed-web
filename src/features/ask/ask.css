@@ -686,3 +686,42 @@
   background: var(--qy-surface);
   color: var(--qy-text-2, #475569);
 }
+
+/* The bridge to the help section: shown only on the generic «ما فهمت السؤال» refusal, so a question about how the app
+   works has somewhere to go without the ask screen ever carrying help text of its own. */
+.qy-bot__help-bridge {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-block-start: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--qy-surface-2, var(--qy-surface));
+  border: 1px solid var(--qy-border);
+}
+
+.qy-bot__help-line {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--qy-text);
+}
+
+.qy-bot__help-btn {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--qy-border);
+  background: var(--qy-surface);
+  color: var(--qy-text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.qy-bot__help-btn:hover {
+  border-color: var(--qy-primary);
+}

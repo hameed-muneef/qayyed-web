@@ -2253,6 +2253,20 @@ export function snapshotNumbers(snapshot: AskSnapshot): ReadonlySet<string> {
 /** The three questions offered when a question is not understood, in the words the screen shows them. */
 export const ASK_EXAMPLES: readonly string[] = ['كم باقي عند أحمد؟', 'كم صرفت الشهر ده؟', 'كم في الصندوق؟'];
 
+/**
+ * Whether a sentence asks how the app works rather than what the book holds: «كيف أسجل دين», «ازاي أطلع نسخة».
+ *
+ * The marker has to open the sentence AND be followed by a first-person procedure verb, so «كيف أدائي المالي هذا الشهر»
+ * stays the comparison it is. Exported because the ask screen checks it before its own layers: a how-to is not a
+ * movement and not a figure question, and the answer lives in the help section.
+ */
+export function isHowToQuestion(raw: string): boolean {
+  return HOW_TO_QUESTION.test(normalizeSpeech(raw));
+}
+
+const HOW_TO_QUESTION =
+  /^(?:كيف|ازاي|ازاى|ايزاي|طريقة|طريقه|علمني|اشرح)\s+(?:اسجل|اضيف|اطلع|احفظ|اعمل|استخدم|اشغل|ارجع|اعدل|امسح|احذف|ابحث|اقبض|ادفع|اطبع|اصدر|اقسط|ازود|اغير|اختار|افتح|اوصل|انقل|استعيد|اصدر)(?:\s|$)/;
+
 export const ASK_UNKNOWN_HEADLINE = 'ما فهمت السؤال. جرّب واحداً من هذه:';
 
 /** The whole path for a typed question: match locally, answer locally, and never guess. */
@@ -2413,6 +2427,10 @@ export function askLocally(raw: string, data: AskData, options: { readonly gate?
       lines: [],
       understoodAs: null,
     };
+  }
+  // A how-to sentence names no figure, and the book cannot answer it: the help section can.
+  if (isHowToQuestion(raw)) {
+    return { kind: 'unknown', headline: ASK_UNKNOWN_HEADLINE, period: '', lines: [], understoodAs: null };
   }
   const query = matchAskQuery(raw, data.parties, knownCategories);
   if (query === null) {

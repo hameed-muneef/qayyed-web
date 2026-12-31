@@ -432,6 +432,67 @@ const MIC_PRESS = `(async () => {
   return { seen, final, stillListening, closed: gone };
 })()`;
 
+/**
+ * The help section and the bridge to it, driven on the phone.
+ *
+ * Opens settings, presses «مساعدة», counts the topics, searches one, then goes to the ask screen, types a how-to
+ * question, and checks that the bridge appeared and that its button lands in the help section.
+ */
+const HELP_DRIVE = `(async () => {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const text = (el) => (el === null ? '' : el.textContent.replace(/\\s+/g, ' ').trim());
+  location.hash = '#/settings';
+  await wait(1200);
+  const entry = document.querySelector('[data-testid="settings-to-help"]');
+  if (entry === null) return { error: 'no help card in settings' };
+  entry.click();
+  await wait(1200);
+  const screen = document.querySelector('[data-testid="help-screen"]');
+  const topics = document.querySelectorAll('[data-testid="help-topic"]');
+  const titles = [...topics].map((el) => text(el.querySelector('h2')));
+  const search = document.querySelector('[data-testid="help-search"]');
+  let searched = null;
+  if (search !== null) {
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    setter.call(search, 'قسط');
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    await wait(600);
+    searched = {
+      count: document.querySelectorAll('[data-testid="help-topic"]').length,
+      first: text(document.querySelector('[data-testid="help-topic"] h2')),
+    };
+  }
+  location.hash = '#/ask';
+  await wait(1200);
+  const input = document.querySelector('[data-testid="ask-input"]');
+  const send = document.querySelector('[data-testid="ask-send"]');
+  let bridge = null;
+  let opened = null;
+  if (input !== null && send !== null) {
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
+    setter.call(input, 'كيف أسجل دين جديد');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await wait(200);
+    send.click();
+    for (let i = 0; i < 20 && document.querySelector('[data-testid="ask-help-bridge"]') === null; i += 1) {
+      await wait(400);
+    }
+    const bridgeEl = document.querySelector('[data-testid="ask-help-bridge"]');
+    const headline = text(document.querySelector('[data-testid="ask-headline"]'));
+    bridge = { present: bridgeEl !== null, headline, line: text(bridgeEl) };
+    const open = document.querySelector('[data-testid="ask-help-open"]');
+    if (open !== null) {
+      open.click();
+      await wait(1200);
+      opened = {
+        screen: document.querySelector('[data-testid="help-screen"]') !== null,
+        topics: document.querySelectorAll('[data-testid="help-topic"]').length,
+      };
+    }
+  }
+  return { screen: screen !== null, topicCount: topics.length, titles, searched, bridge, opened };
+})()`;
+
 async function main() {
   const page = await findPage();
   if (page === null) {
@@ -445,6 +506,25 @@ async function main() {
 
   const screen = await waitFor(cdp, SCREEN, 60000);
   log('screen', { screen });
+
+  if (MODE === 'help') {
+    if (screen === 'onboarding') {
+      const opened = await firstRun(cdp);
+      if (!opened) {
+        log('error', {
+          stage: 'firstRun',
+          detail: 'the book never opened; the help section could not be reached',
+        });
+        cdp.close();
+        process.exit(3);
+      }
+    }
+    await sleep(1500);
+    log('help', await evaluate(cdp, HELP_DRIVE));
+    await screenshot(cdp, '5-help');
+    cdp.close();
+    process.exit(0);
+  }
 
   if (MODE === 'mic-offline') {
     if (screen === 'onboarding') {
