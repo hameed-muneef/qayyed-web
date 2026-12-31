@@ -7,6 +7,10 @@
 
 import { currencyOf } from '../../domain/currencies';
 import { formatIn, type Minor } from '../../domain/money';
+import { drawLtrRun, drawMixedText, measureMixed } from './canvasBidi';
+
+export { drawLtrRun, drawMixedText, measureMixed, splitScriptRuns } from './canvasBidi';
+export type { ScriptRun, TextContext } from './canvasBidi';
 
 export interface ReceiptCardData {
   readonly receiptType: 'receipt' | 'voucher' | 'debt_receivable' | 'debt_payable';
@@ -41,10 +45,16 @@ function roundRectPath(
   ctx.closePath();
 }
 
+/**
+ * A date as it must read: day-month-year, in that order, with no bidi isolate characters.
+ *
+ * The isolates were there to make the run read left to right, and this WebView's canvas ignored them - so the run was
+ * drawn reversed instead. The order is now the drawer's job (drawLtrRun), not the string's.
+ */
 function formatArabicDate(iso: string): string {
   const parts = iso.split('-');
-  if (parts.length !== 3) return `\u2066${iso}\u2069`;
-  return `\u2066${parts[2]}-${parts[1]}-${parts[0]}\u2069`;
+  if (parts.length !== 3) return iso;
+  return `${parts[2]}-${parts[1]}-${parts[0]}`;
 }
 
 /**
@@ -127,7 +137,11 @@ export async function renderReceiptCardPng(data: ReceiptCardData): Promise<{
   ctx.textAlign = 'right';
   ctx.fillStyle = '#1E3A5F';
   ctx.font = `800 32px ${fontStack}`;
-  ctx.fillText('قيّد · Qayyed', pad + cardW - 34, pad + 66);
+  {
+    const brand = 'قيّد · Qayyed';
+    const brandWidth = measureMixed(ctx, brand);
+    drawMixedText(ctx, brand, pad + cardW - 34 - brandWidth, pad + 66);
+  }
 
   ctx.fillStyle = '#475569';
   ctx.font = `600 22px ${fontStack}`;
@@ -160,14 +174,24 @@ export async function renderReceiptCardPng(data: ReceiptCardData): Promise<{
   ctx.textAlign = 'right';
   ctx.fillStyle = '#64748B';
   ctx.font = `600 17px ${fontStack}`;
-  ctx.fillText(
-    `${isDebt ? 'رقم الإيصال' : 'رقم السند'}: \u2066${data.reference}\u2069`,
-    pad + cardW - 34,
+  const referenceLabel = `${isDebt ? 'رقم الإيصال' : 'رقم السند'}:`;
+  const referenceRight = pad + cardW - 34;
+  ctx.fillText(referenceLabel, referenceRight, pad + 158);
+  // The reference is a Latin run: placed to the left of its label, one character at a time.
+  const referenceWidth = ctx.measureText(data.reference).width;
+  drawLtrRun(
+    ctx,
+    data.reference,
+    referenceRight - ctx.measureText(referenceLabel).width - 10 - referenceWidth,
     pad + 158,
   );
 
-  ctx.textAlign = 'left';
-  ctx.fillText(`التاريخ: ${formatArabicDate(data.dateIso)}`, pad + 34, pad + 158);
+  // The date, left of its own label, in the order it must appear.
+  const dateText = formatArabicDate(data.dateIso);
+  const dateWidth = drawLtrRun(ctx, dateText, pad + 34, pad + 158);
+  ctx.direction = 'rtl';
+  ctx.textAlign = 'right';
+  ctx.fillText('التاريخ:', pad + 34 + dateWidth + 8 + ctx.measureText('التاريخ:').width, pad + 158);
 
   // Amount highlight box
   let y = pad + headerH + 34;
@@ -196,7 +220,11 @@ export async function renderReceiptCardPng(data: ReceiptCardData): Promise<{
 
   ctx.fillStyle = '#6D28D9';
   ctx.font = `700 20px ${fontStack}`;
-  ctx.fillText(curName, pad + cardW / 2, y + 130);
+  {
+    const currencyLine = `${curName} (${data.currency})`;
+    const lineWidth = measureMixed(ctx, currencyLine);
+    drawMixedText(ctx, currencyLine, pad + cardW / 2 - lineWidth / 2, y + 130);
+  }
 
   // Detail rows
   y += boxH + 30;
@@ -215,10 +243,9 @@ export async function renderReceiptCardPng(data: ReceiptCardData): Promise<{
     }
     ctx.fillText(label, labelX, y);
 
-    ctx.textAlign = 'left';
     ctx.fillStyle = '#1E3A5F';
     ctx.font = `800 21px ${fontStack}`;
-    ctx.fillText(val, pad + 36, y);
+    drawMixedText(ctx, val, pad + 36, y);
 
     // Subtle hairline separator
     ctx.beginPath();

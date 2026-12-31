@@ -10,6 +10,7 @@
 import QRCode from 'qrcode';
 import { formatIn, minor } from '../../domain/money';
 import type { StatementFile } from '../../features/debts/statementFiles';
+import { drawText } from './canvasBidi';
 import {
   formatArabicCount,
   formatReadableArabicPeriod,
@@ -159,7 +160,7 @@ function drawWatermarkOnCanvas(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(30, 58, 95, 0.085)';
-  ctx.fillText(clean, 0, 0);
+  drawText(ctx, clean, 0, 0);
   ctx.restore();
 }
 
@@ -190,7 +191,7 @@ async function drawCardAuthFooter(
       ctx.textAlign = 'center';
       ctx.fillStyle = '#94A3B8';
       ctx.font = `500 16px ${opts.font}`;
-      ctx.fillText(opts.fallbackMeta, opts.width / 2, opts.topY + 28);
+      drawText(ctx, opts.fallbackMeta, opts.width / 2, opts.topY + 28);
     }
     return;
   }
@@ -231,7 +232,7 @@ async function drawCardAuthFooter(
       ctx.textAlign = 'center';
       ctx.fillStyle = '#64748B';
       ctx.font = `700 18px ${opts.font}`;
-      ctx.fillText('ختم المنشأة', sx + stampW / 2, sy + stampH / 2 + 6);
+      drawText(ctx, 'ختم المنشأة', sx + stampW / 2, sy + stampH / 2 + 6);
     }
     rightCursor = sx - 24;
   }
@@ -244,7 +245,7 @@ async function drawCardAuthFooter(
     ctx.textAlign = 'center';
     ctx.fillStyle = '#1E3A5F';
     ctx.font = `700 17px ${opts.font}`;
-    ctx.fillText(opts.mode === 'personal' ? 'إعداد:' : 'توقيع المالك / المسؤول:', sx + sigW / 2, sy + 18);
+    drawText(ctx, opts.mode === 'personal' ? 'إعداد:' : 'توقيع المالك / المسؤول:', sx + sigW / 2, sy + 18);
 
     const sigImg = opts.signatureDataUrl ? await loadImage(opts.signatureDataUrl) : null;
     if (sigImg !== null) {
@@ -252,7 +253,7 @@ async function drawCardAuthFooter(
     } else if (opts.ownerName !== undefined && opts.ownerName.trim() !== '') {
       ctx.fillStyle = '#475569';
       ctx.font = `600 18px ${opts.font}`;
-      ctx.fillText(truncateText(ctx, opts.ownerName.trim(), sigW - 16), sx + sigW / 2, sy + 60);
+      drawText(ctx, truncateText(ctx, opts.ownerName.trim(), sigW - 16), sx + sigW / 2, sy + 60);
     }
 
     ctx.strokeStyle = '#94A3B8';
@@ -373,15 +374,15 @@ async function renderCardCanvas(spec: CardSpec): Promise<Blob> {
   ctx.textAlign = 'right';
   ctx.fillStyle = headInk;
   ctx.font = `800 34px ${FONT}`;
-  ctx.fillText(truncateText(ctx, spec.shopName, 500), W - PAD - 118, 94);
+  drawText(ctx, truncateText(ctx, spec.shopName, 500), W - PAD - 118, 94);
 
   ctx.fillStyle = headSub;
   ctx.font = `600 21px ${FONT}`;
-  ctx.fillText(truncateText(ctx, spec.title, 500), W - PAD - 118, 130);
+  drawText(ctx, truncateText(ctx, spec.title, 500), W - PAD - 118, 130);
   if (headerContactLine !== '') {
     ctx.fillStyle = headSub2;
     ctx.font = `500 18px ${FONT}`;
-    ctx.fillText(truncateText(ctx, headerContactLine, 500), W - PAD - 118, 164);
+    drawText(ctx, truncateText(ctx, headerContactLine, 500), W - PAD - 118, 164);
   }
 
   // White rounded metadata pill box on left side of banner
@@ -401,19 +402,22 @@ async function renderCardCanvas(spec: CardSpec): Promise<Blob> {
   ctx.textAlign = 'right';
   ctx.fillStyle = '#1E3A5F';
   ctx.font = `800 19px ${FONT}`;
-  ctx.fillText(
+  drawText(
+    ctx,
     truncateText(ctx, `رقم المستند: ${spec.reference}`, metaBoxW - 32),
     metaBoxX + metaBoxW - 18,
     metaBoxY + 34,
   );
   ctx.fillStyle = '#475569';
   ctx.font = `600 17px ${FONT}`;
-  ctx.fillText(
+  drawText(
+    ctx,
     truncateText(ctx, `الفترة: ${spec.period}`, metaBoxW - 32),
     metaBoxX + metaBoxW - 18,
     metaBoxY + 68,
   );
-  ctx.fillText(
+  drawText(
+    ctx,
     truncateText(ctx, `العملة: ${spec.currencyLabel}`, metaBoxW - 32),
     metaBoxX + metaBoxW - 18,
     metaBoxY + 102,
@@ -433,7 +437,7 @@ async function renderCardCanvas(spec: CardSpec): Promise<Blob> {
     ctx.fill();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#1E3A5F';
-    ctx.fillText(truncateText(ctx, labelText, pillW - 36), W / 2, y + 41);
+    drawText(ctx, truncateText(ctx, labelText, pillW - 36), W / 2, y + 41);
     y += counterpartyH;
   }
 
@@ -458,15 +462,15 @@ async function renderCardCanvas(spec: CardSpec): Promise<Blob> {
       ctx.textAlign = 'center';
       ctx.fillStyle = '#E2E8F0';
       ctx.font = `700 19px ${FONT}`;
-      ctx.fillText(truncateText(ctx, kpi.label, cardW - 24), cx + cardW / 2, y + 36);
+      drawText(ctx, truncateText(ctx, kpi.label, cardW - 24), cx + cardW / 2, y + 36);
 
       ctx.fillStyle = kpi.accent === 'crimson' ? '#FC8181' : kpi.accent === 'teal' ? '#6EE7B7' : '#FFFFFF';
       ctx.font = `800 32px ${FONT}`;
-      ctx.fillText(truncateText(ctx, kpi.value, cardW - 20), cx + cardW / 2, y + 82);
+      drawText(ctx, truncateText(ctx, kpi.value, cardW - 20), cx + cardW / 2, y + 82);
 
       ctx.fillStyle = '#CBD5E1';
       ctx.font = `500 17px ${FONT}`;
-      ctx.fillText(truncateText(ctx, kpi.unit, cardW - 24), cx + cardW / 2, y + 114);
+      drawText(ctx, truncateText(ctx, kpi.unit, cardW - 24), cx + cardW / 2, y + 114);
     } else {
       ctx.fillStyle = '#FFFFFF';
       roundRect(ctx, cx, y, cardW, 134, 16);
@@ -481,15 +485,15 @@ async function renderCardCanvas(spec: CardSpec): Promise<Blob> {
       ctx.textAlign = 'center';
       ctx.fillStyle = '#64748B';
       ctx.font = `700 19px ${FONT}`;
-      ctx.fillText(truncateText(ctx, kpi.label, cardW - 24), cx + cardW / 2, y + 36);
+      drawText(ctx, truncateText(ctx, kpi.label, cardW - 24), cx + cardW / 2, y + 36);
 
       ctx.fillStyle = kpi.accent === 'teal' ? '#0F766E' : kpi.accent === 'crimson' ? '#9F1239' : '#0F172A';
       ctx.font = `800 30px ${FONT}`;
-      ctx.fillText(truncateText(ctx, kpi.value, cardW - 20), cx + cardW / 2, y + 82);
+      drawText(ctx, truncateText(ctx, kpi.value, cardW - 20), cx + cardW / 2, y + 82);
 
       ctx.fillStyle = '#64748B';
       ctx.font = `500 17px ${FONT}`;
-      ctx.fillText(truncateText(ctx, kpi.unit, cardW - 24), cx + cardW / 2, y + 112);
+      drawText(ctx, truncateText(ctx, kpi.unit, cardW - 24), cx + cardW / 2, y + 112);
     }
   });
   y += kpiH;
@@ -510,7 +514,7 @@ async function renderCardCanvas(spec: CardSpec): Promise<Blob> {
     ctx.textAlign = 'right';
     ctx.fillStyle = '#1E3A5F';
     ctx.font = `700 20px ${FONT}`;
-    ctx.fillText(truncateText(ctx, `المبلغ كتابةً: ${spec.tafqeet ?? ''}`, INNER - 44), W - PAD - 24, y + 33);
+    drawText(ctx, truncateText(ctx, `المبلغ كتابةً: ${spec.tafqeet ?? ''}`, INNER - 44), W - PAD - 24, y + 33);
     y += tafqeetH;
   }
 
@@ -533,11 +537,11 @@ async function renderCardCanvas(spec: CardSpec): Promise<Blob> {
 
     ctx.font = `700 19px ${FONT}`;
     ctx.textAlign = 'right';
-    ctx.fillText('التاريخ', W - PAD - 20, y + 33);
-    ctx.fillText('البيان', W - PAD - 170, y + 33);
+    drawText(ctx, 'التاريخ', W - PAD - 20, y + 33);
+    drawText(ctx, 'البيان', W - PAD - 170, y + 33);
     ctx.textAlign = 'center';
-    ctx.fillText('المبلغ', PAD + 260, y + 33);
-    ctx.fillText('الرصيد', PAD + 95, y + 33);
+    drawText(ctx, 'المبلغ', PAD + 260, y + 33);
+    drawText(ctx, 'الرصيد', PAD + 95, y + 33);
     y += 58;
 
     spec.rows.forEach((row, idx) => {
@@ -555,11 +559,11 @@ async function renderCardCanvas(spec: CardSpec): Promise<Blob> {
       ctx.textAlign = 'right';
       ctx.fillStyle = row.tone === 'cancelled' ? '#94A3B8' : '#475569';
       ctx.font = `500 18px ${FONT}`;
-      ctx.fillText(row.date, W - PAD - 18, y + 36);
+      drawText(ctx, row.date, W - PAD - 18, y + 36);
 
       ctx.fillStyle = row.tone === 'cancelled' ? '#94A3B8' : '#0F172A';
       ctx.font = `600 19px ${FONT}`;
-      ctx.fillText(truncateText(ctx, row.desc, 430), W - PAD - 170, y + 36);
+      drawText(ctx, truncateText(ctx, row.desc, 430), W - PAD - 170, y + 36);
 
       ctx.textAlign = 'center';
       ctx.fillStyle =
@@ -571,11 +575,11 @@ async function renderCardCanvas(spec: CardSpec): Promise<Blob> {
               ? '#9F1239'
               : '#0F172A';
       ctx.font = `700 20px ${FONT}`;
-      ctx.fillText(row.amount, PAD + 260, y + 36);
+      drawText(ctx, row.amount, PAD + 260, y + 36);
 
       ctx.fillStyle = '#0F172A';
       ctx.font = `700 20px ${FONT}`;
-      ctx.fillText(row.balance, PAD + 95, y + 36);
+      drawText(ctx, row.balance, PAD + 95, y + 36);
       y += 60;
     });
 
@@ -583,7 +587,7 @@ async function renderCardCanvas(spec: CardSpec): Promise<Blob> {
       ctx.textAlign = 'center';
       ctx.fillStyle = '#64748B';
       ctx.font = `500 18px ${FONT}`;
-      ctx.fillText(`+ ${String(spec.extraRowsCount)} حركة إضافية متوفرة في كشف PDF الكامل`, W / 2, y + 30);
+      drawText(ctx, `+ ${String(spec.extraRowsCount)} حركة إضافية متوفرة في كشف PDF الكامل`, W / 2, y + 30);
       y += 44;
     }
     y += 18;
@@ -597,7 +601,7 @@ async function renderCardCanvas(spec: CardSpec): Promise<Blob> {
     ctx.textAlign = 'right';
     ctx.fillStyle = '#1E3A5F';
     ctx.font = `600 19px ${FONT}`;
-    ctx.fillText(truncateText(ctx, spec.installmentsNote ?? '', INNER - 36), W - PAD - 18, y + 31);
+    drawText(ctx, truncateText(ctx, spec.installmentsNote ?? '', INNER - 36), W - PAD - 18, y + 31);
     y += instH;
   }
 
@@ -612,7 +616,7 @@ async function renderCardCanvas(spec: CardSpec): Promise<Blob> {
     ctx.textAlign = 'right';
     ctx.fillStyle = '#334155';
     ctx.font = `500 18px ${FONT}`;
-    ctx.fillText(truncateText(ctx, spec.footerNote ?? '', INNER - 36), W - PAD - 18, y + 33);
+    drawText(ctx, truncateText(ctx, spec.footerNote ?? '', INNER - 36), W - PAD - 18, y + 33);
     y += noteH;
   }
 
@@ -629,14 +633,15 @@ async function renderCardCanvas(spec: CardSpec): Promise<Blob> {
     ctx.textAlign = 'right';
     ctx.fillStyle = '#1E3A5F';
     ctx.font = `700 17px ${FONT}`;
-    ctx.fillText(
+    drawText(
+      ctx,
       'إقرار مطابقة الرصيد: أقرّ بصحة الرصيد والحركات الموضحة أعلاه حتى تاريخ الإصدار.',
       W - PAD - 18,
       y + 28,
     );
     ctx.fillStyle = '#64748B';
     ctx.font = `500 16px ${FONT}`;
-    ctx.fillText('توقيع العميل / المستلم:', W - PAD - 18, y + 60);
+    drawText(ctx, 'توقيع العميل / المستلم:', W - PAD - 18, y + 60);
     ctx.strokeStyle = '#94A3B8';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -645,7 +650,7 @@ async function renderCardCanvas(spec: CardSpec): Promise<Blob> {
     ctx.moveTo(PAD + 20, y + 62);
     ctx.lineTo(PAD + 190, y + 62);
     ctx.stroke();
-    ctx.fillText('التاريخ:', PAD + 245, y + 60);
+    drawText(ctx, 'التاريخ:', PAD + 245, y + 60);
     y += confirmH;
   }
 
@@ -790,14 +795,14 @@ async function renderAgingCardCanvas(doc: UnifiedReportDocument, sectionIndex: n
   ctx.textAlign = 'right';
   ctx.fillStyle = headInk;
   ctx.font = `800 32px ${FONT}`;
-  ctx.fillText(truncateText(ctx, doc.beneficiary.entityName, 500), W - PAD - 114, 92);
+  drawText(ctx, truncateText(ctx, doc.beneficiary.entityName, 500), W - PAD - 114, 92);
   ctx.fillStyle = headSub;
   ctx.font = `600 22px ${FONT}`;
-  ctx.fillText('تقرير أعمار الديون', W - PAD - 114, 128);
+  drawText(ctx, 'تقرير أعمار الديون', W - PAD - 114, 128);
   if (headerContactLine !== '') {
     ctx.fillStyle = headSub2;
     ctx.font = `500 17px ${FONT}`;
-    ctx.fillText(truncateText(ctx, headerContactLine, 500), W - PAD - 114, 162);
+    drawText(ctx, truncateText(ctx, headerContactLine, 500), W - PAD - 114, 162);
   }
 
   const metaBoxW = 360;
@@ -816,19 +821,22 @@ async function renderAgingCardCanvas(doc: UnifiedReportDocument, sectionIndex: n
   ctx.textAlign = 'right';
   ctx.fillStyle = '#1E3A5F';
   ctx.font = `800 18px ${FONT}`;
-  ctx.fillText(
+  drawText(
+    ctx,
     truncateText(ctx, `رقم التقرير: ${doc.reportNumber}`, metaBoxW - 32),
     metaBoxX + metaBoxW - 18,
     metaBoxY + 34,
   );
   ctx.fillStyle = '#475569';
   ctx.font = `600 16px ${FONT}`;
-  ctx.fillText(
+  drawText(
+    ctx,
     truncateText(ctx, `الفترة: ${formatReadableArabicPeriod(doc.periodArabic)}`, metaBoxW - 32),
     metaBoxX + metaBoxW - 18,
     metaBoxY + 68,
   );
-  ctx.fillText(
+  drawText(
+    ctx,
     truncateText(ctx, `العملة: ${section.currencyHeaderLabel}`, metaBoxW - 32),
     metaBoxX + metaBoxW - 18,
     metaBoxY + 102,
@@ -862,15 +870,15 @@ async function renderAgingCardCanvas(doc: UnifiedReportDocument, sectionIndex: n
     ctx.textAlign = 'center';
     ctx.fillStyle = isDark ? '#E2E8F0' : '#475569';
     ctx.font = `700 20px ${FONT}`;
-    ctx.fillText(label, x + colW / 2, y + 38);
+    drawText(ctx, label, x + colW / 2, y + 38);
 
     ctx.fillStyle = isDark ? '#FC8181' : accent;
     ctx.font = `800 36px ${FONT}`;
-    ctx.fillText(truncateText(ctx, val, colW - 48), x + colW / 2, y + 86);
+    drawText(ctx, truncateText(ctx, val, colW - 48), x + colW / 2, y + 86);
 
     ctx.fillStyle = isDark ? '#CBD5E1' : '#64748B';
     ctx.font = `500 18px ${FONT}`;
-    ctx.fillText(meta, x + colW / 2, y + 116);
+    drawText(ctx, meta, x + colW / 2, y + 116);
   };
 
   drawHeroBox(
@@ -905,7 +913,8 @@ async function renderAgingCardCanvas(doc: UnifiedReportDocument, sectionIndex: n
     ctx.textAlign = 'right';
     ctx.fillStyle = '#1E3A5F';
     ctx.font = `700 19px ${FONT}`;
-    ctx.fillText(
+    drawText(
+      ctx,
       truncateText(ctx, `المبلغ كتابةً: ${section.headlineTafqeet ?? ''}`, INNER - 44),
       W - PAD - 24,
       y + 32,
@@ -918,7 +927,7 @@ async function renderAgingCardCanvas(doc: UnifiedReportDocument, sectionIndex: n
   ctx.textAlign = 'right';
   ctx.fillStyle = '#1E3A5F';
   ctx.font = `700 21px ${FONT}`;
-  ctx.fillText('جدول أعمار المستحقات', W - PAD, y + 24);
+  drawText(ctx, 'جدول أعمار المستحقات', W - PAD, y + 24);
   y += 38;
 
   const headH = 48;
@@ -957,11 +966,11 @@ async function renderAgingCardCanvas(doc: UnifiedReportDocument, sectionIndex: n
   }
   ctx.font = `700 17px ${FONT}`;
   ctx.textAlign = 'center';
-  ctx.fillText('النسبة', colShareLeft + colShareW / 2, y + 31);
-  ctx.fillText(`المبلغ (${section.currencyName})`, colAmtLeft + colAmtW / 2, y + 31);
-  ctx.fillText('الحالة', colTagLeft + colTagW / 2, y + 31);
+  drawText(ctx, 'النسبة', colShareLeft + colShareW / 2, y + 31);
+  drawText(ctx, `المبلغ (${section.currencyName})`, colAmtLeft + colAmtW / 2, y + 31);
+  drawText(ctx, 'الحالة', colTagLeft + colTagW / 2, y + 31);
   ctx.textAlign = 'right';
-  ctx.fillText('الفئة الزمنية', colRangeLeft + colRangeW - 18, y + 31);
+  drawText(ctx, 'الفئة الزمنية', colRangeLeft + colRangeW - 18, y + 31);
 
   segs.forEach((seg, idx) => {
     const ry = y + headH + idx * rowH;
@@ -992,24 +1001,24 @@ async function renderAgingCardCanvas(doc: UnifiedReportDocument, sectionIndex: n
     ctx.textAlign = 'right';
     ctx.fillStyle = '#334155';
     ctx.font = `700 17px ${FONT}`;
-    ctx.fillText(`${String(pct)}%`, colShareLeft + colShareW - 14, ry + 34);
+    drawText(ctx, `${String(pct)}%`, colShareLeft + colShareW - 14, ry + 34);
 
     // Amount
     ctx.textAlign = 'center';
     ctx.fillStyle = seg.totalMinor > 0 ? '#1E3A5F' : '#94A3B8';
     ctx.font = `800 19px ${FONT}`;
-    ctx.fillText(truncateText(ctx, seg.totalText, colAmtW - 16), colAmtLeft + colAmtW / 2, ry + 34);
+    drawText(ctx, truncateText(ctx, seg.totalText, colAmtW - 16), colAmtLeft + colAmtW / 2, ry + 34);
 
     // Status text (no color dot or hue)
     ctx.fillStyle = '#475569';
     ctx.font = `600 17px ${FONT}`;
-    ctx.fillText(seg.tag, colTagLeft + colTagW / 2, ry + 34);
+    drawText(ctx, seg.tag, colTagLeft + colTagW / 2, ry + 34);
 
     // Range
     ctx.textAlign = 'right';
     ctx.fillStyle = '#0F172A';
     ctx.font = `700 18px ${FONT}`;
-    ctx.fillText(seg.label, colRangeLeft + colRangeW - 18, ry + 34);
+    drawText(ctx, seg.label, colRangeLeft + colRangeW - 18, ry + 34);
   });
 
   // Totals row
@@ -1026,15 +1035,16 @@ async function renderAgingCardCanvas(doc: UnifiedReportDocument, sectionIndex: n
   ctx.textAlign = 'center';
   ctx.fillStyle = '#1E3A5F';
   ctx.font = `800 18px ${FONT}`;
-  ctx.fillText(totalMinor > 0 ? '100%' : '0%', colShareLeft + colShareW / 2, fy + 32);
-  ctx.fillText(
+  drawText(ctx, totalMinor > 0 ? '100%' : '0%', colShareLeft + colShareW / 2, fy + 32);
+  drawText(
+    ctx,
     truncateText(ctx, formatIn(section.currency, minor(totalMinor)), colAmtW - 16),
     colAmtLeft + colAmtW / 2,
     fy + 32,
   );
-  ctx.fillText('—', colTagLeft + colTagW / 2, fy + 32);
+  drawText(ctx, '—', colTagLeft + colTagW / 2, fy + 32);
   ctx.textAlign = 'right';
-  ctx.fillText('الإجمالي', colRangeLeft + colRangeW - 18, fy + 32);
+  drawText(ctx, 'الإجمالي', colRangeLeft + colRangeW - 18, fy + 32);
 
   y = fy + footH + 34;
 
@@ -1049,13 +1059,13 @@ async function renderAgingCardCanvas(doc: UnifiedReportDocument, sectionIndex: n
     ctx.textAlign = 'center';
     ctx.fillStyle = '#475569';
     ctx.font = `600 19px ${FONT}`;
-    ctx.fillText('ملخص بالأرقام فقط — تم إخفاء أسماء العملاء للخصوصية', W / 2, y + 42);
+    drawText(ctx, 'ملخص بالأرقام فقط — تم إخفاء أسماء العملاء للخصوصية', W / 2, y + 42);
     y += 86;
   } else if (topRows.length > 0) {
     ctx.textAlign = 'right';
     ctx.fillStyle = '#1E3A5F';
     ctx.font = `700 20px ${FONT}`;
-    ctx.fillText('أبرز الحسابات المفتوحة', W - PAD, y + 26);
+    drawText(ctx, 'أبرز الحسابات المفتوحة', W - PAD, y + 26);
     y += 42;
 
     for (const row of topRows) {
@@ -1069,16 +1079,16 @@ async function renderAgingCardCanvas(doc: UnifiedReportDocument, sectionIndex: n
       ctx.textAlign = 'right';
       ctx.fillStyle = '#0F172A';
       ctx.font = `700 19px ${FONT}`;
-      ctx.fillText(truncateText(ctx, row.partyName, 360), W - PAD - 20, y + 33);
+      drawText(ctx, truncateText(ctx, row.partyName, 360), W - PAD - 20, y + 33);
 
       ctx.fillStyle = '#64748B';
       ctx.font = `500 16px ${FONT}`;
-      ctx.fillText(truncateText(ctx, row.bucketLabel, 240), W - PAD - 400, y + 33);
+      drawText(ctx, truncateText(ctx, row.bucketLabel, 240), W - PAD - 400, y + 33);
 
       ctx.textAlign = 'left';
       ctx.fillStyle = '#1E3A5F';
       ctx.font = `800 20px ${FONT}`;
-      ctx.fillText(row.remainingText, PAD + 20, y + 33);
+      drawText(ctx, row.remainingText, PAD + 20, y + 33);
 
       y += 60;
     }
@@ -1086,7 +1096,7 @@ async function renderAgingCardCanvas(doc: UnifiedReportDocument, sectionIndex: n
       ctx.textAlign = 'center';
       ctx.fillStyle = '#64748B';
       ctx.font = `600 16px ${FONT}`;
-      ctx.fillText(`+ ${String(extraCount)} حساب إضافي في التقرير التفصيلي PDF`, W / 2, y + 24);
+      drawText(ctx, `+ ${String(extraCount)} حساب إضافي في التقرير التفصيلي PDF`, W / 2, y + 24);
       y += 40;
     }
     y += 14;
@@ -1097,7 +1107,7 @@ async function renderAgingCardCanvas(doc: UnifiedReportDocument, sectionIndex: n
     ctx.textAlign = 'center';
     ctx.fillStyle = '#64748B';
     ctx.font = `600 19px ${FONT}`;
-    ctx.fillText('لا توجد مستحقات مفتوحة بهذه العملة', W / 2, y + 38);
+    drawText(ctx, 'لا توجد مستحقات مفتوحة بهذه العملة', W / 2, y + 38);
     y += 78;
   }
 
@@ -1112,7 +1122,7 @@ async function renderAgingCardCanvas(doc: UnifiedReportDocument, sectionIndex: n
     ctx.textAlign = 'right';
     ctx.fillStyle = '#334155';
     ctx.font = `500 18px ${FONT}`;
-    ctx.fillText(truncateText(ctx, doc.options.footerNote ?? '', INNER - 36), W - PAD - 18, y + 33);
+    drawText(ctx, truncateText(ctx, doc.options.footerNote ?? '', INNER - 36), W - PAD - 18, y + 33);
     y += noteH;
   }
 
