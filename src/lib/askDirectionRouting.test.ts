@@ -1,0 +1,125 @@
+import { describe, expect, it } from 'vitest';
+import { minor } from '../domain/money';
+import type { LedgerEntry, Party } from '../domain/types';
+import { askLocally, type AskData } from './ask';
+
+/**
+ * Where the query-direction layer lands: the three answers it produces, and the two questions it must leave alone.
+ *
+ * The layer is called last in matchAskQuery, so it can only fill a refusal. These cases pin both halves of that: what it
+ * answers, and what it declines so an existing refusal stays a refusal.
+ */
+
+const TODAY = '2026-12-26';
+
+function party(id: string, name: string): Party {
+  return { id, name, phone: null, isCustomer: true, isSupplier: false, archivedAt: null, createdAt: 1 };
+}
+
+function entry(
+  overrides: Partial<LedgerEntry> & { partyId: string; side: 'RECEIVABLE' | 'PAYABLE' },
+): LedgerEntry {
+  return {
+    id: overrides.id ?? 'e1',
+    reference: 'D-000001',
+    type: overrides.type ?? 'DEBT',
+    partyId: overrides.partyId,
+    side: overrides.side,
+    currency: 'YER',
+    amountMinor: overrides.amountMinor ?? minor(0),
+    entryDate: TODAY,
+    dueDate: null,
+    description: null,
+    createdAt: 1,
+    reversesEntryId: null,
+    correctionOfId: null,
+    actor: 'user',
+    purpose: '',
+  } as LedgerEntry;
+}
+
+// Ahmed 12,000 after his payment, Salem 3,000: 15,000 owed to the merchant, 5,000 owed by him.
+const BOOK: AskData = {
+  today: TODAY,
+  parties: [party('p1', 'أحمد'), party('p2', 'سالم'), party('p3', 'أبو أحمد')],
+  entries: [
+    entry({ id: 'd1', partyId: 'p1', side: 'RECEIVABLE', amountMinor: minor(2_000_000) }),
+    entry({ id: 'pay1', partyId: 'p1', side: 'RECEIVABLE', type: 'PAYMENT', amountMinor: minor(800_000) }),
+    entry({ id: 'd2', partyId: 'p2', side: 'RECEIVABLE', amountMinor: minor(300_000) }),
+    entry({ id: 'd3', partyId: 'p3', side: 'PAYABLE', amountMinor: minor(500_000) }),
+  ],
+  cashRows: [],
+  displayCurrency: 'YER',
+};
+
+const NO_PAYABLES: AskData = { ...BOOK, entries: BOOK.entries.filter((row) => row.side !== 'PAYABLE') };
+
+const OWING_MORE: AskData = {
+  ...BOOK,
+  entries: [
+    ...NO_PAYABLES.entries,
+    entry({ id: 'd4', partyId: 'p3', side: 'PAYABLE', amountMinor: minor(5_000_000) }),
+  ],
+};
+
+describe('what he will see when he asks which way the money runs', () => {
+  it('answers «كم لي عند الناس» on the receivables side and says the direction in words', () => {
+    const answer = askLocally('كم لي عند الناس؟', BOOK);
+    expect(answer.kind).toBe('answer');
+    expect(answer.headline).toContain('لك عند الناس');
+    expect(answer.headline).toContain('15,000');
+    expect(answer.period).toBe('حتى اليوم');
+  });
+
+  it('answers «كم عليّ للناس» on the payables side and says the direction in words', () => {
+    const answer = askLocally('كم عليّ للناس؟', BOOK);
+    expect(answer.kind).toBe('answer');
+    expect(answer.headline).toContain('عليك للناس');
+    expect(answer.headline).toContain('5,000');
+    expect(answer.period).toBe('حتى اليوم');
+  });
+
+  it('reads «كم لي» alone as the whole book, not as a person it has to ask about', () => {
+    expect(askLocally('كم لي؟', BOOK).headline).toContain('لك عند الناس');
+    expect(askLocally('كم علي؟', BOOK).headline).toContain('عليك للناس');
+  });
+
+  it('prints the three figures when one sentence names both sides, with the net and its direction', () => {
+    const answer = askLocally('كم لي عند الناس وكم علي للناس؟', BOOK);
+    expect(answer.kind).toBe('answer');
+    expect(answer.headline).toContain('الصافي');
+    expect(answer.headline).toContain('10,000');
+    expect(answer.headline).toContain('فائض لك');
+    expect(answer.lines.join('\n')).toContain('لك عليه: 15,000');
+    expect(answer.lines.join('\n')).toContain('له عندك: 5,000');
+  });
+
+  it('says «عجز عليك» when what he owes is the larger side', () => {
+    const answer = askLocally('كم لي وكم علي؟', OWING_MORE);
+    expect(answer.headline).toContain('عجز عليك');
+    // 50,000 owed by him against 15,000 owed to him: a 35,000 deficit, printed without a sign.
+    expect(answer.headline).toContain('35,000');
+  });
+
+  it('prints a side that is zero instead of hiding the line', () => {
+    const answer = askLocally('كم لي وكم علي؟', NO_PAYABLES);
+    expect(answer.lines.join('\n')).toContain('له عندك: 0');
+  });
+});
+
+describe('what the layer must leave alone', () => {
+  it('keeps «كم باقي عند خالد» refused: it reads a side, it never supplies a party', () => {
+    expect(askLocally('كم باقي عند خالد؟', BOOK).kind).toBe('unknown');
+  });
+
+  it('keeps «كم له عندي» refused: the bare pronoun asks which person, not how much', () => {
+    expect(askLocally('كم له عندي؟', BOOK).kind).toBe('unknown');
+  });
+
+  it('answers «كم لي عند أحمد» as that person’s balance, not as a whole-book total', () => {
+    const answer = askLocally('كم لي عند أحمد؟', BOOK);
+    expect(answer.headline).toContain('أحمد');
+    expect(answer.headline).toContain('12,000');
+    expect(answer.headline).not.toContain('الناس');
+  });
+});
