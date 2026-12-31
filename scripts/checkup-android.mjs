@@ -496,6 +496,9 @@ const HELP_DRIVE = `(async () => {
   return { screen: screen !== null, topicCount: topics.length, titles, searched, bridge, opened };
 })()`;
 
+/** Whether a selector is on the page, for the waits below. */
+const HAS = (selector) => `document.querySelector('${selector}') !== null`;
+
 /** Press a selector and wait, reporting whether it was there at all. */
 const PRESS = (selector) => `(() => {
   const el = document.querySelector('${selector}');
