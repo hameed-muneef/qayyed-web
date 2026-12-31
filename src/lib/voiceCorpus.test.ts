@@ -70,8 +70,13 @@ describe('the parser against the corpus', () => {
     }
     console.log(lines.join('\n'));
 
+    // A floor, not a scoreboard: the corpus printed its misses and passed as long as one sentence was right, which is a
+    // gate that cannot catch a regression. The floors sit at today's numbers, so any new miss fails the build.
     expect(total).toBeGreaterThanOrEqual(400);
-    expect(right).toBeGreaterThan(0);
+    expect(right).toBeGreaterThanOrEqual(414);
+    expect(byDialect.get('يمني')?.right ?? 0).toBeGreaterThanOrEqual(164);
+    expect(byDialect.get('مصري')?.right ?? 0).toBeGreaterThanOrEqual(125);
+    expect(byDialect.get('خليجي')?.right ?? 0).toBeGreaterThanOrEqual(125);
   });
 
   /**
