@@ -570,7 +570,7 @@ async function main() {
     })()`,
       ),
     );
-    await sleep(1500);
+    log('share-receipt-entry-view', await waitFor(cdp, HAS('[data-testid="entry-view"]'), 20000));
     log(
       'share-receipt-open-card',
       await evaluate(
@@ -579,7 +579,10 @@ async function main() {
       const button =
         document.querySelector('[data-testid="entry-payment-receipt-image"]') ??
         document.querySelector('[data-testid="entry-debt-receipt-image"]');
-      if (button === null) return { pressed: false };
+      if (button === null) {
+        const ids = [...document.querySelectorAll('[data-testid]')].map((el) => el.getAttribute('data-testid'));
+        return { pressed: false, ids: ids.slice(0, 30) };
+      }
       button.click();
       return { pressed: true };
     })()`,
