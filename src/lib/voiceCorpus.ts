@@ -262,10 +262,11 @@ const EGYPTIAN: readonly CorpusCase[] = [
     party: 'سامي',
   },
   {
+    // His ruling, 31 December: «ليه عنده ٢٠٠٠ معناها له عندي ٢٠٠٠» — the party has the money, so it is owed by the merchant.
     text: 'ليه عندي 2000 جنيه',
     dialect: 'مصري',
     kind: 'DEBT',
-    side: 'RECEIVABLE',
+    side: 'PAYABLE',
     amount: '2000',
     currency: 'EGP',
   },
@@ -453,10 +454,11 @@ const GULF: readonly CorpusCase[] = [
     party: 'سالم',
   },
   {
+    // His ruling, 31 December: «ليه عنده ٢٠٠٠ معناها له عندي ٢٠٠٠» — the party has the money, so the merchant owes it.
     text: 'له عندي 3000 درهم',
     dialect: 'خليجي',
     kind: 'DEBT',
-    side: 'RECEIVABLE',
+    side: 'PAYABLE',
     amount: '3000',
     currency: 'AED',
   },
@@ -600,11 +602,20 @@ const FILLER: readonly CorpusCase[] = [
   { text: 'بضاعة حقة المحل 6000 ريال', dialect: 'يمني', kind: 'EXPENSE', amount: '6000', currency: 'YER' },
   { text: 'صرفت 500 بدون عملة', dialect: 'يمني', kind: 'EXPENSE', amount: '500' },
   { text: 'قبضت 2000', dialect: 'يمني', kind: 'INCOME', amount: '2000' },
-  { text: 'جاب لي سالم 1000 ريال', dialect: 'يمني', kind: 'INCOME', amount: '1000', currency: 'YER' },
+  // His ruling, 31 December: «جاب لي ممكن تكون رد دين أو سدد أو مدخول». Person and figure resolve; the type does not.
+  {
+    text: 'جاب لي سالم 1000 ريال',
+    dialect: 'يمني',
+    kind: null,
+    amount: '1000',
+    currency: 'YER',
+    party: 'سالم',
+  },
   { text: 'عطاني المدير 2000 ريال', dialect: 'يمني', kind: 'INCOME', amount: '2000', currency: 'YER' },
   { text: 'اللي عند أحمد من دين 3000', dialect: 'يمني', kind: 'DEBT', side: 'RECEIVABLE', amount: '3000' },
   { text: 'دين 1000', dialect: 'يمني', kind: 'DEBT', amount: '1000' },
-  { text: 'باقي له عندي 500', dialect: 'يمني', kind: 'DEBT', side: 'RECEIVABLE', amount: '500' },
+  // His ruling, 31 December: the side comes from the preposition on the person, not from the word order.
+  { text: 'باقي له عندي 500', dialect: 'يمني', kind: 'DEBT', side: 'PAYABLE', amount: '500' },
   { text: 'سلفة', dialect: 'يمني', kind: 'DEBT', side: 'RECEIVABLE' },
   {
     text: 'سددت للمورد 3000 ريال يمني عشان البضاعة',
