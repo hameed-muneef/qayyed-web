@@ -78,10 +78,12 @@ interface DrawnText {
   readonly text: string;
   readonly x: number;
   readonly y: number;
+  readonly align: CanvasTextAlign;
 }
 
 function installRecordingCanvas(): {
   drawn: DrawnText[];
+  composed: () => string[];
   /** Every line of the card: the pieces at one y, in the order they sit on the paper. */
   lines: () => { y: number; text: string; chars: string }[];
 } {
@@ -89,7 +91,8 @@ function installRecordingCanvas(): {
   const context = {
     measureText: (text: string) => ({ width: text.length * 9 }),
     fillText: (text: string, x: number, y: number) => {
-      drawn.push({ text, x, y });
+      // The anchor means different edges depending on the alignment, so the record keeps it.
+      drawn.push({ text, x, y, align: context.textAlign });
     },
     textAlign: 'left' as CanvasTextAlign,
     direction: 'rtl' as CanvasDirection,
@@ -143,6 +146,27 @@ function installRecordingCanvas(): {
   globalThis.Image = FakeImage;
   return {
     drawn,
+    composed: () => {
+      const byY = new Map<number, DrawnText[]>();
+      for (const item of drawn) {
+        const list = byY.get(item.y) ?? [];
+        list.push(item);
+        byY.set(item.y, list);
+      }
+      return [...byY.values()].map((items) => {
+        let out = '';
+        let previousEnd: number | null = null;
+        for (const item of items.slice().sort((a, b) => a.x - b.x)) {
+          const width = item.text.length * 9;
+          const left =
+            item.align === 'right' ? item.x - width : item.align === 'center' ? item.x - width / 2 : item.x;
+          if (previousEnd !== null && left - previousEnd > 0.5) out += ' ';
+          out += item.text;
+          previousEnd = left + width;
+        }
+        return out;
+      });
+    },
     lines: () => {
       const byY = new Map<number, DrawnText[]>();
       for (const item of drawn) {
@@ -188,6 +212,15 @@ describe('the statement card as it is drawn', () => {
     // A movement row's date and figure, and a headline figure.
     expect(has('05/12/2026'), 'a row date reads day first').toBe(true);
     expect(has('120,000'), 'a figure reads its digits in order').toBe(true);
+
+    // The composed lines: each mixed line keeps its runs, its separators and the gaps between them.
+    const composed = canvas.composed();
+    expect(
+      composed.some((line) => line === 'S-2026-000123 :رقم المستند'),
+      'the document number line reads as one piece with its label',
+    ).toBe(true);
+    expect(composed.some((line) => line.includes('S-2026-000123 :رقم المستند'))).toBe(true);
+    expect(composed.some((line) => line.includes('321000-6202-S'))).toBe(false);
 
     // And nothing leans on a bidi control character: this canvas drops them.
     const text = canvas.drawn.map((item) => item.text).join('');

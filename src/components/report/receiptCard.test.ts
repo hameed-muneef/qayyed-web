@@ -2,15 +2,18 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { renderReceiptCardPng, type ReceiptCardData } from './receiptCard';
 
 function installRecordingCanvas(): {
-  drawn: { text: string; x: number; y: number }[];
+  drawn: { text: string; x: number; y: number; align: CanvasTextAlign }[];
   drawnAt: (y: number) => { text: string; x: number; y: number }[];
+  composeAt: (y: number) => string;
+  lines: () => { y: number; composed: string }[];
   orderAt: (y: number) => string;
 } {
-  const drawn: { text: string; x: number; y: number }[] = [];
+  const drawn: { text: string; x: number; y: number; align: CanvasTextAlign }[] = [];
   const context = {
     measureText: (text: string) => ({ width: text.length * 9 }),
     fillText: (text: string, x: number, y: number) => {
-      drawn.push({ text, x, y });
+      // The anchor means different edges depending on the alignment, so the record keeps it.
+      drawn.push({ text, x, y, align: context.textAlign });
     },
     textAlign: 'left' as CanvasTextAlign,
     direction: 'rtl' as CanvasDirection,
@@ -50,9 +53,33 @@ function installRecordingCanvas(): {
   };
   // @ts-expect-error a stub document, enough for the card's own use of it
   globalThis.document = { createElement: () => canvas, fonts: { ready: Promise.resolve() } };
+  const at = (y: number) => drawn.filter((item) => Math.abs(item.y - y) < 0.5).sort((a, b) => a.x - b.x);
+  const edges = (item: { text: string; x: number; align: CanvasTextAlign }) => {
+    const width = item.text.length * 9;
+    const left =
+      item.align === 'right' ? item.x - width : item.align === 'center' ? item.x - width / 2 : item.x;
+    return { left, right: left + width };
+  };
+  /** Every line of the card as it reads on the paper: a space wherever the drawer left a gap between pieces. */
+  const lines = (): { y: number; composed: string }[] =>
+    [...new Set(drawn.map((item) => item.y))]
+      .sort((a, b) => a - b)
+      .map((y) => {
+        let composed = '';
+        let previousEnd: number | null = null;
+        for (const item of at(y)) {
+          const edge = edges(item);
+          if (previousEnd !== null && edge.left - previousEnd > 0.5) composed += ' ';
+          composed += item.text;
+          previousEnd = edge.right;
+        }
+        return { y, composed };
+      });
   return {
     drawn,
-    drawnAt: (y: number) => drawn.filter((item) => Math.abs(item.y - y) < 0.5).sort((a, b) => a.x - b.x),
+    drawnAt: at,
+    composeAt: (y: number) => lines().find((line) => line.y === y)?.composed ?? '',
+    lines,
     orderAt: (y: number) =>
       drawn
         .filter((item) => Math.abs(item.y - y) < 0.5)
@@ -89,20 +116,36 @@ describe('the card as it is actually drawn', () => {
       expect(text, `no ${control} on the card`).not.toContain(control);
     }
 
-    // The date strip is one line of paper. Read by position, left to right, it must be the entry's date.
-    const label = canvas.drawn.find((item) => item.text.includes('التاريخ'));
-    expect(label, 'the date label is on the card').toBeDefined();
-    const chars = canvas
-      .drawnAt(label!.y)
-      .filter((item) => item.text.length === 1)
-      .map((item) => item.text)
-      .join('');
-    expect(chars).toContain('31-12-2026');
-    expect(chars).toContain('D-000002');
+    const composed = canvas.lines().map((line) => line.composed);
+    // The date strip, read left to right off the paper, is the entry's own date.
+    expect(
+      composed.some((line) => line.includes('31-12-2026')),
+      'the date reads day first',
+    ).toBe(true);
+    expect(composed.some((line) => line.includes('6202-12-13'))).toBe(false);
+    // The reference reads letter first, then its digits.
+    expect(
+      composed.some((line) => line.includes('D-000002')),
+      'the reference reads letter first',
+    ).toBe(true);
+    expect(composed.some((line) => line.includes('200000-D'))).toBe(false);
+  });
 
-    // And the strip as a whole never shows either of them backwards.
-    const strip = canvas.orderAt(label!.y);
-    expect(strip).not.toContain('6202-12-13');
-    expect(strip).not.toContain('200000-D');
+  it('keeps the separator and the spacing of a line that mixes the two scripts', async () => {
+    const canvas = installRecordingCanvas();
+    await renderReceiptCardPng(CARD);
+    const composed = canvas.lines().map((line) => line.composed);
+
+    // The brand line is a line of its own: exactly the shop's own words, the dot between them, a gap on each side.
+    expect(composed, 'the brand line').toContain('Qayyed · قيّد');
+
+    // The currency row: the code stays one bracketed piece, the Arabic name stays whole, and the space between them
+    // is a real gap on the paper rather than two words glued together.
+    expect(
+      composed.some((line) => line.includes('(YER) ريال يمني')),
+      'the currency row',
+    ).toBe(true);
+    expect(composed.some((line) => line.includes('ريال يمنيYER'))).toBe(false);
+    expect(composed.some((line) => line.includes('(ريال'))).toBe(false);
   });
 });
