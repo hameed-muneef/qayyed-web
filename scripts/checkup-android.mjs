@@ -50,6 +50,47 @@ function log(kind, value) {
  * real PDF leave the app" is answered by the cache directory itself: the newest file in cache/shared, its byte size, and
  * its first bytes. The debug build is run-as-able, which is what makes this readable at all.
  */
+/**
+ * The names in Download/qayyed, where a saved document actually lands.
+ *
+ * The complaint was about names, and the share copy is only half of it: this reads the folder the merchant opens in his
+ * file manager, so the saved name is a fact off the phone and not a reading of the code.
+ */
+function deviceSavedNames() {
+  try {
+    const listing = execFileSync('adb', ['shell', 'ls', '-t', '/sdcard/Download/qayyed'], {
+      encoding: 'utf8',
+      timeout: 20000,
+    }).trim();
+    const names = listing
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line !== '');
+    const newest = names[0] ?? null;
+    let bytes = null;
+    let head = null;
+    if (newest !== null) {
+      try {
+        bytes = Number(
+          execFileSync('adb', ['shell', 'stat', '-c', '%s', '/sdcard/Download/qayyed/' + newest], {
+            encoding: 'utf8',
+            timeout: 15000,
+          }).trim(),
+        );
+        head = execFileSync('adb', ['shell', 'head', '-c', '5', '/sdcard/Download/qayyed/' + newest], {
+          encoding: 'utf8',
+          timeout: 15000,
+        }).trim();
+      } catch {
+        /* the listing is still the answer that matters */
+      }
+    }
+    return { names, newest, bytes, head };
+  } catch (error) {
+    return { names: [], newest: null, error: String(error).slice(0, 200) };
+  }
+}
+
 function deviceShared() {
   try {
     const listing = execFileSync('adb', ['shell', 'run-as', PACKAGE, 'ls', '-t', 'cache/shared'], {
@@ -542,6 +583,11 @@ async function main() {
     log('share-statement-press', await evaluate(cdp, PRESS('[data-testid="statement-action-share"]')));
     await sleep(7000);
     log('share-statement-file', deviceShared());
+
+    // The saved copy: press download, then read the folder the merchant opens in his file manager.
+    log('share-save-press', await evaluate(cdp, PRESS('[data-testid="statement-action-download"]')));
+    await sleep(6000);
+    log('share-saved-folder', deviceSavedNames());
 
     // The receipt: back to the party, open a movement, open its card, press share for the PDF and for the image.
     await evaluate(cdp, `location.hash = '#/debts'; true`);
