@@ -293,6 +293,28 @@ const BUDGET_STATUS_PHRASES = [
   'في مجال اصرف',
 ];
 
+/** The words that make a sentence about debts, whichever form he uses. */
+const DEBT_SUBJECT = /(?:دين|ديون|مديون|مديوني|ذمم|سلف|مستحق|الناس|الزباين|العملاء)/;
+
+/**
+ * A duration said about a debt: «فوق شهر»، «أكثر من ثلاث شهور»، «قد لها سنة»، «من زمان»، «بقالها شهرين».
+ *
+ * This is what separates "how much do people owe me" from "how old is what they owe me". The duration has to be a real
+ * one - «قديم» on its own is not a duration, and «الديون القديمة اللي ما قد انسددت» is a question about what is unpaid.
+ */
+const DEBT_AGE_DURATION =
+  /(?:(?:فوق|اكثر من|أكثر من|عدى|عدت|فات|فاتت|بقالها|بقالي|صار لها|صار له|لها|له|قبل)\s+(?:ال)?(?:شهر|شهرين|ثلاث شهور|تلات شهور|سنه|سنة|سنتين|اسبوع|اسبوعين|يوم|يومين|\d+\s*(?:يوم|شهر|سنه|سنة)))|(?:من متى|قد لها|قد له|لها مده|عمرها|بالشهور|عدت شهرين)/;
+
+/** The words that ask for the age of the debts outright: «أعمار الديون»، «حسب العمر»، «القديم والجديد». */
+const DEBT_AGE_WORDS = /(?:اعمار|أعمار|حسب العمر|على حسب العمر|قديم الديون|القديم والجديد|عمرها|بالشهور)/;
+
+/** Whether the sentence asks how old the debts are, rather than how much they are. */
+export function asksDebtAge(raw: string): boolean {
+  const normalized = normalizeSpeech(raw);
+  if (!DEBT_SUBJECT.test(normalized)) return false;
+  return DEBT_AGE_DURATION.test(normalized) || DEBT_AGE_WORDS.test(normalized);
+}
+
 const DEBTS_AGING_PHRASES = [
   'اعمار',
   'حسب العمر',
@@ -330,6 +352,16 @@ const DEBTS_AGING_PHRASES = [
   'بالشهور',
   'عمرها',
   'عدت شهرين',
+];
+
+/** Said about a debt, these mean it was never paid: that is what is late, not how old it is. */
+const DEBTS_UNPAID_PHRASES = [
+  'ما قد انسددت',
+  'ما انسددت',
+  'ما اتسددت',
+  'ما تسددت',
+  'لسه ما انسدد',
+  'ما قد سدد',
 ];
 
 const DEBTS_OVERDUE_PHRASES = [
@@ -867,6 +899,11 @@ export function matchAskQuery(
   if (says(normalized, CLOSURE_PHRASES)) return { intent: 'CLOSURE_DIFF' };
 
   // Aging is a shape of the debts, not one person's balance: it is read before any party is looked for.
+  // «الديون القديمة اللي ما قد انسددت» is about what was never paid, and his own label says so; the age words in it
+  // do not turn it into the aging view.
+  if (says(normalized, DEBTS_UNPAID_PHRASES)) return { intent: 'DEBTS_OVERDUE' };
+  // A duration said about debts asks how old they are, whatever else the sentence carries: «كم دين قديم فوق شهر».
+  if (asksDebtAge(normalized)) return { intent: 'DEBTS_AGING' };
   if (says(normalized, DEBTS_AGING_PHRASES)) return { intent: 'DEBTS_AGING' };
   if (says(normalized, DEBTS_OVERDUE_PHRASES)) return { intent: 'DEBTS_OVERDUE' };
 

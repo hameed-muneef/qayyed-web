@@ -9,7 +9,7 @@
 
 import { addAmounts, minor, type Minor } from '../../domain/money';
 import type { AskAnswer, AskData, AskPeriod } from '../../lib/ask';
-import { answerAsk, periodIn, resolvePeriod, spanWord } from '../../lib/ask';
+import { answerAsk, periodIn, resolvePeriod, spanWord, asksDebtAge } from '../../lib/ask';
 import { cashboxSums, groupedSums, moneyText, orderedTotals, sideBalances } from '../../lib/compute';
 import { computePlan, type Plan, type PlanPeriod } from '../../lib/plan';
 
@@ -222,7 +222,8 @@ export interface DialectMatchResult {
     | 'cashbox'
     | 'expenses'
     | 'income'
-    | 'top_expense';
+    | 'top_expense'
+    | 'debts_aging';
   readonly period: AskPeriod | null;
 }
 
@@ -385,6 +386,16 @@ export function matchDialectOrPlanLocally(rawQuestion: string, data: AskData): D
         period: namedPeriod ?? 'THIS_MONTH',
       };
     }
+  }
+
+  // 5z. A debts question that names an age or a duration is the aging view, not the totals: «كم دين قديم فوق شهر»,
+  // «كم اجمالي الديون فوق الشهر». The totals answer lists who owes what and says nothing about how old it is.
+  if (asksDebtAge(n)) {
+    return {
+      answer: answerAsk({ intent: 'DEBTS_AGING' }, data),
+      intentKind: 'debts_aging',
+      period: null,
+    };
   }
 
   // 6. General / Ambiguous Debts Summary («كم عندي ديون», «ديوني», «كم الديون», «وضع الديون», «الديون كلها», «كم سلف», «كم آجل»)
