@@ -35,10 +35,11 @@ const ARABIC_LETTER = /[\u0621-\u064A]/;
 
 /**
  * A Latin run keeps its own internal punctuation, so a date, a reference, a figure or a Latin parenthetical stays one
- * token and is never cut apart: `S-2026-000123`, `31-12-2026`, `120,000`, `(YER)`, `45%`.
+ * token and is never cut apart: `S-2026-000123`, `31-12-2026`, `120,000`, `(YER)`, `45%`. A document number keeps its
+ * leading `#`, which is part of the number and not punctuation to be moved to the other end of it.
  */
 const BIDI_TOKEN =
-  /\([A-Za-z0-9#][A-Za-z0-9\s._+/-]*\)|[A-Za-z0-9][A-Za-z0-9._/,:%-]*|[\u0600-\u06FF]+|\s+|./gu;
+  /\([A-Za-z0-9#][A-Za-z0-9\s._+/-]*\)|#[A-Za-z0-9][A-Za-z0-9._/,:%-]*|[A-Za-z0-9][A-Za-z0-9._/,:%-]*|[\u0600-\u06FF]+|\s+|./gu;
 
 /** Brackets are mirrored when they are drawn inside an Arabic line, the way the PDF writer mirrors them. */
 const MIRRORED: Readonly<Record<string, string>> = {

@@ -1,6 +1,7 @@
 import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
 import { base64, shaped } from './files';
+import { wordsWithoutDirection } from './unifiedReportData';
 
 /**
  * One sheet, drawn once and used by every report the app exports.
@@ -1062,7 +1063,7 @@ export class Sheet {
 
   /** Renders a white Arabic Tafqeet bar with purple right accent and inline QR verification pill on the left. */
   tafqeetBar(text: string): void {
-    const clean = text.trim();
+    const clean = wordsWithoutDirection(text);
     if (clean === '') return;
     const height = 34;
     if (this.y + height > this.height - 50) {

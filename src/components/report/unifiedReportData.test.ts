@@ -10,6 +10,7 @@ import {
   formatArabicCount,
   formatArabicDate,
   formatArabicPeriod,
+  wordsWithoutDirection,
   formatReadableArabicPeriod,
   resolveExportPeriod,
   type BuildUnifiedReportInput,
@@ -769,5 +770,16 @@ describe('Unified Export System', () => {
     // Cash/comprehensive WhatsApp summary keeps the cash-balance disclaimer
     const compWa = buildUnifiedWhatsappSummary(buildUnifiedReportDocument(baseInput()));
     expect(compWa).toContain('الديون لا تدخل في هذا الرصيد.');
+  });
+});
+
+describe('the amount in words', () => {
+  it('drops the direction marker the sentence was handed, and only that', () => {
+    expect(wordsWithoutDirection('مائة ألف ريال يمني فقط لا غير (لك)')).toBe('مائة ألف ريال يمني فقط لا غير');
+    expect(wordsWithoutDirection('خمسة عشر ألف ريال يمني فقط لا غير (عليك)')).toBe(
+      'خمسة عشر ألف ريال يمني فقط لا غير',
+    );
+    // Words with no marker are left exactly as they are.
+    expect(wordsWithoutDirection('ثمانون ألف ريال يمني')).toBe('ثمانون ألف ريال يمني');
   });
 });
