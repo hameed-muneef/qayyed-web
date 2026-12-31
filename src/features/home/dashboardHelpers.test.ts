@@ -52,6 +52,43 @@ describe('Dashboard helpers', () => {
     expect(found).toEqual(['SAR']);
   });
 
+  it('counts only the spend of the budgeted categories, the way the budget screen does', () => {
+    // A month where part of the spend belongs to no budget line: counting it here would print a spent figure and a
+    // remaining figure the budget screen never shows, under the same budget's name.
+    const budget: Budget = {
+      id: 'b-depth',
+      name: 'ميزانية العمق',
+      currency: 'YER',
+      period: { start: '2026-12-01', end: '2026-12-31' },
+      lines: [{ category: 'مقاضي', budgetedMinor: minor(1_250_000_00), responsible: '', partyId: null }],
+    };
+    const spend = (id: string, category: string, amount: number): CashItem => ({
+      id,
+      kind: 'EXPENSE',
+      source: 'MANUAL',
+      category,
+      currency: 'YER',
+      amountMinor: minor(amount),
+      dateIso: '2026-12-10',
+      note: null,
+      partyName: null,
+      linkedEntryId: null,
+      cancelled: false,
+      reference: null,
+      transactionType: 'cash',
+    });
+    const summary = budgetSummaryForCurrency(
+      [budget],
+      [spend('s1', 'مقاضي', 135_200_00), spend('s2', 'مواصلات ووقود', 75_000_00)],
+      'YER',
+      '2026-12-15',
+      80,
+    );
+    expect(summary.spentMinor).toBe(135_200_00);
+    expect(summary.remainingMinor).toBe(1_250_000_00 - 135_200_00);
+    expect(summary.percent).toBe(11);
+  });
+
   it('computes single-currency budget status (ok / near / over) from real cashbook expenses', () => {
     const budget: Budget = {
       id: 'b1',

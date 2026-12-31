@@ -40,6 +40,7 @@ import {
   sumsOf,
 } from '../../lib/compute';
 import { normalizeSpeech } from '../../lib/voiceLexicon';
+import { isDebtCashName } from '../cashbook/reserved';
 import {
   buildAllDebtsOverviewAnswer,
   dialectPeriodIn,
@@ -570,6 +571,90 @@ function buildTotalReceivablesAnswer(data: AskData): AskAnswer {
   };
 }
 
+/**
+ * «صافي الديون»: what the two sides of the book come to when one is set against the other, in each currency.
+ *
+ * The debts screen already prints this figure beside the same words («فائض لصالحك» / «مستحق عليك»), and the ask reads
+ * the same open debts it reads, so the two screens cannot disagree. A currency is never set against another one.
+ */
+function buildDebtsNetAnswer(data: AskData): AskAnswer {
+  const open = data.openDebts;
+  if (open === undefined) {
+    return {
+      kind: 'unknown',
+      headline: 'ما أقدر أقرأ الديون من هنا. افتح شاشة الديون وأسألني مرة ثانية.',
+      period: '',
+      lines: [],
+      understoodAs: null,
+    };
+  }
+  const receivable = new Map<string, Minor>();
+  const payable = new Map<string, Minor>();
+  for (const debt of open) {
+    const side = debt.side === 'RECEIVABLE' ? receivable : payable;
+    side.set(debt.currency, addAmounts(side.get(debt.currency) ?? minor(0), debt.remainingMinor));
+  }
+  const currencies = [...new Set([...receivable.keys(), ...payable.keys()])].sort((a, b) =>
+    a === data.displayCurrency ? -1 : b === data.displayCurrency ? 1 : a.localeCompare(b),
+  );
+  if (currencies.length === 0) {
+    return {
+      kind: 'answer',
+      headline: 'ما في ديون قائمة، فما في صافي.',
+      period: 'حتى اليوم',
+      lines: [],
+      understoodAs: 'صافي الديون',
+    };
+  }
+  const netOf = (currency: string): Minor =>
+    subtractAmounts(receivable.get(currency) ?? minor(0), payable.get(currency) ?? minor(0));
+  const word = (net: Minor): string =>
+    net > 0 ? 'فائض لصالحك' : net < 0 ? 'مستحق عليك' : 'الحسابات متوازنة';
+  const figure = (net: Minor, currency: string): string =>
+    `${moneyText(net < 0 ? minor(-net) : net, currency)} ${word(net)}`;
+
+  const first = currencies[0]!;
+  const rest = currencies.slice(1);
+  return {
+    kind: 'answer',
+    headline: `صافي الديون: ${figure(netOf(first), first)}`,
+    period: 'حتى اليوم',
+    lines: rest.length > 0 ? [`بباقي العملات: ${rest.map((c) => figure(netOf(c), c)).join(' · ')}`] : [],
+    understoodAs: 'صافي الديون',
+  };
+}
+
+/**
+ * «كم تحصيل الشهر»: the money that came in against debts.
+ *
+ * It is not income — the cashbook prints it as its own line and the reports leave it out of sales — so an income figure
+ * under the collections name is a different number wearing the right word.
+ */
+function buildCollectionsAnswer(period: AskPeriod | undefined, data: AskData): AskAnswer {
+  const span = resolvePeriod(period, data.today);
+  const word = spanWord(period);
+  const rows = cashRowsOf(data, { span }).filter(
+    (row) => row.kind === 'INCOME' && isDebtCashName(row.category),
+  );
+  const totals = formatCurrencyMap(sumsOf(rows), data.displayCurrency);
+  if (totals.length === 0) {
+    return {
+      kind: 'answer',
+      headline: `ما في تحصيل مسجّل ${word}.`,
+      period: span.label,
+      lines: [],
+      understoodAs: `تحصيل الديون ${word}`,
+    };
+  }
+  return {
+    kind: 'answer',
+    headline: `تحصيل الديون ${word}: ${totals[0]!}`,
+    period: span.label,
+    lines: totals.slice(1).map((line) => `بباقي العملات: ${line}`),
+    understoodAs: `تحصيل الديون ${word}`,
+  };
+}
+
 /** Computes overdue receivable accounts where a non-reversed DEBT has dueDate <= today and remaining balance > 0. */
 function buildOverdueDebtsAnswer(data: AskData): AskAnswer {
   const reversedIds = new Set<string>();
@@ -1036,6 +1121,60 @@ export function answerBotLocally(
       resolvedQuestion: resolved,
       period: null,
     };
+  }
+
+  // 4b. A question that names its side is answered on that side, before any classifier gets a vote.
+  // «كم لك عند الناس» asks what people owe him and «كم عليك للناس» asks what he owes. On a book where the two sides
+  // differ, an answer that carries the other side's figure is not a near miss: it is the merchant telling a supplier
+  // he is owed money. A sentence that names both sides («كم لي وعلي») is left to the overview below.
+  if (resolvedParty === null) {
+    const saysMine = /(^|\s)(لك|لي|لنا)(?=\s|$)/.test(n);
+    const saysYours = /(^|\s)(عليك|علي|علينا)(?=\s|$)/.test(n);
+    const aboutTheBook = /(^|\s)(الناس|العملاء|الموردين|الغير|الكل|ديون|دين|الديون|الذمم)(?=\s|$)/.test(n);
+    if (saysMine && !saysYours && aboutTheBook) {
+      return {
+        answer: buildTotalReceivablesAnswer(data),
+        topic: 'debts',
+        matchedParty: null,
+        resolvedQuestion: resolved,
+        period: null,
+      };
+    }
+    if (saysYours && !saysMine && aboutTheBook) {
+      return {
+        answer: buildPayablesAnswer(data),
+        topic: 'payables',
+        matchedParty: null,
+        resolvedQuestion: resolved,
+        period: null,
+      };
+    }
+  }
+
+  // 4c. «صافي الديون» is the debts screen's net, and «تحصيل» is the cashbook's own line. Both share a word with a
+  // cash figure («صافي» with the month net, «تحصيل» with income), so they are read before any classifier can send them
+  // to the cash summary: a figure from a different question wearing the right words is worse than a refusal.
+  if (resolvedParty === null) {
+    const saysNet = /(^|\s)(صافي|صافى|الصافي|الصافى)(?=\s|$)/.test(n);
+    const saysDebts = /(^|\s)(الديون|ديون|الذمم|ذمم|الدين|دين)(?=\s|$)/.test(n);
+    if (saysNet && saysDebts) {
+      return {
+        answer: buildDebtsNetAnswer(data),
+        topic: 'debts',
+        matchedParty: null,
+        resolvedQuestion: resolved,
+        period: null,
+      };
+    }
+    if (/(^|\s)(تحصيل|التحصيل|تحصيلات|التحصيلات|محصل|المحصل)(?=\s|$)/.test(n)) {
+      return {
+        answer: buildCollectionsAnswer(namedPeriod ?? undefined, data),
+        topic: 'debts',
+        matchedParty: null,
+        resolvedQuestion: resolved,
+        period: namedPeriod,
+      };
+    }
   }
 
   // 5 & 6. Semantic Debt-Direction Classifier (handles ANY word order: «كم لي ديون», «ديون لي», «كم لي فلوس»,

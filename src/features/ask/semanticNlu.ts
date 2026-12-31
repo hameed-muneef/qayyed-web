@@ -24,6 +24,7 @@ import {
 import {
   cashboxSums,
   cashRowsOf,
+  currencyNameOf,
   groupedSums,
   moneyText,
   orderedTotals,
@@ -311,6 +312,13 @@ function buildDailyAverageAnswer(
   }
 
   const lines: string[] = [];
+  // The book's own currency is named even when nothing was spent in it this span. A merchant who thinks in riyals reads
+  // an answer with only the dollar average as if his riyals had been left out of the count.
+  if (!ordered.some((total) => total.currency === data.displayCurrency)) {
+    lines.push(
+      `ما في ${kind === 'INCOME' ? 'دخل' : 'صرف'} مسجّل ${word} بال${currencyNameOf(data.displayCurrency)} — الحركة كلها بعملة ثانية.`,
+    );
+  }
   const primary = ordered[0]!;
   const primaryAvg = minor(Math.round(primary.amountMinor / days));
   lines.push(
