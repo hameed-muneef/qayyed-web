@@ -454,10 +454,11 @@ const GULF: readonly CorpusCase[] = [
     party: 'سالم',
   },
   {
+    // His ruling, 31 December: «ليه عنده ٢٠٠٠ معناها له عندي ٢٠٠٠» — the party has the money, so the merchant owes it.
     text: 'له عندي 3000 درهم',
     dialect: 'خليجي',
     kind: 'DEBT',
-    side: 'RECEIVABLE',
+    side: 'PAYABLE',
     amount: '3000',
     currency: 'AED',
   },
