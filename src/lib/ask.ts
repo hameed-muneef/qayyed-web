@@ -852,11 +852,6 @@ export function partyInQuestion(raw: string, parties: readonly Party[]): Party |
   return best;
 }
 
-/** A question word: a movement without one is a sentence to record, not a question to answer. */
-function asksAQuantity(normalized: string): boolean {
-  return /(?:^|\s)(?:كم|كام|وش|ايش|شو|ايه|قديش|بكم)(?=\s|$)/.test(normalized);
-}
-
 /** The phrases that are about money from a person, as against the whole-book «كم دخل» and «كم صرفت». */
 const PERSON_INFLOW_PHRASES: readonly string[] = [
   'دفع لي',
@@ -1017,7 +1012,7 @@ export function matchAskQuery(
   // A movement question that names a person answers the movement, never that person's balance: «علي دفع لي كم» is
   // what came in from علي, and «دفعت لعلي كم» is what went out to him. Only a phrase that is about a person counts —
   // «كم صرفت» stays the whole-book spending it always was.
-  if (resolved !== null && asksAQuantity(normalized)) {
+  if (resolved !== null) {
     const personDirection = personMovementDirection(reading);
     if (personDirection === 'INFLOW') return { intent: 'PARTY_COLLECTED', partyName: resolved.name };
     if (personDirection === 'OUTFLOW') return { intent: 'PARTY_PAID', partyName: resolved.name };

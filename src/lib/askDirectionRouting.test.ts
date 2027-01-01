@@ -207,3 +207,36 @@ describe('the net never adds two currencies together', () => {
     expect(answer.lines.join('\n')).toContain('الصافي بعملة أخرى (جنيه مصري)');
   });
 });
+
+// The same book with money going the other way to أحمد as well: a collection from him and a settlement to him.
+const BOTH_WAYS: AskData = {
+  ...BOOK,
+  entries: [
+    ...BOOK.entries,
+    entry({ id: 'd6', partyId: 'p1', side: 'PAYABLE', amountMinor: minor(400_000) }),
+    entry({ id: 'p7', partyId: 'p1', side: 'PAYABLE', type: 'PAYMENT', amountMinor: minor(100_000) }),
+  ],
+};
+
+describe('a movement sentence with no asking word', () => {
+  it('answers «أحمد دفع لي» as the collection from him, not as his three figures', () => {
+    // His §4 lists «دفع لي» as a movement word with no «كم» condition, so the sentence alone is the question.
+    const answer = askLocally('أحمد دفع لي', BOTH_WAYS);
+    expect(answer.headline).toContain('استلمت من أحمد');
+    expect(answer.headline).toContain('8,000');
+    expect(answer.lines.join('\n')).toContain('هذا تحصيل من العميل، مو إيراد.');
+  });
+
+  it('answers «دفعت لأحمد» as the settlement to him, with its own line', () => {
+    const answer = askLocally('دفعت لأحمد', BOTH_WAYS);
+    expect(answer.headline).toContain('دفعت لأحمد');
+    expect(answer.headline).toContain('1,000');
+    expect(answer.lines.join('\n')).toContain('هذا سداد لمورد، مو مصروف.');
+  });
+
+  it('still answers a party question that names no movement', () => {
+    // The widening must not swallow the questions the party path answers.
+    expect(askLocally('حساب أحمد', BOTH_WAYS).headline).toContain('الصافي');
+    expect(askLocally('كم باقي عند أحمد', BOTH_WAYS).headline).toContain('باقي عليه');
+  });
+});
