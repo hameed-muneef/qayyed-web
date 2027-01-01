@@ -1525,7 +1525,7 @@ function budgetCategorySpend(query: AskQuery, data: AskData): AskAnswer {
       understoodAs: null,
     };
   }
-  const spent = lines.reduce((total, line) => addAmounts(total, line.spentMinor), ZERO as Minor);
+  const spent = lines.reduce<Minor>((total, line) => addAmounts(total, line.spentMinor ?? ZERO), ZERO);
   const currency = data.budget?.currency ?? data.displayCurrency;
   return {
     kind: 'answer',

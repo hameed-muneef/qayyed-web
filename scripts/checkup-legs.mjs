@@ -1414,9 +1414,13 @@ export function createLegs({
           !budgetAnswer.answer.includes('ما في ميزانية') &&
           /\d/.test(budgetAnswer.answer) &&
           (budgetAnswer.answer.includes('هذا الشهر') || budgetAnswer.answer.includes('الشهر الماضي')),
-        // The closing figure must name the day it is about, so it cannot be read as another day's difference.
+        // The closing figure must name the day it is about, so it cannot be read as another day's difference. A day with
+        // no closing is answered in words saying so - and that is not a pass for a drawer figure standing in its place.
         closingNamesDay:
-          /(?:اليوم|أمس)\s+\d/.test(closingAnswer.answer) || closingAnswer.answer.includes('ما في تقفيل'),
+          (/(?:اليوم|أمس)\s+\d/.test(closingAnswer.answer) ||
+            closingAnswer.answer.includes('ما في تقفيل') ||
+            closingAnswer.answer.includes('ما في إغلاق')) &&
+          !/^\s*في الصندوق/.test(closingAnswer.answer),
         budgetAnswer,
         closingAnswer,
       };
