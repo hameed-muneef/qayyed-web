@@ -1608,30 +1608,26 @@ export function answerBotLocally(
             period: null,
           };
         case 'DEBTS_AGING': {
+          // Nothing aging is said in words: falling through here answered the question with a figure about something else.
           const aging = answerAsk({ intent: 'DEBTS_AGING' }, data);
-          if (aging.kind === 'answer') {
-            return {
-              answer: aging,
-              topic: 'debts',
-              matchedParty: null,
-              resolvedQuestion: resolved,
-              period: null,
-            };
-          }
-          break;
+          return {
+            answer: aging,
+            topic: 'debts',
+            matchedParty: null,
+            resolvedQuestion: resolved,
+            period: null,
+          };
         }
         case 'BUDGET_STATUS': {
+          // No budget is said in words, never replaced by the month's spending.
           const budget = answerAsk({ intent: 'BUDGET_STATUS', period: eff }, data);
-          if (budget.kind === 'answer') {
-            return {
-              answer: budget,
-              topic: 'expenses',
-              matchedParty: null,
-              resolvedQuestion: resolved,
-              period: p,
-            };
-          }
-          break;
+          return {
+            answer: budget,
+            topic: 'expenses',
+            matchedParty: null,
+            resolvedQuestion: resolved,
+            period: p,
+          };
         }
         case 'CLOSURE_DIFF': {
           // The closing question is answered by the closing or not at all. When there is no closing to read, the answer
