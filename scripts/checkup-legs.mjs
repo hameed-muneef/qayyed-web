@@ -997,9 +997,12 @@ export function createLegs({
     try {
       await evaluate(cdp, `location.hash = '#/budgets'; true`);
       await waitFor(cdp, HAS('[data-testid="budgets-screen"]'), 15000);
-      let budgetPath = 'already-there';
-      let budgetCreated = (await waitFor(cdp, HAS('[data-testid="budget-hero-card"]'), 4000)) === true;
-      if (!budgetCreated) {
+      // The budget on the book may be an older month's, and the ask reads the device's today: a December budget answers
+      // «ما في ميزانية معرّفة» on 1 January. A budget for the device's own month is created on every run instead of
+      // reusing whatever is there, so the span is only ever checked against a budget that covers today.
+      let budgetPath = 'none';
+      let budgetCreated = false;
+      {
         const opened = await evaluate(
           cdp,
           `(() => {
@@ -1104,9 +1107,12 @@ export function createLegs({
       const summary = {
         budgetCreated,
         budgetPath,
-        // The budget figure must name its span the way every other answer does, not a bare month name.
+        // The budget figure must name its span the way every other answer does. A refusal must not pass: its own
+        // suggestion says «كم صرفت هذا الشهر», which is how a refusal was once counted as a span.
         budgetNamesSpan:
-          budgetAnswer.answer.includes('هذا الشهر') || budgetAnswer.answer.includes('الشهر الماضي'),
+          !budgetAnswer.answer.includes('ما في ميزانية') &&
+          /\d/.test(budgetAnswer.answer) &&
+          (budgetAnswer.answer.includes('هذا الشهر') || budgetAnswer.answer.includes('الشهر الماضي')),
         // The closing figure must name the day it is about, so it cannot be read as another day's difference.
         closingNamesDay:
           /(?:اليوم|أمس)\s+\d/.test(closingAnswer.answer) || closingAnswer.answer.includes('ما في تقفيل'),

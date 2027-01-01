@@ -941,8 +941,14 @@ export function resolveQuestionWithContext(
     }
   }
 
+  // A sentence that names a collective is a question about the whole book, and it must never be read as a follow-up
+  // about the last party in the conversation. «الناس اللي عندهم ليك كام» carries «عندهم», which the pronoun branch
+  // below reads as «عنده» and answers about the previous customer - a figure the merchant did not ask for.
+  const namesCollective =
+    /(?:^|\s)(الناس|الكل|العالم|الجميع|العملاء|الزباين|الموردين|المورد|الموزع|الغير|للناس|للكل)(?=\s|$)/.test(n);
+
   // 3. Pronoun follow-ups referring to the active party in context
-  if (context.partyId !== null && context.partyName !== null && wordCount <= 6) {
+  if (!namesCollective && context.partyId !== null && context.partyName !== null && wordCount <= 6) {
     const contextParty = data.parties.find((p) => p.id === context.partyId) ?? null;
     if (contextParty !== null) {
       // A spend word in the question means the pronoun belongs to the sentence, not to the party in context:
