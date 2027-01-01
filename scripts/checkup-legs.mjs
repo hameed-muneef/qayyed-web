@@ -182,60 +182,171 @@ export function createLegs({
     };
   }
 
-  /** Leg 3: the chat sentence is offered, opens the sheet, and writes nothing on its own. */
+  /**
+   * Leg 3: the chat sentence is offered, opens its review surface, and writes nothing on its own.
+   *
+   * The sentence «دفعت ٥٠٠ لمحمد» is a movement the dock understands confidently, so the surface it opens is its
+   * confirmation card, not the full sheet; the card's «تعديل» opens that sheet with every field. The leg reads whichever
+   * surface really appears - the card, the cash sheet or the debt sheet - and reports the party, the amount, the kind
+   * and the save control from it. A surface that never appears is a probe failure with what the screen showed, never a
+   * quiet null that reads like a pass.
+   */
   async function legChatSentence(cdp) {
-    await evaluate(cdp, `location.hash = '#/ask'; true`);
-    await waitFor(cdp, HAS('[data-testid="ask-input"]'), 15000);
-    await sleep(1200);
-    const sent = await evaluate(
-      cdp,
-      `(() => {
-      const input = document.querySelector('[data-testid="ask-input"]');
-      if (input === null) return { error: 'no ask input' };
-      ${SET_VALUE}
-      setValue(input, 'دفعت ٥٠٠ لمحمد');
-      const send = document.querySelector('[data-testid="ask-send"]');
-      if (send === null) return { error: 'no send button' };
-      send.click();
-      return { sent: true };
-    })()`,
-    );
-    const offer = await waitFor(cdp, HAS('[data-testid="ask-movement-offer"]'), 20000);
-    const line = offer === true ? await evaluate(cdp, TEXT('.qy-bot__movement-line')) : null;
-    // The screen marks its newest answer with ask-answer; the bubble classes this leg used before never existed.
-    const answer = await evaluate(
-      cdp,
-      `(() => {
-      const node = document.querySelector('[data-testid="ask-answer"]');
-      return node === null ? null : node.innerText.replace(/\\s+/g, ' ').slice(0, 200);
-    })()`,
-    );
-    log('leg3-offer', { sent, offerShown: offer === true, line, lastBubble: answer });
+    const SENTENCE = 'دفعت ٥٠٠ لمحمد';
 
-    if (offer !== true) return { sheetOpened: false };
+    const partiesNow = async () => {
+      await evaluate(cdp, `location.hash = '#/debts'; true`);
+      await waitFor(cdp, HAS('[data-testid="party-row"]'), 15000);
+      return evaluate(
+        cdp,
+        `(() => [...document.querySelectorAll('[data-testid="party-row"]')].map((row) => (row.innerText || '').replace(/\\s+/g, ' ').trim()))()`,
+      );
+    };
 
-    const opened = await evaluate(
-      cdp,
-      `(() => {
-      const button = document.querySelector('[data-testid="ask-movement-open"]');
-      if (button === null) return { error: 'no open button' };
-      button.click();
-      return { clicked: true };
-    })()`,
-    );
-    // A payment is a cash movement: the sheet it opens is the cash sheet. A debt opens the debt sheet. The leg says
-    // which one appeared rather than assuming, so a movement sentence is checked on the sheet it really belongs to.
-    const which = await waitFor(
-      cdp,
-      `(() => {
-        if (document.querySelector('[data-testid="quick-debt-party"]') !== null) return 'debt';
-        if (document.querySelector('[data-testid="cashbook-save"]') !== null) return 'cash';
-        return null;
+    const screenNow = async () =>
+      evaluate(cdp, `(() => (document.body.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 300))()`);
+
+    // What the review surface holds, read from whichever one is up. Values are read off the controls, not the words the
+    // sentence came in with, so a sheet that opened empty cannot pass.
+    const REVIEW = `(() => {
+      const text = (el) => (el === null ? null : (el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim());
+      const value = (sel) => {
+        const el = document.querySelector(sel);
+        if (el === null) return null;
+        const raw = 'value' in el && typeof el.value === 'string' ? el.value : text(el);
+        return raw === null ? null : raw.replace(/\\s+/g, ' ').trim();
+      };
+      const card = document.querySelector('[data-testid="voice-quick-confirm"]');
+      if (card !== null) {
+        const save = card.querySelector('[data-testid="voice-quick-save"]');
+        return {
+          surface: 'quick-card',
+          kind: text(card.querySelector('.qy-global-quick-kind')),
+          amount: value('[data-testid="voice-quick-amount"]'),
+          meta: value('[data-testid="voice-quick-meta"]'),
+          save: save === null ? null : { present: true, disabled: save.disabled, label: text(save) },
+          editControl: card.querySelector('[data-testid="voice-quick-edit"]') !== null,
+        };
+      }
+      const sheet = document.querySelector('[data-testid="cashbook-save"]');
+      if (sheet !== null) {
+        const pressed = (sel) => {
+          const el = document.querySelector(sel);
+          return el === null ? null : el.getAttribute('aria-pressed') === 'true';
+        };
+        const income = pressed('[data-testid="cashbook-kind-income"]');
+        const expense = pressed('[data-testid="cashbook-kind-expense"]');
+        return {
+          surface: 'cash-sheet',
+          title: text(document.querySelector('.qy-cash__sheet-title')),
+          kind: income === true ? 'INCOME' : expense === true ? 'EXPENSE' : null,
+          amount: value('[data-testid="cashbook-amount"]'),
+          party: value('[data-testid="cashbook-party"]'),
+          category: value('[data-testid="cashbook-category"]'),
+          date: value('[data-testid="cashbook-date"]'),
+          currency: value('[data-testid="cashbook-active-entry-currency"]'),
+          save: { present: true, disabled: sheet.disabled, label: text(sheet) },
+        };
+      }
+      if (document.querySelector('[data-testid="quick-debt-party"]') !== null) {
+        return { surface: 'debt-sheet', party: value('[data-testid="quick-debt-party"]') };
+      }
+      return null;
+    })()`;
+
+    /** Send the sentence in the ask screen and press the offer's open control. */
+    const sendSentence = async () => {
+      await evaluate(cdp, `location.hash = '#/ask'; true`);
+      await waitFor(cdp, HAS('[data-testid="ask-input"]'), 15000);
+      await sleep(1200);
+      const sent = await evaluate(
+        cdp,
+        `(() => {
+        const input = document.querySelector('[data-testid="ask-input"]');
+        if (input === null) return { error: 'no ask input' };
+        ${SET_VALUE}
+        setValue(input, ${JSON.stringify(SENTENCE)});
+        const send = document.querySelector('[data-testid="ask-send"]');
+        if (send === null) return { error: 'no send button' };
+        send.click();
+        return { sent: true };
       })()`,
-      15000,
-    );
-    const fields = which === null ? null : await evaluate(cdp, SHEET_FIELDS);
-    log('leg3-sheet', { opened, sheet: which, fields });
+      );
+      const offer = await waitFor(cdp, HAS('[data-testid="ask-movement-offer"]'), 20000);
+      const line = offer === true ? await evaluate(cdp, TEXT('.qy-bot__movement-line')) : null;
+      const answer = await evaluate(
+        cdp,
+        `(() => {
+        const node = document.querySelector('[data-testid="ask-answer"]');
+        return node === null ? null : node.innerText.replace(/\\s+/g, ' ').slice(0, 200);
+      })()`,
+      );
+      let open = null;
+      if (offer === true) {
+        open = await evaluate(
+          cdp,
+          `(() => {
+          const button = document.querySelector('[data-testid="ask-movement-open"]');
+          if (button === null) return { error: 'no open button' };
+          button.click();
+          return { clicked: true };
+        })()`,
+        );
+      }
+      return { sent, offerShown: offer === true, line, lastBubble: answer, open };
+    };
+
+    const before = await partiesNow();
+
+    // 1) The sentence is offered, and opening it lands on a surface this leg can read.
+    const first = await sendSentence();
+    log('leg3-offer', first);
+    if (first.offerShown !== true) {
+      log('leg3-probe', {
+        opened: false,
+        sentence: SENTENCE,
+        reason: 'the ask screen showed no movement offer for the sentence',
+        screen: await screenNow(),
+      });
+      return { sheetOpened: false, surface: null, probeFailed: true, wroteNothing: null };
+    }
+
+    const surface = await waitFor(cdp, REVIEW, 15000);
+    log('leg3-sheet', { opened: first.open, sheet: surface });
+    if (surface === null) {
+      log('leg3-probe', {
+        opened: false,
+        sentence: SENTENCE,
+        reason: 'the open control was pressed and no review surface appeared',
+        offerLine: first.line,
+        screen: await screenNow(),
+      });
+      return { sheetOpened: false, surface: null, probeFailed: true, wroteNothing: null };
+    }
+
+    // 2) When the card is the surface, its «تعديل» opens the full sheet: read that too, so the fields the merchant would
+    //    change are proven, not just the summary line.
+    let fullSheet = surface.surface === 'cash-sheet' ? surface : null;
+    if (surface.surface === 'quick-card') {
+      const edit = await evaluate(
+        cdp,
+        `(() => {
+        const button = document.querySelector('[data-testid="voice-quick-edit"]');
+        if (button === null) return { error: 'no edit control on the card' };
+        button.click();
+        return { clicked: true };
+      })()`,
+      );
+      const sheet = await waitFor(
+        cdp,
+        `(() => { const s = document.querySelector('[data-testid="cashbook-save"]'); return s === null ? null : true; })()`,
+        15000,
+      );
+      fullSheet = sheet === true ? await evaluate(cdp, REVIEW) : null;
+      log('leg3-sheet-fields', { edit, sheet: fullSheet });
+    } else {
+      log('leg3-sheet-fields', { edit: null, sheet: fullSheet });
+    }
 
     // The sentence names a customer who owes the shop money, so the sheet must ask which of the two he meant before it
     // writes anything: money paid to him, or a payment against his account.
@@ -256,38 +367,7 @@ export function createLegs({
     );
     log('leg3-question', question);
 
-    let moved = null;
-    if (question.shown === true) {
-      // Choose «دفعة على حسابه» and save: the receivable must move by the amount, and the shop must not gain an expense.
-      await evaluate(
-        cdp,
-        `(() => {
-        const pay = document.querySelector('[data-testid="cashbook-route-payment"]');
-        if (pay !== null) pay.click();
-        return true;
-      })()`,
-      );
-      await sleep(800);
-      await evaluate(
-        cdp,
-        `(() => {
-        const save = document.querySelector('[data-testid="cashbook-save"]');
-        if (save !== null) save.click();
-        return true;
-      })()`,
-      );
-      await sleep(3500);
-      await evaluate(cdp, `location.hash = '#/debts'; true`);
-      await waitFor(cdp, HAS('[data-testid="party-row"]'), 15000);
-      const after = await evaluate(
-        cdp,
-        `(() => [...document.querySelectorAll('[data-testid="party-row"]')].map((row) => (row.innerText || '').replace(/\\s+/g, ' ').trim()))()`,
-      );
-      moved = { after };
-    }
-    log('leg3-payment-route', moved);
-
-    // Close without saving: the offer must not have written anything on its own.
+    // 3) Close without saving: the offer must not have written anything on its own.
     await evaluate(
       cdp,
       `(() => {
@@ -297,220 +377,68 @@ export function createLegs({
     })()`,
     );
     await sleep(1200);
-    await evaluate(cdp, `location.hash = '#/debts'; true`);
-    await waitFor(cdp, HAS('[data-testid="party-row"]'), 15000);
-    const parties = await evaluate(
-      cdp,
-      `(() => [...document.querySelectorAll('[data-testid="party-row"]')].map((row) => (row.innerText || '').replace(/\\s+/g, ' ').trim()))()`,
-    );
+    const parties = await partiesNow();
     const wroteWife = Array.isArray(parties) && parties.some((row) => row.includes('مراتي'));
-    log('leg3-nothing-written', { parties, wifePartyPresent: wroteWife });
-    return { sheetOpened: which !== null, wroteWife };
-  }
+    const sameParties = Array.isArray(before) && Array.isArray(parties) && before.length === parties.length;
+    log('leg3-nothing-written', { before, parties, sameParties, wifePartyPresent: wroteWife });
 
-  /**
-   * Leg 9: closing the day, on the phone.
-   *
-   * Five browser journeys are fixme'd around the closing panel because it moved behind a tool, so nothing has driven it on
-   * a device. This opens the closing sheet, reads the expected figure, counts that figure, saves, and reads back what the
-   * screen says the closing was — or reports the blocked state and its blockers, which is the honest other outcome.
-   */
-  async function legClosing(cdp) {
-    try {
-      await evaluate(cdp, `location.hash = '#/cashbook'; true`);
-      await waitFor(cdp, HAS('[data-testid="cashbook-tool-closing"]'), 15000);
-      const opened = await evaluate(
-        cdp,
-        `(() => {
-        const tool = document.querySelector('[data-testid="cashbook-tool-closing"]');
-        if (tool === null) return { error: 'no closing tool' };
-        tool.click();
-        return { clicked: true };
-      })()`,
-      );
-      const panel = await waitFor(cdp, HAS('[data-testid="cashbook-closing"]'), 15000);
-      const expected = await evaluate(cdp, TEXT('[data-testid="cashbook-closing-expected"]'));
-      const blocked = await evaluate(cdp, TEXT('[data-testid="cashbook-closing-blocked"]'));
-      const blockers = await evaluate(
-        cdp,
-        `(() => [...document.querySelectorAll('[data-testid^="cashbook-closing-blocker-"]')].map((el) => (el.innerText || '').replace(/\\s+/g, ' ').trim()))()`,
-      );
-      if (blocked !== null) {
-        log('leg9-closing', { opened, panel, blocked: true, blockedText: blocked, blockers });
-        return { opened: panel === true, saved: false, blocked: true, blockers };
+    // 4) The payment route itself: choosing «دفعة على حسابه» and saving must move the receivable by the amount.
+    let moved = null;
+    if (question.shown === true) {
+      const again = await sendSentence();
+      const second = again.offerShown === true ? await waitFor(cdp, REVIEW, 15000) : null;
+      if (second !== null && second.surface === 'quick-card') {
+        await evaluate(
+          cdp,
+          `(() => {
+          const button = document.querySelector('[data-testid="voice-quick-edit"]');
+          if (button !== null) button.click();
+          return true;
+        })()`,
+        );
+        await waitFor(
+          cdp,
+          `(() => (document.querySelector('[data-testid="cashbook-save"]') === null ? null : true))()`,
+          15000,
+        );
       }
-      // The counted figure is the expected one, so the difference the screen reports is a real zero and not a typo.
-      const digits = (expected ?? '').replace(/[^0-9.]/g, '');
-      const typed = await evaluate(
+      const route = await waitFor(
         cdp,
-        `(() => {
-        const input = document.querySelector('[data-testid="cashbook-closing-counted"]');
-        if (input === null) return { error: 'no counted field' };
-        ${SET_VALUE}
-        setValue(input, ${JSON.stringify(digits)});
-        return { typed: true };
-      })()`,
+        `(() => (document.querySelector('[data-testid="cashbook-route-payment"]') === null ? null : true))()`,
+        8000,
       );
-      const saved = await evaluate(
-        cdp,
-        `(() => {
-        const save = document.querySelector('[data-testid="cashbook-closing-save"]');
-        if (save === null) return { error: 'no save button' };
-        save.click();
-        return { clicked: true };
-      })()`,
-      );
-      await sleep(3000);
-      const after = {
-        status: await evaluate(cdp, TEXT('[data-testid="cashbook-closing-status"]')),
-        counted: await evaluate(cdp, TEXT('[data-testid="cashbook-closing-counted-value"]')),
-        difference: await evaluate(cdp, TEXT('[data-testid="cashbook-closing-difference"]')),
-        last: await evaluate(cdp, TEXT('[data-testid="cashbook-closing-last"]')),
-        refusal: await evaluate(cdp, TEXT('[data-testid="refusal"]')),
-      };
-      log('leg9-closing', { opened, panel, expected, typed, saved, after });
-      return {
-        opened: panel === true,
-        saved: after.status !== null,
-        status: after.status,
-        difference: after.difference,
-      };
-    } catch (error) {
-      log('leg9-closing', { error: String(error).slice(0, 200) });
-      return { error: String(error).slice(0, 200) };
+      if (route === true) {
+        await evaluate(
+          cdp,
+          `(() => {
+          const pay = document.querySelector('[data-testid="cashbook-route-payment"]');
+          if (pay !== null) pay.click();
+          return true;
+        })()`,
+        );
+        await sleep(800);
+        await evaluate(
+          cdp,
+          `(() => {
+          const save = document.querySelector('[data-testid="cashbook-save"]');
+          if (save !== null) save.click();
+          return true;
+        })()`,
+        );
+        await sleep(3500);
+      }
+      moved = { routePaymentOffered: route === true, after: await partiesNow() };
     }
-  }
+    log('leg3-payment-route', moved);
 
-  /**
-   * Leg 8: the direction questions, asked on the phone and answered by the app.
-   *
-   * The unit tests prove the layer; this proves what a merchant actually sees when he types the sentence on the device.
-   * Each question is asked in the same ask screen, and the reply is read off the last bubble. It runs after leg 3, which
-   * saves a payment against «محمد», so the two movement questions have a party the book really holds.
-   */
-  async function legDirection(cdp) {
-    try {
-      await evaluate(cdp, `location.hash = '#/ask'; true`);
-      await waitFor(cdp, HAS('[data-testid="ask-input"]'), 15000);
-      await sleep(1200);
-
-      // The thread's assistant rows are counted, not just their text: two questions in a row can honestly produce the
-      // same words, and a text comparison would read that as no answer at all.
-      const ANSWER_COUNT = `document.querySelectorAll('.qy-bot__row--assistant').length`;
-      const LAST_ANSWER = `(() => {
-        const rows = [...document.querySelectorAll('.qy-bot__row--assistant')];
-        const last = rows.length === 0 ? null : rows[rows.length - 1];
-        return last === null ? null : last.innerText.replace(/\\s+/g, ' ').trim().slice(0, 260);
-      })()`;
-      const typeAndSend = async (question) => {
-        const code = `(() => {
-        const input = document.querySelector('[data-testid="ask-input"]');
-        if (input === null) return { error: 'no ask input' };
-        ${SET_VALUE}
-        setValue(input, ${JSON.stringify(question)});
-        const send = document.querySelector('[data-testid="ask-send"]');
-        if (send === null) return { error: 'no send button' };
-        send.click();
-        return { sent: true };
-      })()`;
-        return evaluate(cdp, code);
-      };
-      const waitForAnswer = async (before) =>
-        waitFor(cdp, `(() => { const n = ${ANSWER_COUNT}; return n > ${before} ? n : null; })()`, 20000);
-
-      const askOne = async (question) => {
-        const before = await evaluate(cdp, ANSWER_COUNT);
-        const sent = await typeAndSend(question);
-        let grew = await waitForAnswer(before);
-        let retried = false;
-        if (grew === null) {
-          // One retry: a click that lands while the screen is still settling is a timing miss, not a missing answer.
-          retried = true;
-          await sleep(1200);
-          const again = await typeAndSend(question);
-          if (again?.sent !== true) {
-            log('leg8-probe-failure', { question, error: again?.error ?? 'the second send did not happen' });
-            return { question, answered: false, probeFailed: true, error: again?.error ?? 'no second send' };
-          }
-          grew = await waitForAnswer(before);
-        }
-        if (grew === null) {
-          const error = `no new answer after 20s and one retry (rows before ${before})`;
-          log('leg8-probe-failure', { question, error });
-          return { question, answered: false, probeFailed: true, error };
-        }
-        const text = await evaluate(cdp, LAST_ANSWER);
-        log('leg8-answer', { question, sent: sent?.sent === true, retried, answered: true, answer: text });
-        return { question, retried, answered: text !== null, answer: text ?? '' };
-      };
-
-      const questions = [
-        // «علي» as the obligation and «علي» as a person.
-        'كم علي دين',
-        'كم دين علي',
-        // The two sides of the whole book, and the bare pronoun that must ask who rather than total.
-        'كم لي عند الناس',
-        'كم علي للناس',
-        'كم له عندي',
-        // Both sides in one question: the three figures.
-        'كم لي وكم علي',
-        // Money in from a party the book holds, and money out to him.
-        'محمد دفع لي كم',
-        'دفعت لمحمد كم',
-        // A person the book does not hold: the answer must refuse rather than total.
-        'كم باقي عند خالد',
-        // His own period questions, the two the acceptance set once scored wrong and the two whose span the app missed.
-        'كم صرفت هذا الشهر يا خبير',
-        'كم خرجت زلط هذا الأسبوع',
-        'كم قد صرفنا خلال الأسبوع هذا',
-        'كم دخلنا فلوس من الصباح',
-        // Three dialect sentences that used to fall through: the obligation with the addressed pronoun, what people hold
-        // said the Egyptian way, and the two sides of the debts compared.
-        'كم عليك',
-        'الناس اللي عندهم ليك كام',
-        'كم الفرق بين اللي لك واللي عليك',
-      ];
-      const answers = [];
-      for (const question of questions) answers.push(await askOne(question));
-
-      const has = (index, needle) => answers[index]?.answer.includes(needle) === true;
-      // The app words the payables side its own way («ما عليك …» when there is none), so both wordings count as the side.
-      const payablesSaid = (index) => has(index, 'عليك للناس') || has(index, 'ما عليك');
-      const summary = {
-        pronounIsPayables: payablesSaid(0),
-        // «كم دين علي» is the precedence he settled and asked us not to change: the phone answers it as the obligation,
-        // not as a person called علي, so the leg checks that reading instead of expecting a party refusal it never gives.
-        aliIsTheObligation: payablesSaid(1),
-        receivablesSide: has(2, 'لك عند الناس') || has(2, 'الديون اللي لك'),
-        payablesSide: payablesSaid(3),
-        barePronounAsksWho: has(4, 'ما فهمت') || has(4, 'أي عميل'),
-        netThreeFigures: has(5, 'الصافي') && has(5, 'لك عليه') && has(5, 'له عندك'),
-        moneyInFromParty: has(6, 'استلمت من محمد') || has(6, 'ما في تحصيل مسجّل من محمد'),
-        moneyOutToParty: has(7, 'دفعت لمحمد') || has(7, 'ما في سداد مسجّل لمحمد'),
-        unknownPartyRefused: answers[8]?.answer.includes('ما لقيت حساباً') === true,
-        // The words around a question must not move its answer: «يا خبير» after it and «زلط» inside it still answer.
-        monthSpendAnswered: has(9, 'هذا الشهر'),
-        weekSpendAnswered: has(10, 'هذا الأسبوع'),
-        // A span said noun-first («الأسبوع هذا») or as a time of day («من الصباح») must not fall back to the month.
-        weekSpanRead: has(11, 'هذا الأسبوع') && !has(11, 'هذا الشهر'),
-        morningIsToday: has(12, 'اليوم') && !has(12, 'هذا الشهر'),
-        // The three dialect sentences, each on the side it names.
-        aliWithAddressAnswered: has(13, 'عليك'),
-        peopleHoldAnswered: has(14, 'لك'),
-        bothDebtSidesAnswered: has(15, 'الصافي') && !has(15, 'صرفت'),
-        // A question the probe could not get an answer for is reported as a probe failure, never counted as an answer.
-        probeFailures: answers
-          .filter((entry) => entry.probeFailed === true)
-          .map((entry) => ({ question: entry.question, error: entry.error })),
-        answers,
-      };
-      log('leg8-direction', summary);
-      return summary;
-    } catch (error) {
-      // A leg that cannot run says why rather than taking the rest of the checkup down with it.
-      log('leg8-direction', { error: String(error).slice(0, 200) });
-      return { error: String(error).slice(0, 200) };
-    }
+    return {
+      sheetOpened: true,
+      surface: surface.surface,
+      fullSheetRead: fullSheet !== null,
+      probeFailed: false,
+      wroteNothing: sameParties && !wroteWife,
+      wroteWife,
+    };
   }
 
   /**
@@ -1223,7 +1151,9 @@ export function createLegs({
     const backup = await legAutoBackup(cdp);
     const header = await legHeaderGeometry(cdp);
     await legHeadRules(cdp);
-    log('legs-summary', { voice, panel, chat, direction, closing, spans, share, backup, header });
+    const summary = { voice, panel, chat, direction, closing, spans, share, backup, header };
+    log('legs-summary', summary);
+    return summary;
   }
 
   return { runLegs };
