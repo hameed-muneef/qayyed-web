@@ -298,6 +298,91 @@ export function createLegs({
   }
 
   /**
+   * Leg 8: the direction questions, asked on the phone and answered by the app.
+   *
+   * The unit tests prove the layer; this proves what a merchant actually sees when he types the sentence on the device.
+   * Each question is asked in the same ask screen, and the reply is read off the last bubble. It runs after leg 3, which
+   * saves a payment against «محمد», so the two movement questions have a party the book really holds.
+   */
+  async function legDirection(cdp) {
+    try {
+      await evaluate(cdp, `location.hash = '#/ask'; true`);
+      await waitFor(cdp, HAS('[data-testid="ask-input"]'), 15000);
+      await sleep(1200);
+
+      // The screen marks its newest answer, so the leg reads that node rather than guessing at bubble classes.
+      const ANSWER = `(() => {
+        const node = document.querySelector('[data-testid="ask-answer"]');
+        return node === null ? null : node.innerText.replace(/\\s+/g, ' ').trim().slice(0, 260);
+      })()`;
+      const askOne = async (question) => {
+        const before = await evaluate(cdp, ANSWER);
+        const code = `(() => {
+        const input = document.querySelector('[data-testid="ask-input"]');
+        if (input === null) return { error: 'no ask input' };
+        ${SET_VALUE}
+        setValue(input, ${JSON.stringify(question)});
+        const send = document.querySelector('[data-testid="ask-send"]');
+        if (send === null) return { error: 'no send button' };
+        send.click();
+        return { sent: true };
+      })()`;
+        const sent = await evaluate(cdp, code);
+        const grew = await waitFor(
+          cdp,
+          `(() => {
+          const node = document.querySelector('[data-testid="ask-answer"]');
+          const text = node === null ? '' : node.innerText.replace(/\\s+/g, ' ').trim();
+          if (text === '') return null;
+          return text === ${JSON.stringify(before ?? '')} ? null : text;
+        })()`,
+          20000,
+        );
+        const text = typeof grew === 'string' && grew !== '' ? grew : null;
+        log('leg8-answer', { question, sent: sent?.sent === true, answered: text !== null, answer: text });
+        return { question, answered: text !== null, answer: text ?? '' };
+      };
+
+      const questions = [
+        // «علي» as the obligation and «علي» as a person.
+        'كم علي دين',
+        'كم دين علي',
+        // The two sides of the whole book.
+        'كم لي عند الناس',
+        'كم له عندي',
+        // Both sides in one question: the three figures.
+        'كم لي وكم علي',
+        // Money in from a party the book holds, and money out to him.
+        'محمد دفع لي كم',
+        'دفعت لمحمد كم',
+        // A person the book does not hold: the answer must refuse rather than total.
+        'كم باقي عند خالد',
+      ];
+      const answers = [];
+      for (const question of questions) answers.push(await askOne(question));
+
+      const has = (index, needle) => answers[index]?.answer.includes(needle) === true;
+      const summary = {
+        pronounIsPayables: has(0, 'عليك للناس'),
+        nameIsNotAParty: answers[1]?.answer.includes('ما لقيت حساباً') === true,
+        receivablesSide: has(2, 'لك عند الناس'),
+        payablesSide: has(3, 'عليك للناس'),
+        netThreeFigures: has(4, 'الصافي') && has(4, 'لك عليه') && has(4, 'له عندك'),
+        moneyInFromParty: has(5, 'استلمت من محمد') || has(5, 'ما في تحصيل مسجّل من محمد'),
+        moneyOutToParty: has(6, 'دفعت لمحمد') || has(6, 'ما في سداد مسجّل لمحمد'),
+        unknownPartyRefused: answers[7]?.answer.includes('ما لقيت حساباً') === true,
+        answers,
+      };
+      log('leg8-direction', summary);
+      return summary;
+    } catch (error) {
+      // A leg that cannot run says why rather than taking the rest of the checkup down with it.
+      log('leg8-direction', { error: String(error).slice(0, 200) });
+      return { error: String(error).slice(0, 200) };
+    }
+  }
+
+  /**
    * Leg 4: what the share button actually hands the phone.
    *
    * The browser's share call does not exist in the Capacitor WebView, so the app now writes the PDF to the app cache and
@@ -672,11 +757,12 @@ export function createLegs({
     const voice = await legVoiceSentence(cdp);
     const panel = await legVoicePanel(cdp);
     const chat = await legChatSentence(cdp);
+    const direction = await legDirection(cdp);
     const share = await legShare(cdp);
     const backup = await legAutoBackup(cdp);
     const header = await legHeaderGeometry(cdp);
     await legHeadRules(cdp);
-    log('legs-summary', { voice, panel, chat, share, backup, header });
+    log('legs-summary', { voice, panel, chat, direction, share, backup, header });
   }
 
   return { runLegs };
