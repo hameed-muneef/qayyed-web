@@ -756,9 +756,11 @@ async function main() {
       ([, result]) => result !== null && typeof result === 'object' && result.probeFailed === true,
     );
     if (unproven.length > 0) {
-      log('error', {
-        stage: 'legs',
-        detail: 'a leg could not reach the surface it checks: ' + unproven.map(([name]) => name).join(', '),
+      // One line the shell can gate on: a probe that failed on the device fails the run, so an unproven screen can
+      // never pass as green. The legs that are a report stay a report.
+      log('probe-failure', {
+        legs: unproven.map(([name]) => name),
+        detail: 'a leg could not reach the surface it checks',
       });
       cdp.close();
       process.exit(5);

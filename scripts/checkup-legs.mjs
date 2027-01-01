@@ -185,11 +185,14 @@ export function createLegs({
   /**
    * Leg 3: the chat sentence is offered, opens its review surface, and writes nothing on its own.
    *
-   * The sentence «دفعت ٥٠٠ لمحمد» is a movement the dock understands confidently, so the surface it opens is its
-   * confirmation card, not the full sheet; the card's «تعديل» opens that sheet with every field. The leg reads whichever
-   * surface really appears - the card, the cash sheet or the debt sheet - and reports the party, the amount, the kind
-   * and the save control from it. A surface that never appears is a probe failure with what the screen showed, never a
-   * quiet null that reads like a pass.
+   * The sentence «دفعت ٥٠٠ لمحمد» is a movement whose direction the words leave open, so the dock opens the full sheet
+   * with its kind question rather than the quick card. The leg reads whichever surface really appears - the card, the
+   * cash sheet or the debt sheet - answers the kind question with «مصروف» (money left the till), and reads the party,
+   * the amount, the kind and the save control off what the sheet then shows.
+   *
+   * The surface is asked for twice before the probe is called failed: a timing miss on a slow emulator must not read as
+   * a broken screen, and a second miss must not read as a pass. A failure prints what the screen held - the offer, the
+   * dock's note, the toast and sheet counts, and anything the page threw - and fails the run.
    */
   async function legChatSentence(cdp) {
     const SENTENCE = 'دفعت ٥٠٠ لمحمد';
@@ -258,6 +261,17 @@ export function createLegs({
       return null;
     })()`;
 
+    // What the screen holds when nothing opened: the offer itself, the dock's own failure note, any toast, and whatever
+    // the page threw while the open control was pressed.
+    const AFTERMATH = `(() => ({
+      offerStillThere: document.querySelector('[data-testid="ask-movement-offer"]') !== null,
+      offerText: (document.querySelector('[data-testid="ask-movement-offer"]')?.innerText ?? '').replace(/\\s+/g, ' ').trim(),
+      handoffNote: (document.querySelector('.qy-bot__movement-note')?.innerText ?? '').replace(/\\s+/g, ' ').trim(),
+      toasts: document.querySelectorAll('.qy-global-voice-toast').length,
+      cashSheets: document.querySelectorAll('.qy-cash__sheet-panel').length,
+      errors: (window.__qyErrors ?? []).slice(0, 5),
+    }))()`;
+
     /** Send the sentence in the ask screen and press the offer's open control. */
     const sendSentence = async () => {
       await evaluate(cdp, `location.hash = '#/ask'; true`);
@@ -317,88 +331,90 @@ export function createLegs({
       return { sent, offerShown: offer === true, line, lastBubble: answer, open };
     };
 
+    /** The review surface for the sentence, opened from the ask screen. */
+    const openSurface = async () => {
+      const sent = await sendSentence();
+      const surface = sent.offerShown === true ? await waitFor(cdp, REVIEW, 15000) : null;
+      const aftermath = surface === null ? await evaluate(cdp, AFTERMATH) : null;
+      return { sent, surface, aftermath };
+    };
+
+    /** From the card to the sheet it edits, and past the sheet's kind question when it asks one. */
+    const toFullSheet = async (opened) => {
+      let surface = opened;
+      if (surface !== null && surface.surface === 'quick-card') {
+        const edit = await evaluate(
+          cdp,
+          `(() => {
+          const button = document.querySelector('[data-testid="voice-quick-edit"]');
+          if (button === null) return { error: 'no edit control on the card' };
+          button.click();
+          return { clicked: true };
+        })()`,
+        );
+        const sheetUp = await waitFor(
+          cdp,
+          `(() => (document.querySelector('.qy-cash__sheet-panel') === null ? null : true))()`,
+          15000,
+        );
+        surface = sheetUp === true ? await evaluate(cdp, REVIEW) : null;
+        log('leg3-sheet-fields', { edit, sheet: surface });
+      } else {
+        log('leg3-sheet-fields', { edit: null, sheet: surface });
+      }
+      // The sheet asks «النوع؟» when the sentence did not settle it, and holds the save control back until it is
+      // answered. The merchant's answer for «دفعت ٥٠٠ لمحمد» is مصروف: money left the till.
+      if (surface !== null && surface.surface === 'cash-sheet' && surface.kindPrompt !== null) {
+        const picked = await evaluate(
+          cdp,
+          `(() => {
+          const button = document.querySelector('[data-testid="voice-kind-expense"]');
+          if (button === null) return { error: 'no expense choice in the kind question' };
+          button.click();
+          return { clicked: true };
+        })()`,
+        );
+        await sleep(1200);
+        surface = await evaluate(cdp, REVIEW);
+        log('leg3-sheet-kind', { picked, sheet: surface });
+      }
+      return surface;
+    };
+
     const before = await partiesNow();
 
-    // 1) The sentence is offered, and opening it lands on a surface this leg can read.
-    const first = await sendSentence();
-    log('leg3-offer', first);
-    if (first.offerShown !== true) {
+    // 1) The sentence is offered, and opening it lands on a surface this leg can read. A timing miss gets one more try
+    //    before the probe is called failed.
+    let attempt = null;
+    for (let round = 1; round <= 2; round += 1) {
+      attempt = await openSurface();
+      log('leg3-attempt', {
+        round,
+        offerShown: attempt.sent.offerShown,
+        line: attempt.sent.line,
+        surface: attempt.surface === null ? null : attempt.surface.surface,
+        aftermath: attempt.aftermath,
+      });
+      if (attempt.surface !== null) break;
+      await sleep(2000);
+    }
+
+    log('leg3-offer', attempt.sent);
+    log('leg3-sheet', { opened: attempt.sent.open, sheet: attempt.surface, aftermath: attempt.aftermath });
+    if (attempt.surface === null) {
       log('leg3-probe', {
         opened: false,
         sentence: SENTENCE,
-        reason: 'the ask screen showed no movement offer for the sentence',
+        reason: 'the open control was pressed twice and no review surface appeared',
+        offerLine: attempt.sent.line,
+        aftermath: attempt.aftermath,
         screen: await screenNow(),
       });
       return { sheetOpened: false, surface: null, probeFailed: true, wroteNothing: null };
     }
 
-    const surface = await waitFor(cdp, REVIEW, 15000);
-    // What the screen holds when nothing opened: the offer itself, the dock's own failure note, any toast, and whatever
-    // the page threw while the open control was pressed.
-    const aftermath = await evaluate(
-      cdp,
-      `(() => ({
-        offerStillThere: document.querySelector('[data-testid="ask-movement-offer"]') !== null,
-        offerText: (document.querySelector('[data-testid="ask-movement-offer"]')?.innerText ?? '').replace(/\\s+/g, ' ').trim(),
-        handoffNote: (document.querySelector('.qy-bot__movement-note')?.innerText ?? '').replace(/\\s+/g, ' ').trim(),
-        toasts: document.querySelectorAll('.qy-global-voice-toast').length,
-        cashSheets: document.querySelectorAll('.qy-cash__sheet-panel').length,
-        errors: (window.__qyErrors ?? []).slice(0, 5),
-      }))()`,
-    );
-    log('leg3-sheet', { opened: first.open, sheet: surface, aftermath });
-    if (surface === null) {
-      log('leg3-probe', {
-        opened: false,
-        sentence: SENTENCE,
-        reason: 'the open control was pressed and no review surface appeared',
-        offerLine: first.line,
-        aftermath,
-        screen: await screenNow(),
-      });
-      return { sheetOpened: false, surface: null, probeFailed: true, wroteNothing: null };
-    }
-
-    // 2) When the card is the surface, its «تعديل» opens the full sheet: read that too, so the fields the merchant would
-    //    change are proven, not just the summary line.
-    let fullSheet = surface.surface === 'cash-sheet' ? surface : null;
-    // The sheet asks «النوع؟» when the sentence did not settle it, and holds the save control back until it is answered.
-    // The merchant's answer for «دفعت ٥٠٠ لمحمد» is مصروف: money left the till. The leg presses it and reads the fields
-    // the sheet then shows, so the save control is proven, not assumed.
-    if (fullSheet !== null && fullSheet.kindPrompt !== null) {
-      const picked = await evaluate(
-        cdp,
-        `(() => {
-        const button = document.querySelector('[data-testid="voice-kind-expense"]');
-        if (button === null) return { error: 'no expense choice in the kind question' };
-        button.click();
-        return { clicked: true };
-      })()`,
-      );
-      await sleep(1200);
-      fullSheet = await evaluate(cdp, REVIEW);
-      log('leg3-sheet-kind', { picked, sheet: fullSheet });
-    }
-    if (surface.surface === 'quick-card') {
-      const edit = await evaluate(
-        cdp,
-        `(() => {
-        const button = document.querySelector('[data-testid="voice-quick-edit"]');
-        if (button === null) return { error: 'no edit control on the card' };
-        button.click();
-        return { clicked: true };
-      })()`,
-      );
-      const sheet = await waitFor(
-        cdp,
-        `(() => { const s = document.querySelector('[data-testid="cashbook-save"]'); return s === null ? null : true; })()`,
-        15000,
-      );
-      fullSheet = sheet === true ? await evaluate(cdp, REVIEW) : null;
-      log('leg3-sheet-fields', { edit, sheet: fullSheet });
-    } else {
-      log('leg3-sheet-fields', { edit: null, sheet: fullSheet });
-    }
+    // 2) The card's «تعديل» and the sheet's kind question, so the fields the merchant would change are proven.
+    const fullSheet = await toFullSheet(attempt.surface);
 
     // The sentence names a customer who owes the shop money, so the sheet must ask which of the two he meant before it
     // writes anything: money paid to him, or a payment against his account.
@@ -437,28 +453,16 @@ export function createLegs({
     // 4) The payment route itself: choosing «دفعة على حسابه» and saving must move the receivable by the amount.
     let moved = null;
     if (question.shown === true) {
-      const again = await sendSentence();
-      const second = again.offerShown === true ? await waitFor(cdp, REVIEW, 15000) : null;
-      if (second !== null && second.surface === 'quick-card') {
-        await evaluate(
-          cdp,
-          `(() => {
-          const button = document.querySelector('[data-testid="voice-quick-edit"]');
-          if (button !== null) button.click();
-          return true;
-        })()`,
-        );
-        await waitFor(
-          cdp,
-          `(() => (document.querySelector('[data-testid="cashbook-save"]') === null ? null : true))()`,
-          15000,
-        );
-      }
-      const route = await waitFor(
-        cdp,
-        `(() => (document.querySelector('[data-testid="cashbook-route-payment"]') === null ? null : true))()`,
-        8000,
-      );
+      const again = await openSurface();
+      const sheet = again.surface === null ? null : await toFullSheet(again.surface);
+      const route =
+        sheet === null
+          ? null
+          : await waitFor(
+              cdp,
+              `(() => (document.querySelector('[data-testid="cashbook-route-payment"]') === null ? null : true))()`,
+              8000,
+            );
       if (route === true) {
         await evaluate(
           cdp,
@@ -485,23 +489,16 @@ export function createLegs({
 
     return {
       sheetOpened: true,
-      surface: surface.surface,
-      fullSheetRead: fullSheet !== null,
+      surface: attempt.surface.surface,
+      kindPromptAsked: attempt.surface.kindPrompt !== null && attempt.surface.kindPrompt !== undefined,
+      fields: fullSheet,
+      saveControl: fullSheet === null ? null : fullSheet.save,
       probeFailed: false,
       wroteNothing: sameParties && !wroteWife,
       wroteWife,
     };
   }
 
-  /**
-   * Leg 4: what the share button actually hands the phone.
-   *
-   * The browser's share call does not exist in the Capacitor WebView, so the app now writes the PDF to the app cache and
-   * hands the system chooser its URI. That means the old stub of navigator.share would record nothing: it is not the
-   * path the phone takes. This leg stubs the native plugin instead, records what it was handed, and then reads the file
-   * off the device through adb, so the proof is "a real PDF exists on the phone and its URI was shared", not "a browser
-   * function was called".
-   */
   /**
    * Leg 9: closing the day, on the phone.
    *
@@ -1417,7 +1414,9 @@ export function createLegs({
     const backup = await legAutoBackup(cdp);
     const header = await legHeaderGeometry(cdp);
     await legHeadRules(cdp);
-    log('legs-summary', { voice, panel, chat, direction, closing, spans, share, backup, header });
+    const summary = { voice, panel, chat, direction, closing, spans, share, backup, header };
+    log('legs-summary', summary);
+    return summary;
   }
 
   return { runLegs };
