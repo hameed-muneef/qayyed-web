@@ -1014,6 +1014,17 @@ export function answerBotLocally(
   // it here would print this month's figure to a merchant asking about next month.
   if (/(توقع|توقعات|بتوقع|توقّع|متوقع|تنبؤ|predict|forecast)/.test(normalizedRaw)) return null;
 
+  // «كم الفرق بين اللي لك واللي عليك» names both sides of the debts, so it is the debts' own three figures and not a
+  // period comparison. The branches below read «الفرق» as a month-against-month question and answered it with a spend
+  // figure; declining here lets the lexicon answer it on the side it names.
+  const namesMySide =
+    /(?:^|\s)(?:اللي|الذي|الي)\s+(?:لك|ليك|لنا)(?=\s|$)/.test(normalizedRaw) ||
+    /(?:^|\s)لك(?=\s|$)/.test(normalizedRaw);
+  const namesTheirSide =
+    /(?:^|\s)(?:اللي|الذي|الي)\s+(?:عليك|علي|عليا|علينا)(?=\s|$)/.test(normalizedRaw) ||
+    /(?:^|\s)عليك(?=\s|$)/.test(normalizedRaw);
+  if (namesMySide && namesTheirSide) return null;
+
   // 1. Conversational intents (pure greeting / thanks / help)
   const social = matchConversationalIntent(normalizedRaw);
   if (social === 'greeting') {

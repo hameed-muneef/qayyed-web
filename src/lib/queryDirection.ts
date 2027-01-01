@@ -121,6 +121,7 @@ export type FrameId =
   | 'money-at' // «فلوسي عند» → his money, with a person
   | 'debtor-to' // «مدين ل» → what he owes that person
   | 'receipt-attached' // «دفعلي» → money in, the pronoun stuck to the verb
+  | 'alayka-pronoun' // «كم عليك» → the obligation, said with the addressed pronoun
   | 'expense-category'; // «مصروفات»، «مصاريف» → spending, whole book
 
 export interface Frame {
@@ -158,6 +159,7 @@ export const FRAMES: readonly Frame[] = [
   { id: 'money-at', direction: 'TO_ME' },
   { id: 'debtor-to', direction: 'I_OWE' },
   { id: 'receipt-attached', direction: 'INFLOW' },
+  { id: 'alayka-pronoun', direction: 'I_OWE' },
   { id: 'expense-category', direction: 'OUTFLOW' },
 ];
 
@@ -178,10 +180,11 @@ const ASKING: readonly string[] = [
   'اجمالي',
   'كل',
 ];
-const MY_MONEY: readonly string[] = ['لي', 'لنا'];
+const MY_MONEY: readonly string[] = ['لي', 'لنا', 'ليك'];
 const HIS_MONEY: readonly string[] = ['له', 'ليه', 'لها', 'لهم', 'ليهم'];
 const AT_ME: readonly string[] = ['عندي', 'عندنا'];
-const ON_THEM: readonly string[] = ['عليه', 'عليها', 'عليهم', 'عليهن'];
+// «الناس اللي عندهم ليك»: what people hold is said with «عندهم» as often as with «عليهم».
+const ON_THEM: readonly string[] = ['عليه', 'عليها', 'عليهم', 'عليهن', 'عندهم', 'عندها'];
 const RECEIPT_VERBS: readonly string[] = ['استلمت', 'قبضت', 'حصلت', 'وصلني', 'اخذت', 'خدت'];
 const PAYMENT_VERBS: readonly string[] = ['دفعت', 'دفع', 'سددت', 'سدد', 'حولت', 'حول', 'سلمت', 'سلم'];
 const RECEIPT_TO_ME_VERBS: readonly string[] = [...PAYMENT_VERBS, 'جاب', 'جابو'];
@@ -338,6 +341,7 @@ function frameMatches(tokens: readonly string[]): { frame: Frame; span: Span }[]
   push('money-at', pairSpans(spans, ['فلوسي'], ['عند']));
   push('debtor-to', pairSpans(spans, ['مدين', 'مديون'], ['ل']));
   push('receipt-attached', wordSpans(spans, ['دفعلي', 'دفعي']));
+  push('alayka-pronoun', wordSpans(spans, ['عليك']));
   push('out-in', wordSpans(spans, OUT_IN_WORDS));
   push('expense-category', wordSpans(spans, EXPENSE_NOUNS));
   return out;

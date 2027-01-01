@@ -961,6 +961,15 @@ export function matchAskQuery(
     /(?:^|\s)(?:عن|من|مقارنه|مقارنة|بالشهر|بالاسبوع|بالفتره|بالفترة|الماضي|الفائت|السابق|قبله)(?=\s|$)/.test(
       normalized,
     );
+  // «كم الفرق بين اللي لك واللي عليك» compares the two sides of the debts, not two periods: both sides are named, so
+  // it is the debts' own three figures and no comparison rule may take it for a spend comparison.
+  const namesMySide =
+    /(?:^|\s)(?:اللي|الذي|الي)\s+(?:لك|ليك|لنا)(?=\s|$)/.test(normalized) ||
+    /(?:^|\s)لك(?=\s|$)/.test(normalized);
+  const namesTheirSide =
+    /(?:^|\s)(?:اللي|الذي|الي)\s+(?:عليك|علي|عليا|علينا)(?=\s|$)/.test(normalized) ||
+    /(?:^|\s)عليك(?=\s|$)/.test(normalized);
+  if (namesMySide && namesTheirSide) return { intent: 'DEBTS_BOTH' };
   if (saysComparison) {
     return span === null ? { intent: 'COMPARE' } : { intent: 'COMPARE', period: span };
   }
@@ -2230,7 +2239,25 @@ const MONEY_AFTER_PHRASE: readonly string[] = [
 ];
 
 /** Asking words that open a second question clause: «وكم» names no person, so the question is still about the book. */
-const ASK_WORD_CONTINUATIONS: readonly string[] = ['كم', 'كام', 'وش', 'ايش', 'إيش', 'قديش', 'بكم'];
+const ASK_WORD_CONTINUATIONS: readonly string[] = [
+  'كم',
+  'كام',
+  'وش',
+  'ايش',
+  'إيش',
+  'قديش',
+  'بكم',
+  // «الناس اللي عندهم ليك كام»: what follows the side phrase is the other side's pronoun, not a new subject, so the
+  // side the phrase named is still the side of the whole book.
+  'ليك',
+  'لك',
+  'لي',
+  'لنا',
+  'عليك',
+  'علي',
+  'عليا',
+  'علينا',
+];
 
 /**
  * Phrases whose person is a pronoun and nothing else: «كم له عندي» asks which person, not how much, so the book
