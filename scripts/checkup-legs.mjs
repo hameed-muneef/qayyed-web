@@ -1049,6 +1049,23 @@ export function createLegs({
           budgetPath = 'no-form';
         }
       }
+      // What the budget screen says it now holds: the currency it is showing and the hero card's own figures. The ask
+      // reads the book's display currency, so a budget made in another currency is invisible to it - and the leg must
+      // say which currency it made it in rather than reporting a refusal with no reason.
+      const budgetView = await evaluate(
+        cdp,
+        `(() => {
+        const chip = document.querySelector('[data-testid="budgets-view-currency"]');
+        const hero = document.querySelector('[data-testid="budget-hero-card"]');
+        const period = document.querySelector('[data-testid="budgets-period-select"]');
+        return {
+          currency: chip === null ? null : (chip.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 40),
+          hero: hero === null ? null : (hero.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 120),
+          period: period === null ? null : (period.value ?? null),
+        };
+      })()`,
+      );
+      log('leg10-budget-view', budgetView);
       // When no budget could be made, record what the screen actually offers: a leg that only says «no-form» leaves the
       // next reader guessing which control was missing.
       const budgetControls = budgetCreated
