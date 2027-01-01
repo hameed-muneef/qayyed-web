@@ -297,26 +297,6 @@ export function CashEntryModal({
     return activeParties.find((party) => party.name.trim() === name) ?? null;
   }, [form.party, form.kind, activeParties]);
   const needsDebtRoute = namedParty !== null && !splitEnabled && !askingKind;
-  /**
-   * The party's balances in the currencies this entry is not in. A payment in another currency does not reduce them: it
-   * opens a balance of its own, and the merchant is told so in one line before anything is written.
-   */
-  const crossCurrencyNotice = useMemo(() => {
-    if (namedParty === null || debtRoute !== 'payment') return null;
-    const amount = parseAmount(form.amountText, exponent);
-    if (amount === null || amount <= 0) return null;
-    return paymentAcrossCurrencies({
-      balances: partyBalances(debtEntries, namedParty.id),
-      currency,
-      amountMinor: amount,
-    });
-  }, [namedParty, debtRoute, form.amountText, exponent, currency, debtEntries]);
-
-  useEffect(() => {
-    // A different amount, currency, party or route is a different sentence: the line is read again.
-    setCrossCurrencyRead(false);
-    setCrossCurrencyAsk(false);
-  }, [form.amountText, currency, form.party, debtRoute]);
   const debtRouteChosen = !needsDebtRoute || debtRoute !== 'ask';
 
   useEffect(() => {
@@ -463,6 +443,27 @@ export function CashEntryModal({
   }, [mode, form.kind, form.category, budgetCategories, customCategories, suggestions]);
 
   const exponent = exponentOf(currency);
+
+  /**
+   * The party's balances in the currencies this entry is not in. A payment in another currency does not reduce them: it
+   * opens a balance of its own, and the merchant is told so in one line before anything is written.
+   */
+  const crossCurrencyNotice = useMemo(() => {
+    if (namedParty === null || debtRoute !== 'payment') return null;
+    const amount = parseAmount(form.amountText, exponent);
+    if (amount === null || amount <= 0) return null;
+    return paymentAcrossCurrencies({
+      balances: partyBalances(debtEntries, namedParty.id),
+      currency,
+      amountMinor: amount,
+    });
+  }, [namedParty, debtRoute, form.amountText, exponent, currency, debtEntries]);
+
+  useEffect(() => {
+    // A different amount, currency, party or route is a different sentence: the line is read again.
+    setCrossCurrencyRead(false);
+    setCrossCurrencyAsk(false);
+  }, [form.amountText, currency, form.party, debtRoute]);
   const totalMinor = useMemo(() => {
     const parsed = parseAmount(form.amountText, exponent);
     return parsed !== null && parsed > 0 ? parsed : (0 as Minor);
