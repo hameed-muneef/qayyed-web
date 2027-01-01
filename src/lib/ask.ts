@@ -1307,7 +1307,16 @@ export function matchAskQuery(
   // A side of the book with nobody named: «كم باقي علي من حساب الجملة» is what he owes everyone, and «الزلط اللي لي بره
   // عند الناس» is what everyone owes him. It runs after the drawer, the closing and the spending, so a sentence that
   // names one of those is answered there and only a real refusal reaches this.
-  if (resolved === null && reading.party === null) {
+  // Two things here are not «nobody»: a pronoun, which points at a person the sentence did not name («كم له عندي» asks
+  // which person, and a whole-book figure would be an answer to a different question), and a name this book does not
+  // hold («كم دين علي» on a book with no علي is the obligation, so it is answered as the side).
+  const pronounSide = reading.matches.some(
+    (match) =>
+      isDebtDirection(match.direction) &&
+      PARTY_PRONOUN_PHRASES.some((pronoun) => normalizeSpeech(pronoun) === normalizeSpeech(match.phrase)),
+  );
+  const mentioned = reading.party === null ? null : partyByMention(parties, reading.party);
+  if (resolved === null && mentioned === null && !pronounSide) {
     if (reading.direction === 'I_OWE') return { intent: 'DEBTS_I_OWE' };
     if (reading.direction === 'TO_ME') return { intent: 'DEBTS_TO_ME' };
   }

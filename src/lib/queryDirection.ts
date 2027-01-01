@@ -403,7 +403,9 @@ const NAME_BEFORE_ALI: readonly string[] = [
   'من',
   'ل',
   'حق',
-  // «دين» is not here: «كم دين علي» is the obligation, and his own label for it is the net, not the customer علي.
+  // «دين» is here: «كم دين علي» names علي when the book holds him. His label for that sentence is the net, and the net
+  // is the direction this layer reads; the name is the person the answer is about, and the two are not the same thing.
+  'دين',
   'حساب',
   'رصيد',
   'كشف',

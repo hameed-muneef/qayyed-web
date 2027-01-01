@@ -52,7 +52,9 @@ describe('a closing question on a day with no closing', () => {
     expect(result).not.toBeNull();
     expect(result?.answer.kind).toBe('unknown');
     expect(result?.answer.headline).toContain('ما في إغلاق');
-    expect(result?.answer.headline).not.toContain('في الصندوق');
+    // The refusal quotes «كم في الصندوق» on purpose, as the question it can answer instead; what it must not carry is
+    // a figure. A refusal with a number in it is the defect this file exists for.
+    expect(result?.answer.headline).not.toMatch(/[0-9\u0660-\u0669]/);
   });
 
   it('still answers the closing when the day has one', () => {
