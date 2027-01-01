@@ -736,9 +736,13 @@ export function runSemanticNlu(rawQuestion: string, data: AskData): SemanticNluM
   }
 
   // 3c. Grounded Financial Health Check («وضعي كويس الشهر ده؟», «هل عندي عجز؟», «أدائي هذا الشهر»)
+  // «ايش وضع الميزانية» is the budget, not how the shop is doing: a sentence that names the budget is never the health
+  // check, or a book with no budget is answered with a figure about something else.
+  const namesTheBudget = /(الميزانيه|الميزانية|ميزانيه|ميزانية|البودجت|بودجت)/.test(normArabicText);
   if (
-    (hasHealth && (hasNet || period !== null || /(وضعي|اموري|حالي|الشغل|المحل)/.test(normArabicText))) ||
-    (hasNet && !hasCompare)
+    !namesTheBudget &&
+    ((hasHealth && (hasNet || period !== null || /(وضعي|اموري|حالي|الشغل|المحل)/.test(normArabicText))) ||
+      (hasNet && !hasCompare))
   ) {
     return {
       answer: buildFinancialHealthAnswer(effectivePeriod, data),

@@ -57,6 +57,13 @@ describe('a budget question in a book with no budget', () => {
     expect(result?.answer.headline).toContain('ما في ميزانية');
   });
 
+  it('says there is no budget for «ايش وضع الميزانية» too, instead of an overdue alert with a real figure', () => {
+    const result = ask('ايش وضع الميزانية', book({}));
+    expect(result?.answer.kind).toBe('unknown');
+    expect(result?.answer.headline).toContain('ما في ميزانية');
+    expect(result?.answer.headline).not.toContain('عجز');
+  });
+
   it('answers the budget when there is one', () => {
     const result = ask('كم باقي في الميزانية', book({ budget: BUDGET }));
     expect(result?.answer.kind).toBe('answer');
