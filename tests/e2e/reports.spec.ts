@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { todayIso } from '../../src/lib/dates';
+import { BOOK_DAY, pinBookClock } from './clock';
 
 /**
  * The two documents the app prints: a party's statement and a budget report.
@@ -18,6 +18,11 @@ const PARTY = {
   archivedAt: null,
   createdAt: 1,
 };
+
+// The seeded rows are dated November and December 2026, so the clock is pinned inside them.
+test.beforeEach(async ({ page }) => {
+  await pinBookClock(page);
+});
 
 const entry = (over: Record<string, unknown>) => ({
   reference: 'D-000001',
@@ -276,7 +281,8 @@ test.describe('the exports', () => {
     // The file on the phone is Arabic; the browser download gets the same stem in ASCII, because Chrome drops a name it
     // cannot render and calls the file "download".
     // The date is the device's today, read the same way the app reads it: a hardcoded day rots at midnight.
-    expect(pdfFile.suggestedFilename()).toBe('kshf-hsab-bqanh-albrkh-' + todayIso() + '.pdf');
+    // The file name is built from the app's own date, which is the pinned day, not the day the runner happens to be on.
+    expect(pdfFile.suggestedFilename()).toBe('kshf-hsab-bqanh-albrkh-' + BOOK_DAY + '.pdf');
     const pdfPath = await pdfFile.path();
     expect(pdfPath).not.toBeNull();
     const { readFileSync } = await import('node:fs');

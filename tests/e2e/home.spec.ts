@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { pinBookClock } from './clock';
 
 /**
  * The dashboard journeys, asserted on what the book stores and on the figures the screen computed from it.
@@ -7,6 +8,11 @@ import { expect, test, type Page } from '@playwright/test';
  * aging table, the export pills and the three entry buttons. Every assertion here is either a stored row or a figure
  * the ledger arithmetic produces from those rows, so a screen that prints a number it did not compute fails.
  */
+
+// The seeded rows are dated December 2026, so the clock is pinned inside them.
+test.beforeEach(async ({ page }) => {
+  await pinBookClock(page);
+});
 
 const PARTY = {
   id: 'p1',

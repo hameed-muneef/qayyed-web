@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { pinBookClock } from './clock';
 
 /**
  * The debts journeys, asserted on what the book actually stores, not on what the screen happens to show.
@@ -37,6 +38,11 @@ async function addDebtWithParty(
   await page.getByTestId('party-row').filter({ hasText: name }).click();
   await expect(page.getByTestId('party-view')).toBeVisible();
 }
+
+// The seeded rows are dated December 2026, so the clock is pinned inside them.
+test.beforeEach(async ({ page }) => {
+  await pinBookClock(page);
+});
 
 test('a debt, a payment placed on it, and the balance the merchant reads', async ({ page }) => {
   await page.goto('/#/debts');

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { pinBookClock } from './clock';
 
 /** The shop's own settings: profile, currencies, rates, font size, the lock and the reminder. */
 
@@ -9,6 +10,11 @@ async function seedShop(page: Page): Promise<void> {
   await page.getByTestId('settings-business-save').click();
   await expect(page.getByTestId('settings-business-message')).toContainText('حُفظت');
 }
+
+// The seeded rows are dated December 2026, so the clock is pinned inside them.
+test.beforeEach(async ({ page }) => {
+  await pinBookClock(page);
+});
 
 test('the shop profile is saved and survives a reload', async ({ page }) => {
   await seedShop(page);
