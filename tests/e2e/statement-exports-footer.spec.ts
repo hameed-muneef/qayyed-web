@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { pinBookClock } from './clock';
 
 /**
  * The statement document as a file: the PDF, the CSV and the TXT.
@@ -7,6 +8,11 @@ import { expect, test, type Page } from '@playwright/test';
  * exports, so the statement as a whole carries no «تم الإصدار عبر تطبيق قيّد» and no automatic-export note, while the
  * page marker stays. Synthetic book only.
  */
+
+// The seeded rows are dated December 2026, so the clock is pinned inside them.
+test.beforeEach(async ({ page }) => {
+  await pinBookClock(page);
+});
 
 const PARTY = {
   id: 'p1',

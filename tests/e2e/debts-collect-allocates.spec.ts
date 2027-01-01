@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { pinBookClock } from './clock';
 
 /**
  * A collection recorded from the debts screen is placed on the debt as it is saved.
@@ -8,6 +9,11 @@ import { expect, test } from '@playwright/test';
  * This journey never touches an allocation control: it records a debt, collects part of it from the same sheet, and
  * reads the party row and the debt's remaining figure afterwards.
  */
+
+// The seeded rows are dated December 2026, so the clock is pinned inside them.
+test.beforeEach(async ({ page }) => {
+  await pinBookClock(page);
+});
 
 const PARTY = {
   id: 'p1',
