@@ -560,6 +560,11 @@ const data = askData();
  */
 const ASKED_SPANS: readonly (readonly [string, AskPeriod])[] = [
   ['الشهر الماضي', 'LAST_MONTH'],
+  // «بالشهر الماضي» carries the preposition on the noun, which is how the comparison sentences say it.
+  ['بالشهر الماضي', 'LAST_MONTH'],
+  ['بالشهر هذا', 'THIS_MONTH'],
+  ['بالاسبوع هذا', 'THIS_WEEK'],
+  ['بالاسبوع الماضي', 'LAST_WEEK'],
   ['الشهر اللي فات', 'LAST_MONTH'],
   ['الشهر السابق', 'LAST_MONTH'],
   ['اخر اسبوع', 'LAST_WEEK'],
@@ -670,8 +675,11 @@ function judge(text: string, want: string): Row {
     spanAsked !== null &&
     spanAnswered !== null &&
     spanAsked !== spanAnswered;
+  // A comparison answers about two spans by design: its single span line is the first of them, not the span of the
+  // figure, so it is left to its own label rather than called a disagreement.
   const spanMismatch =
     bucket !== 'asked' &&
+    want !== 'COMPARE_PREVIOUS_PERIOD' &&
     spanAsked !== null &&
     spanAnswered !== null &&
     spanAsked !== spanAnswered &&
