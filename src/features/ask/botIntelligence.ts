@@ -945,7 +945,9 @@ export function resolveQuestionWithContext(
   // about the last party in the conversation. «الناس اللي عندهم ليك كام» carries «عندهم», which the pronoun branch
   // below reads as «عنده» and answers about the previous customer - a figure the merchant did not ask for.
   const namesCollective =
-    /(?:^|\s)(الناس|الكل|العالم|الجميع|العملاء|الزباين|الموردين|المورد|الموزع|الغير|للناس|للكل)(?=\s|$)/.test(n);
+    /(?:^|\s)(الناس|الكل|العالم|الجميع|العملاء|الزباين|الموردين|المورد|الموزع|الغير|للناس|للكل)(?=\s|$)/.test(
+      n,
+    );
 
   // 3. Pronoun follow-ups referring to the active party in context
   if (!namesCollective && context.partyId !== null && context.partyName !== null && wordCount <= 6) {
