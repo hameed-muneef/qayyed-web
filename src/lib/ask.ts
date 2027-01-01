@@ -2332,7 +2332,8 @@ function debtsSideAnswer(data: AskData, side: Side): AskAnswer {
   const amounts = byCurrency(totals, data.displayCurrency);
   const toMe = side === 'RECEIVABLE';
   const understood = toMe ? 'كم لي عند الناس' : 'كم عليّ للناس';
-  const nothing = toMe ? 'ما لك عند أحد شيء.' : 'ما عليك لأحد شيء.';
+  // The same words the ask screen's bot uses for the same fact: one codebase, one sentence for «you owe nobody».
+  const nothing = toMe ? 'ما لك أي ديون قائمة عند العملاء حالياً.' : 'ما عليك أي ديون مسجّلة للغير حالياً.';
   if (amounts.length === 0) {
     return { kind: 'answer', headline: nothing, period: 'حتى اليوم', lines: [], understoodAs: understood };
   }
@@ -2878,6 +2879,22 @@ export function gatedIntent(raw: string): AskIntent | null {
   return GATE_INTENT_OF_LABEL[prediction.label] ?? null;
 }
 
+/**
+ * «كم دين علي» when the book holds no customer called علي.
+ *
+ * He settled this one at 04:52: the sentence is the obligation he carries, not a person, and the ask screen answers it
+ * that way. The rule engine and the classifier both read it as a person called علي instead; when the book holds nobody
+ * by that name there is nothing for that reading to answer, so the obligation is the reading that survives and the
+ * library stops refusing a question the phone answers. A book that does hold علي answers about him, on both surfaces.
+ */
+function obligationAli(raw: string, data: AskData): AskAnswer | null {
+  const normalized = normalizeSpeech(raw);
+  if (!/(^|\s)(دين|ديون|الدين|الديون)(?=\s|$)/.test(normalized)) return null;
+  if (!/(^|\s)علي(?=\s|$)/.test(normalized)) return null;
+  if (data.parties.some((party) => normalizeSpeech(party.name) === 'علي')) return null;
+  return answerAsk({ intent: 'DEBTS_I_OWE' }, data, raw);
+}
+
 export function askLocally(raw: string, data: AskData, options: { readonly gate?: boolean } = {}): AskAnswer {
   if (ASK_RATIO.test(normalizeSpeech(raw)) && !PERCENT_ANSWERABLE.test(normalizeSpeech(raw))) {
     return { kind: 'unknown', headline: ASK_RATIO_HEADLINE, period: '', lines: [], understoodAs: null };
@@ -2927,7 +2944,11 @@ export function askLocally(raw: string, data: AskData, options: { readonly gate?
   if (query === null) {
     // The rule engine has nothing; the classifier may, if it is confident and the sentence names no period.
     const gated = options.gate === false ? null : gatedIntent(raw);
-    if (gated !== null) return answerAsk({ intent: gated }, data, raw);
+    if (gated !== null) {
+      const obligation = gated === 'PARTY_BALANCE' ? obligationAli(raw, data) : null;
+      if (obligation !== null) return obligation;
+      return answerAsk({ intent: gated }, data, raw);
+    }
     return {
       kind: 'unknown',
       headline: ASK_UNKNOWN_HEADLINE,
@@ -2935,6 +2956,10 @@ export function askLocally(raw: string, data: AskData, options: { readonly gate?
       lines: [],
       understoodAs: null,
     };
+  }
+  if (query.intent === 'PARTY_BALANCE') {
+    const obligation = obligationAli(raw, data);
+    if (obligation !== null) return obligation;
   }
   return answerAsk(query, data, raw);
 }
