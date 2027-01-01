@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { pinBookClock } from './clock';
 
 /**
  * The home screen after the chatbot card came out, at the two phone widths and one desktop width.
@@ -7,6 +8,11 @@ import { expect, test } from '@playwright/test';
  * must not sit on top of any card, so the «الميزانية» figures and everything below them stay readable. And it
  * puts frames in `shots/` so the Shots artifact carries them for review.
  */
+
+// The seeded rows are dated December 2026, so the clock is pinned inside them.
+test.beforeEach(async ({ page }) => {
+  await pinBookClock(page);
+});
 
 const WIDTHS = [360, 390, 1024] as const;
 

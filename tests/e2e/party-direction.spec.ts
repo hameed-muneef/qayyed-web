@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { pinBookClock } from './clock';
 
 /**
  * A party's two balances, each named for what it is.
@@ -8,6 +9,11 @@ import { expect, test, type Page } from '@playwright/test';
  * money-in colour — the opposite of the figure beside it. These assertions pin the word, the colour and the hero on the
  * same seeded party so the two can never drift apart again.
  */
+
+// The seeded rows are dated December 2026, so the clock is pinned inside them.
+test.beforeEach(async ({ page }) => {
+  await pinBookClock(page);
+});
 
 const PARTY = {
   id: 'p1',
