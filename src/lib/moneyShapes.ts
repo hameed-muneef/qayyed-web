@@ -10,10 +10,18 @@
 /** What a question is asking about, before any figure is produced. */
 export type QueryDirection = 'TO_ME' | 'I_OWE' | 'INFLOW' | 'OUTFLOW' | 'NET';
 
-/** His five lists, word for word, from the specification he wrote on 31 December 2026. */
+/**
+ * His five lists, word for word.
+ *
+ * The first block is the specification he wrote on 31 December 2026 (v1). The second block is his own extension of it,
+ * written the next day (v2), appended rather than merged: every v1 string stays exactly as he wrote it, and nothing in
+ * v2 withdraws one. Where the two spell the same word differently («أطلب من» and «اطلب من») both are kept and the
+ * layer's normalizer reads them as one.
+ */
 export const DIRECTION_PHRASES: Readonly<Record<Exclude<QueryDirection, 'NET'>, readonly string[]>> = {
   // لي عنده / مدينون
   TO_ME: [
+    // v1
     'لي عند',
     'ليا عند',
     'عليه كم',
@@ -28,9 +36,23 @@ export const DIRECTION_PHRASES: Readonly<Record<Exclude<QueryDirection, 'NET'>, 
     'كم لي',
     'كم ليا',
     'وش لي عند',
+    // v2
+    'لنا عند',
+    'اطلب من',
+    'اطلبهم',
+    'اللي بره',
+    'فلوسي بره',
+    'زلط بره',
+    'عاد عند',
+    'ايش لي عند',
+    'ديون الناس',
+    'الناس عليهم',
+    'الزباين عليهم',
+    'مدينين',
   ],
   // عليّ له / دائنون
   I_OWE: [
+    // v1
     'علي ل',
     'عليا ل',
     'له عندي',
@@ -46,11 +68,67 @@ export const DIRECTION_PHRASES: Readonly<Record<Exclude<QueryDirection, 'NET'>, 
     'وش علي',
     'كم له',
     'له كم',
+    // v2
+    'علينا ل',
+    'يبغاني',
+    'عايز مني',
+    'بده مني',
+    'ديون علي',
+    'كام علي',
+    'ايش علي',
+    'كام ليه',
+    'مديون بكم',
+    'التزامات',
+    'دائنين',
+    'للموردين',
   ],
   // داخل / تحصيل
-  INFLOW: ['دفع لي', 'سدد لي', 'حول لي', 'جاب لي', 'سلمني', 'استلمت من', 'قبضت من', 'كم قبضت', 'كم دخل'],
+  INFLOW: [
+    // v1
+    'دفع لي',
+    'سدد لي',
+    'حول لي',
+    'جاب لي',
+    'سلمني',
+    'استلمت من',
+    'قبضت من',
+    'كم قبضت',
+    'كم دخل',
+    // v2
+    'عطاني',
+    'اعطاني',
+    'اخذت منه',
+    'حصلت من',
+    'كام دخل',
+    'تحصيل',
+    'مقبوضات',
+    'وارد',
+    'وصلني من',
+    'دخلتلي',
+    'سدد حسابه',
+  ],
   // خارج / سداد
-  OUTFLOW: ['دفعت ل', 'سددت ل', 'حولت ل', 'عطيت', 'سلمت ل', 'كم دفعت', 'كم صرفت', 'كم خرجت', 'كم سددت'],
+  OUTFLOW: [
+    // v1
+    'دفعت ل',
+    'سددت ل',
+    'حولت ل',
+    'عطيت',
+    'سلمت ل',
+    'كم دفعت',
+    'كم صرفت',
+    'كم خرجت',
+    'كم سددت',
+    // v2
+    'اعطيت',
+    'كام دفعت',
+    'طلع من الصندوق',
+    'خرج من الخزنة',
+    'مدفوعات',
+    'مصروفات',
+    'سداد ديون',
+    'وفيت',
+  ],
 };
 
 /**
