@@ -464,6 +464,11 @@ export function createLegs({
         'كم خرجت زلط هذا الأسبوع',
         'كم قد صرفنا خلال الأسبوع هذا',
         'كم دخلنا فلوس من الصباح',
+        // Three dialect sentences that used to fall through: the obligation with the addressed pronoun, what people hold
+        // said the Egyptian way, and the two sides of the debts compared.
+        'كم عليك',
+        'الناس اللي عندهم ليك كام',
+        'كم الفرق بين اللي لك واللي عليك',
       ];
       const answers = [];
       for (const question of questions) answers.push(await askOne(question));
@@ -489,6 +494,10 @@ export function createLegs({
         // A span said noun-first («الأسبوع هذا») or as a time of day («من الصباح») must not fall back to the month.
         weekSpanRead: has(11, 'هذا الأسبوع') && !has(11, 'هذا الشهر'),
         morningIsToday: has(12, 'اليوم') && !has(12, 'هذا الشهر'),
+        // The three dialect sentences, each on the side it names.
+        aliWithAddressAnswered: has(13, 'عليك'),
+        peopleHoldAnswered: has(14, 'لك'),
+        bothDebtSidesAnswered: has(15, 'الصافي') && !has(15, 'صرفت'),
         // A question the probe could not get an answer for is reported as a probe failure, never counted as an answer.
         probeFailures: answers
           .filter((entry) => entry.probeFailed === true)
