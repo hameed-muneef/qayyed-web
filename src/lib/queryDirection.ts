@@ -377,14 +377,12 @@ const PARTY_INTRODUCERS: readonly string[] = [
   'مع',
   'من',
   'ل',
-  'حق',
-  'دين',
-  'حساب',
-  'رصيد',
-  'كشف',
-  'فاتوره',
-  'صافي',
+  // The nouns («حساب»، «دين»، «حق»، «رصيد»…) are not here: «من حساب الجملة» and «حق البضاعة» name no one, and a name
+  // after one of them is found by the book's own names, not by this list.
 ];
+
+/** Nouns that introduce a person's account but are never a person themselves: «من حساب الجملة» names no one. */
+const ACCOUNT_NOUNS: readonly string[] = ['حساب', 'دين', 'حق', 'رصيد', 'كشف', 'فاتوره', 'فاتورة', 'صافي'];
 
 /** Collectives: what follows an introducer here is still the whole book, never a person. */
 const COLLECTIVES: readonly string[] = [
@@ -405,7 +403,7 @@ const NAME_BEFORE_ALI: readonly string[] = [
   'من',
   'ل',
   'حق',
-  'دين',
+  // «دين» is not here: «كم دين علي» is the obligation, and his own label for it is the net, not the customer علي.
   'حساب',
   'رصيد',
   'كشف',
@@ -414,7 +412,22 @@ const NAME_BEFORE_ALI: readonly string[] = [
 ];
 
 /** «علي» before one of these is a person: «علي دفع لي»، «علي له». */
-const NAME_AFTER_ALI: readonly string[] = ['عليه', 'له', 'ليه', 'دفع', 'سدد', 'حول', 'جاب', 'اخذ', 'اشترى'];
+const NAME_AFTER_ALI: readonly string[] = [
+  'عليه',
+  'له',
+  'ليه',
+  'دفع',
+  'سدد',
+  'حول',
+  'جاب',
+  'اخذ',
+  'اشترى',
+  // «علي عطاني»: the verb of handing over makes the word before it a person, not the obligation.
+  'عطاني',
+  'عطوني',
+  'سلمني',
+  'ناولني',
+];
 
 /** A verb of paying or transferring: the «له» after it is «to him», not «he has». */
 const TRANSFER_VERBS: readonly string[] = [
@@ -513,7 +526,14 @@ function extractParty(
     }
 
     // An introducer followed by a word that is not a collective and not a direction word is a person the book may hold.
-    if (PARTY_INTRODUCERS.includes(before) && token.length >= 3 && !COLLECTIVES.includes(token)) {
+    // An introducer word itself is never the person: «من حساب الجملة» and «حق البضاعة» name no one.
+    if (
+      PARTY_INTRODUCERS.includes(before) &&
+      token.length >= 3 &&
+      !COLLECTIVES.includes(token) &&
+      !PARTY_INTRODUCERS.includes(token) &&
+      !ACCOUNT_NOUNS.includes(token)
+    ) {
       party = party ?? token;
     }
   }

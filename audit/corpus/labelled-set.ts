@@ -63,6 +63,7 @@ const BALANCES: readonly (readonly [string, 'RECEIVABLE' | 'PAYABLE', number])[]
   ['p-ahmad', 'RECEIVABLE', 20_000],
   ['p-ali', 'RECEIVABLE', 5_000],
   ['p-salem', 'PAYABLE', 7_000],
+  ['p-salem', 'RECEIVABLE', 2_000],
   ['p-khaled', 'RECEIVABLE', 3_000],
   ['p-hasan', 'PAYABLE', 2_000],
   ['p-mohammad', 'RECEIVABLE', 4_000],

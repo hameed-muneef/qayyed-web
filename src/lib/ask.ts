@@ -918,12 +918,54 @@ export function matchAskQuery(
   // reads the sentence first, and the book's match only stands when the layer agrees a person is named.
   const reading = detectQueryDirection(trimmed, { knownParties: parties.map((candidate) => candidate.name) });
   const matched = partyInQuestion(trimmed, parties);
+  // «كم عاد علي لحسن»: the book has a customer called علي, and the sentence uses the word as «on me» and names حسن after
+  // the «ل». The reader's party is the one the grammar found, so it wins over a lookalike name the book also holds.
+  const readingParty =
+    reading.party === null
+      ? null
+      : (parties.find((candidate) => normalizeSpeech(candidate.name) === normalizeSpeech(reading.party!)) ??
+        null);
   const party =
-    matched !== null && reading.party === null && isDirectionLookalikeName(matched.name) ? null : matched;
+    matched !== null &&
+    readingParty !== null &&
+    isDirectionLookalikeName(matched.name) &&
+    readingParty.id !== matched.id
+      ? readingParty
+      : matched !== null && reading.party === null && isDirectionLookalikeName(matched.name)
+        ? null
+        : matched;
   const category = categoryIn(normalized, knownCategories);
   const span = periodIn(normalized);
 
   if (says(normalized, LAST_MOVEMENT_PHRASES)) return { intent: 'LAST_MOVEMENT' };
+
+  // «علي عطاني كم» — he handed me money: in, from him. «عطاني» carries the pronoun, so the direction is in the verb.
+  if (/(?:^|\s)(?:عطاني|عطانيها|عطوني|سلمني|ناولني|دقعلي)(?=\s|$)/.test(normalized) && party !== null) {
+    return span === null
+      ? { intent: 'PARTY_COLLECTED', partyName: party.name }
+      : { intent: 'PARTY_COLLECTED', partyName: party.name, period: span };
+  }
+
+  // «من اللي يطلبوني بيس» asks who is asking him for money: the payables side of the book.
+  if (/(?:^|\s)(?:يطلبوني|يطلبني|يطلبون|يطلب)(?=\s|$)/.test(normalized) && party === null) {
+    return { intent: 'DEBTS_I_OWE' };
+  }
+
+  // «ايش اللي دخل الدرج اليوم» asks what came in, and «ايش اللي خرج» what went out: one side, not both.
+  const asksWhatCameIn =
+    /(?:^|\s)(?:ايش|وش|ماذا)\s+(?:اللي|الذي|الي)(?=\s|$)/.test(normalized) &&
+    /(?:^|\s)(?:دخل|وصل|ورد)(?=\s|$)/.test(normalized) &&
+    !/(?:^|\s)(?:خرج|صرف|طلع)(?=\s|$)/.test(normalized);
+  const asksWhatWentOut =
+    /(?:^|\s)(?:ايش|وش|ماذا)\s+(?:اللي|الذي|الي)(?=\s|$)/.test(normalized) &&
+    /(?:^|\s)(?:خرج|صرف|طلع)(?=\s|$)/.test(normalized) &&
+    !/(?:^|\s)(?:دخل|وصل|ورد)(?=\s|$)/.test(normalized);
+  if (asksWhatCameIn) {
+    return span === null ? { intent: 'MONTH_INCOME' } : { intent: 'MONTH_INCOME', period: span };
+  }
+  if (asksWhatWentOut) {
+    return span === null ? { intent: 'MONTH_SPENT' } : { intent: 'MONTH_SPENT', period: span };
+  }
 
   // «كم صرفت وكم دخل لي اليوم» asks two figures. Answering only the spend is a real answer to half a question, which
   // reads as if the other half were not asked. The shape is: a spending word AND an income word in one sentence.
@@ -1017,6 +1059,54 @@ export function matchAskQuery(
     // «ايش وضع حساب فلان» names no one the book knows: asking which customer beats answering about the drawer.
     return { intent: 'PARTY_NEEDED' };
   }
+  // «له كم وعليه كم», «وريني حساب X كم», «ايش وضع حسابي مع X»: both sides of that person, which is NET in his labels.
+  // The conjunction rides on the second word: «له كم وعليه كم» writes «وعليه», not «و عليه».
+  const namesHisSide = /(?:^|\s)و?(?:له|لها|لهم)\s+(?:كم|كام)(?=\s|$)/.test(normalized);
+  const namesMySideOfHim = /(?:^|\s)و?(?:عليه|عليها|عليهم)\s+(?:كم|كام)(?=\s|$)/.test(normalized);
+  const asksBothSidesOfParty =
+    // Both sides in one sentence: «سعيد له كم وعليه كم». One side alone is that side, not both.
+    (namesHisSide && namesMySideOfHim) ||
+    /(?:^|\s)(?:وريني|ورني|اعرض|عرض)\s+(?:لي\s+)?(?:حساب|كشف|رصيد)(?=\s|$)/.test(normalized) ||
+    /(?:^|\s)(?:وضع|حال)\s+(?:حسابي|حسابه|حسابها|حساب)(?=\s|$)/.test(normalized);
+  if (resolved !== null && asksBothSidesOfParty) {
+    return { intent: 'PARTY_BOTH', partyName: resolved.name };
+  }
+
+  // The direction the grammar read, when it read the same person the answer is about: «كم علي لمحمد» is what is owed on
+  // him to محمد, and no default may turn it round.
+  if (
+    resolved !== null &&
+    readingParty !== null &&
+    readingParty.id === resolved.id &&
+    reading.direction !== 'NET' &&
+    reading.direction !== 'INFLOW' &&
+    reading.direction !== 'OUTFLOW'
+  ) {
+    return {
+      intent: 'PARTY_BALANCE',
+      direction: reading.direction === 'I_OWE' ? 'OWED_BY_ME' : 'OWED_TO_ME',
+      directionStated: true,
+      partyName: resolved.name,
+    };
+  }
+
+  // «كم دين علي» — his own label is NET: the three figures of the debts, not the customer called علي and not one side.
+  if (
+    resolved === null &&
+    reading.direction === 'NET' &&
+    /(?:^|\s)(?:دين|ديون|مديونيه|مديونية)(?=\s|$)/.test(normalized)
+  ) {
+    return { intent: 'DEBTS_BOTH' };
+  }
+
+  // «الآجل اللي عند الزباين كم واصل»: the credit his customers hold, which is the receivables side of the book.
+  if (
+    /(?:^|\s)(?:الاجل|الآجل|الاجله|الآجلة)(?=\s|$)/.test(normalized) &&
+    /(?:^|\s)(?:الزباين|العملاء|الزبون|الناس|الكل)(?=\s|$)/.test(normalized)
+  ) {
+    return { intent: 'DEBTS_TO_ME' };
+  }
+
   if (resolved !== null && says(normalized, BALANCE_OWED_BY_ME)) {
     return {
       intent: 'PARTY_BALANCE',
@@ -1037,6 +1127,19 @@ export function matchAskQuery(
   // A movement question that names a person answers the movement, never that person's balance: «علي دفع لي كم» is
   // what came in from علي, and «دفعت لعلي كم» is what went out to him. Only a phrase that is about a person counts —
   // «كم صرفت» stays the whole-book spending it always was.
+  // The verbs his sentences use for money moving, which the direction lexicon does not carry: «وصلني» and «وافى» are
+  // money in from that person, «حولت … لـ» is money out to him.
+  if (resolved !== null) {
+    const cameIn =
+      /(?:^|\s)(?:وصلني|وصلنى|وافى|وافاني|حولي|حول لي|بعث لي|ارسل لي)(?=\s|$)/.test(normalized) ||
+      /(?:^|\s)(?:حول|حولي)\s+من(?=\s|$)/.test(normalized);
+    const wentOut =
+      /(?:^|\s)(?:حولت|حولنا|ارسلت|بعت)(?=\s|$)/.test(normalized) &&
+      /(?:^|\s)ل(?=\s|$|[\u0621-\u064A])/.test(normalized);
+    if (cameIn) return { intent: 'PARTY_COLLECTED', partyName: resolved.name };
+    if (wentOut) return { intent: 'PARTY_PAID', partyName: resolved.name };
+  }
+
   if (resolved !== null) {
     const personDirection = personMovementDirection(reading);
     if (personDirection === 'INFLOW') return { intent: 'PARTY_COLLECTED', partyName: resolved.name };
@@ -1080,6 +1183,14 @@ export function matchAskQuery(
     return period === undefined ? { intent: 'MONTH_INCOME' } : { intent: 'MONTH_INCOME', period };
   }
 
+  // «قفلنا الصندوق امس على كم» asks the closing figure, not the drawer's balance: the count is what he is asking about.
+  if (
+    /(?:^|\s)(?:قفلنا|قفلت|قفل|تقفيله|تقفيلة|التقفيله|التقفيلة)(?=\s|$)/.test(normalized) &&
+    /(?:^|\s)(?:علي كم|على كم|بكم|كم)(?=\s|$)/.test(normalized)
+  ) {
+    return { intent: 'CLOSURE_DIFF' };
+  }
+
   if (says(normalized, CASHBOX_PHRASES)) return { intent: 'CASHBOX' };
 
   // A bare «كم باقي عند أحمد» with no verb still asks about the party.
@@ -1087,6 +1198,14 @@ export function matchAskQuery(
     // «كم باقي عند أحمد» names the person but not the way: the figure decides, not this default, so the query carries no
     // stated direction and partyBalance reads the sign.
     return { intent: 'PARTY_BALANCE', direction: 'OWED_TO_ME', partyName: resolved.name };
+  }
+
+  // A side of the book with nobody named: «كم باقي علي من حساب الجملة» is what he owes everyone, and «الزلط اللي لي بره
+  // عند الناس» is what everyone owes him. It runs after the drawer, the closing and the spending, so a sentence that
+  // names one of those is answered there and only a real refusal reaches this.
+  if (resolved === null && reading.party === null) {
+    if (reading.direction === 'I_OWE') return { intent: 'DEBTS_I_OWE' };
+    if (reading.direction === 'TO_ME') return { intent: 'DEBTS_TO_ME' };
   }
 
   // Nothing in the lists matched. Before refusing, read the shape of the question: the asking word, what it is about, and
