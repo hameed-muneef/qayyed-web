@@ -25,3 +25,7 @@ jobs:
         run: npx vitest run audit/corpus
       - name: His own acceptance set (fails on a wrong answer, counts refusals)
         run: npx tsx audit/corpus/user-queries.ts
+      # The second set: the same sentences with his own direction and scope on each, printed beside the first. It reports
+      # until every line is read the way he labels it, then it becomes a gate of its own.
+      - name: His labelled set (his direction and scope against the app's)
+        run: npx tsx audit/corpus/labelled-set.ts
