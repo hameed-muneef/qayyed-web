@@ -1052,6 +1052,15 @@ export function matchAskQuery(
   const namesTheirSide =
     /(?:^|\s)(?:اللي|الذي|الي)\s+(?:عليك|علي|عليا|علينا)(?=\s|$)/.test(normalized) ||
     /(?:^|\s)عليك(?=\s|$)/.test(normalized);
+  // «كم دين علي»: his own label for the sentence is the net of the debts, and the word after «دين» is a person when
+  // the book holds him. Read here, before the party rules, so the label wins and the person is carried with it.
+  if (
+    reading.party !== null &&
+    isDirectionLookalikeName(reading.party) &&
+    /(?:^|\s)دين(?=\s|$)/u.test(normalized)
+  ) {
+    return { intent: 'DEBTS_BOTH', partyName: reading.party };
+  }
   if (namesMySide && namesTheirSide) return { intent: 'DEBTS_BOTH' };
   if (saysComparison) {
     return span === null ? { intent: 'COMPARE' } : { intent: 'COMPARE', period: span };
@@ -1608,7 +1617,8 @@ function categorySpend(query: AskQuery, data: AskData): AskAnswer {
   return {
     kind: 'answer',
     headline: 'صرفت على ' + name + ' ' + word + ': ' + amounts[0]!,
-    period: word,
+    // The span with its dates, as every other figure carries it: «هذا الشهر: من 1 ديسمبر إلى 31 ديسمبر», never «هذا الشهر».
+    period: span.label,
     lines: [...amounts.slice(1).map((line) => 'باقي العملات: ' + line), ...unknownLine],
     understoodAs: 'صرف على بنود',
   };
