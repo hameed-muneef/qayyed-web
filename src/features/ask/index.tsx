@@ -130,7 +130,10 @@ function readData(): AskData {
       return {
         name: active.name,
         currency: active.currency,
+        // The period's two ends, so the answer can name its span in the same words every other answer uses
+        // («هذا الشهر: من 1 يناير إلى 31 يناير») instead of printing two ISO dates at the merchant.
         periodLabel: 'من ' + active.period.start + ' إلى ' + active.period.end,
+        periodStartIso: active.period.start,
         periodEndIso: active.period.end,
         plannedMinor: summary.plannedMinor,
         spentMinor: summary.spentMinor,
