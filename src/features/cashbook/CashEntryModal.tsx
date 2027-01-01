@@ -54,7 +54,7 @@ import {
 } from '../../lib/voiceSmart';
 import { newId } from '../../lib/ids';
 import { CrossCurrencyAsk } from '../../components/CrossCurrencyAsk';
-import { paymentAcrossCurrencies } from '../../lib/crossCurrency';
+import { crossCurrencyGuard } from '../../lib/crossCurrency';
 import { partyBalances } from '../debts/selectors';
 import { addEntry } from '../debts/write';
 import { REFUSALS as DEBT_REFUSALS } from '../debts/strings';
@@ -452,7 +452,7 @@ export function CashEntryModal({
     if (namedParty === null || debtRoute !== 'payment') return null;
     const amount = parseAmount(form.amountText, exponent);
     if (amount === null || amount <= 0) return null;
-    return paymentAcrossCurrencies({
+    return crossCurrencyGuard('PAYMENT', {
       balances: partyBalances(debtEntries, namedParty.id),
       currency,
       amountMinor: amount,

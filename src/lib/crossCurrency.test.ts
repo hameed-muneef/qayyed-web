@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { minor } from '../domain/money';
-import { debtAcrossCurrencies, definiteName, paymentAcrossCurrencies } from './crossCurrency';
+import {
+  crossCurrencyGuard,
+  debtAcrossCurrencies,
+  definiteName,
+  paymentAcrossCurrencies,
+} from './crossCurrency';
 
 /**
  * The warning the merchant reads before a payment or a new debt lands in a currency the party's balance is not kept in.
@@ -87,5 +92,46 @@ describe('the currency name in the sentence', () => {
     expect(definiteName('YER')).toBe('الريال اليمني');
     expect(definiteName('EGP')).toBe('الجنيه المصري');
     expect(definiteName('USD')).toBe('الدولار الأمريكي');
+  });
+});
+
+describe('the one decision every surface asks', () => {
+  /**
+   * The cash sheet, the party's page, the debts screen, the voice sheet and the home form all call this, so a matching
+   * currency is silent on every one of them - the line cannot creep in where it does not belong, because there is only
+   * one place that decides.
+   */
+  it('is silent for a matching currency, for a debt and for a payment alike', () => {
+    for (const type of ['DEBT', 'PAYMENT'] as const) {
+      expect(
+        crossCurrencyGuard(type, {
+          balances: [EGP_OWED_TO_YOU],
+          currency: 'EGP',
+          amountMinor: minor(50_000),
+        }),
+      ).toBeNull();
+    }
+  });
+
+  it('speaks for a debt and for a payment when the currency differs', () => {
+    for (const type of ['DEBT', 'PAYMENT'] as const) {
+      const notice = crossCurrencyGuard(type, {
+        balances: [EGP_OWED_TO_YOU],
+        currency: 'YER',
+        amountMinor: minor(50_000),
+      });
+      expect(notice).not.toBeNull();
+      expect(notice?.line).toContain('20,000 جنيه مصري');
+      expect(notice?.line).toContain('500 ريال يمني');
+    }
+  });
+
+  it('names the same balance in both sentences, so the two forms cannot disagree', () => {
+    const input = { balances: [EGP_OWED_TO_YOU], currency: 'YER', amountMinor: minor(50_000) } as const;
+    const debt = crossCurrencyGuard('DEBT', input);
+    const payment = crossCurrencyGuard('PAYMENT', input);
+    expect(debt?.line.startsWith('الدين عليه 20,000 جنيه مصري.')).toBe(true);
+    expect(payment?.line.startsWith('الدين عليه 20,000 جنيه مصري.')).toBe(true);
+    expect(debt?.others).toEqual(payment?.others);
   });
 });

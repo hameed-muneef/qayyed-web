@@ -16,7 +16,7 @@ import { useStored } from './useStored';
 import { creditLimitPolicyStore, creditLimitsStore, projectCreditLimit } from './whatsapp';
 import { recordPaymentAndAllocate } from './public';
 import { CrossCurrencyAsk } from '../../components/CrossCurrencyAsk';
-import { debtAcrossCurrencies, paymentAcrossCurrencies } from '../../lib/crossCurrency';
+import { crossCurrencyGuard, type CrossCurrencyNotice } from '../../lib/crossCurrency';
 import { addEntry, addParty } from './write';
 
 interface AddDebtFormProps {
@@ -57,7 +57,7 @@ export function AddDebtForm({ mode, parties, defaultCurrency, onClose, onSaved }
   const [limitError, setLimitError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   /** The cross-currency line for this draft, once it has been shown; cleared when the draft changes. */
-  const [crossAsk, setCrossAsk] = useState<ReturnType<typeof debtAcrossCurrencies>>(null);
+  const [crossAsk, setCrossAsk] = useState<CrossCurrencyNotice | null>(null);
   const [crossRead, setCrossRead] = useState(false);
 
   const exponent = exponentOf(currency);
@@ -145,10 +145,11 @@ export function AddDebtForm({ mode, parties, defaultCurrency, onClose, onSaved }
       const parsedAmount = parsePositiveAmount(currency, amountText);
       if (parsedAmount.ok) {
         const held = partyBalances(entries, chosen.id);
-        const notice =
-          entryType === 'DEBT'
-            ? debtAcrossCurrencies({ balances: held, currency, amountMinor: parsedAmount.value })
-            : paymentAcrossCurrencies({ balances: held, currency, amountMinor: parsedAmount.value });
+        const notice = crossCurrencyGuard(entryType, {
+          balances: held,
+          currency,
+          amountMinor: parsedAmount.value,
+        });
         if (notice !== null) {
           setCrossAsk(notice);
           return;

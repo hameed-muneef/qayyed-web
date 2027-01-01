@@ -97,3 +97,16 @@ export function debtAcrossCurrencies(input: EntryAcrossCurrencies): CrossCurrenc
     others,
   };
 }
+
+/**
+ * The one decision every surface makes: a debt or a payment, in a currency the party's balance is not kept in.
+ *
+ * The cash sheet, the party's page, the debts screen, the voice sheet and the home form all ask this, so a currency that
+ * matches shows nothing on every one of them, and the sentence a merchant reads is the same sentence everywhere.
+ */
+export function crossCurrencyGuard(
+  type: 'DEBT' | 'PAYMENT',
+  input: EntryAcrossCurrencies,
+): CrossCurrencyNotice | null {
+  return type === 'DEBT' ? debtAcrossCurrencies(input) : paymentAcrossCurrencies(input);
+}

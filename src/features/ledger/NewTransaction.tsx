@@ -1,10 +1,20 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { UserPlus } from 'lucide-react';
 import { AmountInput } from '../../components/AmountInput';
-import { CURRENCIES } from '../../domain/currencies';
+import { CURRENCIES, exponentOf } from '../../domain/currencies';
 import { todayIso } from '../../lib/dates';
 import type { LedgerEntry, Party, Side } from '../../domain/types';
-import { addEntry, addParty, recordPaymentAndAllocate, REFUSALS, type RefusalCode } from '../debts/public';
+import { parseAmount } from '../../domain/money';
+import { CrossCurrencyAsk } from '../../components/CrossCurrencyAsk';
+import { crossCurrencyGuard, type CrossCurrencyNotice } from '../../lib/crossCurrency';
+import {
+  balancesOfParty,
+  addEntry,
+  addParty,
+  recordPaymentAndAllocate,
+  REFUSALS,
+  type RefusalCode,
+} from '../debts/public';
 import { H } from './strings';
 
 type Kind = 'debtIn' | 'debtOut' | 'paidIn' | 'paidOut';
@@ -54,10 +64,19 @@ export function NewTransaction({ parties, currency, onSaved, onClose }: Props) {
   const [description, setDescription] = useState('');
   const [refusal, setRefusal] = useState<RefusalCode | null>(null);
   const [busy, setBusy] = useState(false);
+  /** The cross-currency line for this draft, once it has been shown; cleared when the draft changes. */
+  const [crossAsk, setCrossAsk] = useState<CrossCurrencyNotice | null>(null);
+  const [crossRead, setCrossRead] = useState(false);
 
   const chosen = KINDS.find((row) => row.id === kind) ?? DEBT_IN;
 
-  const submit = async (): Promise<void> => {
+  useEffect(() => {
+    // A different amount, currency, person or kind is a different sentence: the line is read again.
+    setCrossRead(false);
+    setCrossAsk(null);
+  }, [amountText, code, partyId, kind]);
+
+  const submit = async (options?: { readonly crossCurrencyConfirmed?: boolean }): Promise<void> => {
     setBusy(true);
     setRefusal(null);
 
@@ -75,6 +94,24 @@ export function NewTransaction({ parties, currency, onSaved, onClose }: Props) {
       setBusy(false);
       setRefusal('partyMissing');
       return;
+    }
+
+    // A debt or a payment in a currency this person's balance is not kept in opens a balance of its own: the merchant
+    // reads that before anything is written, and nothing is converted.
+    if (!adding && !crossRead && options?.crossCurrencyConfirmed !== true) {
+      const parsedAmount = parseAmount(amountText, exponentOf(code));
+      if (parsedAmount !== null && parsedAmount > 0) {
+        const notice = crossCurrencyGuard(chosen.type, {
+          balances: balancesOfParty(target),
+          currency: code,
+          amountMinor: parsedAmount,
+        });
+        if (notice !== null) {
+          setBusy(false);
+          setCrossAsk(notice);
+          return;
+        }
+      }
     }
 
     const input = {
@@ -253,6 +290,18 @@ export function NewTransaction({ parties, currency, onSaved, onClose }: Props) {
           {REFUSALS[refusal]}
         </p>
       )}
+
+      {crossAsk !== null ? (
+        <CrossCurrencyAsk
+          notice={crossAsk}
+          onConfirm={() => {
+            setCrossRead(true);
+            setCrossAsk(null);
+            void submit({ crossCurrencyConfirmed: true });
+          }}
+          onCancel={() => setCrossAsk(null)}
+        />
+      ) : null}
 
       <div className="qy-home__actions">
         <button type="submit" className="qy-btn qy-btn--primary" data-testid="home-save" disabled={busy}>

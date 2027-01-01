@@ -18,6 +18,8 @@ import {
 } from '../lib/voiceGuidance';
 import { normalizeSpeech } from '../lib/voiceLexicon';
 import { subscribeVoiceHandoff } from '../lib/voiceHandoff';
+import { crossCurrencyGuard, type CrossCurrencyNotice } from '../lib/crossCurrency';
+import { CrossCurrencyAsk } from './CrossCurrencyAsk';
 import {
   applyLocalVoiceLearning,
   checkAmountAnomaly,
@@ -158,6 +160,9 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
   const [debtDueDate, setDebtDueDate] = useState('');
   const [debtDesc, setDebtDesc] = useState('');
   const [debtError, setDebtError] = useState<string | null>(null);
+  /** The cross-currency line for the debt sheet's draft, once it has been shown; cleared when the draft changes. */
+  const [debtCrossAsk, setDebtCrossAsk] = useState<CrossCurrencyNotice | null>(null);
+  const [debtCrossRead, setDebtCrossRead] = useState(false);
   const [debtVoiceMeta, setDebtVoiceMeta] = useState<{
     readonly transcript: string | null;
     readonly warnings: readonly string[];
@@ -528,6 +533,12 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
       bookCurrency: business.defaultCurrency === '' ? undefined : business.defaultCurrency,
     });
 
+  useEffect(() => {
+    // A different amount, currency, party or entry type is a different sentence: the line is read again.
+    setDebtCrossRead(false);
+    setDebtCrossAsk(null);
+  }, [debtAmount, debtCurrency, debtPartyId, debtEntryType]);
+
   const debtLimitProjection = useMemo(() => {
     if (debtSide !== 'RECEIVABLE' || debtEntryType !== 'DEBT' || debtCreatingParty || debtPartyId === '') {
       return null;
@@ -553,8 +564,11 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
     limitPolicy,
   ]);
 
-  const submitDebt = async (event: React.FormEvent): Promise<void> => {
-    event.preventDefault();
+  const submitDebt = async (
+    event?: React.FormEvent,
+    options?: { readonly crossCurrencyConfirmed?: boolean },
+  ): Promise<void> => {
+    event?.preventDefault();
     setDebtError(null);
     if (debtSide === null) {
       setDebtError(
@@ -582,6 +596,28 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
     } else if (targetPartyId === '') {
       setDebtError('اختر الشخص أولاً.');
       return;
+    }
+
+    // A debt or a payment in a currency this party's balance is not kept in opens a balance of its own. The voice sheet
+    // is how most of these are entered, so it asks the same question the typed forms ask.
+    if (
+      !debtCreatingParty &&
+      activeParties.length > 0 &&
+      !debtCrossRead &&
+      options?.crossCurrencyConfirmed !== true
+    ) {
+      const spokenAmount = parseAmount(debtAmount, exponentOf(debtCurrency));
+      if (spokenAmount !== null && spokenAmount > 0) {
+        const notice = crossCurrencyGuard(debtEntryType, {
+          balances: partyBalances(entries, targetPartyId),
+          currency: debtCurrency,
+          amountMinor: spokenAmount,
+        });
+        if (notice !== null) {
+          setDebtCrossAsk(notice);
+          return;
+        }
+      }
     }
 
     const res = await addEntry({
@@ -1329,6 +1365,18 @@ export function useGlobalVoiceDock(): GlobalVoiceController {
                 <p className="qy-cash__error" role="alert">
                   {debtError}
                 </p>
+              ) : null}
+
+              {debtCrossAsk !== null ? (
+                <CrossCurrencyAsk
+                  notice={debtCrossAsk}
+                  onConfirm={() => {
+                    setDebtCrossRead(true);
+                    setDebtCrossAsk(null);
+                    void submitDebt(undefined, { crossCurrencyConfirmed: true });
+                  }}
+                  onCancel={() => setDebtCrossAsk(null)}
+                />
               ) : null}
 
               <button

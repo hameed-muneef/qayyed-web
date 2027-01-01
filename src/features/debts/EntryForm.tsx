@@ -14,7 +14,7 @@ import { REFUSALS, S, type RefusalCode } from './strings';
 import { useStored } from './useStored';
 import { creditLimitPolicyStore, creditLimitsStore, projectCreditLimit } from './whatsapp';
 import { CrossCurrencyAsk } from '../../components/CrossCurrencyAsk';
-import { debtAcrossCurrencies, paymentAcrossCurrencies } from '../../lib/crossCurrency';
+import { crossCurrencyGuard, type CrossCurrencyNotice } from '../../lib/crossCurrency';
 import { addEntry } from './write';
 
 interface Props {
@@ -46,7 +46,7 @@ export function EntryForm({ party, side, type, defaultCurrency, onSaved, onCance
   const [limitError, setLimitError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   /** The cross-currency line for this draft, once it has been shown; cleared when the draft changes. */
-  const [crossAsk, setCrossAsk] = useState<ReturnType<typeof debtAcrossCurrencies>>(null);
+  const [crossAsk, setCrossAsk] = useState<CrossCurrencyNotice | null>(null);
   const [crossRead, setCrossRead] = useState(false);
 
   useEffect(() => {
@@ -80,9 +80,7 @@ export function EntryForm({ party, side, type, defaultCurrency, onSaved, onCance
    * party does not hold yet opens a balance of its own; nothing is converted, and the merchant reads it before saving.
    */
   const crossCurrencyNotice = (amountMinor: Minor) =>
-    type === 'DEBT'
-      ? debtAcrossCurrencies({ balances, currency, amountMinor })
-      : paymentAcrossCurrencies({ balances, currency, amountMinor });
+    crossCurrencyGuard(type, { balances, currency, amountMinor });
 
   const submit = async (options?: { readonly crossCurrencyConfirmed?: boolean }): Promise<void> => {
     if (limitProjection?.blocked) {
