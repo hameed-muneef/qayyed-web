@@ -20,6 +20,7 @@ import type { Party } from '../../domain/types';
 import {
   answerAsk,
   askLocally,
+  matchAskQuery,
   partyInQuestion,
   periodIn,
   resolvePeriod,
@@ -1369,6 +1370,24 @@ export function answerBotLocally(
   }
 
   const directLocal = askLocally(resolved, data);
+  // A closing question with no closing to read is answered by that sentence. The local layer already refuses it in
+  // words, and letting it fall through here is what put the drawer's figure in place of the closing's.
+  if (
+    directLocal.kind === 'unknown' &&
+    matchAskQuery(
+      resolved,
+      data.parties,
+      data.cashRows.map((row) => row.category),
+    )?.intent === 'CLOSURE_DIFF'
+  ) {
+    return {
+      answer: directLocal,
+      topic: 'cashbox',
+      matchedParty: null,
+      resolvedQuestion: resolved,
+      period: null,
+    };
+  }
   if (directLocal.kind === 'answer') {
     const topic = detectBotTopic(resolved, directLocal, resolvedParty);
     const enriched =
@@ -1615,17 +1634,16 @@ export function answerBotLocally(
           break;
         }
         case 'CLOSURE_DIFF': {
+          // The closing question is answered by the closing or not at all. When there is no closing to read, the answer
+          // is that sentence - never the drawer's balance standing in for a figure about the closing.
           const closing = answerAsk({ intent: 'CLOSURE_DIFF' }, data);
-          if (closing.kind === 'answer') {
-            return {
-              answer: closing,
-              topic: 'cashbox',
-              matchedParty: null,
-              resolvedQuestion: resolved,
-              period: null,
-            };
-          }
-          break;
+          return {
+            answer: closing,
+            topic: 'cashbox',
+            matchedParty: null,
+            resolvedQuestion: resolved,
+            period: null,
+          };
         }
         case 'LAST_MOVEMENT':
           return {
