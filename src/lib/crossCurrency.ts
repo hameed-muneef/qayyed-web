@@ -74,7 +74,7 @@ export function paymentAcrossCurrencies(input: EntryAcrossCurrencies): CrossCurr
   const paid = figure(input.amountMinor, input.currency);
   const own = definiteName(input.currency);
   return {
-    line: held + '. الدفعة دي ' + paid + '، فمش هتنقصه — هتتحسب رصيد بال' + own + ' لوحده.',
+    line: held + '. الدفعة دي ' + paid + '، فمش هتنقصه — هتتحسب رصيد ب' + own + ' لوحده.',
     currency: input.currency,
     others,
   };
@@ -92,7 +92,7 @@ export function debtAcrossCurrencies(input: EntryAcrossCurrencies): CrossCurrenc
   const added = figure(input.amountMinor, input.currency);
   const own = definiteName(input.currency);
   return {
-    line: held + '. الدين الجديد ده ' + added + '، فمش هيزيده — هيتحسب رصيد بال' + own + ' لوحده.',
+    line: held + '. الدين الجديد ده ' + added + '، فمش هيزيده — هيتحسب رصيد ب' + own + ' لوحده.',
     currency: input.currency,
     others,
   };
