@@ -160,7 +160,7 @@ describe('a person the sentence points at but does not name', () => {
     expect(read('كم متبقي على الزبون هذا')).toMatchObject({ intent: 'PARTY_NEEDED' });
   });
 
-  it('leaves a statement to the customer's balance: «وريني كشف حساب سعيد كامل»', () => {
+  it('leaves a statement as the customer balance: «وريني كشف حساب سعيد كامل»', () => {
     expect(read('وريني كشف حساب سعيد كامل')).toMatchObject({
       intent: 'PARTY_BALANCE',
       partyName: 'سعيد',
