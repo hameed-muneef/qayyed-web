@@ -235,8 +235,28 @@ async function connect(url) {
   });
   let nextId = 1;
   const pending = new Map();
+  // What the page itself reported: an exception or a console error is the difference between a screen that is slow and
+  // a screen that never rendered, and a blank WebView prints neither on its own.
+  const events = [];
   socket.addEventListener('message', (event) => {
     const message = JSON.parse(event.data);
+    if (message.method === 'Runtime.exceptionThrown') {
+      const details = message.params?.exceptionDetails ?? {};
+      events.push({
+        kind: 'exception',
+        text: String(details.text ?? ''),
+        detail: String(details.exception?.description ?? details.exception?.value ?? '').slice(0, 400),
+      });
+    }
+    if (message.method === 'Runtime.consoleAPICalled' && message.params?.type === 'error') {
+      events.push({
+        kind: 'console-error',
+        text: (message.params.args ?? [])
+          .map((arg) => String(arg.value ?? arg.description ?? ''))
+          .join(' ')
+          .slice(0, 400),
+      });
+    }
     const waiter = pending.get(message.id);
     if (waiter !== undefined) {
       pending.delete(message.id);
@@ -252,7 +272,7 @@ async function connect(url) {
       });
       socket.send(JSON.stringify({ id, method, params: params ?? {} }));
     });
-  return { send, close: () => socket.close() };
+  return { send, close: () => socket.close(), events };
 }
 
 async function evaluate(cdp, expression) {
@@ -565,6 +585,15 @@ async function main() {
 
   const screen = await waitFor(cdp, SCREEN, 60000);
   log('screen', { screen });
+  if (screen === null) {
+    // A blank screen is not a slow screen: print what the page threw and what it shows, so the next run does not guess.
+    log('page-blank', {
+      errors: cdp.events.slice(0, 6),
+      body:
+        (await evaluate(cdp, '(document.body.innerText || "").replace(/\\s+/g, " ").slice(0, 300)')) ?? '',
+      rootHtml: (await evaluate(cdp, 'document.body.innerHTML.length')) ?? 0,
+    });
+  }
 
   if (MODE === 'share-names') {
     // The statement: open the party, open its export bar, press share, and read what landed in the app's cache.
