@@ -3,18 +3,20 @@
  *
  * A merchant asks «كم لي عند الناس» and «كم عليّ للناس» in the same breath, and the two answers are mirror images. The
  * ask layer used to read the words it recognised and default the rest, which is how a «لي» question could come back with
- * the payables. This module answers one question and only one — which way the money runs — from the pronouns, verbs and
- * set phrases of the dialects the merchant speaks, so the query that follows can be pointed at one side of the book.
+ * the payables.
+ *
+ * The direction is decided by a small grammar of particles, pronouns and the party slot — «ل» + pronoun + «عندي» is
+ * money he owes, «لي» + «عند» + a person is money owed to him, «من» after a receipt verb is money coming in, «ل» after a
+ * payment verb is money going out. His own phrase lists are the lexicon of surface forms that recognise the spellings of
+ * those frames; the frame decides, the lexicon only says which frame a phrase is speaking. A sentence he has never
+ * written but that follows a frame is read by the frame.
  *
  * It reads questions, not recorded sentences: «جاب لي» here means the merchant is asking about money that came in, while
  * the recording layer treats the same words as a sentence whose type he must choose. The two never share a verdict.
  *
- * The order is his, from the specification of 1 January 2027: the party is found and taken out of the sentence first,
- * and the direction is read from what is left. A name that looks like a direction word («علي») is a name once the
- * sentence puts it where a person goes, and from that point on it cannot vote.
- *
- * The specification is the merchant's own, written 31 December 2026 and extended 1 January 2027, including the lists
- * below word for word.
+ * The order is his: the party is found and taken out of the sentence first, and the direction is read from what is left.
+ * A name that looks like a direction word («علي») is a name once the sentence puts it where a person goes, and from that
+ * point on it cannot vote.
  */
 
 import { DIRECTION_PHRASES, type QueryDirection } from './moneyShapes';
@@ -24,8 +26,9 @@ export type { QueryDirection };
 
 export interface DirectionMatch {
   readonly direction: Exclude<QueryDirection, 'NET'>;
+  /** The phrase that spoke, or the frame that read the sentence when no phrase did. */
   readonly phrase: string;
-  /** Where the phrase sits in the residue, so a caller can see what follows it. */
+  /** Where it sits in the residue, so a caller can see what follows it. */
   readonly start: number;
   readonly end: number;
 }
@@ -53,7 +56,6 @@ const DIRECTION_VARIANTS: readonly { readonly from: string; readonly to: string 
   { from: 'كام', to: 'كم' },
   { from: 'الي', to: 'اللي' },
   { from: 'عليا', to: 'علي' },
-  { from: 'عليه', to: 'عليه' },
   { from: 'علية', to: 'عليه' },
   { from: 'ليا', to: 'لي' },
   { from: 'لينا', to: 'لنا' },
@@ -85,6 +87,277 @@ export function normalizeForDirection(text: string): string {
     .join(' ');
 }
 
+/* ----------------------------------------------------------------------------------------------------------------
+ * The grammar: the frames a money question can have, each one a particle, a pronoun and the slot a person goes in.
+ * -------------------------------------------------------------------------------------------------------------- */
+
+export type FrameId =
+  | 'li-at' // «لي» … «عند» → what people hold for him
+  | 'lahu-at-me' // «له» … «عندي» → what he holds for people
+  | 'lahu-quantity' // «له كم» / «كم له» → the same, with the asking word either side
+  | 'remaining-at' // «باقي» … «عند» → what is still with a person
+  | 'ala-pronoun' // a bare «علي» in the residue is the obligation, never a name
+  | 'alayhim-quantity' // «عليه كم» → what is still on that person
+  | 'alayna-to' // «علينا ل» → what is on us, owed to someone
+  | 'ala-to' // «علي ل» → what is on him, owed to that person
+  | 'receipt-from' // «استلمت» … «من» → money in from a person
+  | 'receipt-to-me' // «دفع» … «لي» → money in to him
+  | 'payment-to' // «دفعت» … «ل» + person → money out to a person
+  | 'receipt-verb' // «عطاني»، «سلمني»، «دخلتلي» → money in
+  | 'payment-verb' // «عطيت»، «وفيت» → money out
+  | 'settled-account' // «سدد حسابه» → money in
+  | 'whole-in' // «كم دخل» → money in, whole book
+  | 'whole-out' // «كم صرفت» → money out, whole book
+  | 'receipt-word' // «تحصيل»، «مقبوضات»، «وارد» → money in
+  | 'asking-for' // «أطلب من»، «اطلبهم» → who he asks for the money
+  | 'asked-by' // «يطلبني»، «يبيني»، «عايز مني» → who asks him for it
+  | 'debts-of-people' // «ديون الناس» → what people owe
+  | 'people-on-them' // «الناس عليهم» → the same, said the other way round
+  | 'my-debts-to' // «ديوني للناس» → what he owes
+  | 'outside' // «فلوسي بره» → money of his that is out
+  | 'status-to-me' // «مدينين» → a standing word for what people owe
+  | 'status-i-owe' // «دائنين»، «التزامات»، «للموردين» → a standing word for what he owes
+  | 'out-in' // «طلع من الصندوق»، «سداد ديون» → a movement phrase with no slot
+  | 'expense-category'; // «مصروفات»، «مصاريف» → spending, whole book
+
+export interface Frame {
+  readonly id: FrameId;
+  readonly direction: Exclude<QueryDirection, 'NET'>;
+}
+
+export const FRAMES: readonly Frame[] = [
+  { id: 'li-at', direction: 'TO_ME' },
+  { id: 'lahu-at-me', direction: 'I_OWE' },
+  { id: 'lahu-quantity', direction: 'I_OWE' },
+  { id: 'remaining-at', direction: 'TO_ME' },
+  { id: 'ala-pronoun', direction: 'I_OWE' },
+  { id: 'alayhim-quantity', direction: 'TO_ME' },
+  { id: 'alayna-to', direction: 'I_OWE' },
+  { id: 'ala-to', direction: 'I_OWE' },
+  { id: 'receipt-from', direction: 'INFLOW' },
+  { id: 'receipt-to-me', direction: 'INFLOW' },
+  { id: 'payment-to', direction: 'OUTFLOW' },
+  { id: 'receipt-verb', direction: 'INFLOW' },
+  { id: 'payment-verb', direction: 'OUTFLOW' },
+  { id: 'settled-account', direction: 'INFLOW' },
+  { id: 'whole-in', direction: 'INFLOW' },
+  { id: 'whole-out', direction: 'OUTFLOW' },
+  { id: 'receipt-word', direction: 'INFLOW' },
+  { id: 'asking-for', direction: 'TO_ME' },
+  { id: 'asked-by', direction: 'I_OWE' },
+  { id: 'debts-of-people', direction: 'TO_ME' },
+  { id: 'people-on-them', direction: 'TO_ME' },
+  { id: 'my-debts-to', direction: 'I_OWE' },
+  { id: 'outside', direction: 'TO_ME' },
+  { id: 'status-to-me', direction: 'TO_ME' },
+  { id: 'status-i-owe', direction: 'I_OWE' },
+  { id: 'out-in', direction: 'OUTFLOW' },
+  { id: 'expense-category', direction: 'OUTFLOW' },
+];
+
+const FRAME_BY_ID = new Map(FRAMES.map((frame) => [frame.id, frame]));
+
+/** The words that fill the grammatical slots. */
+const ASKING: readonly string[] = [
+  'كم',
+  'وش',
+  'باقي',
+  'عاد',
+  'متبقي',
+  'اللي',
+  'انا',
+  'نحن',
+  'علينا',
+  'مجموع',
+  'اجمالي',
+  'كل',
+];
+const MY_MONEY: readonly string[] = ['لي', 'لنا'];
+const HIS_MONEY: readonly string[] = ['له', 'ليه', 'لها', 'لهم', 'ليهم'];
+const AT_ME: readonly string[] = ['عندي', 'عندنا'];
+const ON_THEM: readonly string[] = ['عليه', 'عليها', 'عليهم', 'عليهن'];
+const RECEIPT_VERBS: readonly string[] = ['استلمت', 'قبضت', 'حصلت', 'وصلني', 'اخذت'];
+const PAYMENT_VERBS: readonly string[] = ['دفعت', 'دفع', 'سددت', 'سدد', 'حولت', 'حول', 'سلمت', 'سلم'];
+const RECEIPT_TO_ME_VERBS: readonly string[] = [...PAYMENT_VERBS, 'جاب', 'جابو'];
+const FROM_WORDS: readonly string[] = ['من', 'منه', 'منها', 'منهم'];
+const RECEIPT_WORDS: readonly string[] = ['عطاني', 'اعطاني', 'سلمني', 'دخلتلي', 'جابلي'];
+const PAYMENT_WORDS: readonly string[] = ['عطيت', 'اعطيت', 'وفيت'];
+const WHOLE_IN: readonly string[] = ['دخل', 'قبضت', 'وارد', 'ايراد', 'تحصيل', 'مقبوضات', 'كسبت', 'ربحت'];
+const WHOLE_OUT: readonly string[] = [
+  'صرفت',
+  'دفعت',
+  'خرجت',
+  'سددت',
+  'مدفوعات',
+  'مصروفات',
+  'مصاريف',
+  'طلع',
+  'خرج',
+];
+const ASKING_FOR: readonly string[] = ['اطلب', 'اطلبه', 'اطلبهم', 'نطلب'];
+const ASKED_BY: readonly string[] = ['يطلبني', 'يطلبنا', 'يبيني', 'يبغاني', 'عايز', 'بده'];
+const STATUS_TO_ME: readonly string[] = ['مدينين', 'مدينون'];
+const STATUS_I_OWE: readonly string[] = ['دائنين', 'دائنون', 'التزامات', 'للموردين', 'مديون'];
+const COLLECTIVES_HERE: readonly string[] = ['الناس', 'الزباين', 'العملاء', 'الموزع', 'الموردين', 'الكل'];
+const RECEIPT_NOUNS: readonly string[] = ['تحصيل', 'مقبوضات', 'وارد', 'ايراد'];
+const OUT_IN_WORDS: readonly string[] = ['طلع', 'خرج', 'سداد'];
+const EXPENSE_NOUNS: readonly string[] = ['مصروفات', 'مصاريف', 'مدفوعات'];
+
+interface Span {
+  readonly start: number;
+  readonly end: number;
+  readonly text: string;
+}
+
+/** Token spans of a sentence, so a frame can report where it read the direction. */
+function tokenSpans(tokens: readonly string[]): Span[] {
+  const spans: Span[] = [];
+  let cursor = 0;
+  for (const token of tokens) {
+    spans.push({ start: cursor, end: cursor + token.length, text: token });
+    cursor += token.length + 1;
+  }
+  return spans;
+}
+
+/** A frame is a first word, a second word, and at most one asking word between them. */
+function pairSpans(spans: readonly Span[], first: readonly string[], second: readonly string[]): Span[] {
+  const found: Span[] = [];
+  for (let index = 0; index < spans.length; index += 1) {
+    if (!first.includes(spans[index]!.text)) continue;
+    const next = spans[index + 1];
+    if (next !== undefined && second.includes(next.text)) {
+      found.push({ start: spans[index]!.start, end: next.end, text: `${spans[index]!.text} ${next.text}` });
+      continue;
+    }
+    const between = next;
+    const after = spans[index + 2];
+    if (
+      between !== undefined &&
+      after !== undefined &&
+      ASKING.includes(between.text) &&
+      second.includes(after.text)
+    ) {
+      found.push({
+        start: spans[index]!.start,
+        end: after.end,
+        text: `${spans[index]!.text} ${between.text} ${after.text}`,
+      });
+    }
+  }
+  return found;
+}
+
+/** A frame is one word that names a side on its own. */
+function wordSpans(spans: readonly Span[], words: readonly string[]): Span[] {
+  return spans.filter((span) => words.includes(span.text)).map((span) => ({ ...span }));
+}
+
+/** The money words that make a following «علي» the obligation rather than a name. */
+const OWE_AFTER_ALI: readonly string[] = [
+  'دين',
+  'ديون',
+  'فلوس',
+  'زلط',
+  'بيس',
+  'قروش',
+  'مصاري',
+  'ريال',
+  'جنيه',
+  'دولار',
+  'حساب',
+  'قسط',
+  'مبلغ',
+  'كم',
+];
+
+/**
+ * «علي» as the obligation, by his own two tests: an asking word in front of it, or a money word after it.
+ *
+ * A bare «علي» with neither is not the pronoun — «علي 500 باقي عليه» is a sentence about a person called علي, and
+ * reading its first word as «what I owe» would answer a question nobody asked.
+ */
+function aliPronounSpans(spans: readonly Span[]): Span[] {
+  const found: Span[] = [];
+  for (let index = 0; index < spans.length; index += 1) {
+    if (spans[index]!.text !== TRAP_NAME) continue;
+    const before = spans[index - 1]?.text ?? '';
+    const after = spans[index + 1]?.text ?? '';
+    if (ASKING.includes(before) || OWE_AFTER_ALI.includes(after)) found.push({ ...spans[index]! });
+  }
+  return found;
+}
+
+/** The frame reader: every frame the sentence itself realises, with the words it read. */
+function frameMatches(tokens: readonly string[]): { frame: Frame; span: Span }[] {
+  const spans = tokenSpans(tokens);
+  const out: { frame: Frame; span: Span }[] = [];
+  const push = (id: FrameId, found: Span[]): void => {
+    const frame = FRAME_BY_ID.get(id);
+    if (frame === undefined) return;
+    for (const span of found) out.push({ frame, span });
+  };
+
+  push('li-at', pairSpans(spans, MY_MONEY, ['عند']));
+  push('li-at', pairSpans(spans, ['كم'], MY_MONEY));
+  push('lahu-at-me', pairSpans(spans, HIS_MONEY, AT_ME));
+  push('lahu-quantity', pairSpans(spans, HIS_MONEY, ['كم']));
+  push('lahu-quantity', pairSpans(spans, ['كم'], HIS_MONEY));
+  push('remaining-at', pairSpans(spans, ['باقي', 'متبقي', 'عاد'], ['عند']));
+  push('alayhim-quantity', pairSpans(spans, ON_THEM, ['كم']));
+  // «كم عليه» and «وش عليهم»: the asking word in front, the pronoun of what is still on that person behind.
+  push('alayhim-quantity', pairSpans(spans, ASKING, ON_THEM));
+  push('alayna-to', pairSpans(spans, ['علينا'], ['ل']));
+  push('ala-to', pairSpans(spans, [TRAP_NAME], ['ل']));
+  push('receipt-from', pairSpans(spans, RECEIPT_VERBS, FROM_WORDS));
+  push('receipt-to-me', pairSpans(spans, RECEIPT_TO_ME_VERBS, ['لي']));
+  push('payment-to', pairSpans(spans, PAYMENT_VERBS, ['ل']));
+  push('whole-in', pairSpans(spans, ['كم'], WHOLE_IN));
+  push('whole-out', pairSpans(spans, ['كم'], WHOLE_OUT));
+  push('settled-account', pairSpans(spans, ['سدد', 'سددت'], ['حسابه', 'حسابها', 'حسابهم']));
+  push('debts-of-people', pairSpans(spans, ['ديون'], COLLECTIVES_HERE));
+  push('people-on-them', pairSpans(spans, COLLECTIVES_HERE, ON_THEM));
+  push('my-debts-to', pairSpans(spans, ['ديوني'], ['للناس', 'للموردين']));
+  push('status-i-owe', pairSpans(spans, ['ديون'], [TRAP_NAME]));
+
+  push('ala-pronoun', aliPronounSpans(spans));
+  push('receipt-verb', wordSpans(spans, RECEIPT_WORDS));
+  push('payment-verb', wordSpans(spans, PAYMENT_WORDS));
+  push('asking-for', wordSpans(spans, ASKING_FOR));
+  push('asked-by', wordSpans(spans, ASKED_BY));
+  push('status-to-me', wordSpans(spans, STATUS_TO_ME));
+  push('status-i-owe', wordSpans(spans, STATUS_I_OWE));
+  push('receipt-word', wordSpans(spans, RECEIPT_NOUNS));
+  push('outside', wordSpans(spans, ['بره']));
+  push('out-in', wordSpans(spans, OUT_IN_WORDS));
+  push('expense-category', wordSpans(spans, EXPENSE_NOUNS));
+  return out;
+}
+
+/**
+ * Which frame a lexicon phrase speaks, or null when it speaks none.
+ *
+ * His lists are surface forms: «باقي عند» is the frame of «باقي» + «عند», «دفع لي» the frame of a payment verb and the
+ * pronoun, «مدينين» a standing word with no grammar in it at all. The first frame a phrase realises is the one it means.
+ */
+export function frameOfPhrase(phrase: string): FrameId | null {
+  const tokens = normalizeForDirection(phrase)
+    .split(' ')
+    .filter((token) => token !== '');
+  if (tokens.length === 0) return null;
+  const found = frameMatches(tokens);
+  return found.length > 0 ? found[0]!.frame.id : null;
+}
+
+/** The direction a frame carries. */
+export function directionOfFrame(id: FrameId): Exclude<QueryDirection, 'NET'> {
+  return FRAME_BY_ID.get(id)?.direction ?? ('NET' as Exclude<QueryDirection, 'NET'>);
+}
+
+/* ----------------------------------------------------------------------------------------------------------------
+ * The party: found first, taken out, and never allowed to vote.
+ * -------------------------------------------------------------------------------------------------------------- */
+
 /** Words that introduce a person: what follows them is a name, not a direction. */
 const PARTY_INTRODUCERS: readonly string[] = [
   'عند',
@@ -110,42 +383,6 @@ const COLLECTIVES: readonly string[] = [
   'الموردين',
   'الزباين',
   'السوق',
-];
-
-/**
- * «علي» before which the word makes it a pronoun of obligation: «كم علي دين» is money he owes.
- */
-const OWE_BEFORE_ALI: readonly string[] = [
-  'كم',
-  'وش',
-  'باقي',
-  'عاد',
-  'متبقي',
-  'اللي',
-  'انا',
-  'نحن',
-  'علينا',
-  'مجموع',
-  'اجمالي',
-  'كل',
-];
-
-/** «علي» followed by one of these is the pronoun too: «علي دين»، «علي فلوس»، «علي لسالم». */
-const OWE_AFTER_ALI: readonly string[] = [
-  'دين',
-  'ديون',
-  'فلوس',
-  'زلط',
-  'بيس',
-  'قروش',
-  'مصاري',
-  'ريال',
-  'جنيه',
-  'دولار',
-  'حساب',
-  'قسط',
-  'مبلغ',
-  'كم',
 ];
 
 /** «علي» after one of these is a person: «عند علي»، «من علي»، «حق علي». */
@@ -176,7 +413,6 @@ const TRANSFER_VERBS: readonly string[] = [
   'سدد',
   'عطيت',
   'اعطيت',
-  'عطيت',
   'سلمت',
   'سلم',
 ];
@@ -193,34 +429,6 @@ function blank(text: string, start: number, end: number): string {
   return text.slice(0, start) + ' '.repeat(end - start) + text.slice(end);
 }
 
-/**
- * A phrase counts as a whole phrase: «علي» alone never matches «علي ل» or «كم علي».
- *
- * Two allowances, both of them the way Arabic is actually written: a phrase may be preceded by the conjunction «و»
- * («وكم علي»), and a phrase that ends on the preposition «ل» may carry its name attached («دفعت لأحمد»), which is how
- * the preposition is always written.
- */
-function phraseMatches(normalizedText: string, phrase: string): { start: number; end: number }[] {
-  const normalizedPhrase = normalizeForDirection(phrase);
-  if (normalizedPhrase === '') return [];
-  const endsOnAttachedLetter = normalizedPhrase.endsWith(' ل');
-  const after = endsOnAttachedLetter ? '(?=\\s|$|[\\u0621-\\u064A])' : '(?=\\s|$)';
-  const pattern = new RegExp(`(?:^|\\s)و?${escapeForRegex(normalizedPhrase)}${after}`, 'gu');
-  const found: { start: number; end: number }[] = [];
-  for (const match of normalizedText.matchAll(pattern)) {
-    const start = match.index ?? 0;
-    found.push({ start, end: start + match[0].length });
-  }
-  return found;
-}
-
-/**
- * Takes the person out of the question, and says who it was.
- *
- * Two things make a word a person here, in this order: the book's own names, written out in full; and the grammar of
- * «علي», which is a name after «عند» and a pronoun of obligation after «كم». Whatever is taken out is blanked, so no
- * direction phrase can fire on the letters of a name.
- */
 function extractParty(
   normalized: string,
   knownParties: readonly string[],
@@ -287,7 +495,7 @@ function extractParty(
         residue = blank(residue, offsets[index]!, offsets[index]! + token.length);
         party = party ?? TRAP_NAME;
       }
-      // Otherwise «علي» is left standing and the phrase list reads it: «كم علي» is the pronoun, and the list knows it.
+      // Otherwise «علي» is left standing and the grammar reads it: a bare «علي» in the residue is the obligation.
       continue;
     }
 
@@ -305,48 +513,54 @@ export interface QueryDirectionOptions {
   readonly knownParties?: readonly string[];
 }
 
-/** Shapes whose asking word may sit inside them: «لية كام عندي» is «له كم عندي», and both are money he owes. */
-const DIRECTION_PATTERNS: readonly {
-  readonly direction: Exclude<QueryDirection, 'NET'>;
-  readonly pattern: RegExp;
-}[] = [
-  { direction: 'I_OWE', pattern: /(?:^|\s)(?:له|ليه|لها|لهم|ليهم)\s(?:كم)\sعند(?:ي|نا)(?=\s|$)/u },
-  {
-    direction: 'I_OWE',
-    pattern: new RegExp(`(?:^|\\s)(?:${OWE_BEFORE_ALI.join('|')})\\s${TRAP_NAME}(?=\\s|$)`, 'u'),
-  },
-  {
-    direction: 'I_OWE',
-    pattern: new RegExp(`(?:^|\\s)${TRAP_NAME}\\s(?:${OWE_AFTER_ALI.join('|')})(?=\\s|$)`, 'u'),
-  },
-  { direction: 'TO_ME', pattern: /(?:^|\s)(?:لي|لنا)\s(?:كم)\sعند(?=\s|$)/u },
-];
+/**
+ * A phrase counts as a whole phrase: «علي» alone never matches «علي ل» or «كم علي».
+ *
+ * Two allowances, both of them the way Arabic is actually written: a phrase may be preceded by the conjunction «و»
+ * («وكم علي»), and a phrase that ends on the preposition «ل» may carry its name attached («دفعت لأحمد»), which is how
+ * the preposition is always written.
+ */
+function phraseMatches(normalizedText: string, phrase: string): Span[] {
+  const normalizedPhrase = normalizeForDirection(phrase);
+  if (normalizedPhrase === '') return [];
+  const endsOnAttachedLetter = normalizedPhrase.endsWith(' ل');
+  const after = endsOnAttachedLetter ? '(?=\\s|$|[\\u0621-\\u064A])' : '(?=\\s|$)';
+  const pattern = new RegExp(`(?:^|\\s)و?${escapeForRegex(normalizedPhrase)}${after}`, 'gu');
+  const found: Span[] = [];
+  for (const match of normalizedText.matchAll(pattern)) {
+    const start = match.index ?? 0;
+    found.push({ start, end: start + match[0].length, text: phrase });
+  }
+  return found;
+}
 
 /**
  * Reads the direction of a question.
  *
- * The party is taken out first, and every phrase is read on what remains. One direction matched is the answer. Two
- * different directions in one sentence («كم لي عند سالم وكم له عندي») is the ambiguous case, and it answers NET rather
- * than choosing a side the merchant did not choose.
+ * The party is taken out first, and every phrase and every frame is read on what remains. His lexicon says which frame
+ * a spelling speaks; the grammar reads the sentences his lists have never seen. One direction is the answer; two
+ * different directions in one sentence («كم لي عند سالم وكم له عندي») answer NET rather than choosing a side he did not
+ * choose.
  */
 export function detectQueryDirection(rawText: string, options?: QueryDirectionOptions): QueryDirectionResult {
   const normalized = normalizeForDirection(rawText.trim().replace(/\s+/g, ' '));
   const { party, residue } = extractParty(normalized, options?.knownParties ?? []);
   const matches: DirectionMatch[] = [];
+
   for (const direction of ['TO_ME', 'I_OWE', 'INFLOW', 'OUTFLOW'] as const) {
     for (const phrase of DIRECTION_PHRASES[direction]) {
       for (const found of phraseMatches(residue, phrase)) {
         matches.push({ direction, phrase, start: found.start, end: found.end });
       }
     }
-    for (const rule of DIRECTION_PATTERNS) {
-      if (rule.direction !== direction) continue;
-      for (const found of residue.matchAll(new RegExp(rule.pattern.source, 'gu'))) {
-        const start = found.index ?? 0;
-        matches.push({ direction, phrase: found[0].trim(), start, end: start + found[0].length });
-      }
-    }
   }
+
+  // The grammar, on the residue: the frames a sentence realises even when none of his phrases is in it.
+  const residueTokens = residue.split(' ').filter((token) => token !== '');
+  for (const { frame, span } of frameMatches(residueTokens)) {
+    matches.push({ direction: frame.direction, phrase: span.text, start: span.start, end: span.end });
+  }
+
   // Longest match first: «له عندي» decides before «كم له» would, and the phrase reported is the one that did.
   matches.sort((a, b) => normalizeForDirection(b.phrase).length - normalizeForDirection(a.phrase).length);
   const directions = [...new Set(matches.map((match) => match.direction))];

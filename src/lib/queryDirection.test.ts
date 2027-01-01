@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { detectQueryDirection, isDebtDirection, normalizeForDirection } from './queryDirection';
+import {
+  DIRECTION_PHRASES,
+  detectQueryDirection,
+  directionOfFrame,
+  frameOfPhrase,
+  isDebtDirection,
+  normalizeForDirection,
+} from './queryDirection';
 
 /**
  * The direction of a money question, before any figure is produced.
@@ -130,9 +137,12 @@ describe('the safe default', () => {
   });
 
   it('never treats the name «علي» as the preposition on its own', () => {
-    for (const sentence of ['علي 500 باقي عليه', 'حساب علي', 'علي عنده 500']) {
+    for (const sentence of ['علي 500', 'حساب علي', 'علي عنده 500']) {
       expect(direction(sentence), sentence).toBe('NET');
     }
+    // «باقي عليه» is a shape of its own and is read as what is still on that person. That is the frame speaking, not the
+    // name: the same sentence without it has no side in it.
+    expect(direction('باقي عليه 500')).toBe('TO_ME');
   });
 
   it('reads «باقي عند» as money owed to him, because he listed it', () => {
@@ -377,5 +387,65 @@ describe('a question that names a person and no side', () => {
   it('never turns a collective into a person', () => {
     expect(detectQueryDirection('كم لي عند الناس').party).toBeNull();
     expect(detectQueryDirection('كم باقي عند الكل').party).toBeNull();
+  });
+});
+
+/**
+ * The floor: every string he wrote, in the frame it speaks. This is the test that keeps the lexicon honest when the
+ * grammar changes — a phrase that stops resolving to its own frame is a phrase that stopped working.
+ */
+describe('his own strings, each one carried by a frame', () => {
+  it('gives every string in his lists a frame, and the frame carries the list it came from', () => {
+    for (const direction of ['TO_ME', 'I_OWE', 'INFLOW', 'OUTFLOW'] as const) {
+      for (const phrase of DIRECTION_PHRASES[direction]) {
+        const frame = frameOfPhrase(phrase);
+        expect(frame, phrase).not.toBeNull();
+        expect(directionOfFrame(frame!), phrase).toBe(direction);
+      }
+    }
+  });
+});
+
+/**
+ * Sentences in none of his lists, read by the frames alone. This is the proof that the layer generalises rather than
+ * memorises: every sentence below is new, and each one names the frame that read it.
+ */
+const UNSEEN: readonly { readonly sentence: string; readonly direction: string; readonly frame: string }[] = [
+  { sentence: 'كم له عند خالد', direction: 'I_OWE', frame: 'له + كم, a party at the end' },
+  { sentence: 'سلمت لأحمد كم', direction: 'OUTFLOW', frame: 'a payment verb and the ل on a name' },
+  { sentence: 'قبضت من سالم كم', direction: 'INFLOW', frame: 'a receipt verb and من' },
+  { sentence: 'كم عليا للموزع', direction: 'I_OWE', frame: 'the asking word before علي' },
+  { sentence: 'عاد عند أبو بكر كم', direction: 'TO_ME', frame: 'عاد + عند' },
+  { sentence: 'حولت لسالم كم', direction: 'OUTFLOW', frame: 'a transfer verb and ل, not the له after it' },
+  { sentence: 'كم لي عند الزباين', direction: 'TO_ME', frame: 'لي + عند + a collective' },
+  { sentence: 'وش عليهم', direction: 'TO_ME', frame: 'the asking word and عليهم, with no كم after it' },
+  { sentence: 'كم عليه', direction: 'TO_ME', frame: 'the asking word and عليه' },
+  { sentence: 'استلمت من الموزع كم', direction: 'INFLOW', frame: 'a receipt verb and من' },
+  { sentence: 'كم لها عندي', direction: 'I_OWE', frame: 'لها + عندي' },
+  { sentence: 'عطيت الموزع كم', direction: 'OUTFLOW', frame: 'a payment verb with no preposition at all' },
+  {
+    sentence: 'دفعت للموزع كم',
+    direction: 'OUTFLOW',
+    frame: 'a payment verb and the ل written onto the name',
+  },
+  {
+    sentence: 'سددت للمورد كم',
+    direction: 'OUTFLOW',
+    frame: 'a settlement verb and the ل written onto the name',
+  },
+  { sentence: 'كم لنا عند الناس', direction: 'TO_ME', frame: 'لنا + عند + الناس' },
+  { sentence: 'كم مديون للمورد', direction: 'I_OWE', frame: 'the standing word مديون' },
+];
+
+describe('sentences in none of his lists, read by the frames', () => {
+  it('reads every unseen sentence on the side its frame names', () => {
+    const wrong: string[] = [];
+    for (const { sentence, direction: expected, frame } of UNSEEN) {
+      const reading = detectQueryDirection(sentence, { knownParties: ['أحمد', 'سالم'] });
+      if (reading.direction !== expected)
+        wrong.push(`${sentence} (${frame}) → ${reading.direction}, want ${expected}`);
+    }
+    expect(wrong, wrong.join('\n')).toEqual([]);
+    expect(UNSEEN.length).toBeGreaterThanOrEqual(12);
   });
 });

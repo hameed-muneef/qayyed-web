@@ -71,7 +71,9 @@ export type AskIntent =
   | 'DEBTS_I_OWE'
   /** A question that names both sides: the answer prints both and the net, and picks neither. */
   | 'DEBTS_BOTH'
-  | 'PARTY_BOTH';
+  | 'PARTY_BOTH'
+  | 'PARTY_COLLECTED'
+  | 'PARTY_PAID';
 
 export type AskDirection = 'OWED_TO_ME' | 'OWED_BY_ME';
 
@@ -850,6 +852,49 @@ export function partyInQuestion(raw: string, parties: readonly Party[]): Party |
   return best;
 }
 
+/** A question word: a movement without one is a sentence to record, not a question to answer. */
+function asksAQuantity(normalized: string): boolean {
+  return /(?:^|\s)(?:كم|كام|وش|ايش|شو|ايه|قديش|بكم)(?=\s|$)/.test(normalized);
+}
+
+/** The phrases that are about money from a person, as against the whole-book «كم دخل» and «كم صرفت». */
+const PERSON_INFLOW_PHRASES: readonly string[] = [
+  'دفع لي',
+  'سدد لي',
+  'حول لي',
+  'جاب لي',
+  'سلمني',
+  'استلمت من',
+  'قبضت من',
+  'عطاني',
+  'اعطاني',
+  'اخذت منه',
+  'حصلت من',
+  'وصلني من',
+  'دخلتلي',
+  'سدد حسابه',
+];
+
+/** The phrases that are about money to a person. */
+const PERSON_OUTFLOW_PHRASES: readonly string[] = ['دفعت ل', 'سددت ل', 'حولت ل', 'سلمت ل', 'عطيت', 'اعطيت'];
+
+/**
+ * Which way the money moved, when the phrase that decided it is about a person.
+ *
+ * Null when the phrase is a whole-book one («كم صرفت»، «كم دخل»): those are the totals the screen already answers, and a
+ * named party does not turn them into a movement.
+ */
+function personMovementDirection(reading: QueryDirectionResult): 'INFLOW' | 'OUTFLOW' | null {
+  const said = reading.matches
+    .filter((match) => match.direction === reading.direction)
+    .map((match) => normalizeForDirection(match.phrase));
+  const names = (list: readonly string[]): boolean =>
+    said.some((phrase) => list.some((candidate) => normalizeForDirection(candidate) === phrase));
+  if (reading.direction === 'INFLOW' && names(PERSON_INFLOW_PHRASES)) return 'INFLOW';
+  if (reading.direction === 'OUTFLOW' && names(PERSON_OUTFLOW_PHRASES)) return 'OUTFLOW';
+  return null;
+}
+
 /**
  * The dictionary's reading of a question, or null when it does not recognise one. Order matters: a question about
  * last movement is not a question about spending, and «كم صرفت على البضاعة» is spending with a category.
@@ -967,6 +1012,15 @@ export function matchAskQuery(
       directionStated: true,
       partyName: resolved.name,
     };
+  }
+
+  // A movement question that names a person answers the movement, never that person's balance: «علي دفع لي كم» is
+  // what came in from علي, and «دفعت لعلي كم» is what went out to him. Only a phrase that is about a person counts —
+  // «كم صرفت» stays the whole-book spending it always was.
+  if (resolved !== null && asksAQuantity(normalized)) {
+    const personDirection = personMovementDirection(reading);
+    if (personDirection === 'INFLOW') return { intent: 'PARTY_COLLECTED', partyName: resolved.name };
+    if (personDirection === 'OUTFLOW') return { intent: 'PARTY_PAID', partyName: resolved.name };
   }
 
   // This month is what a question with no span means, so naming it adds nothing.
@@ -2107,6 +2161,23 @@ const WHOLE_BOOK_WORDS: readonly string[] = [
   'السوق',
 ];
 
+/** Money words that follow the phrase and still name nobody: «كم علي ديون» is about the book, not about a person. */
+const MONEY_AFTER_PHRASE: readonly string[] = [
+  'دين',
+  'ديون',
+  'فلوس',
+  'زلط',
+  'بيس',
+  'قروش',
+  'مصاري',
+  'ريال',
+  'جنيه',
+  'دولار',
+  'حساب',
+  'قسط',
+  'مبلغ',
+];
+
 /** Asking words that open a second question clause: «وكم» names no person, so the question is still about the book. */
 const ASK_WORD_CONTINUATIONS: readonly string[] = ['كم', 'كام', 'وش', 'ايش', 'إيش', 'قديش', 'بكم'];
 
@@ -2153,7 +2224,13 @@ function wholeBookDebtSides(reading: QueryDirectionResult): (typeof reading.matc
     const after = reading.residue.slice(match.end).trim();
     if (after !== '') {
       const next = (after.split(/\s+/)[0] ?? '').replace(/^(و|ف)/u, '');
-      if (!WHOLE_BOOK_WORDS.includes(next) && !ASK_WORD_CONTINUATIONS.includes(next)) continue;
+      if (
+        !WHOLE_BOOK_WORDS.includes(next) &&
+        !ASK_WORD_CONTINUATIONS.includes(next) &&
+        !MONEY_AFTER_PHRASE.includes(next)
+      ) {
+        continue;
+      }
     }
     sides.push(direction);
   }
@@ -2278,6 +2355,58 @@ function partyBothAnswer(query: AskQuery, data: AskData): AskAnswer {
   };
 }
 
+/** What a person paid him, or what he paid a person: the payments on that side, never the balance between them. */
+function partyPayments(data: AskData, partyId: string, side: Side): Map<string, Minor> {
+  const totals = new Map<string, Minor>();
+  const reversed = new Set(
+    data.entries.map((entry) => entry.reversesEntryId).filter((id): id is string => id !== null),
+  );
+  for (const entry of data.entries) {
+    if (entry.partyId !== partyId || entry.type !== 'PAYMENT') continue;
+    if (accountKeyOf(entry).side !== side) continue;
+    if (reversed.has(entry.id)) continue;
+    totals.set(entry.currency, addAmounts(totals.get(entry.currency) ?? minor(0), entry.amountMinor));
+  }
+  return totals;
+}
+
+/**
+ * The movement, said in words, with his two safety lines printed in the answer itself.
+ *
+ * His §5: a collection from a customer is not revenue, and a payment to a supplier is not an expense. The line is part
+ * of the reply, not a note in a test, because that is the moment a merchant could read the number as profit.
+ */
+function partyMovementAnswer(query: AskQuery, data: AskData, side: 'INFLOW' | 'OUTFLOW'): AskAnswer {
+  const partyName = query.partyName ?? '';
+  const party = data.parties.find((candidate) => candidate.name === partyName) ?? null;
+  if (party === null) return partyAmbiguous({ intent: 'PARTY_COLLECTED', partyName });
+  const received = side === 'INFLOW';
+  const amounts = byCurrency(
+    partyPayments(data, party.id, received ? 'RECEIVABLE' : 'PAYABLE'),
+    data.displayCurrency,
+  );
+  // The words avoid the help section's own titles on purpose: a source test holds the ask screen and the help text
+  // apart, and it is right to — this line is the book's, not the help's.
+  const safety = received ? 'هذا تحصيل من العميل، مو إيراد.' : 'هذا سداد لمورد، مو مصروف.';
+  const understood = received ? `كم قبضت من ${party.name}` : `كم دفعت ل${party.name}`;
+  if (amounts.length === 0) {
+    return {
+      kind: 'answer',
+      headline: received ? `ما في تحصيل مسجّل من ${party.name}.` : `ما في سداد مسجّل ل${party.name}.`,
+      period: 'حتى اليوم',
+      lines: [safety],
+      understoodAs: understood,
+    };
+  }
+  return {
+    kind: 'answer',
+    headline: received ? `استلمت من ${party.name}: ${amounts[0]!}` : `دفعت ل${party.name}: ${amounts[0]!}`,
+    period: 'حتى اليوم',
+    lines: [...amounts.slice(1).map((line) => `بباقي العملات: ${line}`), safety],
+    understoodAs: understood,
+  };
+}
+
 function whoOwes(data: AskData): AskAnswer {
   // The parties in the order their first receivable row appears, each with its balance read once (compute.ts).
   const owed = new Map<string, Map<string, Minor>>();
@@ -2335,6 +2464,10 @@ export function answerAsk(query: AskQuery, data: AskData, raw = ''): AskAnswer {
       return debtsBothAnswer(data);
     case 'PARTY_BOTH':
       return partyBothAnswer(query, data);
+    case 'PARTY_COLLECTED':
+      return partyMovementAnswer(query, data, 'INFLOW');
+    case 'PARTY_PAID':
+      return partyMovementAnswer(query, data, 'OUTFLOW');
     case 'DEBTS_AGING':
       return debtsAging(data, raw);
     case 'DEBTS_OVERDUE':
