@@ -7,7 +7,14 @@
  * Run with: npx tsx audit/corpus/user-queries.ts
  */
 import { readFileSync, writeFileSync } from 'node:fs';
-import { askLocally, gatedIntent, matchAskQuery, type AskCashRow, type AskData } from '../../src/lib/ask';
+import {
+  askLocally,
+  gatedIntent,
+  matchAskQuery,
+  type AskCashRow,
+  type AskData,
+  type AskPeriod,
+} from '../../src/lib/ask';
 import { minor } from '../../src/domain/money';
 
 interface UserLine {
@@ -525,11 +532,101 @@ interface Row {
   readonly period: string;
   readonly understoodAs: string | null;
   readonly bucket: Bucket;
+  /** The span the sentence asks for, and the span the answer says it covers. Both null when neither names one. */
+  readonly spanAsked: AskPeriod | null;
+  readonly spanAnswered: AskPeriod | null;
   /** True when dropping one word of the sentence changes the intent: the match leans on that single cue. */
   readonly fragileCue: string | null;
 }
 
 const data = askData();
+
+/**
+ * The span the sentence asks for, read here rather than by the app.
+ *
+ * The set has always judged the intent and never the span, which is how two of his sentences («كم قد صرفنا خلال الأسبوع
+ * هذا» and «كم دخلنا فلوس من الصباح») sat here marked correct while the answer named the month. A right reading with the
+ * wrong span is a wrong figure, so the span in the answer is compared with the span in the sentence.
+ *
+ * The sentence's span is read by this table and not by the app's own reader on purpose: asking the app what the sentence
+ * asks would let the same miss count as correct on both sides. This is his vocabulary written down a second time, so the
+ * two readings can disagree.
+ */
+const ASKED_SPANS: readonly (readonly [string, AskPeriod])[] = [
+  ['الشهر الماضي', 'LAST_MONTH'],
+  ['الشهر اللي فات', 'LAST_MONTH'],
+  ['الشهر السابق', 'LAST_MONTH'],
+  ['اخر اسبوع', 'LAST_WEEK'],
+  ['اخر 7 ايام', 'LAST_WEEK'],
+  ['هذه السنه', 'THIS_YEAR'],
+  ['هذا العام', 'THIS_YEAR'],
+  ['هذا الاسبوع', 'THIS_WEEK'],
+  ['الاسبوع هذا', 'THIS_WEEK'],
+  ['الاسبوع ده', 'THIS_WEEK'],
+  ['الاسبوع الحالي', 'THIS_WEEK'],
+  ['هذا الشهر', 'THIS_MONTH'],
+  ['الشهر هذا', 'THIS_MONTH'],
+  ['الشهر الحالي', 'THIS_MONTH'],
+  ['هالشهر', 'THIS_MONTH'],
+  ['الشهر ده', 'THIS_MONTH'],
+  ['النهارده', 'TODAY'],
+  ['اليوم', 'TODAY'],
+  ['من الصباح', 'TODAY'],
+  ['الصباح', 'TODAY'],
+  ['امبارح', 'YESTERDAY'],
+  ['امس', 'YESTERDAY'],
+];
+
+/** His sentence with the marks that vary between his spellings taken out, so «الأسبوع» and «الاسبوع» read the same. */
+function flat(text: string): string {
+  return text
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function spanAskedIn(text: string): AskPeriod | null {
+  const flatText = flat(text);
+  for (const [phrase, span] of ASKED_SPANS) {
+    if (flatText.includes(phrase)) return span;
+  }
+  return null;
+}
+
+/**
+ * The span an answer says it covers, read from the span line the answer itself prints.
+ */
+const SPAN_LABELS: readonly (readonly [string, AskPeriod])[] = [
+  ['الشهر الماضي', 'LAST_MONTH'],
+  ['آخر 7 أيام', 'LAST_WEEK'],
+  ['هذا الأسبوع', 'THIS_WEEK'],
+  ['هذا الشهر', 'THIS_MONTH'],
+  ['هذه السنة', 'THIS_YEAR'],
+  ['اليوم', 'TODAY'],
+  ['أمس', 'YESTERDAY'],
+];
+
+function spanInAnswer(period: string): AskPeriod | null {
+  for (const [prefix, span] of SPAN_LABELS) {
+    if (period.startsWith(prefix)) return span;
+  }
+  return null;
+}
+
+/** Every span an answer names. A comparison names two by design, so it is not a single-span answer to check. */
+function spansInAnswer(answer: { readonly period: string; readonly headline: string }): Set<AskPeriod> {
+  const text = flat((answer.period ?? '') + ' ' + (answer.headline ?? ''));
+  const found = new Set<AskPeriod>();
+  for (const [phrase, span] of SPAN_LABELS) {
+    if (text.includes(flat(phrase))) found.add(span);
+  }
+  for (const [phrase, span] of ASKED_SPANS) {
+    if (text.includes(phrase)) found.add(span);
+  }
+  return found;
+}
 
 function judge(text: string, want: string): Row {
   const matched = matchAskQuery(text, data.parties, CATEGORIES);
@@ -542,10 +639,20 @@ function judge(text: string, want: string): Row {
       ? String((matched as { direction?: string }).direction ?? '')
       : null;
   const accepted = ACCEPTED[want] ?? [];
+  const spanAsked = spanAskedIn(text);
+  // An answer that names one span is answering about that span. One that names two is comparing them, which is a
+  // different question and is left to its own label.
+  const answerSpans = spansInAnswer(answer);
+  const spanAnswered = answerSpans.size === 1 ? spanInAnswer(answer.period ?? '') : null;
   let bucket: Bucket;
   if (answer.kind === 'unknown') bucket = 'asked';
   else if (engine !== null && accepted.includes(engine)) bucket = 'correct';
   else bucket = 'wrong';
+  // The intent being right is not enough when the answer names a span of its own: a week question answered with the
+  // month's figures is a wrong figure, whatever engine produced it.
+  const spanMismatch =
+    bucket !== 'asked' && spanAsked !== null && spanAnswered !== null && spanAsked !== spanAnswered;
+  if (spanMismatch) bucket = 'wrong';
 
   // Which single word, if dropped, changes the intent. A match that survives nothing is a keyword hit, not a reading.
   let fragileCue: string | null = null;
@@ -574,6 +681,8 @@ function judge(text: string, want: string): Row {
     period: answer.period,
     understoodAs: answer.understoodAs,
     bucket,
+    spanAsked,
+    spanAnswered,
     fragileCue,
   };
 }
@@ -802,13 +911,39 @@ console.log(
       .map((row) => row.used + ' → ' + row.alternative + ' : ' + row.swapped),
   }),
 );
+const spanChecked = rows.filter((row) => row.spanAsked !== null && row.spanAnswered !== null);
+const spanSkipped = rows.filter((row) => row.spanAsked !== null && row.spanAnswered === null);
+const spanWrong = spanChecked.filter((row) => row.spanAsked !== row.spanAnswered);
+console.log('=== SPAN CHECK (the span the sentence asks for against the span the answer names) ===');
+console.log(
+  JSON.stringify({
+    checked: spanChecked.length,
+    mismatched: spanWrong.length,
+    // Sentences that name a span whose answer names none, or names more than one: printed so the coverage is visible.
+    notChecked: spanSkipped.map((row) => row.text),
+    lines: spanWrong.map(
+      (row) => row.text + ' | asks ' + String(row.spanAsked) + ' | answers ' + String(row.spanAnswered),
+    ),
+  }),
+);
 console.log('=== LABEL DISPUTES (not counted) ===');
 console.log(JSON.stringify({ disputed: disputes.length, sentences: disputes.map((row) => row.text) }));
 if (countedWrong.length > 0) {
   console.error('WRONG lines: ' + String(countedWrong.length) + ' of ' + String(rows.length));
   for (const row of countedWrong) {
     console.error(
-      '  ' + row.text + ' | he says ' + row.want + ' | engine ' + String(row.engine) + ' | ' + row.headline,
+      '  ' +
+        row.text +
+        ' | he says ' +
+        row.want +
+        ' | engine ' +
+        String(row.engine) +
+        ' | asks ' +
+        String(row.spanAsked) +
+        ' answers ' +
+        String(row.spanAnswered) +
+        ' | ' +
+        row.headline,
     );
   }
   process.exit(1);
