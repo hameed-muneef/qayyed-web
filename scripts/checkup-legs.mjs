@@ -603,6 +603,16 @@ export function createLegs({
     })()`,
     );
     const receiptModal = await waitFor(cdp, HAS('[data-testid="receipt-share-modal"]'), 12000);
+    // The card itself: whether the PNG rendered is the fact that decides every branch below.
+    const receiptCard = await evaluate(
+      cdp,
+      `(() => {
+      const image = document.querySelector('[data-testid="receipt-card-img"]');
+      const preparing = (document.querySelector('[data-testid="receipt-share-modal"]')?.innerText ?? '').includes('جارٍ تجهيز معاينة');
+      return image === null ? { rendered: false, preparing } : { rendered: true, preparing, width: image.naturalWidth };
+    })()`,
+    );
+    const receiptSharedBefore = deviceShared();
     const pressedReceiptShare = await evaluate(
       cdp,
       `(() => {
@@ -623,8 +633,9 @@ export function createLegs({
       `(() => {
       const modal = document.querySelector('[data-testid="receipt-share-modal"]');
       if (modal === null) return null;
-      const paragraphs = [...modal.querySelectorAll('p')].map((el) => (el.innerText || '').replace(/\\s+/g, ' ').trim());
-      return paragraphs.filter((text) => text !== '').slice(-2);
+      const note = modal.querySelector('.qy-uexp__note, [role="status"]');
+      const text = (note?.innerText ?? '').replace(/\\s+/g, ' ').trim();
+      return text === '' ? null : text;
     })()`,
     );
     const receiptSaved = deviceSavedNames();
@@ -638,7 +649,9 @@ export function createLegs({
       inEntry,
       pressedReceipt,
       receiptModal,
+      receiptCard,
       pressedReceiptShare,
+      sharedBefore: receiptSharedBefore,
       shared: receiptShared,
       feedback: receiptFeedback,
       savedFolder: receiptSaved,
