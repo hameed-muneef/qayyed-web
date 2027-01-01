@@ -739,7 +739,7 @@ async function main() {
     log('ocr', await evaluate(cdp, OCR));
 
     // The three cases from his own phone, driven and printed rather than reasoned about.
-    await createLegs({
+    const legs = await createLegs({
       evaluate,
       log,
       sleep,
@@ -750,6 +750,21 @@ async function main() {
       dismissSystemDialog,
       screenshot,
     }).runLegs(cdp);
+    // A leg that could not reach the surface it checks is a failed probe, not a pass with a null in it: the run goes
+    // red and says which leg, so an unproven screen is never counted as green.
+    const unproven = Object.entries(legs ?? {}).filter(
+      ([, result]) => result !== null && typeof result === 'object' && result.probeFailed === true,
+    );
+    if (unproven.length > 0) {
+      // One line the shell can gate on: a probe that failed on the device fails the run, so an unproven screen can
+      // never pass as green. The legs that are a report stay a report.
+      log('probe-failure', {
+        legs: unproven.map(([name]) => name),
+        detail: 'a leg could not reach the surface it checks',
+      });
+      cdp.close();
+      process.exit(5);
+    }
   } else {
     log('relaunched', await evaluate(cdp, READ));
   }

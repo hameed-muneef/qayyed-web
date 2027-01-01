@@ -24,6 +24,12 @@ adb forward tcp:9222 localabstract:"$DEVTOOLS_SOCKET"
 echo "CHECKUP forwarded $DEVTOOLS_SOCKET"
 
 node scripts/checkup-android.mjs seed | tee "$OUT/seed.log"
+# A probe that could not reach the surface it checks is not a report: the run fails, so an unproven screen is never
+# counted as green. Everything else the legs print stays a report.
+if grep -q 'CHECKUP probe-failure' "$OUT/seed.log"; then
+  echo "a leg's probe failed on the device: see the probe-failure line above"
+  exit 1
+fi
 adb shell screencap -p /sdcard/1.png && adb pull /sdcard/1.png "$OUT/1-after-save.png" >/dev/null
 # The last screen the legs leave open is the automatic-backup card: the key it hands over, its copy button, and the
 # write-now button. A card nobody has seen is not done, so it is captured here.
