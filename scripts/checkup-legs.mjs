@@ -310,13 +310,15 @@ export function createLegs({
       await waitFor(cdp, HAS('[data-testid="ask-input"]'), 15000);
       await sleep(1200);
 
-      // The screen marks its newest answer, so the leg reads that node rather than guessing at bubble classes.
-      const ANSWER = `(() => {
-        const node = document.querySelector('[data-testid="ask-answer"]');
-        return node === null ? null : node.innerText.replace(/\\s+/g, ' ').trim().slice(0, 260);
+      // The thread's assistant rows are counted, not just their text: two questions in a row can honestly produce the
+      // same words, and a text comparison would read that as no answer at all.
+      const ANSWER_COUNT = `document.querySelectorAll('.qy-bot__row--assistant').length`;
+      const LAST_ANSWER = `(() => {
+        const rows = [...document.querySelectorAll('.qy-bot__row--assistant')];
+        const last = rows.length === 0 ? null : rows[rows.length - 1];
+        return last === null ? null : last.innerText.replace(/\\s+/g, ' ').trim().slice(0, 260);
       })()`;
-      const askOne = async (question) => {
-        const before = await evaluate(cdp, ANSWER);
+      const typeAndSend = async (question) => {
         const code = `(() => {
         const input = document.querySelector('[data-testid="ask-input"]');
         if (input === null) return { error: 'no ask input' };
@@ -327,20 +329,35 @@ export function createLegs({
         send.click();
         return { sent: true };
       })()`;
-        const sent = await evaluate(cdp, code);
-        const grew = await waitFor(
-          cdp,
-          `(() => {
-          const node = document.querySelector('[data-testid="ask-answer"]');
-          const text = node === null ? '' : node.innerText.replace(/\\s+/g, ' ').trim();
-          if (text === '') return null;
-          return text === ${JSON.stringify(before ?? '')} ? null : text;
-        })()`,
-          20000,
-        );
-        const text = typeof grew === 'string' && grew !== '' ? grew : null;
-        log('leg8-answer', { question, sent: sent?.sent === true, answered: text !== null, answer: text });
-        return { question, answered: text !== null, answer: text ?? '' };
+        return evaluate(cdp, code);
+      };
+      const waitForAnswer = async (before) =>
+        waitFor(cdp, `(() => { const n = ${ANSWER_COUNT}; return n > ${before} ? n : null; })()`, 20000);
+
+      const askOne = async (question) => {
+        const before = await evaluate(cdp, ANSWER_COUNT);
+        const sent = await typeAndSend(question);
+        let grew = await waitForAnswer(before);
+        let retried = false;
+        if (grew === null) {
+          // One retry: a click that lands while the screen is still settling is a timing miss, not a missing answer.
+          retried = true;
+          await sleep(1200);
+          const again = await typeAndSend(question);
+          if (again?.sent !== true) {
+            log('leg8-probe-failure', { question, error: again?.error ?? 'the second send did not happen' });
+            return { question, answered: false, probeFailed: true, error: again?.error ?? 'no second send' };
+          }
+          grew = await waitForAnswer(before);
+        }
+        if (grew === null) {
+          const error = `no new answer after 20s and one retry (rows before ${before})`;
+          log('leg8-probe-failure', { question, error });
+          return { question, answered: false, probeFailed: true, error };
+        }
+        const text = await evaluate(cdp, LAST_ANSWER);
+        log('leg8-answer', { question, sent: sent?.sent === true, retried, answered: true, answer: text });
+        return { question, retried, answered: text !== null, answer: text ?? '' };
       };
 
       const questions = [
@@ -375,6 +392,10 @@ export function createLegs({
         moneyInFromParty: has(6, 'استلمت من محمد') || has(6, 'ما في تحصيل مسجّل من محمد'),
         moneyOutToParty: has(7, 'دفعت لمحمد') || has(7, 'ما في سداد مسجّل لمحمد'),
         unknownPartyRefused: answers[8]?.answer.includes('ما لقيت حساباً') === true,
+        // A question the probe could not get an answer for is reported as a probe failure, never counted as an answer.
+        probeFailures: answers
+          .filter((entry) => entry.probeFailed === true)
+          .map((entry) => ({ question: entry.question, error: entry.error })),
         answers,
       };
       log('leg8-direction', summary);
