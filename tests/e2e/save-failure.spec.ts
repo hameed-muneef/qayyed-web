@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { pinBookClock } from './clock';
 
 /**
  * A write the device refuses must not look saved, and the merchant must be able to finish the entry.
@@ -10,6 +11,11 @@ import { expect, test } from '@playwright/test';
  */
 
 test.use({ viewport: { width: 390, height: 800 } });
+
+// The seeded rows are dated December 2026, so the clock is pinned inside them.
+test.beforeEach(async ({ page }) => {
+  await pinBookClock(page);
+});
 
 test('a refused save says so, keeps the entry, and does not duplicate it on retry', async ({ page }) => {
   await page.addInitScript(() => {

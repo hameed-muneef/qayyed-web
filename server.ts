@@ -2,7 +2,6 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { createServer as createViteServer } from 'vite';
 import { resolve } from 'node:path';
 import { existsSync } from 'node:fs';
-import { createAiRouter } from './server/aiRoutes';
 
 const PORT = Number(process.env.PORT ?? 3000);
 async function startServer(): Promise<void> {
@@ -19,8 +18,6 @@ async function startServer(): Promise<void> {
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({ ok: true });
   });
-
-  app.use('/api/ai', createAiRouter());
 
   app.use('/api', (_req: Request, res: Response) => {
     res.status(404).json({ error: 'المسار غير موجود.' });
