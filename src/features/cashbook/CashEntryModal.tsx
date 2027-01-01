@@ -53,6 +53,8 @@ import {
   type VoiceSplitProposal,
 } from '../../lib/voiceSmart';
 import { newId } from '../../lib/ids';
+import { CrossCurrencyAsk } from '../../components/CrossCurrencyAsk';
+import { paymentAcrossCurrencies } from '../../lib/crossCurrency';
 import { partyBalances } from '../debts/selectors';
 import { addEntry } from '../debts/write';
 import { REFUSALS as DEBT_REFUSALS } from '../debts/strings';
@@ -286,12 +288,35 @@ export function CashEntryModal({
    * must ask rather than pick, because the two move different figures and one of them is the merchant's debt.
    */
   const [debtRoute, setDebtRoute] = useState<'ask' | 'expense' | 'payment'>('ask');
+  /** The merchant has read the cross-currency line for this draft; it is asked again whenever the draft changes. */
+  const [crossCurrencyRead, setCrossCurrencyRead] = useState(false);
+  const [crossCurrencyAsk, setCrossCurrencyAsk] = useState(false);
   const namedParty = useMemo(() => {
     const name = form.party.trim();
     if (name === '' || form.kind !== 'EXPENSE') return null;
     return activeParties.find((party) => party.name.trim() === name) ?? null;
   }, [form.party, form.kind, activeParties]);
   const needsDebtRoute = namedParty !== null && !splitEnabled && !askingKind;
+  /**
+   * The party's balances in the currencies this entry is not in. A payment in another currency does not reduce them: it
+   * opens a balance of its own, and the merchant is told so in one line before anything is written.
+   */
+  const crossCurrencyNotice = useMemo(() => {
+    if (namedParty === null || debtRoute !== 'payment') return null;
+    const amount = parseAmount(form.amountText, exponent);
+    if (amount === null || amount <= 0) return null;
+    return paymentAcrossCurrencies({
+      balances: partyBalances(debtEntries, namedParty.id),
+      currency,
+      amountMinor: amount,
+    });
+  }, [namedParty, debtRoute, form.amountText, exponent, currency, debtEntries]);
+
+  useEffect(() => {
+    // A different amount, currency, party or route is a different sentence: the line is read again.
+    setCrossCurrencyRead(false);
+    setCrossCurrencyAsk(false);
+  }, [form.amountText, currency, form.party, debtRoute]);
   const debtRouteChosen = !needsDebtRoute || debtRoute !== 'ask';
 
   useEffect(() => {
@@ -713,7 +738,7 @@ export function CashEntryModal({
     }
   };
 
-  const submit = async () => {
+  const submit = async (options?: { readonly crossCurrencyConfirmed?: boolean }) => {
     if (readState === 'unreadable') {
       setError(S.unreadable);
       return;
@@ -731,6 +756,12 @@ export function CashEntryModal({
       const amount = parseAmount(form.amountText, exponent);
       if (amount === null || amount <= 0) {
         setError(REASONS.amountInvalid);
+        return;
+      }
+      // Nothing is written until the merchant has read what a payment in this currency does to a balance kept in
+      // another: it does not reduce it, and nothing here converts.
+      if (crossCurrencyNotice !== null && !crossCurrencyRead && options?.crossCurrencyConfirmed !== true) {
+        setCrossCurrencyAsk(true);
         return;
       }
       const paid = await addEntry({
@@ -1643,6 +1674,18 @@ export function CashEntryModal({
                           ) : null}
                         </div>
                       </div>
+                    ) : null}
+
+                    {crossCurrencyAsk && crossCurrencyNotice !== null ? (
+                      <CrossCurrencyAsk
+                        notice={crossCurrencyNotice}
+                        onConfirm={() => {
+                          setCrossCurrencyRead(true);
+                          setCrossCurrencyAsk(false);
+                          void submit({ crossCurrencyConfirmed: true });
+                        }}
+                        onCancel={() => setCrossCurrencyAsk(false)}
+                      />
                     ) : null}
 
                     <label className="qy-cash__field">

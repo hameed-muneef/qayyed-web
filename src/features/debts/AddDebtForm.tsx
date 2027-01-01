@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { UserPlus, Users, X } from 'lucide-react';
 import { AmountInput } from '../../components/AmountInput';
 import { VoiceEntryButton } from '../../components/VoiceEntryButton';
@@ -15,6 +15,8 @@ import { REFUSALS, S, type RefusalCode } from './strings';
 import { useStored } from './useStored';
 import { creditLimitPolicyStore, creditLimitsStore, projectCreditLimit } from './whatsapp';
 import { recordPaymentAndAllocate } from './public';
+import { CrossCurrencyAsk } from '../../components/CrossCurrencyAsk';
+import { debtAcrossCurrencies, paymentAcrossCurrencies } from '../../lib/crossCurrency';
 import { addEntry, addParty } from './write';
 
 interface AddDebtFormProps {
@@ -54,6 +56,9 @@ export function AddDebtForm({ mode, parties, defaultCurrency, onClose, onSaved }
   const [refusal, setRefusal] = useState<RefusalCode | null>(null);
   const [limitError, setLimitError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** The cross-currency line for this draft, once it has been shown; cleared when the draft changes. */
+  const [crossAsk, setCrossAsk] = useState<ReturnType<typeof debtAcrossCurrencies>>(null);
+  const [crossRead, setCrossRead] = useState(false);
 
   const exponent = exponentOf(currency);
   const isNew = creatingParty || activeParties.length === 0;
@@ -62,6 +67,12 @@ export function AddDebtForm({ mode, parties, defaultCurrency, onClose, onSaved }
     () => (isNew ? null : (activeParties.find((p) => p.id === partyId) ?? null)),
     [isNew, activeParties, partyId],
   );
+
+  useEffect(() => {
+    // A different amount, currency, party or entry type is a different sentence: the line is read again.
+    setCrossRead(false);
+    setCrossAsk(null);
+  }, [amountText, currency, partyId, entryType, isNew]);
 
   const limitProjection = useMemo(() => {
     if (mode !== 'business' || entryType !== 'DEBT' || side !== 'RECEIVABLE' || selectedParty === null) {
@@ -114,7 +125,7 @@ export function AddDebtForm({ mode, parties, defaultCurrency, onClose, onSaved }
     return null;
   };
 
-  const submit = async (): Promise<void> => {
+  const submit = async (options?: { readonly crossCurrencyConfirmed?: boolean }): Promise<void> => {
     if (limitProjection?.blocked) {
       setLimitError('تم منع الإضافة: المبلغ يتجاوز سقف الائتمان المحدد لهذا العميل.');
       return;
@@ -125,6 +136,24 @@ export function AddDebtForm({ mode, parties, defaultCurrency, onClose, onSaved }
     if (entryProblem !== null) {
       setRefusal(entryProblem);
       return;
+    }
+
+    // A debt or a payment in a currency this party's balance is not kept in opens a balance of its own. The merchant
+    // reads that in one line before anything is written; nothing is converted.
+    const chosen = selectedParty;
+    if (chosen !== null && !isNew && !crossRead && options?.crossCurrencyConfirmed !== true) {
+      const parsedAmount = parsePositiveAmount(currency, amountText);
+      if (parsedAmount.ok) {
+        const held = partyBalances(entries, chosen.id);
+        const notice =
+          entryType === 'DEBT'
+            ? debtAcrossCurrencies({ balances: held, currency, amountMinor: parsedAmount.value })
+            : paymentAcrossCurrencies({ balances: held, currency, amountMinor: parsedAmount.value });
+        if (notice !== null) {
+          setCrossAsk(notice);
+          return;
+        }
+      }
     }
 
     let targetParty: Party | null = selectedParty;
@@ -458,6 +487,18 @@ export function AddDebtForm({ mode, parties, defaultCurrency, onClose, onSaved }
         <p className="qy-debts__refusal" role="alert" data-testid="refusal">
           {REFUSALS[refusal]}
         </p>
+      ) : null}
+
+      {crossAsk !== null ? (
+        <CrossCurrencyAsk
+          notice={crossAsk}
+          onConfirm={() => {
+            setCrossRead(true);
+            setCrossAsk(null);
+            void submit({ crossCurrencyConfirmed: true });
+          }}
+          onCancel={() => setCrossAsk(null)}
+        />
       ) : null}
 
       <div className="qy-debts__actions">

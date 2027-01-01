@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AmountInput } from '../../components/AmountInput';
 import { VoiceEntryButton } from '../../components/VoiceEntryButton';
 import { CURRENCIES, exponentOf } from '../../domain/currencies';
-import { formatIn } from '../../domain/money';
+import { formatIn, type Minor } from '../../domain/money';
 import type { LedgerEntry, Party, Side } from '../../domain/types';
 import { todayIso } from '../../lib/dates';
 import type { ParsedVoiceEntry } from '../../lib/voiceEntry';
@@ -13,6 +13,8 @@ import { entriesStore } from './store';
 import { REFUSALS, S, type RefusalCode } from './strings';
 import { useStored } from './useStored';
 import { creditLimitPolicyStore, creditLimitsStore, projectCreditLimit } from './whatsapp';
+import { CrossCurrencyAsk } from '../../components/CrossCurrencyAsk';
+import { debtAcrossCurrencies, paymentAcrossCurrencies } from '../../lib/crossCurrency';
 import { addEntry } from './write';
 
 interface Props {
@@ -43,6 +45,15 @@ export function EntryForm({ party, side, type, defaultCurrency, onSaved, onCance
   const [refusal, setRefusal] = useState<RefusalCode | null>(null);
   const [limitError, setLimitError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** The cross-currency line for this draft, once it has been shown; cleared when the draft changes. */
+  const [crossAsk, setCrossAsk] = useState<ReturnType<typeof debtAcrossCurrencies>>(null);
+  const [crossRead, setCrossRead] = useState(false);
+
+  useEffect(() => {
+    // A different amount, currency or entry type is a different sentence: the line is read again.
+    setCrossRead(false);
+    setCrossAsk(null);
+  }, [amountText, currency, type]);
 
   const exponent = exponentOf(currency);
   const balances = useMemo(() => partyBalances(entries, party.id), [entries, party.id]);
@@ -64,12 +75,29 @@ export function EntryForm({ party, side, type, defaultCurrency, onSaved, onCance
     setLimitError(null);
   };
 
-  const submit = async (): Promise<void> => {
+  /**
+   * The balance this entry does not touch, when it is kept in another currency. A debt or a payment in a currency the
+   * party does not hold yet opens a balance of its own; nothing is converted, and the merchant reads it before saving.
+   */
+  const crossCurrencyNotice = (amountMinor: Minor) =>
+    type === 'DEBT'
+      ? debtAcrossCurrencies({ balances, currency, amountMinor })
+      : paymentAcrossCurrencies({ balances, currency, amountMinor });
+
+  const submit = async (options?: { readonly crossCurrencyConfirmed?: boolean }): Promise<void> => {
     if (limitProjection?.blocked) {
       setLimitError('تم منع الإضافة: المبلغ يتجاوز سقف الائتمان المحدد لهذا العميل.');
       return;
     }
     setLimitError(null);
+    const parsed = parsePositiveAmount(currency, amountText);
+    if (parsed.ok && !crossRead && options?.crossCurrencyConfirmed !== true) {
+      const notice = crossCurrencyNotice(parsed.value);
+      if (notice !== null) {
+        setCrossAsk(notice);
+        return;
+      }
+    }
     setBusy(true);
     const result = await addEntry({
       partyId: party.id,
@@ -209,6 +237,18 @@ export function EntryForm({ party, side, type, defaultCurrency, onSaved, onCance
           {REFUSALS[refusal]}
         </p>
       )}
+
+      {crossAsk !== null ? (
+        <CrossCurrencyAsk
+          notice={crossAsk}
+          onConfirm={() => {
+            setCrossRead(true);
+            setCrossAsk(null);
+            void submit({ crossCurrencyConfirmed: true });
+          }}
+          onCancel={() => setCrossAsk(null)}
+        />
+      ) : null}
 
       <div className="qy-debts__actions">
         <button

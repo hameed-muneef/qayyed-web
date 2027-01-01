@@ -481,6 +481,31 @@ export function createLegs({
           return true;
         })()`,
         );
+        // A payment in a currency the party's balance is not kept in must ask before it writes. The leg reads that
+        // sentence off the phone, presses «تأكيد», and only then reads the book.
+        const crossAsk = await waitFor(
+          cdp,
+          `(() => {
+            const block = document.querySelector('[data-testid="cross-currency-ask"]');
+            if (block === null) return null;
+            const line = document.querySelector('[data-testid="cross-currency-line"]');
+            return { line: (line?.innerText ?? '').replace(/\\s+/g, ' ').trim() };
+          })()`,
+          6000,
+        );
+        let crossConfirmed = null;
+        if (crossAsk !== null) {
+          crossConfirmed = await evaluate(
+            cdp,
+            `(() => {
+            const button = document.querySelector('[data-testid="cross-currency-confirm"]');
+            if (button === null) return { error: 'no confirm control on the cross-currency line' };
+            button.click();
+            return { clicked: true };
+          })()`,
+          );
+        }
+        log('leg3-cross-currency', { asked: crossAsk !== null, ask: crossAsk, confirmed: crossConfirmed });
         await sleep(3500);
       }
       moved = { routePaymentOffered: route === true, after: await partiesNow() };

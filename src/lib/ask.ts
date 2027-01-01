@@ -1259,6 +1259,9 @@ function lastMovement(data: AskData): AskAnswer {
   };
 }
 
+/** Said whenever one party's answer carries more than one currency: the figures are separate, never a sum. */
+const SEPARATE_CURRENCY_NOTE = 'كل عملة رصيد لوحده، وما في جمع بينهم.';
+
 function partyBalance(query: AskQuery, data: AskData): AskAnswer {
   const name = query.partyName ?? '';
   const party = data.parties.find((p) => normalizeSpeech(p.name) === normalizeSpeech(name));
@@ -1338,11 +1341,15 @@ function partyBalance(query: AskQuery, data: AskData): AskAnswer {
       understoodAs: (direction === 'OWED_BY_ME' ? 'كم له عندي — ' : 'كم باقي عند ') + party.name,
     };
   }
+  // A party can hold a balance in more than one currency, and the figures are never added together. Each currency keeps
+  // its own line, and the answer says plainly that they are separate - otherwise «باقي عليه 20,000 جنيه مصري» beside a
+  // second line reads as a breakdown of one number.
+  const separateCurrencies = lines.length > 1;
   return {
     kind: 'answer',
     headline: party.name + ' ' + owed + ' ' + lines[0]!,
     period: 'حتى اليوم',
-    lines: lines.slice(1),
+    lines: separateCurrencies ? [...lines.slice(1), SEPARATE_CURRENCY_NOTE] : [],
     understoodAs: (direction === 'OWED_BY_ME' ? 'كم له عندي — ' : 'كم باقي عند ') + party.name,
   };
 }
