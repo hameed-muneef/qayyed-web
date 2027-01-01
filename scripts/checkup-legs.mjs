@@ -1003,15 +1003,21 @@ export function createLegs({
       let budgetPath = 'none';
       let budgetCreated = false;
       {
-        const opened = await evaluate(
-          cdp,
-          `(() => {
-          const button = document.querySelector('[data-testid="budget-create-new"]');
-          if (button === null) return { clicked: false };
-          button.click();
-          return { clicked: true };
-        })()`,
-        );
+        // «إنشاء ميزانية جديدة» lives inside the manage panel, not on the budget screen itself: the manage button is
+        // pressed first, and the create button is looked for after it.
+        const press = async (selector) =>
+          evaluate(
+            cdp,
+            `(() => {
+            const button = document.querySelector('${selector}');
+            if (button === null) return { clicked: false };
+            button.click();
+            return { clicked: true };
+          })()`,
+          );
+        const manage = await press('[data-testid="budget-tool-manage"]');
+        if (manage?.clicked === true) await sleep(800);
+        const opened = await press('[data-testid="budget-create-new"]');
         const form =
           opened?.clicked === true ? await waitFor(cdp, HAS('[data-testid="budget-form"]'), 8000) : false;
         if (form === true) {
@@ -1043,7 +1049,20 @@ export function createLegs({
           budgetPath = 'no-form';
         }
       }
-      log('leg10-budget-setup', { budgetCreated, budgetPath });
+      // When no budget could be made, record what the screen actually offers: a leg that only says «no-form» leaves the
+      // next reader guessing which control was missing.
+      const budgetControls = budgetCreated
+        ? null
+        : await evaluate(
+            cdp,
+            `(() => {
+            const buttons = [...document.querySelectorAll('[data-testid="budgets-screen"] button')]
+              .map((b) => (b.getAttribute('data-testid') ?? '') + ':' + (b.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 24))
+              .filter((t) => t !== ':');
+            return { buttons: buttons.slice(0, 14), period: document.querySelector('[data-testid="budgets-period-select"]')?.innerText ?? null };
+          })()`,
+          );
+      log('leg10-budget-setup', { budgetCreated, budgetPath, budgetControls });
 
       await evaluate(cdp, `location.hash = '#/ask'; true`);
       await waitFor(cdp, HAS('[data-testid="ask-input"]'), 15000);
