@@ -8,7 +8,7 @@
 
 import { formatDisplayIn, type Minor } from '../domain/money';
 import { balanceOf, accountKeyOf } from '../domain/ledger';
-import { addAmounts, minor, subtractAmounts } from '../domain/money';
+import { ZERO, addAmounts, minor, subtractAmounts } from '../domain/money';
 import type { LedgerEntry, Party, Side } from '../domain/types';
 import { isDebtCashName } from '../features/cashbook/reserved';
 import { addDays, monthPeriod, todayIso } from './dates';
@@ -65,6 +65,14 @@ export type AskIntent =
   | 'PARTY_NEEDED'
   /** A credit-limit question: the limit is the debts screen's figure, not the balance. */
   | 'CREDIT_LIMIT'
+  /** What he spent on a budget's own lines, in the budget's words and over the budget's span. */
+  | 'BUDGET_CATEGORY_SPEND'
+  /** What he spent on named categories that the budget does not carry: the cashbook's rows. */
+  | 'CATEGORY_SPEND'
+  /** What he paid his suppliers, with nobody named. */
+  | 'PAID_TO_SUPPLIERS'
+  /** What he settled of his own debts, with nobody named. */
+  | 'DEBT_REPAYMENTS'
   /** What people owe him, read from the direction of the question (his query-direction layer). */
   | 'DEBTS_TO_ME'
   /** What he owes, read from the direction of the question. */
@@ -88,6 +96,10 @@ export interface AskQuery {
   /** True when the sentence itself said which way the money goes («له عندي», «باقي عليه»); false when it was defaulted. */
   readonly directionStated?: boolean;
   readonly category?: string;
+  /** The categories a spending question named, resolved to the book's own names. */
+  readonly categories?: readonly string[];
+  /** His words for a category that this book does not carry, kept so the answer can name them back to him. */
+  readonly unknownCategories?: readonly string[];
   readonly period?: AskPeriod;
 }
 
@@ -684,6 +696,33 @@ function categoryIn(normalized: string, known: readonly string[] = []): string |
   return null;
 }
 
+/**
+ * Every category a spending sentence names, split into the ones this book carries and the ones it does not.
+ *
+ * A word that maps to a category the book has is resolved; a word that maps to nothing the book carries is kept as his
+ * word, so the answer can tell him which categories exist instead of answering under a heading he does not use.
+ */
+function categoriesIn(
+  normalized: string,
+  known: readonly string[],
+): { readonly resolved: readonly string[]; readonly unknown: readonly string[] } {
+  const resolved: string[] = [];
+  const unknown: string[] = [];
+  for (const entry of CATEGORY_WORDS) {
+    // The conjunction rides on the second word: «الاكل والمواصلات» writes «والمواصلات», not «و المواصلات».
+    const said = entry.phrases.find(
+      (phrase) => isPhraseIn(normalized, phrase) || isPhraseIn(normalized, 'و' + phrase),
+    );
+    if (said === undefined) continue;
+    if (known.includes(entry.category)) {
+      if (!resolved.includes(entry.category)) resolved.push(entry.category);
+    } else if (!unknown.includes(said)) {
+      unknown.push(said);
+    }
+  }
+  return { resolved, unknown };
+}
+
 /** The words that name a span, longest first so «الشهر اللي فات» is not read as «الشهر». */
 const PERIOD_PHRASES: readonly { readonly period: AskPeriod; readonly phrases: readonly string[] }[] = [
   {
@@ -910,6 +949,8 @@ export function matchAskQuery(
   raw: string,
   parties: readonly Party[] = [],
   knownCategories: readonly string[] = [],
+  /** The categories his budget carries. A category here is answered from the budget; one only the cashbook has, from it. */
+  budgetCategories: readonly string[] = [],
 ): AskQuery | null {
   const trimmed = raw.trim();
   if (trimmed === '') return null;
@@ -918,12 +959,54 @@ export function matchAskQuery(
   // reads the sentence first, and the book's match only stands when the layer agrees a person is named.
   const reading = detectQueryDirection(trimmed, { knownParties: parties.map((candidate) => candidate.name) });
   const matched = partyInQuestion(trimmed, parties);
+  // «كم عاد علي لحسن»: the book has a customer called علي, and the sentence uses the word as «on me» and names حسن after
+  // the «ل». The reader's party is the one the grammar found, so it wins over a lookalike name the book also holds.
+  const readingParty =
+    reading.party === null
+      ? null
+      : (parties.find((candidate) => normalizeSpeech(candidate.name) === normalizeSpeech(reading.party!)) ??
+        null);
   const party =
-    matched !== null && reading.party === null && isDirectionLookalikeName(matched.name) ? null : matched;
+    matched !== null &&
+    readingParty !== null &&
+    isDirectionLookalikeName(matched.name) &&
+    readingParty.id !== matched.id
+      ? readingParty
+      : matched !== null && reading.party === null && isDirectionLookalikeName(matched.name)
+        ? null
+        : matched;
   const category = categoryIn(normalized, knownCategories);
   const span = periodIn(normalized);
 
   if (says(normalized, LAST_MOVEMENT_PHRASES)) return { intent: 'LAST_MOVEMENT' };
+
+  // «علي عطاني كم» — he handed me money: in, from him. «عطاني» carries the pronoun, so the direction is in the verb.
+  if (/(?:^|\s)(?:عطاني|عطانيها|عطوني|سلمني|ناولني|دقعلي)(?=\s|$)/.test(normalized) && party !== null) {
+    return span === null
+      ? { intent: 'PARTY_COLLECTED', partyName: party.name }
+      : { intent: 'PARTY_COLLECTED', partyName: party.name, period: span };
+  }
+
+  // «من اللي يطلبوني بيس» asks who is asking him for money: the payables side of the book.
+  if (/(?:^|\s)(?:يطلبوني|يطلبني|يطلبون|يطلب)(?=\s|$)/.test(normalized) && party === null) {
+    return { intent: 'DEBTS_I_OWE' };
+  }
+
+  // «ايش اللي دخل الدرج اليوم» asks what came in, and «ايش اللي خرج» what went out: one side, not both.
+  const asksWhatCameIn =
+    /(?:^|\s)(?:ايش|وش|ماذا)\s+(?:اللي|الذي|الي)(?=\s|$)/.test(normalized) &&
+    /(?:^|\s)(?:دخل|وصل|ورد)(?=\s|$)/.test(normalized) &&
+    !/(?:^|\s)(?:خرج|صرف|طلع)(?=\s|$)/.test(normalized);
+  const asksWhatWentOut =
+    /(?:^|\s)(?:ايش|وش|ماذا)\s+(?:اللي|الذي|الي)(?=\s|$)/.test(normalized) &&
+    /(?:^|\s)(?:خرج|صرف|طلع)(?=\s|$)/.test(normalized) &&
+    !/(?:^|\s)(?:دخل|وصل|ورد)(?=\s|$)/.test(normalized);
+  if (asksWhatCameIn) {
+    return span === null ? { intent: 'MONTH_INCOME' } : { intent: 'MONTH_INCOME', period: span };
+  }
+  if (asksWhatWentOut) {
+    return span === null ? { intent: 'MONTH_SPENT' } : { intent: 'MONTH_SPENT', period: span };
+  }
 
   // «كم صرفت وكم دخل لي اليوم» asks two figures. Answering only the spend is a real answer to half a question, which
   // reads as if the other half were not asked. The shape is: a spending word AND an income word in one sentence.
@@ -1017,6 +1100,58 @@ export function matchAskQuery(
     // «ايش وضع حساب فلان» names no one the book knows: asking which customer beats answering about the drawer.
     return { intent: 'PARTY_NEEDED' };
   }
+  // «له كم وعليه كم», «وريني حساب X كم», «ايش وضع حسابي مع X»: both sides of that person, which is NET in his labels.
+  // The conjunction rides on the second word: «له كم وعليه كم» writes «وعليه», not «و عليه».
+  const namesHisSide = /(?:^|\s)و?(?:له|لها|لهم)\s+(?:كم|كام)(?=\s|$)/.test(normalized);
+  const namesMySideOfHim = /(?:^|\s)و?(?:عليه|عليها|عليهم)\s+(?:كم|كام)(?=\s|$)/.test(normalized);
+  const asksBothSidesOfParty =
+    // Both sides in one sentence: «سعيد له كم وعليه كم». One side alone is that side, not both.
+    (namesHisSide && namesMySideOfHim) ||
+    (/(?:^|\s)(?:وريني|ورني|اعرض|عرض)\s+(?:لي\s+)?(?:حساب|رصيد)(?=\s|$)/.test(normalized) &&
+      !/(?:^|\s)كشف\s+(?:حساب|رصيد)(?=\s|$)/.test(normalized)) ||
+    /(?:^|\s)(?:وضع|حال)\s+(?:حسابي|حسابه|حسابها|حساب)(?=\s|$)/.test(normalized);
+  if (resolved !== null && asksBothSidesOfParty) {
+    return { intent: 'PARTY_BOTH', partyName: resolved.name };
+  }
+
+  // The direction the grammar read, when it read the same person the answer is about: «كم علي لمحمد» is what is owed on
+  // him to محمد, and no default may turn it round.
+  if (
+    resolved !== null &&
+    readingParty !== null &&
+    readingParty.id === resolved.id &&
+    reading.direction !== 'NET' &&
+    reading.direction !== 'INFLOW' &&
+    reading.direction !== 'OUTFLOW'
+  ) {
+    return {
+      intent: 'PARTY_BALANCE',
+      direction: reading.direction === 'I_OWE' ? 'OWED_BY_ME' : 'OWED_TO_ME',
+      directionStated: true,
+      partyName: resolved.name,
+    };
+  }
+
+  // «كم دين علي» — his own label is NET: the three figures of the debts, not the customer called علي and not one side.
+  if (
+    resolved === null &&
+    reading.direction === 'NET' &&
+    /(?:^|\s)(?:كم|كام|قديش|بكم)(?=\s|$)/.test(normalized) &&
+    /(?:^|\s)(?:دين|ديون|مديونيه|مديونية)(?=\s|$)/.test(normalized) &&
+    // «مين أكثر واحد عليه دين» asks who, not how much: the net is a different question and a wrong answer to it.
+    !/(?:^|\s)(?:مين|منو|اكثر|أكثر|اكبر|أكبر)(?=\s|$)/.test(normalized)
+  ) {
+    return { intent: 'DEBTS_BOTH' };
+  }
+
+  // «الآجل اللي عند الزباين كم واصل»: the credit his customers hold, which is the receivables side of the book.
+  if (
+    /(?:^|\s)(?:الاجل|الآجل|الاجله|الآجلة)(?=\s|$)/.test(normalized) &&
+    /(?:^|\s)(?:الزباين|العملاء|الزبون|الناس|الكل)(?=\s|$)/.test(normalized)
+  ) {
+    return { intent: 'DEBTS_TO_ME' };
+  }
+
   if (resolved !== null && says(normalized, BALANCE_OWED_BY_ME)) {
     return {
       intent: 'PARTY_BALANCE',
@@ -1037,10 +1172,39 @@ export function matchAskQuery(
   // A movement question that names a person answers the movement, never that person's balance: «علي دفع لي كم» is
   // what came in from علي, and «دفعت لعلي كم» is what went out to him. Only a phrase that is about a person counts —
   // «كم صرفت» stays the whole-book spending it always was.
+  // The verbs his sentences use for money moving, which the direction lexicon does not carry: «وصلني» and «وافى» are
+  // money in from that person, «حولت … لـ» is money out to him.
+  if (resolved !== null) {
+    const cameIn =
+      /(?:^|\s)(?:وصلني|وصلنى|وافى|وافاني|حولي|حول لي|بعث لي|ارسل لي)(?=\s|$)/.test(normalized) ||
+      /(?:^|\s)(?:حول|حولي)\s+من(?=\s|$)/.test(normalized);
+    const wentOut =
+      /(?:^|\s)(?:حولت|حولنا|ارسلت|بعت)(?=\s|$)/.test(normalized) &&
+      /(?:^|\s)ل(?=\s|$|[\u0621-\u064A])/.test(normalized);
+    if (cameIn) {
+      return span === null
+        ? { intent: 'PARTY_COLLECTED', partyName: resolved.name }
+        : { intent: 'PARTY_COLLECTED', partyName: resolved.name, period: span };
+    }
+    if (wentOut) {
+      return span === null
+        ? { intent: 'PARTY_PAID', partyName: resolved.name }
+        : { intent: 'PARTY_PAID', partyName: resolved.name, period: span };
+    }
+  }
+
   if (resolved !== null) {
     const personDirection = personMovementDirection(reading);
-    if (personDirection === 'INFLOW') return { intent: 'PARTY_COLLECTED', partyName: resolved.name };
-    if (personDirection === 'OUTFLOW') return { intent: 'PARTY_PAID', partyName: resolved.name };
+    if (personDirection === 'INFLOW') {
+      return span === null
+        ? { intent: 'PARTY_COLLECTED', partyName: resolved.name }
+        : { intent: 'PARTY_COLLECTED', partyName: resolved.name, period: span };
+    }
+    if (personDirection === 'OUTFLOW') {
+      return span === null
+        ? { intent: 'PARTY_PAID', partyName: resolved.name }
+        : { intent: 'PARTY_PAID', partyName: resolved.name, period: span };
+    }
   }
 
   // This month is what a question with no span means, so naming it adds nothing.
@@ -1072,12 +1236,54 @@ export function matchAskQuery(
     return period === undefined ? { intent: 'TOP_CATEGORY' } : { intent: 'TOP_CATEGORY', period };
   }
 
+  // The two totals with nobody named: what he paid his suppliers, and what he settled of his own debt.
+  if (
+    /(?:^|\s)(?:دفعت|دفعنا|دفع)(?:\s+)(?:للمورد|للموردين|للتاجر|للتجار|للموردين)(?=\s|$)/.test(normalized)
+  ) {
+    return span === null ? { intent: 'PAID_TO_SUPPLIERS' } : { intent: 'PAID_TO_SUPPLIERS', period: span };
+  }
+  if (/(?:^|\s)(?:سددت|سددنا|سدد)(?:\s+)(?:من\s+)?(?:ديوني|ديوننا|ديني|الديون)(?=\s|$)/.test(normalized)) {
+    return span === null ? { intent: 'DEBT_REPAYMENTS' } : { intent: 'DEBT_REPAYMENTS', period: span };
+  }
+
+  // A spending sentence that names its categories: «كم طلع ايجار وكهرباء», «كم صرفت حق الاكل والمواصلات». The budget's
+  // own lines answer in the budget's words; a category the budget does not carry is answered from the cashbook, and a
+  // category this book does not have at all is named back rather than swapped for a near one.
+  const namesSpending = /(?:^|\s)(?:صرفت|صرفنا|صرف|طلع|طلعت|دفعت|خرج|خرجت|مصاريف|مصروف)(?=\s|$)/.test(
+    normalized,
+  );
+  if (namesSpending && knownCategories.length > 0) {
+    const found = categoriesIn(normalized, knownCategories);
+    if (found.resolved.length > 0 || found.unknown.length > 0) {
+      const shaped = {
+        categories: found.resolved,
+        unknownCategories: found.unknown,
+        ...(span === null ? {} : { period: span }),
+      };
+      // A category his budget carries is answered from the budget, in the budget's own words and over its span; one it
+      // does not carry is the cashbook's row. Two surfaces, and the answer says which one spoke.
+      const allInBudget =
+        found.resolved.length > 0 && found.resolved.every((category) => budgetCategories.includes(category));
+      return allInBudget
+        ? { intent: 'BUDGET_CATEGORY_SPEND', ...shaped }
+        : { intent: 'CATEGORY_SPEND', ...shaped };
+    }
+  }
+
   if (says(normalized, SPENT_PHRASES)) {
     if (category !== null) return { intent: 'MONTH_SPENT', category, period };
     return period === undefined ? { intent: 'MONTH_SPENT' } : { intent: 'MONTH_SPENT', period };
   }
   if (says(normalized, INCOME_PHRASES)) {
     return period === undefined ? { intent: 'MONTH_INCOME' } : { intent: 'MONTH_INCOME', period };
+  }
+
+  // «قفلنا الصندوق امس على كم» asks the closing figure, not the drawer's balance: the count is what he is asking about.
+  if (
+    /(?:^|\s)(?:قفلنا|قفلت|قفل|تقفيله|تقفيلة|التقفيله|التقفيلة)(?=\s|$)/.test(normalized) &&
+    /(?:^|\s)(?:علي كم|على كم|بكم|كم)(?=\s|$)/.test(normalized)
+  ) {
+    return { intent: 'CLOSURE_DIFF' };
   }
 
   if (says(normalized, CASHBOX_PHRASES)) return { intent: 'CASHBOX' };
@@ -1087,6 +1293,23 @@ export function matchAskQuery(
     // «كم باقي عند أحمد» names the person but not the way: the figure decides, not this default, so the query carries no
     // stated direction and partyBalance reads the sign.
     return { intent: 'PARTY_BALANCE', direction: 'OWED_TO_ME', partyName: resolved.name };
+  }
+
+  // A sentence that points at a person it does not name — «المورد الفلاني»، «الزبون هذا» — asks which person; answering
+  // with the whole book's side is a different question, and a wrong figure to a merchant who wanted one customer.
+  if (
+    /(?:^|\s)(?:الفلاني|الفلانيه|الفلانية|فلان|فلانه|فلانة)(?=\s|$)/.test(normalized) ||
+    /(?:^|\s)(?:الزبون|المورد|العميل|العميله|العميلة)\s+(?:هذا|هذه|هاذا|هاذي|ده|دي)(?=\s|$)/.test(normalized)
+  ) {
+    return { intent: 'PARTY_NEEDED' };
+  }
+
+  // A side of the book with nobody named: «كم باقي علي من حساب الجملة» is what he owes everyone, and «الزلط اللي لي بره
+  // عند الناس» is what everyone owes him. It runs after the drawer, the closing and the spending, so a sentence that
+  // names one of those is answered there and only a real refusal reaches this.
+  if (resolved === null && reading.party === null) {
+    if (reading.direction === 'I_OWE') return { intent: 'DEBTS_I_OWE' };
+    if (reading.direction === 'TO_ME') return { intent: 'DEBTS_TO_ME' };
   }
 
   // Nothing in the lists matched. Before refusing, read the shape of the question: the asking word, what it is about, and
@@ -1258,6 +1481,184 @@ function lastMovement(data: AskData): AskAnswer {
     understoodAs: 'آخر حركة',
   };
 }
+
+/** The categories the book actually carries: the cashbook's rows and the budget's own lines. */
+function bookCategories(data: AskData): readonly string[] {
+  const names = new Set<string>();
+  for (const row of data.cashRows) if (!row.cancelled) names.add(row.category);
+  for (const line of data.budget?.lines ?? []) names.add(line.category);
+  return [...names];
+}
+
+/** The book's categories, said back to him, for the answer that cannot map one of his words. */
+function categoriesList(data: AskData): string {
+  return bookCategories(data).join('، ');
+}
+
+/**
+ * What he spent on a budget line he named.
+ *
+ * The figure is the budget's own line, not a fresh sum of the cashbook: the merchant asking «كم طلع ايجار وكهرباء» in
+ * the budget's words is asking about the line he budgeted, and two answers to the same question must not disagree.
+ */
+function budgetCategorySpend(query: AskQuery, data: AskData): AskAnswer {
+  const wanted = query.categories ?? [];
+  const lines = (data.budget?.lines ?? []).filter((line) => wanted.includes(line.category));
+  const name = wanted.map((category) => '«' + category + '»').join(' و');
+  const unknown = query.unknownCategories ?? [];
+  const missing =
+    unknown.length === 0
+      ? []
+      : [
+          'ما في بند ' +
+            unknown.map((word) => '«' + word + '»').join(' و') +
+            ' في دفترك. البنود اللي عندك: ' +
+            categoriesList(data) +
+            '.',
+        ];
+  if (lines.length === 0) {
+    return {
+      kind: 'unknown',
+      headline: 'ما لقيت بنداً بهذا الاسم في ميزانيتك. البنود اللي عندك: ' + categoriesList(data) + '.',
+      period: '',
+      lines: [],
+      understoodAs: null,
+    };
+  }
+  const spent = lines.reduce((total, line) => addAmounts(total, line.spentMinor), ZERO as Minor);
+  const currency = data.budget?.currency ?? data.displayCurrency;
+  return {
+    kind: 'answer',
+    headline:
+      'صرفت على ' + name + ' ' + (data.budget?.periodLabel ?? 'هذا الشهر') + ': ' + money(spent, currency),
+    period: data.budget?.periodLabel ?? 'هذا الشهر',
+    lines: missing,
+    understoodAs: 'صرف على بند من الميزانية',
+  };
+}
+
+/**
+ * What he spent on named categories the budget does not carry: the cashbook's own rows, over the span he asked about.
+ *
+ * A category this book does not have is never swapped for a nearby one: the answer says which categories the book holds,
+ * because a figure under the wrong heading is a wrong figure however close the heading looks.
+ */
+function categorySpend(query: AskQuery, data: AskData): AskAnswer {
+  const wanted = query.categories ?? [];
+  const unknown = query.unknownCategories ?? [];
+  const span = resolvePeriod(query.period, data.today);
+  const word = spanWord(query.period);
+  const totals = new Map<string, Minor>();
+  for (const row of data.cashRows) {
+    if (row.cancelled || row.kind !== 'EXPENSE') continue;
+    if (!wanted.includes(row.category)) continue;
+    if (row.dateIso < span.start || row.dateIso > span.end) continue;
+    totals.set(row.currency, addAmounts(totals.get(row.currency) ?? ZERO, row.amountMinor));
+  }
+  const unknownLine =
+    unknown.length === 0
+      ? []
+      : [
+          'ما في بند ' +
+            unknown.map((word2) => '«' + word2 + '»').join(' و') +
+            ' في دفترك. البنود اللي عندك: ' +
+            categoriesList(data) +
+            '.',
+        ];
+  if (wanted.length === 0) {
+    return {
+      kind: 'unknown',
+      headline: 'ما في بند بهذا الاسم في دفترك. البنود اللي عندك: ' + categoriesList(data) + '.',
+      period: '',
+      lines: [],
+      understoodAs: null,
+    };
+  }
+  const name = wanted.map((category) => '«' + category + '»').join(' و');
+  const amounts = byCurrency(totals, data.displayCurrency);
+  if (amounts.length === 0) {
+    return {
+      kind: 'answer',
+      headline: 'ما في حركة مسجّلة على ' + name + ' ' + word + '.',
+      period: word,
+      lines: unknownLine,
+      understoodAs: 'صرف على بنود',
+    };
+  }
+  return {
+    kind: 'answer',
+    headline: 'صرفت على ' + name + ' ' + word + ': ' + amounts[0]!,
+    period: word,
+    lines: [...amounts.slice(1).map((line) => 'باقي العملات: ' + line), ...unknownLine],
+    understoodAs: 'صرف على بنود',
+  };
+}
+
+/** What he paid his suppliers over the span he asked about, with nobody named. */
+function paidToSuppliers(query: AskQuery, data: AskData): AskAnswer {
+  return payablesPaid(query, data, {
+    said: 'دفعت للموردين',
+    none: 'ما في سداد للموردين مسجّل',
+  });
+}
+
+/** What he settled of his own debts over the span he asked about, with nobody named. */
+function debtRepayments(query: AskQuery, data: AskData): AskAnswer {
+  return payablesPaid(query, data, {
+    said: 'سددت من ديونك',
+    none: 'ما في سداد من ديونك مسجّل',
+  });
+}
+
+/**
+ * The two questions with no person in them, answered from the same rows and worded apart.
+ *
+ * What he paid a supplier and what he settled of his own debt are the same money in this book - both are payments on a
+ * payable account - so the figure is computed once. The words are not shared: «دفعت للمورد» and «سددت من ديوني» are two
+ * different questions to a merchant, and each answer says back the one he asked.
+ */
+function payablesPaid(
+  query: AskQuery,
+  data: AskData,
+  wording: { readonly said: string; readonly none: string },
+): AskAnswer {
+  const span = resolvePeriod(query.period, data.today);
+  const word = spanWord(query.period);
+  const totals = new Map<string, Minor>();
+  for (const entry of data.entries) {
+    if (entry.side !== 'PAYABLE' || entry.type !== 'PAYMENT') continue;
+    if (entry.entryDate < span.start || entry.entryDate > span.end) continue;
+    totals.set(entry.currency, addAmounts(totals.get(entry.currency) ?? ZERO, entry.amountMinor));
+  }
+  const amounts = byCurrency(totals, data.displayCurrency);
+  if (amounts.length === 0) {
+    return {
+      kind: 'answer',
+      headline: wording.none + ' ' + word + '.',
+      period: word,
+      lines: [],
+      understoodAs: wording.said,
+    };
+  }
+  return {
+    kind: 'answer',
+    headline: wording.said + ' ' + word + ': ' + amounts[0]!,
+    period: word,
+    lines: amounts.slice(1).map((line) => 'باقي العملات: ' + line),
+    understoodAs: wording.said,
+  };
+}
+
+/** The span line an answer prints, by the period the sentence asked for. */
+const SPAN_LABEL_BY_PERIOD: Partial<Record<AskPeriod, string>> = {
+  TODAY: 'اليوم',
+  YESTERDAY: 'أمس',
+  THIS_WEEK: 'هذا الأسبوع',
+  LAST_WEEK: 'في آخر 7 أيام',
+  THIS_MONTH: 'هذا الشهر',
+  LAST_MONTH: 'الشهر الماضي',
+  THIS_YEAR: 'هذه السنة',
+};
 
 /** Said whenever one party's answer carries more than one currency: the figures are separate, never a sum. */
 const SEPARATE_CURRENCY_NOTE = 'كل عملة رصيد لوحده، وما في جمع بينهم.';
@@ -2506,10 +2907,24 @@ function partyMovementAnswer(query: AskQuery, data: AskData, side: 'INFLOW' | 'O
   const party = data.parties.find((candidate) => candidate.name === partyName) ?? null;
   if (party === null) return partyAmbiguous({ intent: 'PARTY_COLLECTED', partyName });
   const received = side === 'INFLOW';
-  const amounts = byCurrency(
-    partyPayments(data, party.id, received ? 'RECEIVABLE' : 'PAYABLE'),
-    data.displayCurrency,
-  );
+  // The debts side first: a payment placed on that person's account is the figure. When the book holds no such payment,
+  // the merchant may still have recorded the money in the drawer with that person's name on it — «كم جاب لي احمد اليوم»
+  // — and answering «ما في تحصيل مسجّل» while that row sits in the cashbook is a wrong answer, not a missing one. The
+  // two are never added: a payment and the row it created would count the same money twice, so the drawer is read only
+  // when the debts side holds nothing for this person.
+  const ledger = partyPayments(data, party.id, received ? 'RECEIVABLE' : 'PAYABLE');
+  const span = query.period === undefined ? null : resolvePeriod(query.period, data.today);
+  const drawer = new Map<string, Minor>();
+  if (ledger.size === 0) {
+    for (const row of data.cashRows) {
+      if (row.cancelled || row.party !== party.name) continue;
+      if (row.kind !== (received ? 'INCOME' : 'EXPENSE')) continue;
+      if (span !== null && (row.dateIso < span.start || row.dateIso > span.end)) continue;
+      drawer.set(row.currency, addAmounts(drawer.get(row.currency) ?? ZERO, row.amountMinor));
+    }
+  }
+  const fromDrawer = ledger.size === 0 && drawer.size > 0;
+  const amounts = byCurrency(fromDrawer ? drawer : ledger, data.displayCurrency);
   // The words avoid the help section's own titles on purpose: a source test holds the ask screen and the help text
   // apart, and it is right to — this line is the book's, not the help's.
   const safety = received ? 'هذا تحصيل من العميل، مو إيراد.' : 'هذا سداد لمورد، مو مصروف.';
@@ -2523,11 +2938,17 @@ function partyMovementAnswer(query: AskQuery, data: AskData, side: 'INFLOW' | 'O
       understoodAs: understood,
     };
   }
+  const spanWordText =
+    query.period === undefined ? 'حتى اليوم' : (SPAN_LABEL_BY_PERIOD[query.period] ?? 'حتى اليوم');
   return {
     kind: 'answer',
     headline: received ? `استلمت من ${party.name}: ${amounts[0]!}` : `دفعت ل${party.name}: ${amounts[0]!}`,
-    period: 'حتى اليوم',
-    lines: [...amounts.slice(1).map((line) => `باقي العملات: ${line}`), safety],
+    period: spanWordText,
+    lines: [
+      ...amounts.slice(1).map((line) => `باقي العملات: ${line}`),
+      ...(fromDrawer ? ['محسوبة من حركات الصندوق المسجّلة باسمه.'] : []),
+      safety,
+    ],
     understoodAs: understood,
   };
 }
@@ -2605,6 +3026,14 @@ export function answerAsk(query: AskQuery, data: AskData, raw = ''): AskAnswer {
       return periodSummary(query, data, raw);
     case 'CREDIT_LIMIT':
       return creditLimit(query, data);
+    case 'BUDGET_CATEGORY_SPEND':
+      return budgetCategorySpend(query, data);
+    case 'CATEGORY_SPEND':
+      return categorySpend(query, data);
+    case 'PAID_TO_SUPPLIERS':
+      return paidToSuppliers(query, data);
+    case 'DEBT_REPAYMENTS':
+      return debtRepayments(query, data);
     case 'PARTY_NEEDED':
       return {
         kind: 'unknown',
@@ -2948,7 +3377,10 @@ export function askLocally(raw: string, data: AskData, options: { readonly gate?
       understoodAs: null,
     };
   }
-  const knownCategories = [...new Set(data.cashRows.map((row) => row.category))];
+  // The budget's lines are categories too: «كم طلع ايجار وكهرباء» is a line he budgeted, and a category list without
+  // them would answer a budget question from the cashbook or refuse it.
+  const budgetLines = (data.budget?.lines ?? []).map((line) => line.category);
+  const knownCategories = [...new Set([...data.cashRows.map((row) => row.category), ...budgetLines])];
   // «كم صرفت على البقالة» names a category the book does not keep: the month's whole spending is not the answer to it,
   // and printing that figure is a wrong answer that looks right. The app says it cannot break spending down by that
   // category and names the ones the book does have.
@@ -2957,7 +3389,8 @@ export function askLocally(raw: string, data: AskData, options: { readonly gate?
   )
     ? null
     : categoryAskedAbout(normalizeSpeech(raw), knownCategories);
-  if (namedCategory !== null && namedCategory.resolved === null) {
+  const namedCategories = categoriesIn(normalizeSpeech(raw), knownCategories);
+  if (namedCategory !== null && namedCategory.resolved === null && namedCategories.resolved.length === 0) {
     return {
       kind: 'unknown',
       headline:
@@ -2974,7 +3407,7 @@ export function askLocally(raw: string, data: AskData, options: { readonly gate?
   if (isHowToQuestion(raw)) {
     return { kind: 'unknown', headline: ASK_UNKNOWN_HEADLINE, period: '', lines: [], understoodAs: null };
   }
-  const query = matchAskQuery(raw, data.parties, knownCategories);
+  const query = matchAskQuery(raw, data.parties, knownCategories, budgetLines);
   if (query === null) {
     // The rule engine has nothing; the classifier may, if it is confident and the sentence names no period.
     const gated = options.gate === false ? null : gatedIntent(raw);
