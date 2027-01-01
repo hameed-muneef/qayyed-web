@@ -8,7 +8,7 @@
 
 import { formatDisplayIn, type Minor } from '../domain/money';
 import { balanceOf, accountKeyOf } from '../domain/ledger';
-import { addAmounts, minor, subtractAmounts } from '../domain/money';
+import { ZERO, addAmounts, minor, subtractAmounts } from '../domain/money';
 import type { LedgerEntry, Party, Side } from '../domain/types';
 import { isDebtCashName } from '../features/cashbook/reserved';
 import { addDays, monthPeriod, todayIso } from './dates';
@@ -1137,14 +1137,30 @@ export function matchAskQuery(
     const wentOut =
       /(?:^|\s)(?:حولت|حولنا|ارسلت|بعت)(?=\s|$)/.test(normalized) &&
       /(?:^|\s)ل(?=\s|$|[\u0621-\u064A])/.test(normalized);
-    if (cameIn) return { intent: 'PARTY_COLLECTED', partyName: resolved.name };
-    if (wentOut) return { intent: 'PARTY_PAID', partyName: resolved.name };
+    if (cameIn) {
+      return span === null
+        ? { intent: 'PARTY_COLLECTED', partyName: resolved.name }
+        : { intent: 'PARTY_COLLECTED', partyName: resolved.name, period: span };
+    }
+    if (wentOut) {
+      return span === null
+        ? { intent: 'PARTY_PAID', partyName: resolved.name }
+        : { intent: 'PARTY_PAID', partyName: resolved.name, period: span };
+    }
   }
 
   if (resolved !== null) {
     const personDirection = personMovementDirection(reading);
-    if (personDirection === 'INFLOW') return { intent: 'PARTY_COLLECTED', partyName: resolved.name };
-    if (personDirection === 'OUTFLOW') return { intent: 'PARTY_PAID', partyName: resolved.name };
+    if (personDirection === 'INFLOW') {
+      return span === null
+        ? { intent: 'PARTY_COLLECTED', partyName: resolved.name }
+        : { intent: 'PARTY_COLLECTED', partyName: resolved.name, period: span };
+    }
+    if (personDirection === 'OUTFLOW') {
+      return span === null
+        ? { intent: 'PARTY_PAID', partyName: resolved.name }
+        : { intent: 'PARTY_PAID', partyName: resolved.name, period: span };
+    }
   }
 
   // This month is what a question with no span means, so naming it adds nothing.
@@ -1387,6 +1403,17 @@ function lastMovement(data: AskData): AskAnswer {
     understoodAs: 'آخر حركة',
   };
 }
+
+/** The span line an answer prints, by the period the sentence asked for. */
+const SPAN_LABEL_BY_PERIOD: Partial<Record<AskPeriod, string>> = {
+  TODAY: 'اليوم',
+  YESTERDAY: 'أمس',
+  THIS_WEEK: 'هذا الأسبوع',
+  LAST_WEEK: 'في آخر 7 أيام',
+  THIS_MONTH: 'هذا الشهر',
+  LAST_MONTH: 'الشهر الماضي',
+  THIS_YEAR: 'هذه السنة',
+};
 
 /** Said whenever one party's answer carries more than one currency: the figures are separate, never a sum. */
 const SEPARATE_CURRENCY_NOTE = 'كل عملة رصيد لوحده، وما في جمع بينهم.';
@@ -2635,10 +2662,24 @@ function partyMovementAnswer(query: AskQuery, data: AskData, side: 'INFLOW' | 'O
   const party = data.parties.find((candidate) => candidate.name === partyName) ?? null;
   if (party === null) return partyAmbiguous({ intent: 'PARTY_COLLECTED', partyName });
   const received = side === 'INFLOW';
-  const amounts = byCurrency(
-    partyPayments(data, party.id, received ? 'RECEIVABLE' : 'PAYABLE'),
-    data.displayCurrency,
-  );
+  // The debts side first: a payment placed on that person's account is the figure. When the book holds no such payment,
+  // the merchant may still have recorded the money in the drawer with that person's name on it — «كم جاب لي احمد اليوم»
+  // — and answering «ما في تحصيل مسجّل» while that row sits in the cashbook is a wrong answer, not a missing one. The
+  // two are never added: a payment and the row it created would count the same money twice, so the drawer is read only
+  // when the debts side holds nothing for this person.
+  const ledger = partyPayments(data, party.id, received ? 'RECEIVABLE' : 'PAYABLE');
+  const span = query.period === undefined ? null : resolvePeriod(query.period, data.today);
+  const drawer = new Map<string, Minor>();
+  if (ledger.size === 0) {
+    for (const row of data.cashRows) {
+      if (row.cancelled || row.party !== party.name) continue;
+      if (row.kind !== (received ? 'INCOME' : 'EXPENSE')) continue;
+      if (span !== null && (row.dateIso < span.start || row.dateIso > span.end)) continue;
+      drawer.set(row.currency, addAmounts(drawer.get(row.currency) ?? ZERO, row.amountMinor));
+    }
+  }
+  const fromDrawer = ledger.size === 0 && drawer.size > 0;
+  const amounts = byCurrency(fromDrawer ? drawer : ledger, data.displayCurrency);
   // The words avoid the help section's own titles on purpose: a source test holds the ask screen and the help text
   // apart, and it is right to — this line is the book's, not the help's.
   const safety = received ? 'هذا تحصيل من العميل، مو إيراد.' : 'هذا سداد لمورد، مو مصروف.';
@@ -2652,11 +2693,17 @@ function partyMovementAnswer(query: AskQuery, data: AskData, side: 'INFLOW' | 'O
       understoodAs: understood,
     };
   }
+  const spanWordText =
+    query.period === undefined ? 'حتى اليوم' : (SPAN_LABEL_BY_PERIOD[query.period] ?? 'حتى اليوم');
   return {
     kind: 'answer',
     headline: received ? `استلمت من ${party.name}: ${amounts[0]!}` : `دفعت ل${party.name}: ${amounts[0]!}`,
-    period: 'حتى اليوم',
-    lines: [...amounts.slice(1).map((line) => `باقي العملات: ${line}`), safety],
+    period: spanWordText,
+    lines: [
+      ...amounts.slice(1).map((line) => `باقي العملات: ${line}`),
+      ...(fromDrawer ? ['محسوبة من حركات الصندوق المسجّلة باسمه.'] : []),
+      safety,
+    ],
     understoodAs: understood,
   };
 }

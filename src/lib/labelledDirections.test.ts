@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Party } from '../domain/types';
-import { matchAskQuery } from './ask';
+import { askLocally, matchAskQuery, type AskCashRow, type AskData } from './ask';
+import { minor } from '../domain/money';
 
 /**
  * The direction and the surface of his own 56 sentences, one rule at a time.
@@ -165,5 +166,43 @@ describe('a person the sentence points at but does not name', () => {
       intent: 'PARTY_BALANCE',
       partyName: 'سعيد',
     });
+  });
+});
+
+describe('money in the drawer with his name on it', () => {
+  const row = (over: Partial<AskCashRow>): AskCashRow => ({
+    kind: over.kind ?? 'INCOME',
+    category: over.category ?? 'مبيعات',
+    currency: over.currency ?? 'YER',
+    amountMinor: over.amountMinor ?? minor(500_000),
+    dateIso: over.dateIso ?? '2026-12-27',
+    note: null,
+    party: over.party ?? null,
+    cancelled: over.cancelled ?? false,
+  });
+  const book = (rows: readonly AskCashRow[]): AskData =>
+    ({
+      today: '2026-12-27',
+      cashRows: rows,
+      entries: [],
+      parties: PARTIES,
+      displayCurrency: 'YER',
+      openDebts: [],
+    }) as unknown as AskData;
+
+  it('answers «كم جاب لي احمد اليوم» with the income row recorded in his name', () => {
+    const answer = askLocally('كم جاب لي احمد اليوم', book([row({ party: 'احمد' })]));
+    expect(answer.headline).toBe('استلمت من احمد: 5,000 ريال يمني');
+    expect(answer.period).toBe('اليوم');
+  });
+
+  it('does not count a row from another day when the sentence asks about today', () => {
+    const answer = askLocally('كم جاب لي احمد اليوم', book([row({ party: 'احمد', dateIso: '2026-12-20' })]));
+    expect(answer.headline).toBe('ما في تحصيل مسجّل من احمد.');
+  });
+
+  it('still says there is none when the drawer holds nothing in his name', () => {
+    const answer = askLocally('ابو صالح سلمني كم', book([row({ party: 'احمد' })]));
+    expect(answer.headline).toBe('ما في تحصيل مسجّل من ابو صالح.');
   });
 });
