@@ -1316,7 +1316,10 @@ export function matchAskQuery(
       PARTY_PRONOUN_PHRASES.some((pronoun) => normalizeSpeech(pronoun) === normalizeSpeech(match.phrase)),
   );
   const mentioned = reading.party === null ? null : partyByMention(parties, reading.party);
-  if (resolved === null && mentioned === null && !pronounSide) {
+  // Only «علي» is nobody when the book does not hold it, because there the word is also the pronoun of obligation. Any
+  // other name the book cannot place («كم باقي عند محمد») asks which person and is never answered with a whole side.
+  const unplacedName = mentioned === null && reading.party !== null && !isDirectionLookalikeName(reading.party);
+  if (resolved === null && mentioned === null && !pronounSide && !unplacedName) {
     if (reading.direction === 'I_OWE') return { intent: 'DEBTS_I_OWE' };
     if (reading.direction === 'TO_ME') return { intent: 'DEBTS_TO_ME' };
   }
