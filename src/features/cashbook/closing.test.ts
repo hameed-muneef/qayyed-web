@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { minor } from '../../domain/money';
+import { formatDisplayIn, formatMarkedIn, minor } from '../../domain/money';
 import type { CashItem } from '../../domain/types';
 import {
   blockingEntries,
@@ -525,5 +525,40 @@ describe('a closing on a day with a transfer', () => {
     expect(preview.expectedMinor).toBe(215_025);
     expect(closing?.revisions[0]?.expectedMinor).toBe(215_025);
     expect(closing?.revisions[0]?.differenceMinor).toBe(0);
+  });
+});
+
+/**
+ * The phone's numbers, reproduced without a device.
+ *
+ * The closing leg counted a day whose expected figure was below zero: it read «500» on the screen, typed 500, and the
+ * app reported a difference of 1,000 with the status «فائض». A difference of +1,000 against a count of 500 can only mean
+ * the expected figure was -500 — and the screen had printed it as «500», because the app never prints a sign. So the
+ * arithmetic was right and the figure the merchant read was the defect.
+ */
+describe('a day whose expected figure is below zero', () => {
+  it('reports the difference against the figure it computed, and says that figure is a deficit', () => {
+    const items = [item({ kind: 'EXPENSE', amountMinor: 50_000 })];
+    const figures = figuresFor(items, TODAY, 'SAR');
+    expect(figures.expectedMinor).toBe(minor(-50_000));
+
+    const outcome = recordClosing({
+      day: TODAY,
+      currency: 'SAR',
+      countedText: '500',
+      note: '',
+      items,
+      today: TODAY,
+      methodOf: METHOD_OF_ROW,
+    });
+    expect(outcome.ok).toBe(true);
+    const closing = latestClosing(closingsStore.get(), TODAY, 'SAR');
+    expect(closing?.revisions[0]?.expectedMinor).toBe(minor(-50_000));
+    expect(closing?.revisions[0]?.differenceMinor).toBe(minor(100_000));
+    expect(closing?.revisions[0]?.status).toBe('SURPLUS');
+
+    // What the screen shows: the deficit word carries the sign the app never prints.
+    expect(formatMarkedIn('SAR', figures.expectedMinor)).toContain('عجز');
+    expect(formatDisplayIn('SAR', figures.expectedMinor)).not.toContain('-');
   });
 });

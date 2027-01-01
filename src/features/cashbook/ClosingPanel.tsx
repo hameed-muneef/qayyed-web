@@ -1,7 +1,13 @@
 import { useState } from 'react';
 import { BarChart3, CheckCircle2, ClipboardCheck } from 'lucide-react';
 import { AmountInput } from '../../components/AmountInput';
-import { parseAmountIn, subtractAmounts, type Minor, formatDisplayIn } from '../../domain/money';
+import {
+  parseAmountIn,
+  subtractAmounts,
+  type Minor,
+  formatDisplayIn,
+  formatMarkedIn,
+} from '../../domain/money';
 import type { CashItem } from '../../domain/types';
 import {
   blockingEntries,
@@ -167,8 +173,11 @@ export function ClosingPanel({
             <div className="qy-cash__field">
               <span>{S.closingExpected}</span>
               <p className="qy-cash__figure" data-testid="cashbook-closing-expected">
+                {/* The expected figure can honestly be below zero, and the app prints no sign: the word «عجز» carries
+                    it, the same way every other total in the book says it. Without the word, a drawer that is 500 short
+                    reads as a drawer that should hold 500. */}
                 <bdi className="qy-cash__amount-text" dir="ltr">
-                  {formatDisplayIn(currency, figures === null ? (0 as Minor) : figures.expectedMinor)}
+                  {formatMarkedIn(currency, figures === null ? (0 as Minor) : figures.expectedMinor)}
                 </bdi>{' '}
                 <span className="qy-cash__currency">{fullCurrencyName(currency)}</span>
               </p>
