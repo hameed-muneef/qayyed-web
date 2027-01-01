@@ -22,6 +22,7 @@ export function createLegs({
   log,
   sleep,
   deviceShared,
+  deviceSavedNames,
   focusedWindow,
   deviceAuto,
   dismissSystemDialog,
@@ -615,6 +616,18 @@ export function createLegs({
     );
     await sleep(6000);
     const receiptShared = deviceShared();
+    // What the modal itself said, and what landed in the folder a save would use: the three branches of this path
+    // (shared to the chooser, fell back to a save, or had no image to hand over) look different here.
+    const receiptFeedback = await evaluate(
+      cdp,
+      `(() => {
+      const modal = document.querySelector('[data-testid="receipt-share-modal"]');
+      if (modal === null) return null;
+      const paragraphs = [...modal.querySelectorAll('p')].map((el) => (el.innerText || '').replace(/\\s+/g, ' ').trim());
+      return paragraphs.filter((text) => text !== '').slice(-2);
+    })()`,
+    );
+    const receiptSaved = deviceSavedNames();
     log('leg4-receipt', {
       intoParty,
       inParty,
@@ -627,6 +640,8 @@ export function createLegs({
       receiptModal,
       pressedReceiptShare,
       shared: receiptShared,
+      feedback: receiptFeedback,
+      savedFolder: receiptSaved,
     });
 
     return {

@@ -744,6 +744,7 @@ async function main() {
       log,
       sleep,
       deviceShared,
+      deviceSavedNames,
       focusedWindow,
       deviceAuto,
       dismissSystemDialog,

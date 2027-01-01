@@ -98,8 +98,20 @@ export function ReceiptShareModal({ open, data, onClose }: ReceiptShareModalProp
   }
   const summaryText = summaryLines.join('\n');
 
+  // Nothing to hand over yet: say so. A press that does nothing at all reads as a broken button.
+  const notReady = (): void => {
+    setFeedback(
+      busy
+        ? 'الصورة لسه تتجهز، جرّب بعد لحظة.'
+        : 'ما قدرت أجهّز صورة السند على هذا الجهاز. جرّب «حفظ PDF» أو أعد فتح السند.',
+    );
+  };
+
   const handleSave = async (): Promise<void> => {
-    if (blob === null) return;
+    if (blob === null) {
+      notReady();
+      return;
+    }
     setFeedback('جارٍ حفظ «' + fileName + '» في مجلد ' + EXPORT_FOLDER + '…');
     const outcome = await saveBytes(new Uint8Array(await blob.arrayBuffer()), fileName, 'image/png');
     setFeedback(saveNote(outcome, 'صورة السند').text);
@@ -158,7 +170,10 @@ export function ReceiptShareModal({ open, data, onClose }: ReceiptShareModalProp
   };
 
   const handleShareWhatsApp = async (): Promise<void> => {
-    if (blob === null) return;
+    if (blob === null) {
+      notReady();
+      return;
+    }
     // On the phone the system chooser takes the file itself, with the same Arabic name it would be saved under. The
     // browser call above only exists in a browser, and a receipt that fell back to a save was never really shared.
     if (canShareFilesNatively()) {
