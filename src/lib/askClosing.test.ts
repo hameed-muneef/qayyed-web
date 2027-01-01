@@ -42,7 +42,27 @@ describe('closing difference', () => {
     expect(answer.headline).toContain('عجز');
     expect(answer.headline).not.toContain('-');
     expect(answer.headline).toContain('200');
-    expect(answer.period).toContain('2026-12-26');
+    // The span is the day the closing is about, in the words the rest of the answers use for a day: a difference with
+    // no day on it is a figure he cannot check.
+    expect(answer.period).toBe('أمس 26 ديسمبر');
+    expect(answer.headline).toContain('آخر إغلاق أمس 26 ديسمبر');
+  });
+
+  it('says there is no closing for today rather than answering with yesterday’s', () => {
+    // The book's last closing is yesterday's. A question about today gets that said first, then the last closing with
+    // its own day, so the figure cannot be read as today's.
+    const answer = askLocally('هل في عجز في الصندوق اليوم', data(SHORT));
+    expect(answer.kind).toBe('answer');
+    expect(answer.headline).toContain('ما في تقفيل لليوم');
+    expect(answer.headline).toContain('آخر تقفيل أمس 26 ديسمبر');
+    expect(answer.headline).toContain('عجز');
+    expect(answer.period).toBe('أمس 26 ديسمبر');
+  });
+
+  it('answers a question about the closing’s own day without the warning', () => {
+    const answer = askLocally('كم عجز أمس في التقفيل', data(SHORT));
+    expect(answer.headline).not.toContain('ما في تقفيل');
+    expect(answer.headline).toContain('آخر إغلاق أمس 26 ديسمبر');
   });
 
   it('calls a surplus «فائض»', () => {
