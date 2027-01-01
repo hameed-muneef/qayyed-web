@@ -459,6 +459,11 @@ export function createLegs({
         'دفعت لمحمد كم',
         // A person the book does not hold: the answer must refuse rather than total.
         'كم باقي عند خالد',
+        // His own period questions, the two the acceptance set once scored wrong and the two whose span the app missed.
+        'كم صرفت هذا الشهر يا خبير',
+        'كم خرجت زلط هذا الأسبوع',
+        'كم قد صرفنا خلال الأسبوع هذا',
+        'كم دخلنا فلوس من الصباح',
       ];
       const answers = [];
       for (const question of questions) answers.push(await askOne(question));
@@ -476,6 +481,12 @@ export function createLegs({
         moneyInFromParty: has(6, 'استلمت من محمد') || has(6, 'ما في تحصيل مسجّل من محمد'),
         moneyOutToParty: has(7, 'دفعت لمحمد') || has(7, 'ما في سداد مسجّل لمحمد'),
         unknownPartyRefused: answers[8]?.answer.includes('ما لقيت حساباً') === true,
+        // The words around a question must not move its answer: «يا خبير» after it and «زلط» inside it still answer.
+        monthSpendAnswered: has(9, 'هذا الشهر'),
+        weekSpendAnswered: has(10, 'هذا الأسبوع'),
+        // A span said noun-first («الأسبوع هذا») or as a time of day («من الصباح») must not fall back to the month.
+        weekSpanRead: has(11, 'هذا الأسبوع') && !has(11, 'هذا الشهر'),
+        morningIsToday: has(12, 'اليوم') && !has(12, 'هذا الشهر'),
         // A question the probe could not get an answer for is reported as a probe failure, never counted as an answer.
         probeFailures: answers
           .filter((entry) => entry.probeFailed === true)
