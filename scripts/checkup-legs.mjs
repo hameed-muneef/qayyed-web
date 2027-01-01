@@ -473,7 +473,9 @@ export function createLegs({
       const payablesSaid = (index) => has(index, 'عليك للناس') || has(index, 'ما عليك');
       const summary = {
         pronounIsPayables: payablesSaid(0),
-        nameIsNotAParty: answers[1]?.answer.includes('ما لقيت حساباً') === true,
+        // «كم دين علي» is the precedence he settled and asked us not to change: the phone answers it as the obligation,
+        // not as a person called علي, so the leg checks that reading instead of expecting a party refusal it never gives.
+        aliIsTheObligation: payablesSaid(1),
         receivablesSide: has(2, 'لك عند الناس') || has(2, 'الديون اللي لك'),
         payablesSide: payablesSaid(3),
         barePronounAsksWho: has(4, 'ما فهمت') || has(4, 'أي عميل'),
@@ -975,17 +977,153 @@ export function createLegs({
     log('leg7-head-rules', report);
   }
 
+  /**
+   * Leg 10: the two answers that now name their span, asked on the phone.
+   *
+   * The budget answer and the closing answer carry a span in the same words as every other answer, and a unit test is not
+   * the surface the merchant reads. This leg makes a budget through the budgets screen, then asks the two questions on
+   * the ask screen and records what the phone said, with the span it named.
+   */
+  async function legSpanQuestions(cdp) {
+    try {
+      await evaluate(cdp, `location.hash = '#/budgets'; true`);
+      await waitFor(cdp, HAS('[data-testid="budgets-screen"]'), 15000);
+      let budgetPath = 'already-there';
+      let budgetCreated = (await waitFor(cdp, HAS('[data-testid="budget-hero-card"]'), 4000)) === true;
+      if (!budgetCreated) {
+        const opened = await evaluate(
+          cdp,
+          `(() => {
+          const button = document.querySelector('[data-testid="budget-create-new"]');
+          if (button === null) return { clicked: false };
+          button.click();
+          return { clicked: true };
+        })()`,
+        );
+        const form =
+          opened?.clicked === true ? await waitFor(cdp, HAS('[data-testid="budget-form"]'), 8000) : false;
+        if (form === true) {
+          // The template fills a month's lines in one press, so the leg does not have to type a budget by hand.
+          await evaluate(
+            cdp,
+            `(() => {
+            const button = document.querySelector('[data-testid="budget-apply-template"]');
+            if (button === null) return { clicked: false };
+            button.click();
+            return { clicked: true };
+          })()`,
+          );
+          await sleep(900);
+          const submitted = await evaluate(
+            cdp,
+            `(() => {
+            const form = document.querySelector('[data-testid="budget-form"]');
+            if (form === null) return { error: 'no form' };
+            const button = form.querySelector('button[type="submit"]');
+            if (button === null) return { error: 'no submit' };
+            button.click();
+            return { clicked: true };
+          })()`,
+          );
+          budgetPath = submitted?.clicked === true ? 'template' : 'no-submit';
+          budgetCreated = (await waitFor(cdp, HAS('[data-testid="budget-hero-card"]'), 12000)) === true;
+        } else {
+          budgetPath = 'no-form';
+        }
+      }
+      log('leg10-budget-setup', { budgetCreated, budgetPath });
+
+      await evaluate(cdp, `location.hash = '#/ask'; true`);
+      await waitFor(cdp, HAS('[data-testid="ask-input"]'), 15000);
+      await sleep(1000);
+      // The same counting the direction leg uses: a second answer can honestly repeat the first one's words.
+      const countAnswers = `document.querySelectorAll('.qy-bot__row--assistant').length`;
+      const lastAnswer = `(() => {
+        const rows = [...document.querySelectorAll('.qy-bot__row--assistant')];
+        const last = rows.length === 0 ? null : rows[rows.length - 1];
+        return last === null ? null : last.innerText.replace(/\\s+/g, ' ').trim().slice(0, 260);
+      })()`;
+      const ask = async (question) => {
+        const before = await evaluate(cdp, countAnswers);
+        await evaluate(
+          cdp,
+          `(() => {
+          const input = document.querySelector('[data-testid="ask-input"]');
+          if (input === null) return { error: 'no ask input' };
+          ${SET_VALUE}
+          setValue(input, ${JSON.stringify(question)});
+          const send = document.querySelector('[data-testid="ask-send"]');
+          if (send === null) return { error: 'no send button' };
+          send.click();
+          return { sent: true };
+        })()`,
+        );
+        let grew = await waitFor(
+          cdp,
+          `(() => { const n = ${countAnswers}; return n > ${before} ? n : null; })()`,
+          20000,
+        );
+        if (grew === null) {
+          await sleep(1200);
+          await evaluate(
+            cdp,
+            `(() => {
+            const input = document.querySelector('[data-testid="ask-input"]');
+            if (input === null) return { error: 'no ask input' };
+            ${SET_VALUE}
+            setValue(input, ${JSON.stringify(question)});
+            const send = document.querySelector('[data-testid="ask-send"]');
+            if (send === null) return { error: 'no send button' };
+            send.click();
+            return { sent: true };
+          })()`,
+          );
+          grew = await waitFor(
+            cdp,
+            `(() => { const n = ${countAnswers}; return n > ${before} ? n : null; })()`,
+            20000,
+          );
+        }
+        if (grew === null) return { question, answered: false, answer: '' };
+        return { question, answered: true, answer: (await evaluate(cdp, lastAnswer)) ?? '' };
+      };
+
+      const budgetAnswer = await ask('ميزانيتي هذا الشهر كيف وضعها');
+      const closingAnswer = await ask('هل في عجز في الصندوق اليوم');
+      log('leg10-budget-answer', budgetAnswer);
+      log('leg10-closing-answer', closingAnswer);
+      const summary = {
+        budgetCreated,
+        budgetPath,
+        // The budget figure must name its span the way every other answer does, not a bare month name.
+        budgetNamesSpan:
+          budgetAnswer.answer.includes('هذا الشهر') || budgetAnswer.answer.includes('الشهر الماضي'),
+        // The closing figure must name the day it is about, so it cannot be read as another day's difference.
+        closingNamesDay:
+          /(?:اليوم|أمس)\s+\d/.test(closingAnswer.answer) || closingAnswer.answer.includes('ما في تقفيل'),
+        budgetAnswer,
+        closingAnswer,
+      };
+      log('leg10-spans', summary);
+      return summary;
+    } catch (error) {
+      log('leg10-spans', { error: String(error).slice(0, 200) });
+      return { error: String(error).slice(0, 200) };
+    }
+  }
+
   async function runLegs(cdp) {
     const voice = await legVoiceSentence(cdp);
     const panel = await legVoicePanel(cdp);
     const chat = await legChatSentence(cdp);
     const direction = await legDirection(cdp);
     const closing = await legClosing(cdp);
+    const spans = await legSpanQuestions(cdp);
     const share = await legShare(cdp);
     const backup = await legAutoBackup(cdp);
     const header = await legHeaderGeometry(cdp);
     await legHeadRules(cdp);
-    log('legs-summary', { voice, panel, chat, direction, closing, share, backup, header });
+    log('legs-summary', { voice, panel, chat, direction, closing, spans, share, backup, header });
   }
 
   return { runLegs };
