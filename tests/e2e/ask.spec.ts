@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { pinBookClock } from './clock';
 
 /**
  * «اسأل»: the six questions answered from the book on the device. The journey seeds a small book, walks in from the
@@ -90,6 +91,11 @@ async function seedBook(page: import('@playwright/test').Page): Promise<void> {
 }
 
 test.use({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 2 });
+
+// The seeded book is dated December 2026, so the clock is pinned inside it.
+test.beforeEach(async ({ page }) => {
+  await pinBookClock(page);
+});
 
 test('asks a question, reads the answer and its period, and refuses what it does not know', async ({
   page,
