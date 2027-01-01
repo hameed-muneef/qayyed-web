@@ -347,8 +347,9 @@ export function createLegs({
         // «علي» as the obligation and «علي» as a person.
         'كم علي دين',
         'كم دين علي',
-        // The two sides of the whole book.
+        // The two sides of the whole book, and the bare pronoun that must ask who rather than total.
         'كم لي عند الناس',
+        'كم علي للناس',
         'كم له عندي',
         // Both sides in one question: the three figures.
         'كم لي وكم علي',
@@ -362,15 +363,18 @@ export function createLegs({
       for (const question of questions) answers.push(await askOne(question));
 
       const has = (index, needle) => answers[index]?.answer.includes(needle) === true;
+      // The app words the payables side its own way («ما عليك …» when there is none), so both wordings count as the side.
+      const payablesSaid = (index) => has(index, 'عليك للناس') || has(index, 'ما عليك');
       const summary = {
-        pronounIsPayables: has(0, 'عليك للناس'),
+        pronounIsPayables: payablesSaid(0),
         nameIsNotAParty: answers[1]?.answer.includes('ما لقيت حساباً') === true,
-        receivablesSide: has(2, 'لك عند الناس'),
-        payablesSide: has(3, 'عليك للناس'),
-        netThreeFigures: has(4, 'الصافي') && has(4, 'لك عليه') && has(4, 'له عندك'),
-        moneyInFromParty: has(5, 'استلمت من محمد') || has(5, 'ما في تحصيل مسجّل من محمد'),
-        moneyOutToParty: has(6, 'دفعت لمحمد') || has(6, 'ما في سداد مسجّل لمحمد'),
-        unknownPartyRefused: answers[7]?.answer.includes('ما لقيت حساباً') === true,
+        receivablesSide: has(2, 'لك عند الناس') || has(2, 'الديون اللي لك'),
+        payablesSide: payablesSaid(3),
+        barePronounAsksWho: has(4, 'ما فهمت') || has(4, 'أي عميل'),
+        netThreeFigures: has(5, 'الصافي') && has(5, 'لك عليه') && has(5, 'له عندك'),
+        moneyInFromParty: has(6, 'استلمت من محمد') || has(6, 'ما في تحصيل مسجّل من محمد'),
+        moneyOutToParty: has(7, 'دفعت لمحمد') || has(7, 'ما في سداد مسجّل لمحمد'),
+        unknownPartyRefused: answers[8]?.answer.includes('ما لقيت حساباً') === true,
         answers,
       };
       log('leg8-direction', summary);

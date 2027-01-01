@@ -2301,23 +2301,53 @@ function debtsSideAnswer(data: AskData, side: Side): AskAnswer {
  * His specification, 31 December 2026: «عند رجوع NET (غموض)، لا تخمّن اتجاهاً واحداً؛ اعرض الثلاثة معاً بوضوح:
  * (لك عليه / له عندك / الصافي مع كلمة الاتجاه)».
  */
+/**
+ * The net of each currency on its own, the display currency first.
+ *
+ * His rule: currencies are never summed together, and a figure carries the span and the currency it was computed in. A
+ * net of 0 in a currency the book has no rows in says nothing about a book that holds 20,000 in another one — so the
+ * net is computed per currency, and «الحسابات متوازنة» is only said about a currency that really is.
+ */
+function netByCurrency(
+  mine: ReadonlyMap<string, Minor>,
+  theirs: ReadonlyMap<string, Minor>,
+  displayCurrency: string,
+): { readonly currency: string; readonly net: Minor }[] {
+  const currencies = [...new Set([...mine.keys(), ...theirs.keys()])];
+  const ordered = [
+    ...currencies.filter((currency) => currency === displayCurrency),
+    ...currencies.filter((currency) => currency !== displayCurrency),
+  ];
+  return ordered.map((currency) => ({
+    currency,
+    net: subtractAmounts(mine.get(currency) ?? minor(0), theirs.get(currency) ?? minor(0)),
+  }));
+}
+
 function debtsBothAnswer(data: AskData): AskAnswer {
-  const mine = byCurrency(sideTotals(data, 'RECEIVABLE'), data.displayCurrency);
-  const theirs = byCurrency(sideTotals(data, 'PAYABLE'), data.displayCurrency);
-  const mineMinor = sideTotals(data, 'RECEIVABLE').get(data.displayCurrency) ?? minor(0);
-  const theirsMinor = sideTotals(data, 'PAYABLE').get(data.displayCurrency) ?? minor(0);
-  const net = subtractAmounts(mineMinor, theirsMinor);
-  const netWord = net > 0 ? 'فائض لك' : net < 0 ? 'عجز عليك' : 'الحسابات متوازنة';
-  const netFigure = money(net < 0 ? minor(-net) : net, data.displayCurrency);
+  const mineTotals = sideTotals(data, 'RECEIVABLE');
+  const theirsTotals = sideTotals(data, 'PAYABLE');
+  const mine = byCurrency(mineTotals, data.displayCurrency);
+  const theirs = byCurrency(theirsTotals, data.displayCurrency);
+  const nets = netByCurrency(mineTotals, theirsTotals, data.displayCurrency);
+  const netWord = (net: Minor): string => (net > 0 ? 'فائض لك' : net < 0 ? 'عجز عليك' : 'الحسابات متوازنة');
+  const primary = nets[0];
   const lines = [
     `لك عليه: ${mine.length > 0 ? mine.join(' · ') : money(minor(0), data.displayCurrency)}`,
     `له عندك: ${theirs.length > 0 ? theirs.join(' · ') : money(minor(0), data.displayCurrency)}`,
   ];
-  for (const extra of mine.slice(1)) lines.push(`لك عليه بعملة أخرى: ${extra}`);
-  for (const extra of theirs.slice(1)) lines.push(`له عندك بعملة أخرى: ${extra}`);
+  // A second currency gets its own net line: one total over two currencies would be a figure the book cannot stand behind.
+  for (const other of nets.slice(1)) {
+    const figure = money(other.net < 0 ? minor(-other.net) : other.net, other.currency);
+    lines.push(`الصافي بعملة أخرى (${currencyNameOf(other.currency)}): ${figure} ${netWord(other.net)}`);
+  }
+  const headline =
+    primary === undefined
+      ? `الصافي: ${money(minor(0), data.displayCurrency)} الحسابات متوازنة`
+      : `الصافي: ${money(primary.net < 0 ? minor(-primary.net) : primary.net, primary.currency)} ${netWord(primary.net)}`;
   return {
     kind: 'answer',
-    headline: `الصافي: ${netFigure} ${netWord}`,
+    headline,
     period: 'حتى اليوم',
     lines,
     understoodAs: 'لك عليه وله عندك والصافي',
@@ -2335,20 +2365,29 @@ function partyBothAnswer(query: AskQuery, data: AskData): AskAnswer {
   const partyName = query.partyName ?? '';
   const party = data.parties.find((candidate) => candidate.name === partyName) ?? null;
   if (party === null) return partyAmbiguous({ intent: 'PARTY_BOTH', partyName });
-  const mine = byCurrency(partyAccountSums(data, party.id, 'RECEIVABLE'), data.displayCurrency);
-  const theirs = byCurrency(partyAccountSums(data, party.id, 'PAYABLE'), data.displayCurrency);
-  const mineMinor = partyAccountSums(data, party.id, 'RECEIVABLE').get(data.displayCurrency) ?? minor(0);
-  const theirsMinor = partyAccountSums(data, party.id, 'PAYABLE').get(data.displayCurrency) ?? minor(0);
-  const net = subtractAmounts(mineMinor, theirsMinor);
-  const netWord = net > 0 ? 'لك' : net < 0 ? 'عليك' : 'الحسابات متوازنة';
-  const netFigure = money(net < 0 ? minor(-net) : net, data.displayCurrency);
+  const mineTotals = partyAccountSums(data, party.id, 'RECEIVABLE');
+  const theirsTotals = partyAccountSums(data, party.id, 'PAYABLE');
+  const mine = byCurrency(mineTotals, data.displayCurrency);
+  const theirs = byCurrency(theirsTotals, data.displayCurrency);
+  const nets = netByCurrency(mineTotals, theirsTotals, data.displayCurrency);
+  const netWord = (net: Minor): string => (net > 0 ? 'لك' : net < 0 ? 'عليك' : 'الحسابات متوازنة');
+  const primary = nets[0];
   const lines = [
     `لك عليه: ${mine.length > 0 ? mine.join(' · ') : money(minor(0), data.displayCurrency)}`,
     `له عندك: ${theirs.length > 0 ? theirs.join(' · ') : money(minor(0), data.displayCurrency)}`,
   ];
+  for (const other of nets.slice(1)) {
+    const figure = money(other.net < 0 ? minor(-other.net) : other.net, other.currency);
+    lines.push(`الصافي بعملة أخرى (${currencyNameOf(other.currency)}): ${figure} ${netWord(other.net)}`);
+  }
+  const netFigure =
+    primary === undefined
+      ? money(minor(0), data.displayCurrency)
+      : money(primary.net < 0 ? minor(-primary.net) : primary.net, primary.currency);
+  const netWordText = primary === undefined ? 'الحسابات متوازنة' : netWord(primary.net);
   return {
     kind: 'answer',
-    headline: `${party.name} — الصافي: ${netFigure} ${netWord}`,
+    headline: `${party.name} — الصافي: ${netFigure} ${netWordText}`,
     period: 'حتى اليوم',
     lines,
     understoodAs: `${party.name}: لك عليه وله عندك والصافي`,
