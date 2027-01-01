@@ -1310,11 +1310,14 @@ export function matchAskQuery(
   // Two things here are not «nobody»: a pronoun, which points at a person the sentence did not name («كم له عندي» asks
   // which person, and a whole-book figure would be an answer to a different question), and a name this book does not
   // hold («كم دين علي» on a book with no علي is the obligation, so it is answered as the side).
-  const pronounSide = reading.matches.some(
-    (match) =>
-      isDebtDirection(match.direction) &&
-      PARTY_PRONOUN_PHRASES.some((pronoun) => normalizeSpeech(pronoun) === normalizeSpeech(match.phrase)),
-  );
+  const thirdPersonPronoun = /(?:^|\s)(?:عليه|عليها|عليهم|له|لها|لهم|ليه|ليها)(?=\s|$)/u.test(normalized);
+  const pronounSide =
+    (thirdPersonPronoun && !WHOLE_BOOK_WORDS.some((word) => normalized.split(/\s+/u).includes(word))) ||
+    reading.matches.some(
+      (match) =>
+        isDebtDirection(match.direction) &&
+        PARTY_PRONOUN_PHRASES.some((pronoun) => normalizeSpeech(pronoun) === normalizeSpeech(match.phrase)),
+    );
   const mentioned = reading.party === null ? null : partyByMention(parties, reading.party);
   // Only «علي» is nobody when the book does not hold it, because there the word is also the pronoun of obligation. Any
   // other name the book cannot place («كم باقي عند محمد») asks which person and is never answered with a whole side.
@@ -1337,7 +1340,11 @@ export function matchAskQuery(
   // Only a question about the whole book is answered on a side. «كم باقي عند خالد» and «كم له عندي» name a person, and
   // a person the book cannot place stays refused: this layer reads a side, it never supplies a missing party.
   const sides = wholeBookDebtSides(reading);
-  if (sides.length > 1) return { intent: 'DEBTS_BOTH' };
+  if (sides.length > 1) {
+    return reading.party !== null
+      ? { intent: 'DEBTS_BOTH', partyName: reading.party }
+      : { intent: 'DEBTS_BOTH' };
+  }
   if (sides[0] === 'TO_ME') return { intent: 'DEBTS_TO_ME' };
   if (sides[0] === 'I_OWE') return { intent: 'DEBTS_I_OWE' };
   // His §5: a question that names a person and no side («حساب أحمد»، «رصيد خالد»، «دين علي») shows that person's three
@@ -3019,8 +3026,18 @@ export function answerAsk(query: AskQuery, data: AskData, raw = ''): AskAnswer {
       return debtsSideAnswer(data, 'RECEIVABLE');
     case 'DEBTS_I_OWE':
       return debtsSideAnswer(data, 'PAYABLE');
-    case 'DEBTS_BOTH':
+    case 'DEBTS_BOTH': {
+      // «كم دين علي» is the net of the debts - his own label for it - said about علي when the book holds him, and as
+      // the debt on the merchant when the book holds nobody by that name. The word is both a name and the pronoun of
+      // obligation, so which one it is depends on the book, never on the phrasing.
+      const named = query.partyName ?? null;
+      if (named !== null && isDirectionLookalikeName(named)) {
+        const held = data.parties.find((party) => normalizeSpeech(party.name) === normalizeSpeech(named));
+        if (held !== undefined) return partyBothAnswer({ ...query, partyName: held.name }, data);
+        return debtsSideAnswer(data, 'PAYABLE');
+      }
       return debtsBothAnswer(data);
+    }
     case 'PARTY_BOTH':
       return partyBothAnswer(query, data);
     case 'PARTY_COLLECTED':

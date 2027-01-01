@@ -377,8 +377,15 @@ const PARTY_INTRODUCERS: readonly string[] = [
   'مع',
   'من',
   'ل',
-  // The nouns («حساب»، «دين»، «حق»، «رصيد»…) are not here: «من حساب الجملة» and «حق البضاعة» name no one, and a name
-  // after one of them is found by the book's own names, not by this list.
+  // The nouns that introduce an account («حساب أحمد»، «رصيد خالد») are introducers too. What follows one of them is a
+  // person only when it is written like a name: «من حساب الجملة» names the invoice, not a man.
+  'حساب',
+  'حق',
+  'رصيد',
+  'كشف',
+  'فاتوره',
+  'فاتورة',
+  'صافي',
 ];
 
 /** Nouns that introduce a person's account but are never a person themselves: «من حساب الجملة» names no one. */
@@ -534,7 +541,9 @@ function extractParty(
       token.length >= 3 &&
       !COLLECTIVES.includes(token) &&
       !PARTY_INTRODUCERS.includes(token) &&
-      !ACCOUNT_NOUNS.includes(token)
+      !ACCOUNT_NOUNS.includes(token) &&
+      // After an account noun, a word carrying «ال» is a thing the book has («من حساب الجملة»), never a person.
+      !(ACCOUNT_NOUNS.includes(before) && token.startsWith('ال'))
     ) {
       party = party ?? token;
     }
