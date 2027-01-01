@@ -32,7 +32,9 @@ const ACCEPTED: Record<string, readonly string[]> = {
   GET_PERIOD_SUMMARY: ['PERIOD_SUMMARY', 'NET', 'MONTH_SPENT'],
   GET_TOP_EXPENSES: ['TOP_CATEGORY'],
   COMPARE_PREVIOUS_PERIOD: ['COMPARE'],
-  GET_CUSTOMER_BALANCE: ['PARTY_BALANCE'],
+  // His 56-line set labels «سعيد له كم وعليه كم» as both sides, so a both-sides answer is accepted for a customer
+  // balance too: «عبدالله له كم وعليه كم» in this set is the same shape, and his newer label is the one that stands.
+  GET_CUSTOMER_BALANCE: ['PARTY_BALANCE', 'PARTY_BOTH'],
   GET_OVERDUE_DEBTS: ['DEBTS_OVERDUE'],
   GET_DEBTS_AGING: ['DEBTS_AGING'],
   GET_BUDGET_STATUS: ['BUDGET_STATUS'],

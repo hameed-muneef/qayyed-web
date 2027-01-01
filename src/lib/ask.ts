@@ -1066,7 +1066,8 @@ export function matchAskQuery(
   const asksBothSidesOfParty =
     // Both sides in one sentence: «سعيد له كم وعليه كم». One side alone is that side, not both.
     (namesHisSide && namesMySideOfHim) ||
-    /(?:^|\s)(?:وريني|ورني|اعرض|عرض)\s+(?:لي\s+)?(?:حساب|كشف|رصيد)(?=\s|$)/.test(normalized) ||
+    (/(?:^|\s)(?:وريني|ورني|اعرض|عرض)\s+(?:لي\s+)?(?:حساب|رصيد)(?=\s|$)/.test(normalized) &&
+      !/(?:^|\s)كشف\s+(?:حساب|رصيد)(?=\s|$)/.test(normalized)) ||
     /(?:^|\s)(?:وضع|حال)\s+(?:حسابي|حسابه|حسابها|حساب)(?=\s|$)/.test(normalized);
   if (resolved !== null && asksBothSidesOfParty) {
     return { intent: 'PARTY_BOTH', partyName: resolved.name };
@@ -1198,6 +1199,15 @@ export function matchAskQuery(
     // «كم باقي عند أحمد» names the person but not the way: the figure decides, not this default, so the query carries no
     // stated direction and partyBalance reads the sign.
     return { intent: 'PARTY_BALANCE', direction: 'OWED_TO_ME', partyName: resolved.name };
+  }
+
+  // A sentence that points at a person it does not name — «المورد الفلاني»، «الزبون هذا» — asks which person; answering
+  // with the whole book's side is a different question, and a wrong figure to a merchant who wanted one customer.
+  if (
+    /(?:^|\s)(?:الفلاني|الفلانيه|الفلانية|فلان|فلانه|فلانة)(?=\s|$)/.test(normalized) ||
+    /(?:^|\s)(?:الزبون|المورد|العميل|العميله|العميلة)\s+(?:هذا|هذه|هاذا|هاذي|ده|دي)(?=\s|$)/.test(normalized)
+  ) {
+    return { intent: 'PARTY_NEEDED' };
   }
 
   // A side of the book with nobody named: «كم باقي علي من حساب الجملة» is what he owes everyone, and «الزلط اللي لي بره

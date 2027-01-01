@@ -150,3 +150,20 @@ describe('the surface a question is answered on', () => {
     });
   });
 });
+
+describe('a person the sentence points at but does not name', () => {
+  it('asks which supplier «المورد الفلاني كم عاد له عندنا» means, instead of answering the whole book', () => {
+    expect(read('المورد الفلاني كم عاد له عندنا')).toMatchObject({ intent: 'PARTY_NEEDED' });
+  });
+
+  it('asks which customer «كم متبقي على الزبون هذا» means', () => {
+    expect(read('كم متبقي على الزبون هذا')).toMatchObject({ intent: 'PARTY_NEEDED' });
+  });
+
+  it('leaves a statement to the customer's balance: «وريني كشف حساب سعيد كامل»', () => {
+    expect(read('وريني كشف حساب سعيد كامل')).toMatchObject({
+      intent: 'PARTY_BALANCE',
+      partyName: 'سعيد',
+    });
+  });
+});
