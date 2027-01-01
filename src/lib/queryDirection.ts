@@ -118,6 +118,9 @@ export type FrameId =
   | 'status-to-me' // «مدينين» → a standing word for what people owe
   | 'status-i-owe' // «دائنين»، «التزامات»، «للموردين» → a standing word for what he owes
   | 'out-in' // «طلع من الصندوق»، «سداد ديون» → a movement phrase with no slot
+  | 'money-at' // «فلوسي عند» → his money, with a person
+  | 'debtor-to' // «مدين ل» → what he owes that person
+  | 'receipt-attached' // «دفعلي» → money in, the pronoun stuck to the verb
   | 'expense-category'; // «مصروفات»، «مصاريف» → spending, whole book
 
 export interface Frame {
@@ -152,6 +155,9 @@ export const FRAMES: readonly Frame[] = [
   { id: 'status-to-me', direction: 'TO_ME' },
   { id: 'status-i-owe', direction: 'I_OWE' },
   { id: 'out-in', direction: 'OUTFLOW' },
+  { id: 'money-at', direction: 'TO_ME' },
+  { id: 'debtor-to', direction: 'I_OWE' },
+  { id: 'receipt-attached', direction: 'INFLOW' },
   { id: 'expense-category', direction: 'OUTFLOW' },
 ];
 
@@ -176,12 +182,12 @@ const MY_MONEY: readonly string[] = ['لي', 'لنا'];
 const HIS_MONEY: readonly string[] = ['له', 'ليه', 'لها', 'لهم', 'ليهم'];
 const AT_ME: readonly string[] = ['عندي', 'عندنا'];
 const ON_THEM: readonly string[] = ['عليه', 'عليها', 'عليهم', 'عليهن'];
-const RECEIPT_VERBS: readonly string[] = ['استلمت', 'قبضت', 'حصلت', 'وصلني', 'اخذت'];
+const RECEIPT_VERBS: readonly string[] = ['استلمت', 'قبضت', 'حصلت', 'وصلني', 'اخذت', 'خدت'];
 const PAYMENT_VERBS: readonly string[] = ['دفعت', 'دفع', 'سددت', 'سدد', 'حولت', 'حول', 'سلمت', 'سلم'];
 const RECEIPT_TO_ME_VERBS: readonly string[] = [...PAYMENT_VERBS, 'جاب', 'جابو'];
 const FROM_WORDS: readonly string[] = ['من', 'منه', 'منها', 'منهم'];
 const RECEIPT_WORDS: readonly string[] = ['عطاني', 'اعطاني', 'سلمني', 'دخلتلي', 'جابلي'];
-const PAYMENT_WORDS: readonly string[] = ['عطيت', 'اعطيت', 'وفيت'];
+const PAYMENT_WORDS: readonly string[] = ['عطيت', 'اعطيت', 'وفيت', 'سلمت'];
 const WHOLE_IN: readonly string[] = ['دخل', 'قبضت', 'وارد', 'ايراد', 'تحصيل', 'مقبوضات', 'كسبت', 'ربحت'];
 const WHOLE_OUT: readonly string[] = [
   'صرفت',
@@ -329,6 +335,9 @@ function frameMatches(tokens: readonly string[]): { frame: Frame; span: Span }[]
   push('status-i-owe', wordSpans(spans, STATUS_I_OWE));
   push('receipt-word', wordSpans(spans, RECEIPT_NOUNS));
   push('outside', wordSpans(spans, ['بره']));
+  push('money-at', pairSpans(spans, ['فلوسي'], ['عند']));
+  push('debtor-to', pairSpans(spans, ['مدين', 'مديون'], ['ل']));
+  push('receipt-attached', wordSpans(spans, ['دفعلي', 'دفعي']));
   push('out-in', wordSpans(spans, OUT_IN_WORDS));
   push('expense-category', wordSpans(spans, EXPENSE_NOUNS));
   return out;
