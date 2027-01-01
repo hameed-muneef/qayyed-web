@@ -310,9 +310,13 @@ export function createLegs({
       await waitFor(cdp, HAS('[data-testid="ask-input"]'), 15000);
       await sleep(1200);
 
-      const countBubbles = `document.querySelectorAll('.qy-bot__msg, [data-testid="ask-bubble"]').length`;
+      // The screen marks its newest answer, so the leg reads that node rather than guessing at bubble classes.
+      const ANSWER = `(() => {
+        const node = document.querySelector('[data-testid="ask-answer"]');
+        return node === null ? null : node.innerText.replace(/\\s+/g, ' ').trim().slice(0, 260);
+      })()`;
       const askOne = async (question) => {
-        const before = await evaluate(cdp, countBubbles);
+        const before = await evaluate(cdp, ANSWER);
         const code = `(() => {
         const input = document.querySelector('[data-testid="ask-input"]');
         if (input === null) return { error: 'no ask input' };
@@ -326,19 +330,17 @@ export function createLegs({
         const sent = await evaluate(cdp, code);
         const grew = await waitFor(
           cdp,
-          `(() => { const n = ${countBubbles}; return n > ${before} ? n : null; })()`,
+          `(() => {
+          const node = document.querySelector('[data-testid="ask-answer"]');
+          const text = node === null ? '' : node.innerText.replace(/\\s+/g, ' ').trim();
+          if (text === '') return null;
+          return text === ${JSON.stringify(before ?? '')} ? null : text;
+        })()`,
           20000,
         );
-        const text = await evaluate(
-          cdp,
-          `(() => {
-        const bubbles = [...document.querySelectorAll('.qy-bot__msg, [data-testid="ask-bubble"]')];
-        const last = bubbles.length === 0 ? null : bubbles[bubbles.length - 1];
-        return last === null ? null : last.innerText.replace(/\\s+/g, ' ').trim().slice(0, 260);
-      })()`,
-        );
-        log('leg8-answer', { question, sent: sent?.sent === true, answered: grew !== null, answer: text });
-        return { question, answered: grew !== null, answer: text ?? '' };
+        const text = typeof grew === 'string' && grew !== '' ? grew : null;
+        log('leg8-answer', { question, sent: sent?.sent === true, answered: text !== null, answer: text });
+        return { question, answered: text !== null, answer: text ?? '' };
       };
 
       const questions = [
