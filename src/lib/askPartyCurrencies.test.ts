@@ -56,7 +56,10 @@ describe('a party holding two currencies', () => {
   it('names each balance with its own currency and says they are separate', () => {
     const answer = answerAsk(
       { intent: 'PARTY_BALANCE', direction: 'OWED_TO_ME', partyName: 'محمد' },
-      book([debt({}), debt({ id: 'e-2', reference: 'D-000002', currency: 'YER', amountMinor: minor(50_000) })]),
+      book([
+        debt({}),
+        debt({ id: 'e-2', reference: 'D-000002', currency: 'YER', amountMinor: minor(50_000) }),
+      ]),
     );
     // The display currency leads, then the other one, then the sentence that keeps them apart.
     expect(answer.headline).toBe('محمد باقي عليه 500 ريال يمني');
@@ -75,7 +78,10 @@ describe('a party holding two currencies', () => {
   it('keeps the sentence when the way the money points is asked for explicitly', () => {
     const answer = answerAsk(
       { intent: 'PARTY_BALANCE', direction: 'OWED_TO_ME', directionStated: true, partyName: 'محمد' },
-      book([debt({}), debt({ id: 'e-2', reference: 'D-000002', currency: 'YER', amountMinor: minor(50_000) })]),
+      book([
+        debt({}),
+        debt({ id: 'e-2', reference: 'D-000002', currency: 'YER', amountMinor: minor(50_000) }),
+      ]),
     );
     expect(answer.lines).toContain('كل عملة رصيد لوحده، وما في جمع بينهم.');
   });
