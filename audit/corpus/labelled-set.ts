@@ -189,6 +189,22 @@ function book(): AskData {
           overLimit: false,
         },
         {
+          category: 'إيجار ومرافق',
+          budgetedMinor: minor(300_000),
+          spentMinor: minor(120_000),
+          remainingMinor: minor(180_000),
+          percent: 40,
+          overLimit: false,
+        },
+        {
+          category: 'فواتير',
+          budgetedMinor: minor(200_000),
+          spentMinor: minor(80_000),
+          remainingMinor: minor(120_000),
+          percent: 40,
+          overLimit: false,
+        },
+        {
           category: 'مواصلات',
           budgetedMinor: minor(4_000_000),
           spentMinor: minor(2_000_000),
@@ -233,6 +249,10 @@ const APP_DIRECTION: Record<string, LabelledLine['direction'] | null> = {
   CLOSURE_DIFF: 'NET',
   BUDGET_STATUS: 'NET',
   TOP_CATEGORY: 'OUTFLOW',
+  BUDGET_CATEGORY_SPEND: 'OUTFLOW',
+  CATEGORY_SPEND: 'OUTFLOW',
+  PAID_TO_SUPPLIERS: 'OUTFLOW',
+  DEBT_REPAYMENTS: 'OUTFLOW',
   SMALLEST_CATEGORY: 'OUTFLOW',
   TOP_DAY: 'OUTFLOW',
   LAST_MOVEMENT: 'NET',
@@ -247,6 +267,10 @@ const APP_DIRECTION: Record<string, LabelledLine['direction'] | null> = {
 };
 
 const APP_SCOPE: Record<string, string> = {
+  BUDGET_CATEGORY_SPEND: 'budgets',
+  CATEGORY_SPEND: 'cashbook',
+  PAID_TO_SUPPLIERS: 'cashbook',
+  DEBT_REPAYMENTS: 'cashbook',
   DEBTS_TO_ME: 'debts',
   DEBTS_I_OWE: 'debts',
   DEBTS_BOTH: 'debts',
@@ -301,7 +325,12 @@ function directionOfPartyAnswer(text: string, answerText: string): LabelledLine[
 }
 
 function judge(line: LabelledLine, index: number): Row {
-  const matched = matchAskQuery(line.text, data.parties, CATEGORIES);
+  const matched = matchAskQuery(
+    line.text,
+    data.parties,
+    CATEGORIES,
+    (data.budget?.lines ?? []).map((row) => row.category),
+  );
   const answer = askLocally(line.text, data);
   const engine = matched === null ? gatedIntent(line.text) : matched.intent;
   const appDirection =
