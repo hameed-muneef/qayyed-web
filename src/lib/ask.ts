@@ -693,10 +693,16 @@ const PERIOD_PHRASES: readonly { readonly period: AskPeriod; readonly phrases: r
       'الشهر الي طاف',
     ],
   },
-  { period: 'THIS_WEEK', phrases: ['هذا الاسبوع', 'الاسبوع ده', 'الاسبوع الحالي', 'هذا الاسبوع'] },
+  // «الأسبوع هذا» is the same week said the other way round, exactly as «الشهر هذا» is already read below: he writes the
+  // span noun first and «هذا» after it, and the week phrase was the one form missing.
+  {
+    period: 'THIS_WEEK',
+    phrases: ['هذا الاسبوع', 'الاسبوع ده', 'الاسبوع الحالي', 'الاسبوع هذا'],
+  },
   { period: 'LAST_WEEK', phrases: ['اخر اسبوع', 'اخر 7 ايام', 'اخر سبع ايام', 'الاسبوع اللي فات'] },
   { period: 'THIS_YEAR', phrases: ['هذه السنه', 'هذا العام', 'السنه دي', 'هذه السنة', 'السنه الحاليه'] },
-  { period: 'TODAY', phrases: ['اليوم', 'النهارده', 'النهاردة', 'اليوم ده'] },
+  // «من الصباح» is today: a day that started this morning is not this month.
+  { period: 'TODAY', phrases: ['اليوم', 'النهارده', 'النهاردة', 'اليوم ده', 'من الصباح', 'من اول اليوم'] },
   { period: 'YESTERDAY', phrases: ['امس', 'امبارح', 'البارح', 'البارحه'] },
   { period: 'THIS_MONTH', phrases: ['هذا الشهر', 'الشهر ده', 'الشهر الحالي', 'هالشهر', 'الشهر هذا'] },
 ];
