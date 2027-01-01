@@ -49,8 +49,9 @@ export const DIRECTION_PHRASES: Readonly<Record<Exclude<QueryDirection, 'NET'>, 
     'الناس عليهم',
     'الزباين عليهم',
     'مدينين',
-    // v3: the Gulf way of saying whose money is with whom.
+    // v3: the Gulf way of saying whose money is with whom, and the Egyptian «ليك» for «لي».
     'فلوسي عند',
+    'ليك عند',
   ],
   // عليّ له / دائنون
   I_OWE: [
@@ -85,6 +86,8 @@ export const DIRECTION_PHRASES: Readonly<Record<Exclude<QueryDirection, 'NET'>, 
     'للموردين',
     // v3: «أنا مدين لأحمد» said with the pronoun he uses in Egypt and the Gulf.
     'انا مدين ل',
+    // v3: the obligation with the addressed pronoun: «كم عليك» is «كم علي» said to the merchant's face.
+    'عليك',
   ],
   // داخل / تحصيل
   INFLOW: [
