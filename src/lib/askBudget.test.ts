@@ -12,7 +12,8 @@ import { askLocally, matchAskQuery, type AskBudgetStatus, type AskData } from '.
 const BUDGET: AskBudgetStatus = {
   name: 'ميزانية ديسمبر',
   currency: 'YER',
-  periodLabel: 'من 2026-12-01 إلى 2026-12-31',
+  periodLabel: 'ديسمبر 2026',
+  periodStartIso: '2026-12-01',
   periodEndIso: '2026-12-31',
   availableTodayMinor: minor(10_000),
   ended: false,
@@ -63,7 +64,8 @@ describe('budget status', () => {
     const answer = askLocally('حالة الميزانية', data(BUDGET));
     expect(answer.kind).toBe('answer');
     expect(answer.headline).toContain('500');
-    expect(answer.period).toBe('من 2026-12-01 إلى 2026-12-31');
+    // The span is named the way every other answer names it, so the figure can be checked against the question.
+    expect(answer.period).toBe('هذا الشهر: من 1 ديسمبر إلى 31 ديسمبر');
     expect(answer.lines.join(' | ')).toContain('المخطط');
     expect(answer.lines.join(' | ')).toContain('75%');
   });
@@ -107,5 +109,31 @@ describe('budget status', () => {
     );
     expect(answer.kind).toBe('answer');
     expect(answer.headline).toContain('خلصت');
+  });
+});
+
+describe('the span a budget answer carries', () => {
+  it('names last month when the budget is last month’s', () => {
+    const answer = askLocally(
+      'حالة الميزانية',
+      data({ ...BUDGET, periodStartIso: '2026-11-01', periodEndIso: '2026-11-30' }),
+    );
+    expect(answer.period).toBe('الشهر الماضي: من 1 نوفمبر إلى 30 نوفمبر');
+  });
+
+  it('names its own two days when it is not a calendar month', () => {
+    const answer = askLocally(
+      'حالة الميزانية',
+      data({ ...BUDGET, periodStartIso: '2026-12-10', periodEndIso: '2027-01-09' }),
+    );
+    expect(answer.period).toBe('من 10 ديسمبر إلى 9 يناير');
+  });
+
+  it('falls back to the caller’s label when the start is not sent', () => {
+    const answer = askLocally(
+      'حالة الميزانية',
+      data({ ...BUDGET, periodStartIso: undefined, periodLabel: 'ديسمبر 2026' }),
+    );
+    expect(answer.period).toBe('ديسمبر 2026');
   });
 });

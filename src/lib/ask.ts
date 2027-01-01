@@ -155,6 +155,12 @@ export interface AskBudgetStatus {
   readonly name: string;
   readonly currency: string;
   readonly periodLabel: string;
+  /**
+   * The period's first day. With periodEndIso it lets the answer name the span in the same words every other answer
+   * uses («هذا الشهر: من 1 ديسمبر إلى 31 ديسمبر»), so a budget figure carries a span the merchant - and the corpus -
+   * can read. Absent means the caller did not send it and the answer falls back to the caller's own label.
+   */
+  readonly periodStartIso?: string;
   readonly plannedMinor: Minor;
   readonly spentMinor: Minor;
   readonly remainingMinor: Minor;
@@ -960,7 +966,11 @@ export function matchAskQuery(
   }
 
   // A closing difference is its own figure: the cashbox balance is not it, and a comparison between months is not it.
-  if (says(normalized, CLOSURE_PHRASES)) return { intent: 'CLOSURE_DIFF' };
+  // The day the question names is carried with the intent: a closing is about a day, and asking about today when the
+  // last closing is yesterday's must not be answered as if the two were the same day.
+  if (says(normalized, CLOSURE_PHRASES)) {
+    return span === null ? { intent: 'CLOSURE_DIFF' } : { intent: 'CLOSURE_DIFF', period: span };
+  }
 
   // Aging is a shape of the debts, not one person's balance: it is read before any party is looked for.
   // «الديون القديمة اللي ما قد انسددت» is about what was never paid, and his own label says so; the age words in it
@@ -1167,7 +1177,7 @@ function shapeQuery(
   }
   // A closing, said as the closing: «نتيجة تقفيلة اليومية كم».
   if (has(/(?:تقفيله|تقفيلة|تقفيل|اغلاق|إغلاق|الاغلاقات|الإغلاقات|الزياده والنقص|الزيادة والنقص)(?:\s|$)/)) {
-    return { intent: 'CLOSURE_DIFF' };
+    return span === null ? { intent: 'CLOSURE_DIFF' } : { intent: 'CLOSURE_DIFF', period: span };
   }
   // The debts by their age: «فوق الشهر», «من 30 الى 90 يوم», «عمر المديونيات», «من متى وهي معلقة».
   if (
@@ -1767,7 +1777,7 @@ function cashbox(data: AskData): AskAnswer {
  * A book that has never been closed has no difference to report, and it says so instead of printing zero, which would
  * read as «كل شيء مطابق».
  */
-function closureDiff(data: AskData): AskAnswer {
+function closureDiff(query: AskQuery, data: AskData): AskAnswer {
   const closing = data.closing ?? null;
   if (closing === null) {
     return {
@@ -1784,10 +1794,28 @@ function closureDiff(data: AskData): AskAnswer {
     difference === 0
       ? ''
       : ' ' + money((difference < 0 ? -difference : difference) as Minor, closing.currency);
+  // The day the closing is about, in the same words the other answers use for a day. A closing is always about a day,
+  // and the answer that did not say which one left the merchant - and the corpus - guessing whether it was today's.
+  const day = dayLabel(closing.dateIso);
+  const dayWord =
+    closing.dateIso === data.today ? 'اليوم' : closing.dateIso === addDays(data.today, -1) ? 'أمس' : null;
+  const stated = dayWord === null ? day : dayWord + ' ' + day;
+  // The question may name a day of its own. When the closing is not for that day, say so before the figure: yesterday's
+  // difference presented as the answer to today's question is a wrong figure, however clearly it is dated.
+  const askedDay =
+    query.period === 'TODAY' ? data.today : query.period === 'YESTERDAY' ? addDays(data.today, -1) : null;
+  const askedWord = query.period === 'TODAY' ? 'لليوم' : 'لأمس';
+  const aboutAnotherDay = askedDay !== null && askedDay !== closing.dateIso;
   return {
     kind: 'answer',
-    headline: 'آخر إغلاق ' + word + amount + '.',
-    period: 'إغلاق ' + closing.dateIso,
+    headline:
+      (aboutAnotherDay
+        ? 'ما في تقفيل ' + askedWord + '؛ آخر تقفيل ' + stated + ': '
+        : 'آخر إغلاق ' + stated + ': ') +
+      word +
+      amount +
+      '.',
+    period: stated,
     lines: [
       'المتوقع في الصندوق: ' + money(closing.expectedMinor, closing.currency),
       'المعدود: ' + money(closing.countedMinor, closing.currency),
@@ -1849,6 +1877,27 @@ function creditLimit(query: AskQuery, data: AskData): AskAnswer {
   };
 }
 
+/**
+ * The span a budget covers, in the same words every other answer uses.
+ *
+ * A budget for the calendar month he is in says «هذا الشهر: من 1 ديسمبر إلى 31 ديسمبر»; last month's says «الشهر الماضي:
+ * …»; any other range says its own two days. Without this the answer carried «ديسمبر 2026», which names a span no reader
+ * - his eye or the corpus - can compare with the span the question asked for.
+ */
+function budgetSpanLabel(budget: AskBudgetStatus, today: string): string {
+  const start = budget.periodStartIso ?? null;
+  if (start === null) return budget.periodLabel;
+  const month = monthPeriod(today);
+  if (start === month.start && budget.periodEndIso === month.end) {
+    return resolvePeriod('THIS_MONTH', today).label;
+  }
+  const previous = monthPeriod(addDays(month.start, -1));
+  if (start === previous.start && budget.periodEndIso === previous.end) {
+    return resolvePeriod('LAST_MONTH', today).label;
+  }
+  return 'من ' + dayLabel(start) + ' إلى ' + dayLabel(budget.periodEndIso);
+}
+
 function budgetStatus(normalized: string, data: AskData): AskAnswer {
   const budget = data.budget ?? null;
   if (budget === null || budget.plannedMinor <= 0) {
@@ -1860,6 +1909,7 @@ function budgetStatus(normalized: string, data: AskData): AskAnswer {
       understoodAs: null,
     };
   }
+  const spanLabel = budgetSpanLabel(budget, data.today);
   const namedLine = budget.lines.find((line) => {
     const form = normalizeCategoryName(line.category);
     if (form === '') return false;
@@ -1877,7 +1927,7 @@ function budgetStatus(normalized: string, data: AskData): AskAnswer {
       return {
         kind: 'answer',
         headline: 'ميزانية «' + budget.name + '» خلصت، فما في يوم باقي أقسم عليه.',
-        period: budget.periodLabel,
+        period: spanLabel,
         lines: [],
         understoodAs: 'المسموح في اليوم',
       };
@@ -1903,7 +1953,7 @@ function budgetStatus(normalized: string, data: AskData): AskAnswer {
         ' يوم = ' +
         money(budget.availableTodayMinor, budget.currency) +
         ' في اليوم.',
-      period: budget.periodLabel,
+      period: spanLabel,
       lines: [
         'المتبقي: ' + money(budget.remainingMinor, budget.currency),
         'الأيام الباقية: ' + String(daysLeft),
@@ -1940,7 +1990,7 @@ function budgetStatus(normalized: string, data: AskData): AskAnswer {
           ' من ' +
           money(namedLine.budgetedMinor, budget.currency) +
           '.',
-      period: budget.periodLabel,
+      period: spanLabel,
       lines: [
         'المصروف: ' +
           money(namedLine.spentMinor ?? (0 as Minor), budget.currency) +
@@ -1966,7 +2016,7 @@ function budgetStatus(normalized: string, data: AskData): AskAnswer {
             ' — أي ' +
             String(share) +
             '%.',
-      period: budget.periodLabel,
+      period: spanLabel,
       lines: [],
       understoodAs: 'نسبة استهلاك الميزانية',
     };
@@ -1981,7 +2031,7 @@ function budgetStatus(normalized: string, data: AskData): AskAnswer {
         money((budget.spentMinor - budget.plannedMinor) as Minor, budget.currency) +
         '.'
       : 'باقي في ميزانية «' + budget.name + '» ' + money(budget.remainingMinor, budget.currency) + '.',
-    period: budget.periodLabel,
+    period: spanLabel,
     lines: [
       'المخطط: ' + money(budget.plannedMinor, budget.currency),
       'المصروف: ' + money(budget.spentMinor, budget.currency) + ' (' + String(budget.percent) + '%)',
@@ -2291,7 +2341,7 @@ function debtsSideAnswer(data: AskData, side: Side): AskAnswer {
     kind: 'answer',
     headline,
     period: 'حتى اليوم',
-    lines: amounts.slice(1).map((line) => `بباقي العملات: ${line}`),
+    lines: amounts.slice(1).map((line) => `باقي العملات: ${line}`),
     understoodAs: understood,
   };
 }
@@ -2442,7 +2492,7 @@ function partyMovementAnswer(query: AskQuery, data: AskData, side: 'INFLOW' | 'O
     kind: 'answer',
     headline: received ? `استلمت من ${party.name}: ${amounts[0]!}` : `دفعت ل${party.name}: ${amounts[0]!}`,
     period: 'حتى اليوم',
-    lines: [...amounts.slice(1).map((line) => `بباقي العملات: ${line}`), safety],
+    lines: [...amounts.slice(1).map((line) => `باقي العملات: ${line}`), safety],
     understoodAs: understood,
   };
 }
@@ -2515,7 +2565,7 @@ export function answerAsk(query: AskQuery, data: AskData, raw = ''): AskAnswer {
     case 'BUDGET_STATUS':
       return budgetStatus(normalizeSpeech(raw), data);
     case 'CLOSURE_DIFF':
-      return closureDiff(data);
+      return closureDiff(query, data);
     case 'PERIOD_SUMMARY':
       return periodSummary(query, data, raw);
     case 'CREDIT_LIMIT':

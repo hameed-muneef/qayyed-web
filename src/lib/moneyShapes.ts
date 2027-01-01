@@ -49,6 +49,8 @@ export const DIRECTION_PHRASES: Readonly<Record<Exclude<QueryDirection, 'NET'>, 
     'الناس عليهم',
     'الزباين عليهم',
     'مدينين',
+    // v3: the Gulf way of saying whose money is with whom.
+    'فلوسي عند',
   ],
   // عليّ له / دائنون
   I_OWE: [
@@ -81,6 +83,8 @@ export const DIRECTION_PHRASES: Readonly<Record<Exclude<QueryDirection, 'NET'>, 
     'التزامات',
     'دائنين',
     'للموردين',
+    // v3: «أنا مدين لأحمد» said with the pronoun he uses in Egypt and the Gulf.
+    'انا مدين ل',
   ],
   // داخل / تحصيل
   INFLOW: [
@@ -106,6 +110,10 @@ export const DIRECTION_PHRASES: Readonly<Record<Exclude<QueryDirection, 'NET'>, 
     'وصلني من',
     'دخلتلي',
     'سدد حسابه',
+    // v3: the attached pronoun of «دفعلي», and the Egyptian «خدت من».
+    'دفعلي',
+    'دفعى',
+    'خدت من',
   ],
   // خارج / سداد
   OUTFLOW: [
@@ -128,6 +136,8 @@ export const DIRECTION_PHRASES: Readonly<Record<Exclude<QueryDirection, 'NET'>, 
     'مصروفات',
     'سداد ديون',
     'وفيت',
+    // v3: «سلمت أحمد» with no preposition, which is how the Gulf says it.
+    'سلمت',
   ],
 };
 

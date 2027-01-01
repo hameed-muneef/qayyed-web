@@ -480,6 +480,7 @@ function askData(): AskData {
       name: 'ميزانية الشهر',
       currency: 'YER',
       periodLabel: 'ديسمبر 2026',
+      periodStartIso: '2026-12-01',
       plannedMinor: minor(100_000),
       spentMinor: minor(50_000),
       remainingMinor: minor(50_000),
@@ -535,6 +536,11 @@ interface Row {
   /** The span the sentence asks for, and the span the answer says it covers. Both null when neither names one. */
   readonly spanAsked: AskPeriod | null;
   readonly spanAnswered: AskPeriod | null;
+  /**
+   * What the span check made of the two: they agree, the answer named another day and said the asked one has no closing,
+   * or they disagree. Carried so the counts and the verdict cannot drift apart.
+   */
+  readonly spanVerdict: 'agree' | 'named-other-day' | 'mismatch' | 'unchecked';
   /** True when dropping one word of the sentence changes the intent: the match leans on that single cue. */
   readonly fragileCue: string | null;
 }
@@ -579,18 +585,35 @@ const ASKED_SPANS: readonly (readonly [string, AskPeriod])[] = [
 
 /** His sentence with the marks that vary between his spellings taken out, so «الأسبوع» and «الاسبوع» read the same. */
 function flat(text: string): string {
-  return text
-    .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
-    .replace(/[أإآٱ]/g, 'ا')
-    .replace(/ى/g, 'ي')
-    .replace(/\s+/g, ' ')
-    .trim();
+  return (
+    text
+      .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+      .replace(/[أإآٱ]/g, 'ا')
+      .replace(/ى/g, 'ي')
+      // Punctuation and quotes become spaces: «هذا الشهر:» must read as «هذا الشهر», or the span is there and unseen.
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+  );
+}
+
+/** Whether the phrase appears as whole words: «تقفيلة اليومية» is the daily closing, not a question about today. */
+function saysWords(flatText: string, phrase: string): boolean {
+  const words = flatText.split(' ');
+  const target = flat(phrase).split(' ');
+  for (let start = 0; start + target.length <= words.length; start += 1) {
+    if (target.every((word, offset) => words[start + offset] === word)) return true;
+  }
+  return false;
 }
 
 function spanAskedIn(text: string): AskPeriod | null {
-  const flatText = flat(text);
+  // «اصرف في اليوم» is a rate, not a span: the budget question asks about the budget's month, and reading the rate as
+  // today made a right answer look like a wrong span.
+  // Arabic letters are not word characters to a regex \b, so the rate phrases are cut on spaces instead.
+  const flatText = flat(text).replace(/(?:^|\s)في (?:اليوم|الشهر|الاسبوع)(?=\s|$)/g, ' ');
   for (const [phrase, span] of ASKED_SPANS) {
-    if (flatText.includes(phrase)) return span;
+    if (saysWords(flatText, phrase)) return span;
   }
   return null;
 }
@@ -609,23 +632,12 @@ const SPAN_LABELS: readonly (readonly [string, AskPeriod])[] = [
 ];
 
 function spanInAnswer(period: string): AskPeriod | null {
+  // «حتى اليوم» dates the reading, it does not name a span of the figure.
+  if (period.startsWith('حتى اليوم')) return null;
   for (const [prefix, span] of SPAN_LABELS) {
     if (period.startsWith(prefix)) return span;
   }
   return null;
-}
-
-/** Every span an answer names. A comparison names two by design, so it is not a single-span answer to check. */
-function spansInAnswer(answer: { readonly period: string; readonly headline: string }): Set<AskPeriod> {
-  const text = flat((answer.period ?? '') + ' ' + (answer.headline ?? ''));
-  const found = new Set<AskPeriod>();
-  for (const [phrase, span] of SPAN_LABELS) {
-    if (text.includes(flat(phrase))) found.add(span);
-  }
-  for (const [phrase, span] of ASKED_SPANS) {
-    if (text.includes(phrase)) found.add(span);
-  }
-  return found;
 }
 
 function judge(text: string, want: string): Row {
@@ -642,16 +654,37 @@ function judge(text: string, want: string): Row {
   const spanAsked = spanAskedIn(text);
   // An answer that names one span is answering about that span. One that names two is comparing them, which is a
   // different question and is left to its own label.
-  const answerSpans = spansInAnswer(answer);
-  const spanAnswered = answerSpans.size === 1 ? spanInAnswer(answer.period ?? '') : null;
+  // The span the answer names is read from its span line, not its headline: «حتى اليوم» on a debts answer is the date it
+  // was read, and «= 125 في اليوم» in a budget headline is a rate, neither of them the span of the figure.
+  const spanAnswered = spanInAnswer(answer.period ?? '');
   let bucket: Bucket;
   if (answer.kind === 'unknown') bucket = 'asked';
   else if (engine !== null && accepted.includes(engine)) bucket = 'correct';
   else bucket = 'wrong';
   // The intent being right is not enough when the answer names a span of its own: a week question answered with the
   // month's figures is a wrong figure, whatever engine produced it.
+  // An answer that says there is no closing for the day asked, and then names the day of the last one, is not answering
+  // about the wrong span: it is saying the asked day has none. Any other disagreement is a wrong span.
+  const namesAnotherDay =
+    /ما في تقفيل (لليوم|لأمس)/.test(answer.headline) &&
+    spanAsked !== null &&
+    spanAnswered !== null &&
+    spanAsked !== spanAnswered;
   const spanMismatch =
-    bucket !== 'asked' && spanAsked !== null && spanAnswered !== null && spanAsked !== spanAnswered;
+    bucket !== 'asked' &&
+    spanAsked !== null &&
+    spanAnswered !== null &&
+    spanAsked !== spanAnswered &&
+    !namesAnotherDay;
+  // A comparison answers about two spans by design, so its single span line is not the span of its figure.
+  const spanVerdict: Row['spanVerdict'] =
+    spanAsked === null || spanAnswered === null || want === 'COMPARE_PREVIOUS_PERIOD'
+      ? 'unchecked'
+      : spanAsked === spanAnswered
+        ? 'agree'
+        : namesAnotherDay
+          ? 'named-other-day'
+          : 'mismatch';
   if (spanMismatch) bucket = 'wrong';
 
   // Which single word, if dropped, changes the intent. A match that survives nothing is a keyword hit, not a reading.
@@ -683,6 +716,7 @@ function judge(text: string, want: string): Row {
     bucket,
     spanAsked,
     spanAnswered,
+    spanVerdict,
     fragileCue,
   };
 }
@@ -911,14 +945,16 @@ console.log(
       .map((row) => row.used + ' → ' + row.alternative + ' : ' + row.swapped),
   }),
 );
-const spanChecked = rows.filter((row) => row.spanAsked !== null && row.spanAnswered !== null);
-const spanSkipped = rows.filter((row) => row.spanAsked !== null && row.spanAnswered === null);
-const spanWrong = spanChecked.filter((row) => row.spanAsked !== row.spanAnswered);
+const spanChecked = rows.filter((row) => row.spanVerdict === 'agree' || row.spanVerdict === 'mismatch');
+const spanSkipped = rows.filter((row) => row.spanVerdict === 'unchecked' && row.spanAsked !== null);
+const spanWrong = rows.filter((row) => row.spanVerdict === 'mismatch');
 console.log('=== SPAN CHECK (the span the sentence asks for against the span the answer names) ===');
 console.log(
   JSON.stringify({
     checked: spanChecked.length,
     mismatched: spanWrong.length,
+    // Answers that named another day and said so: the asked day has no closing, which is the honest answer.
+    namedAnotherDay: rows.filter((row) => row.spanVerdict === 'named-other-day').length,
     // Sentences that name a span whose answer names none, or names more than one: printed so the coverage is visible.
     notChecked: spanSkipped.map((row) => row.text),
     lines: spanWrong.map(
