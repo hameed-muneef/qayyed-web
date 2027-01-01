@@ -1049,6 +1049,55 @@ export function createLegs({
           budgetPath = 'no-form';
         }
       }
+      // The hero card renders whether or not a budget exists - its own words say «بدون ميزانية» and «المخطط 0» when
+      // there is none - so «the hero is there» is not «the budget was made». If the plan is still zero, a line is added
+      // through the quick-line form, which is how a budget gets a planned amount at all.
+      const planOf = async () =>
+        evaluate(
+          cdp,
+          `(() => {
+          const hero = document.querySelector('[data-testid="budget-hero-card"]');
+          const planned = document.querySelector('[data-testid="budget-planned"]');
+          const text = hero === null ? '' : (hero.innerText || '').replace(/\\s+/g, ' ').trim();
+          return { planned: planned === null ? null : (planned.innerText || '').trim(), none: text.includes('بدون ميزانية') };
+        })()`,
+        );
+      let plan = await planOf();
+      if (plan.planned === null || plan.planned === '0' || plan.none === true) {
+        const addLine = await evaluate(
+          cdp,
+          `(() => {
+          const button = document.querySelector('[data-testid="budget-add-line"]');
+          if (button === null) return { clicked: false };
+          button.click();
+          return { clicked: true };
+        })()`,
+        );
+        if (addLine?.clicked === true) {
+          await waitFor(cdp, HAS('[data-testid="quick-line-form"]'), 8000);
+          await evaluate(
+            cdp,
+            `(() => {
+            const form = document.querySelector('[data-testid="quick-line-form"]');
+            if (form === null) return { error: 'no form' };
+            ${SET_VALUE}
+            const category = form.querySelector('[data-testid="quick-line-category"]');
+            const amount = form.querySelector('[data-testid="quick-line-amount"]');
+            if (category !== null) setValue(category, 'بضاعة ومخزون');
+            if (amount !== null) setValue(amount, '50000');
+            const submit = form.querySelector('[data-testid="quick-line-submit"]');
+            if (submit === null) return { error: 'no submit' };
+            submit.click();
+            return { clicked: true };
+          })()`,
+          );
+          await sleep(1500);
+          plan = await planOf();
+        }
+      }
+      log('leg10-budget-plan', plan);
+      budgetCreated = plan.planned !== null && plan.planned !== '0' && plan.none !== true;
+
       // What the budget screen says it now holds: the currency it is showing and the hero card's own figures. The ask
       // reads the book's display currency, so a budget made in another currency is invisible to it - and the leg must
       // say which currency it made it in rather than reporting a refusal with no reason.
