@@ -281,6 +281,23 @@ export function createLegs({
         return node === null ? null : node.innerText.replace(/\\s+/g, ' ').slice(0, 200);
       })()`,
       );
+      // A click handler that throws leaves the offer on screen and opens nothing. Collect what the page reports, so a
+      // handoff that failed is named instead of guessed at.
+      if (offer === true) {
+        await evaluate(
+          cdp,
+          `(() => {
+          window.__qyErrors = [];
+          window.__qyErrorHook = (event) => {
+            const reason = event && (event.message || event.reason || event.error);
+            window.__qyErrors.push(String(reason === undefined ? 'unknown' : reason));
+          };
+          window.addEventListener('error', window.__qyErrorHook);
+          window.addEventListener('unhandledrejection', window.__qyErrorHook);
+          return true;
+        })()`,
+        );
+      }
       let open = null;
       if (offer === true) {
         open = await evaluate(
@@ -312,13 +329,27 @@ export function createLegs({
     }
 
     const surface = await waitFor(cdp, REVIEW, 15000);
-    log('leg3-sheet', { opened: first.open, sheet: surface });
+    // What the screen holds when nothing opened: the offer itself, the dock's own failure note, any toast, and whatever
+    // the page threw while the open control was pressed.
+    const aftermath = await evaluate(
+      cdp,
+      `(() => ({
+        offerStillThere: document.querySelector('[data-testid="ask-movement-offer"]') !== null,
+        offerText: (document.querySelector('[data-testid="ask-movement-offer"]')?.innerText ?? '').replace(/\\s+/g, ' ').trim(),
+        handoffNote: (document.querySelector('.qy-bot__movement-note')?.innerText ?? '').replace(/\\s+/g, ' ').trim(),
+        toasts: document.querySelectorAll('.qy-global-voice-toast').length,
+        cashSheets: document.querySelectorAll('.qy-cash__sheet-panel').length,
+        errors: (window.__qyErrors ?? []).slice(0, 5),
+      }))()`,
+    );
+    log('leg3-sheet', { opened: first.open, sheet: surface, aftermath });
     if (surface === null) {
       log('leg3-probe', {
         opened: false,
         sentence: SENTENCE,
         reason: 'the open control was pressed and no review surface appeared',
         offerLine: first.line,
+        aftermath,
         screen: await screenNow(),
       });
       return { sheetOpened: false, surface: null, probeFailed: true, wroteNothing: null };
@@ -439,6 +470,220 @@ export function createLegs({
       wroteNothing: sameParties && !wroteWife,
       wroteWife,
     };
+  }
+
+  /**
+   * Leg 4: what the share button actually hands the phone.
+   *
+   * The browser's share call does not exist in the Capacitor WebView, so the app now writes the PDF to the app cache and
+   * hands the system chooser its URI. That means the old stub of navigator.share would record nothing: it is not the
+   * path the phone takes. This leg stubs the native plugin instead, records what it was handed, and then reads the file
+   * off the device through adb, so the proof is "a real PDF exists on the phone and its URI was shared", not "a browser
+   * function was called".
+   */
+  /**
+   * Leg 9: closing the day, on the phone.
+   *
+   * Five browser journeys are fixme'd around the closing panel because it moved behind a tool, so nothing has driven it on
+   * a device. This opens the closing sheet, reads the expected figure, counts that figure, saves, and reads back what the
+   * screen says the closing was — or reports the blocked state and its blockers, which is the honest other outcome.
+   */
+  async function legClosing(cdp) {
+    try {
+      await evaluate(cdp, `location.hash = '#/cashbook'; true`);
+      await waitFor(cdp, HAS('[data-testid="cashbook-tool-closing"]'), 15000);
+      const opened = await evaluate(
+        cdp,
+        `(() => {
+        const tool = document.querySelector('[data-testid="cashbook-tool-closing"]');
+        if (tool === null) return { error: 'no closing tool' };
+        tool.click();
+        return { clicked: true };
+      })()`,
+      );
+      const panel = await waitFor(cdp, HAS('[data-testid="cashbook-closing"]'), 15000);
+      const expected = await evaluate(cdp, TEXT('[data-testid="cashbook-closing-expected"]'));
+      const blocked = await evaluate(cdp, TEXT('[data-testid="cashbook-closing-blocked"]'));
+      const blockers = await evaluate(
+        cdp,
+        `(() => [...document.querySelectorAll('[data-testid^="cashbook-closing-blocker-"]')].map((el) => (el.innerText || '').replace(/\\s+/g, ' ').trim()))()`,
+      );
+      if (blocked !== null) {
+        log('leg9-closing', { opened, panel, blocked: true, blockedText: blocked, blockers });
+        return { opened: panel === true, saved: false, blocked: true, blockers };
+      }
+      // The counted figure is the expected one, so the difference the screen reports is a real zero and not a typo.
+      const digits = (expected ?? '').replace(/[^0-9.]/g, '');
+      const typed = await evaluate(
+        cdp,
+        `(() => {
+        const input = document.querySelector('[data-testid="cashbook-closing-counted"]');
+        if (input === null) return { error: 'no counted field' };
+        ${SET_VALUE}
+        setValue(input, ${JSON.stringify(digits)});
+        return { typed: true };
+      })()`,
+      );
+      const saved = await evaluate(
+        cdp,
+        `(() => {
+        const save = document.querySelector('[data-testid="cashbook-closing-save"]');
+        if (save === null) return { error: 'no save button' };
+        save.click();
+        return { clicked: true };
+      })()`,
+      );
+      await sleep(3000);
+      const after = {
+        status: await evaluate(cdp, TEXT('[data-testid="cashbook-closing-status"]')),
+        counted: await evaluate(cdp, TEXT('[data-testid="cashbook-closing-counted-value"]')),
+        difference: await evaluate(cdp, TEXT('[data-testid="cashbook-closing-difference"]')),
+        last: await evaluate(cdp, TEXT('[data-testid="cashbook-closing-last"]')),
+        refusal: await evaluate(cdp, TEXT('[data-testid="refusal"]')),
+      };
+      log('leg9-closing', { opened, panel, expected, typed, saved, after });
+      return {
+        opened: panel === true,
+        saved: after.status !== null,
+        status: after.status,
+        difference: after.difference,
+      };
+    } catch (error) {
+      log('leg9-closing', { error: String(error).slice(0, 200) });
+      return { error: String(error).slice(0, 200) };
+    }
+  }
+
+  /**
+   * Leg 8: the direction questions, asked on the phone and answered by the app.
+   *
+   * The unit tests prove the layer; this proves what a merchant actually sees when he types the sentence on the device.
+   * Each question is asked in the same ask screen, and the reply is read off the last bubble. It runs after leg 3, which
+   * saves a payment against «محمد», so the two movement questions have a party the book really holds.
+   */
+  async function legDirection(cdp) {
+    try {
+      await evaluate(cdp, `location.hash = '#/ask'; true`);
+      await waitFor(cdp, HAS('[data-testid="ask-input"]'), 15000);
+      await sleep(1200);
+
+      // The thread's assistant rows are counted, not just their text: two questions in a row can honestly produce the
+      // same words, and a text comparison would read that as no answer at all.
+      const ANSWER_COUNT = `document.querySelectorAll('.qy-bot__row--assistant').length`;
+      const LAST_ANSWER = `(() => {
+        const rows = [...document.querySelectorAll('.qy-bot__row--assistant')];
+        const last = rows.length === 0 ? null : rows[rows.length - 1];
+        return last === null ? null : last.innerText.replace(/\\s+/g, ' ').trim().slice(0, 260);
+      })()`;
+      const typeAndSend = async (question) => {
+        const code = `(() => {
+        const input = document.querySelector('[data-testid="ask-input"]');
+        if (input === null) return { error: 'no ask input' };
+        ${SET_VALUE}
+        setValue(input, ${JSON.stringify(question)});
+        const send = document.querySelector('[data-testid="ask-send"]');
+        if (send === null) return { error: 'no send button' };
+        send.click();
+        return { sent: true };
+      })()`;
+        return evaluate(cdp, code);
+      };
+      const waitForAnswer = async (before) =>
+        waitFor(cdp, `(() => { const n = ${ANSWER_COUNT}; return n > ${before} ? n : null; })()`, 20000);
+
+      const askOne = async (question) => {
+        const before = await evaluate(cdp, ANSWER_COUNT);
+        const sent = await typeAndSend(question);
+        let grew = await waitForAnswer(before);
+        let retried = false;
+        if (grew === null) {
+          // One retry: a click that lands while the screen is still settling is a timing miss, not a missing answer.
+          retried = true;
+          await sleep(1200);
+          const again = await typeAndSend(question);
+          if (again?.sent !== true) {
+            log('leg8-probe-failure', { question, error: again?.error ?? 'the second send did not happen' });
+            return { question, answered: false, probeFailed: true, error: again?.error ?? 'no second send' };
+          }
+          grew = await waitForAnswer(before);
+        }
+        if (grew === null) {
+          const error = `no new answer after 20s and one retry (rows before ${before})`;
+          log('leg8-probe-failure', { question, error });
+          return { question, answered: false, probeFailed: true, error };
+        }
+        const text = await evaluate(cdp, LAST_ANSWER);
+        log('leg8-answer', { question, sent: sent?.sent === true, retried, answered: true, answer: text });
+        return { question, retried, answered: text !== null, answer: text ?? '' };
+      };
+
+      const questions = [
+        // «علي» as the obligation and «علي» as a person.
+        'كم علي دين',
+        'كم دين علي',
+        // The two sides of the whole book, and the bare pronoun that must ask who rather than total.
+        'كم لي عند الناس',
+        'كم علي للناس',
+        'كم له عندي',
+        // Both sides in one question: the three figures.
+        'كم لي وكم علي',
+        // Money in from a party the book holds, and money out to him.
+        'محمد دفع لي كم',
+        'دفعت لمحمد كم',
+        // A person the book does not hold: the answer must refuse rather than total.
+        'كم باقي عند خالد',
+        // His own period questions, the two the acceptance set once scored wrong and the two whose span the app missed.
+        'كم صرفت هذا الشهر يا خبير',
+        'كم خرجت زلط هذا الأسبوع',
+        'كم قد صرفنا خلال الأسبوع هذا',
+        'كم دخلنا فلوس من الصباح',
+        // Three dialect sentences that used to fall through: the obligation with the addressed pronoun, what people hold
+        // said the Egyptian way, and the two sides of the debts compared.
+        'كم عليك',
+        'الناس اللي عندهم ليك كام',
+        'كم الفرق بين اللي لك واللي عليك',
+      ];
+      const answers = [];
+      for (const question of questions) answers.push(await askOne(question));
+
+      const has = (index, needle) => answers[index]?.answer.includes(needle) === true;
+      // The app words the payables side its own way («ما عليك …» when there is none), so both wordings count as the side.
+      const payablesSaid = (index) => has(index, 'عليك للناس') || has(index, 'ما عليك');
+      const summary = {
+        pronounIsPayables: payablesSaid(0),
+        // «كم دين علي» is the precedence he settled and asked us not to change: the phone answers it as the obligation,
+        // not as a person called علي, so the leg checks that reading instead of expecting a party refusal it never gives.
+        aliIsTheObligation: payablesSaid(1),
+        receivablesSide: has(2, 'لك عند الناس') || has(2, 'الديون اللي لك'),
+        payablesSide: payablesSaid(3),
+        barePronounAsksWho: has(4, 'ما فهمت') || has(4, 'أي عميل'),
+        netThreeFigures: has(5, 'الصافي') && has(5, 'لك عليه') && has(5, 'له عندك'),
+        moneyInFromParty: has(6, 'استلمت من محمد') || has(6, 'ما في تحصيل مسجّل من محمد'),
+        moneyOutToParty: has(7, 'دفعت لمحمد') || has(7, 'ما في سداد مسجّل لمحمد'),
+        unknownPartyRefused: answers[8]?.answer.includes('ما لقيت حساباً') === true,
+        // The words around a question must not move its answer: «يا خبير» after it and «زلط» inside it still answer.
+        monthSpendAnswered: has(9, 'هذا الشهر'),
+        weekSpendAnswered: has(10, 'هذا الأسبوع'),
+        // A span said noun-first («الأسبوع هذا») or as a time of day («من الصباح») must not fall back to the month.
+        weekSpanRead: has(11, 'هذا الأسبوع') && !has(11, 'هذا الشهر'),
+        morningIsToday: has(12, 'اليوم') && !has(12, 'هذا الشهر'),
+        // The three dialect sentences, each on the side it names.
+        aliWithAddressAnswered: has(13, 'عليك'),
+        peopleHoldAnswered: has(14, 'لك'),
+        bothDebtSidesAnswered: has(15, 'الصافي') && !has(15, 'صرفت'),
+        // A question the probe could not get an answer for is reported as a probe failure, never counted as an answer.
+        probeFailures: answers
+          .filter((entry) => entry.probeFailed === true)
+          .map((entry) => ({ question: entry.question, error: entry.error })),
+        answers,
+      };
+      log('leg8-direction', summary);
+      return summary;
+    } catch (error) {
+      // A leg that cannot run says why rather than taking the rest of the checkup down with it.
+      log('leg8-direction', { error: String(error).slice(0, 200) });
+      return { error: String(error).slice(0, 200) };
+    }
   }
 
   /**
@@ -1151,9 +1396,7 @@ export function createLegs({
     const backup = await legAutoBackup(cdp);
     const header = await legHeaderGeometry(cdp);
     await legHeadRules(cdp);
-    const summary = { voice, panel, chat, direction, closing, spans, share, backup, header };
-    log('legs-summary', summary);
-    return summary;
+    log('legs-summary', { voice, panel, chat, direction, closing, spans, share, backup, header });
   }
 
   return { runLegs };
