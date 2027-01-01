@@ -228,24 +228,28 @@ export function createLegs({
           editControl: card.querySelector('[data-testid="voice-quick-edit"]') !== null,
         };
       }
-      const sheet = document.querySelector('[data-testid="cashbook-save"]');
-      if (sheet !== null) {
+      const panel = document.querySelector('.qy-cash__sheet-panel');
+      if (panel !== null) {
         const pressed = (sel) => {
           const el = document.querySelector(sel);
           return el === null ? null : el.getAttribute('aria-pressed') === 'true';
         };
         const income = pressed('[data-testid="cashbook-kind-income"]');
         const expense = pressed('[data-testid="cashbook-kind-expense"]');
+        const save = document.querySelector('[data-testid="cashbook-save"]');
+        // A sheet whose sentence did not decide the kind asks that question first and keeps its save control back until
+        // one is picked. The panel itself is the surface; the question is part of what it shows.
         return {
           surface: 'cash-sheet',
           title: text(document.querySelector('.qy-cash__sheet-title')),
+          kindPrompt: text(document.querySelector('[data-testid="voice-kind-prompt"]')),
           kind: income === true ? 'INCOME' : expense === true ? 'EXPENSE' : null,
           amount: value('[data-testid="cashbook-amount"]'),
           party: value('[data-testid="cashbook-party"]'),
           category: value('[data-testid="cashbook-category"]'),
           date: value('[data-testid="cashbook-date"]'),
           currency: value('[data-testid="cashbook-active-entry-currency"]'),
-          save: { present: true, disabled: sheet.disabled, label: text(sheet) },
+          save: save === null ? null : { present: true, disabled: save.disabled, label: text(save) },
         };
       }
       if (document.querySelector('[data-testid="quick-debt-party"]') !== null) {
@@ -358,6 +362,23 @@ export function createLegs({
     // 2) When the card is the surface, its «تعديل» opens the full sheet: read that too, so the fields the merchant would
     //    change are proven, not just the summary line.
     let fullSheet = surface.surface === 'cash-sheet' ? surface : null;
+    // The sheet asks «النوع؟» when the sentence did not settle it, and holds the save control back until it is answered.
+    // The merchant's answer for «دفعت ٥٠٠ لمحمد» is مصروف: money left the till. The leg presses it and reads the fields
+    // the sheet then shows, so the save control is proven, not assumed.
+    if (fullSheet !== null && fullSheet.kindPrompt !== null) {
+      const picked = await evaluate(
+        cdp,
+        `(() => {
+        const button = document.querySelector('[data-testid="voice-kind-expense"]');
+        if (button === null) return { error: 'no expense choice in the kind question' };
+        button.click();
+        return { clicked: true };
+      })()`,
+      );
+      await sleep(1200);
+      fullSheet = await evaluate(cdp, REVIEW);
+      log('leg3-sheet-kind', { picked, sheet: fullSheet });
+    }
     if (surface.surface === 'quick-card') {
       const edit = await evaluate(
         cdp,
