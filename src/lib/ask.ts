@@ -1136,7 +1136,10 @@ export function matchAskQuery(
   if (
     resolved === null &&
     reading.direction === 'NET' &&
-    /(?:^|\s)(?:دين|ديون|مديونيه|مديونية)(?=\s|$)/.test(normalized)
+    /(?:^|\s)(?:كم|كام|قديش|بكم)(?=\s|$)/.test(normalized) &&
+    /(?:^|\s)(?:دين|ديون|مديونيه|مديونية)(?=\s|$)/.test(normalized) &&
+    // «مين أكثر واحد عليه دين» asks who, not how much: the net is a different question and a wrong answer to it.
+    !/(?:^|\s)(?:مين|منو|اكثر|أكثر|اكبر|أكبر)(?=\s|$)/.test(normalized)
   ) {
     return { intent: 'DEBTS_BOTH' };
   }
