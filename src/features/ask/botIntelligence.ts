@@ -521,7 +521,7 @@ function buildPayablesAnswer(data: AskData): AskAnswer {
   });
 
   if (totalStrings.length > 1) {
-    detailLines.unshift(`بباقي العملات: ${totalStrings.slice(1).join(' · ')}`);
+    detailLines.unshift(`باقي العملات: ${totalStrings.slice(1).join(' · ')}`);
   }
 
   return {
@@ -559,7 +559,7 @@ function buildTotalReceivablesAnswer(data: AskData): AskAnswer {
   });
 
   if (totalStrings.length > 1) {
-    detailLines.unshift(`بباقي العملات: ${totalStrings.slice(1).join(' · ')}`);
+    detailLines.unshift(`باقي العملات: ${totalStrings.slice(1).join(' · ')}`);
   }
 
   return {
@@ -619,7 +619,7 @@ function buildDebtsNetAnswer(data: AskData): AskAnswer {
     kind: 'answer',
     headline: `صافي الديون: ${figure(netOf(first), first)}`,
     period: 'حتى اليوم',
-    lines: rest.length > 0 ? [`بباقي العملات: ${rest.map((c) => figure(netOf(c), c)).join(' · ')}`] : [],
+    lines: rest.length > 0 ? [`باقي العملات: ${rest.map((c) => figure(netOf(c), c)).join(' · ')}`] : [],
     understoodAs: 'صافي الديون',
   };
 }
@@ -650,7 +650,7 @@ function buildCollectionsAnswer(period: AskPeriod | undefined, data: AskData): A
     kind: 'answer',
     headline: `تحصيل الديون ${word}: ${totals[0]!}`,
     period: span.label,
-    lines: totals.slice(1).map((line) => `بباقي العملات: ${line}`),
+    lines: totals.slice(1).map((line) => `باقي العملات: ${line}`),
     understoodAs: `تحصيل الديون ${word}`,
   };
 }
