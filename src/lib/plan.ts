@@ -363,7 +363,7 @@ function answerSpentOrIncome(
         ? 'صافي' + word
         : category === null
           ? 'صرفت' + word
-          : 'صرفت على «' + category + '»' + word;
+          : 'صرفت على «' + category + '»' + word + ':';
   return {
     kind: 'plan',
     headline: lead + ' ' + moneyText(rows[0]!.amountMinor, rows[0]!.currency, marked),
