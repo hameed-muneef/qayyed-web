@@ -1298,9 +1298,9 @@ function findParty(cleaned: string, normalized: string, knownParties?: readonly 
     if (extracted !== null) return extracted;
   }
 
-  // 2) Attached «لـ» after an explicit payment/transfer/lending/balance cue: «سددت لأحمد 1500», «باقي لأحمد 5000».
+  // 2) Attached «لـ» after an explicit payment/transfer/lending/balance cue: «سددت لأحمد 1500», «باقي لأحمد 5000», «جبت 2000 لعلي».
   const attachedMatch = cleaned.match(
-    /(?:^|\s)(?:سددت|سددنا|حولت|حولنا|دفعت|دفعنا|سلفت|سلفنا|أقرضت|اقرضت|أديت|اديت|عطيت|أعطيت|اعطيت|باقي|فاضل|عندي|عندى)\s+ل([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)/,
+    /(?:^|\s)(?:سددت|سددنا|حولت|حولنا|دفعت|دفعنا|سلفت|سلفنا|أقرضت|اقرضت|أديت|اديت|أدينا|ادينا|عطيت|أعطيت|اعطيت|عطينا|أعطينا|اعطينا|جبت|جبنا|وديت|ودينا|أرسلت|ارسلت|أرسلنا|ارسلنا|بعت|بعتت|بعثت|بعثنا|سلمت|سلمنا|ناولت|ناولنا|حطيت|حطينا|طرشت|طرشنا|رديت|ردينا|رجعت|رجعنا|صفيت|صفينا|باقي|فاضل|عندي|عندى)(?:\s+[^\s]+){0,3}\s+ل([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)/,
   );
   if (attachedMatch?.[1] !== undefined) {
     const rawWords = attachedMatch[1].split(' ');
@@ -1315,7 +1315,7 @@ function findParty(cleaned: string, normalized: string, knownParties?: readonly 
   // 2b) «دفع لي سالم 2000»: the person who paid is named after «لي», which is not a marker on its own, so the name
   // was lost and the sentence read as a plain income with no party.
   const paidToMeMatch = cleaned.match(
-    /(?:^|\s)(?:دفع|سدد|حول|عطاني|أعطاني|اعطاني|وصلني|أرسل|ارسل|أدى|ادى|أدا|ادا)\s+(?:لي|لى)\s+([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)/,
+    /(?:^|\s)(?:دفع|سدد|حول|عطاني|أعطاني|اعطاني|وصلني|أرسل|ارسل|أدى|ادى|أدا|ادا|جاب|ودا|ودى|بعث|بعت|طرش|رد|رجع|سلم|ناول)\s+(?:لي|لى)\s+([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)/,
   );
   if (paidToMeMatch?.[1] !== undefined) {
     const extracted = filterPartyWords(paidToMeMatch[1].split(' '));
@@ -1335,7 +1335,7 @@ function findParty(cleaned: string, normalized: string, knownParties?: readonly 
   const verbObjMatch = cleaned.match(
     // «اديت العالي ٣٠ الف»: the first real transcript from his phone, and the name after the verb was being dropped, so
     // the row could not say who the money went to. A hand-over verb takes the person it went to as its object.
-    /(?:^|\s)(?:سلفت|سلفنا|أقرضت|اقرضت|استلف|سدد|دفع|حول|حولت|حولنا|أخذ|اخذ|خد|أعطاني|اعطاني|أداني|اداني|عطاني|سلمني|اديت|أديت|ادينا|أدينا|عطيت|سلمت|دفعته)\s+([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)/,
+    /(?:^|\s)(?:سلفت|سلفنا|أقرضت|اقرضت|استلف|سدد|دفع|حول|حولت|حولنا|أخذ|اخذ|خد|أعطاني|اعطاني|أداني|اداني|عطاني|سلمني|ناولني|اديت|أديت|ادينا|أدينا|عطيت|أعطيت|اعطيت|سلمت|سلمنا|دفعته|جبت|جبنا|وديت|ودينا|أرسلت|ارسلت|بعثت|بعتت|طرشت|ناولت|رديت|رجعت)\s+([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,})?)/,
   );
   if (verbObjMatch?.[1] !== undefined) {
     const extracted = filterPartyWords(verbObjMatch[1].split(' '));
@@ -1385,14 +1385,19 @@ const MIN_GUESSED_NAME_LETTERS = 3;
 
 function filterPartyWords(rawWords: readonly string[]): string | null {
   const words: string[] = [];
-  for (const word of rawWords) {
-    // «أحمد بن علي» is one person: the kinship word inside the name is part of it, not a word to stop at.
-    if (NAME_HONORIFICS.includes(normalizeSpeech(word)) && words.length > 0) {
+  for (let i = 0; i < rawWords.length; i += 1) {
+    const word = rawWords[i]!;
+    const norm = normalizeSpeech(word);
+    // «أحمد بن علي» or «عم علي» is one person: keep the kinship word when it is followed by (or follows) a name.
+    if (
+      NAME_HONORIFICS.includes(norm) &&
+      (words.length > 0 || i + 1 < rawWords.length)
+    ) {
       words.push(word);
       continue;
     }
     if (isNotAName(word)) break;
-    if (words.length === 0 && NAME_MARKER_WORDS.includes(normalizeSpeech(word))) continue;
+    if (words.length === 0 && NAME_MARKER_WORDS.includes(norm)) continue;
     // A guessed name is the word the sentence gave us, and a two-letter fragment is a piece of the sentence rather than
     // a person: «ليه عندي ٢٠٠٠» was carrying «يه» as the customer. A name the book already knows is matched before any
     // guessing, so a short real name still resolves.
@@ -1400,6 +1405,7 @@ function filterPartyWords(rawWords: readonly string[]): string | null {
     words.push(word);
     if (words.length === 2 + (words.includes('بن') || words.includes('ابن') ? 1 : 0)) break;
   }
+  if (words.length === 1 && NAME_HONORIFICS.includes(normalizeSpeech(words[0]!))) return null;
   return words.length === 0 ? null : words.join(' ');
 }
 
@@ -2601,21 +2607,48 @@ export function parseArabicVoiceEntry(rawText: string, options?: ParseVoiceOptio
         ? 'medium'
         : 'high';
 
+  const resolvedCategory = findCategory(normalized);
+  const resolvedParty = multipleParties ? null : partyName;
+  // Verbs that can mean a personal expense, a loan, or a settlement when directed at a person without a category
+  const hasAmbiguousPartyVerb =
+    /(?:^|\s)(?:جبت|جبنا|وديت|ودينا|عطيت|أعطيت|اعطيت|عطينا|أعطينا|اعطينا|أديت|اديت|أدينا|ادينا|دفعت|دفعنا|حاسبت|حاسبنا|شحنت|شحنا|اشتريت|اشترينا|شريت|شرينا|حولت|حولنا|أرسلت|ارسلت|أرسلنا|ارسلنا|بعت|بعتت|بعثت|بعثنا|طرشت|طرشنا|سلمت|سلمنا|ناولت|ناولنا|حطيت|حطينا|صفيت|صفينا|رديت|ردينا|رجعت|رجعنا)(?=\s|$)/.test(
+      normalized,
+    );
+  const hasExplicitKindCue =
+    /(?:^|\s)(?:مصروف|مصاريف|صدقة|زكاة|هدية|مساعدة|إكرامية|اكرامية|بخشيش|سلفة|دين|قرض|سداد|تسديد|مقاضي|بقالة|أكل|اكل|دوا|دواء|علاج|فواتير|فاتورة|إيجار|ايجار|بنزين|مواصلات)(?=\s|$)/.test(
+      normalized,
+    );
+  const keepKindOpen =
+    !question &&
+    kind === 'EXPENSE' &&
+    resolvedParty !== null &&
+    resolvedCategory === null &&
+    finalAmount !== null &&
+    hasAmbiguousPartyVerb &&
+    !hasExplicitKindCue;
+  const finalKind = keepKindOpen ? null : kind;
+  const finalDebtSide = keepKindOpen ? null : debtSide;
+  const finalReasons =
+    keepKindOpen && !ambiguityReasons.includes('missing-kind')
+      ? [...ambiguityReasons, 'missing-kind' as const]
+      : ambiguityReasons;
+  const finalConfidence: VoiceConfidence = keepKindOpen ? 'low' : confidence;
+
   return {
     rawText: cleaned,
-    kind,
-    debtSide,
+    kind: finalKind,
+    debtSide: finalDebtSide,
     amountText: finalAmount,
     currency: spokenCurrency,
-    category: findCategory(normalized),
-    partyName: multipleParties ? null : partyName,
+    category: resolvedCategory,
+    partyName: resolvedParty,
     note: cleaned,
     method: findMethod(normalized),
     dateOffsetDays: findDateOffset(normalized),
     dateWasSaid: findDateWasSaid(normalized),
     isQuestion: question,
     detectedAmounts: amounts.all,
-    confidence,
-    ambiguityReasons,
+    confidence: finalConfidence,
+    ambiguityReasons: finalReasons,
   };
 }

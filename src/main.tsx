@@ -1,3 +1,4 @@
+import { loadDirectionModel } from './lib/directionModel';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource/tajawal/400.css';
@@ -132,3 +133,5 @@ async function boot(): Promise<void> {
 }
 
 void boot();
+
+loadDirectionModel().catch(() => {});

@@ -311,7 +311,7 @@ export default function AskScreen(): React.ReactElement {
           }
           const finalParty = partyOverride ?? partyInQuestion(resolvedQuestion, data.parties);
           const topic = topicOverride ?? detectBotTopic(resolvedQuestion, reply, finalParty);
-          const actions = buildReplyActions(topic, finalParty, reply);
+          const actions = reply.understoodAs === 'حركة' ? [] : buildReplyActions(topic, finalParty, reply);
           const updatedCtx = nextBotContext(
             contextRef.current,
             topic,
@@ -357,6 +357,51 @@ export default function AskScreen(): React.ReactElement {
          * «دفعت ٥٠٠ لسالم» used to be answered with Salem's balance, which reads as if the payment had been recorded.
          * A sentence the parser reads as a movement with a figure is offered for review before any answer is built.
          */
+        if (movementOffer !== null) {
+          const cmd = trimmed.trim().toLowerCase();
+          const isConfirm = /^(?:تأكيد|تاكيد|أكد|اكد|تمام|موافق|نعم|ايوه|أيوه|أيوة|احفظ|سجلها|سجله|مظبوط|صح|confirm|yes|ok|save)$/i.test(cmd);
+          const isEdit = /^(?:تعديل|عدل|عدّل|غير|غيّر|edit|change)$/i.test(cmd);
+          const isCancel = /^(?:إلغاء|الغاء|الغي|ألغي|تجاهل|لا|خلاص|cancel|no|dismiss)$/i.test(cmd);
+          if (isConfirm || isEdit) {
+            const delivered = deliverVoiceHandoff(movementOffer.parsed);
+            if (delivered) {
+              const target =
+                movementOffer.parsed.kind === 'DEBT' || movementOffer.parsed.kind === 'PAYMENT'
+                  ? { label: 'عرض في الديون', path: '/debts' }
+                  : { label: 'عرض في الصندوق', path: '/cashbook' };
+              setMovementOffer(null);
+              pushReply(
+                {
+                  kind: 'answer',
+                  headline: isEdit ? 'فتحت الحركة للتعديل' : 'فتحت الحركة للتأكيد والحفظ',
+                  period: '',
+                  lines: [`بعد الحفظ تقدر تراجعها من «${target.label.replace('عرض في ', '')}».`],
+                  understoodAs: 'حركة',
+                },
+                trimmed,
+              );
+            } else {
+              setMovementHandoffFailed(true);
+            }
+            return;
+          }
+          if (isCancel) {
+            setMovementOffer(null);
+            setMovementHandoffFailed(false);
+            pushReply(
+              {
+                kind: 'answer',
+                headline: 'تم إلغاء الحركة',
+                period: '',
+                lines: ['ما سجّلت شيئًا. اكتب حركة جديدة أو اسألني أي سؤال.'],
+                understoodAs: 'حركة',
+              },
+              trimmed,
+            );
+            return;
+          }
+        }
+
         const knownParties = data.parties.map((party) => party.name);
         const parsedMovement = await understandVoiceEntry(trimmed, {
           knownParties,
@@ -370,7 +415,7 @@ export default function AskScreen(): React.ReactElement {
               kind: 'answer',
               headline: 'فهمت حركة: ' + offer.line,
               period: '',
-              lines: ['ما سجّلت شيئًا. افتح الحركة للمراجعة، وستحفظها من الشاشة إن كانت صحيحة.'],
+              lines: ['لم يُسجّل شيء بعد — اختر النوع أو اكتب «إلغاء».'],
               understoodAs: 'حركة',
             },
             trimmed,
@@ -745,6 +790,222 @@ export default function AskScreen(): React.ReactElement {
               </div>
             ) : null}
 
+            {movementOffer !== null ? (() => {
+          const isOpenKind = movementOffer.parsed.kind === null;
+          const isIncomingAmbiguous =
+            isOpenKind &&
+            /(?:^|\s)(?:جاب|ودا|ودى|دفع|سدد|حول|أرسل|ارسل|بعث|بعت|طرش|رد|رجع|سلم|ناول)\s+(?:لي|لى)(?=\s|$)|(?:^|\s)(?:عطاني|أعطاني|اعطاني|أداني|اداني|وصلني|سلمني|ناولني)(?=\s|$)/.test(
+              movementOffer.parsed.rawText,
+            );
+          const handoffWith = (
+            nextKind: 'INCOME' | 'EXPENSE' | 'DEBT' | 'PAYMENT',
+            nextSide: 'RECEIVABLE' | 'PAYABLE' | null,
+            overridePartyName?: string,
+          ) => {
+            const delivered = deliverVoiceHandoff({
+              ...movementOffer.parsed,
+              kind: nextKind,
+              debtSide: nextSide,
+              ...(overridePartyName ? { partyName: overridePartyName } : {}),
+              ambiguityReasons: movementOffer.parsed.ambiguityReasons.filter(
+                (r) => r !== 'missing-kind',
+              ),
+              confidence: 'medium',
+            });
+            if (delivered) setMovementOffer(null);
+            else setMovementHandoffFailed(true);
+          };
+          const matchingReceivables = (() => {
+            if (!isOpenKind || !isIncomingAmbiguous) return [];
+            const spokenName = movementOffer.parsed.partyName?.trim();
+            if (!spokenName) return [];
+            const normName = (v: string) =>
+              v.trim().toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+            const needle = normName(spokenName);
+            const cur = movementOffer.parsed.currency;
+            const entries = entriesStore.get();
+            const allParties = partiesStore.get();
+            const scoredParties = allParties
+              .map((pt) => {
+                const pn = normName(pt.name);
+                const tokens = pn.split(/\s+/);
+                const rank =
+                  pn === needle
+                    ? 1
+                    : pn.startsWith(needle + ' ')
+                      ? 2
+                      : tokens.includes(needle)
+                        ? 3
+                        : 0;
+                return { pt, rank };
+              })
+              .filter((x) => x.rank > 0)
+              .sort((a, b) => a.rank - b.rank);
+            const results: Array<{
+              id: string;
+              name: string;
+              currency: string;
+              rawBal: number;
+              amountText: string;
+            }> = [];
+            for (const { pt } of scoredParties) {
+              const rows = partyBalances(entries, pt.id).filter(
+                (row) => row.side === 'RECEIVABLE' && (!cur || row.currency === cur),
+              );
+              for (const row of rows) {
+                const rawBal =
+                  'remaining' in row && typeof row.remaining === 'number'
+                    ? row.remaining
+                    : 'balance' in row && typeof row.balance === 'number'
+                      ? row.balance
+                      : 0;
+                if (rawBal <= 0) continue;
+                results.push({
+                  id: `${pt.id}-${row.currency}`,
+                  name: pt.name,
+                  currency: row.currency,
+                  rawBal,
+                  amountText: (rawBal / 100).toLocaleString('en-US', { maximumFractionDigits: 2 }),
+                });
+              }
+            }
+            return results.slice(0, 3);
+          })();
+          const budgetHint = (() => {
+            const p = movementOffer.parsed;
+            const cat = p.category;
+            if (!cat) return null;
+            if (p.kind !== 'EXPENSE' && !(isOpenKind && !isIncomingAmbiguous)) return null;
+            try {
+              const todayIso = new Date().toISOString().slice(0, 10);
+              const cur = p.currency ?? '';
+              if (!cur) return null;
+              const summary = budgetSummaryForCurrency(
+                budgetsStore.get(),
+                cashbookStore.get() as unknown as Parameters<typeof budgetSummaryForCurrency>[1],
+                cur,
+                todayIso,
+              );
+              if (!summary.hasBudget || summary.budget === null) return null;
+              const active = summary.budget;
+              const progress = budgetProgress(active, readSpending().rowsFor(active.period), todayIso);
+              const match = progress.lines.find(
+                (l) => l.line.category.trim().toLowerCase() === cat.trim().toLowerCase(),
+              );
+              if (!match || match.remaining === null) return null;
+              const pct = Math.round(match.percent);
+              const remMajor = (match.remaining / 100).toLocaleString('en-US', {
+                maximumFractionDigits: 2,
+              });
+              if (match.overLimit || match.remaining < 0) {
+                const overMajor = (Math.abs(match.remaining) / 100).toLocaleString('en-US', {
+                  maximumFractionDigits: 2,
+                });
+                return `تنبيه ميزانية «${cat}»: تجاوزت الحد بـ ${overMajor} ${cur} (${pct}%)`;
+              }
+              return `ميزانية «${cat}»: مستهلك ${pct}% · متبقي ${remMajor} ${cur}`;
+            } catch {
+              return null;
+            }
+          })();
+          return (
+            <div className="qy-bot__movement" role="status" data-testid="ask-movement-offer">
+              {budgetHint !== null ? (
+                <p className="qy-bot__movement-note" data-testid="ask-movement-budget-hint">
+                  {budgetHint}
+                </p>
+              ) : null}
+              <p className="qy-bot__movement-line">
+                {isOpenKind
+                  ? isIncomingAmbiguous
+                    ? 'اختر نوع المبلغ الوارد:'
+                    : 'اختر نوع المبلغ:'
+                  : 'إجراء على الحركة المعلّقة'}
+              </p>
+              {movementHandoffFailed ? (
+                <p className="qy-bot__movement-note">
+                  تعذّر فتح شاشة الحركة. اضغط زر الميكروفون الأسفل وقل الجملة نفسها.
+                </p>
+              ) : null}
+              <div className="qy-bot__movement-actions">
+                {isOpenKind ? (
+                  isIncomingAmbiguous ? (
+                    <>
+                      {matchingReceivables.map((rec) => (
+                        <button
+                          key={rec.id}
+                          type="button"
+                          className="qy-bot__movement-open"
+                          data-testid="ask-movement-pick-payment"
+                          onClick={() => handoffWith('PAYMENT', 'RECEIVABLE', rec.name)}
+                        >
+                          {`سداد: ${rec.name} (${rec.amountText} ${rec.currency})`}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        className="qy-bot__movement-open"
+                        data-testid="ask-movement-pick-income"
+                        onClick={() => handoffWith('INCOME', null)}
+                      >
+                        دخل
+                      </button>
+                      <button
+                        type="button"
+                        className="qy-bot__movement-open"
+                        data-testid="ask-movement-pick-debt"
+                        onClick={() => handoffWith('DEBT', 'PAYABLE')}
+                      >
+                        دين (عليك)
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="qy-bot__movement-open"
+                        data-testid="ask-movement-pick-expense"
+                        onClick={() => handoffWith('EXPENSE', null)}
+                      >
+                        مصروف
+                      </button>
+                      <button
+                        type="button"
+                        className="qy-bot__movement-open"
+                        data-testid="ask-movement-pick-debt"
+                        onClick={() => handoffWith('DEBT', 'RECEIVABLE')}
+                      >
+                        دين (لك عليه)
+                      </button>
+                    </>
+                  )
+                ) : (
+                  <button
+                    type="button"
+                    className="qy-bot__movement-open"
+                    data-testid="ask-movement-open"
+                    onClick={() => {
+                      const delivered = deliverVoiceHandoff(movementOffer.parsed);
+                      if (delivered) setMovementOffer(null);
+                      else setMovementHandoffFailed(true);
+                    }}
+                  >
+                    تأكيد / تعديل
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="qy-bot__movement-dismiss"
+                  data-testid="ask-movement-dismiss"
+                  onClick={() => setMovementOffer(null)}
+                >
+                  تجاهل
+                </button>
+              </div>
+            </div>
+          );
+        })() : null}
+
             <div ref={threadEndRef} />
           </div>
         )}
@@ -752,7 +1013,7 @@ export default function AskScreen(): React.ReactElement {
 
       {/* 3. Docked Suggestions + Voice + Sleek Chat Composer */}
       <div className="qy-bot__dock">
-        {!asking && activeChips.length > 0 ? (
+        {!asking && movementOffer === null && activeChips.length > 0 ? (
           <div className="qy-bot__chips" aria-label="اقتراحات سريعة">
             {activeChips.map((prompt) => (
               <button
@@ -768,38 +1029,7 @@ export default function AskScreen(): React.ReactElement {
           </div>
         ) : null}
 
-        {movementOffer !== null ? (
-          <div className="qy-bot__movement" role="status" data-testid="ask-movement-offer">
-            <p className="qy-bot__movement-line">فهمت حركة: {movementOffer.line}</p>
-            {movementHandoffFailed ? (
-              <p className="qy-bot__movement-note">
-                تعذّر فتح شاشة الحركة. اضغط زر الميكروفون الأسفل وقل الجملة نفسها.
-              </p>
-            ) : null}
-            <div className="qy-bot__movement-actions">
-              <button
-                type="button"
-                className="qy-bot__movement-open"
-                data-testid="ask-movement-open"
-                onClick={() => {
-                  const delivered = deliverVoiceHandoff(movementOffer.parsed);
-                  if (delivered) setMovementOffer(null);
-                  else setMovementHandoffFailed(true);
-                }}
-              >
-                افتح الحركة للمراجعة
-              </button>
-              <button
-                type="button"
-                className="qy-bot__movement-dismiss"
-                data-testid="ask-movement-dismiss"
-                onClick={() => setMovementOffer(null)}
-              >
-                تجاهل
-              </button>
-            </div>
-          </div>
-        ) : null}
+        
 
         <VoiceStatus voice={voice} hint="اسأل بالصوت مباشرة…" />
 

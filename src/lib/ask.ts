@@ -1,3 +1,4 @@
+import { resolveQueryDirectionSync } from './directionModel';
 /**
  * The ask screen's brain: six fixed questions, answered from the app's own books and nothing else.
  *
@@ -957,7 +958,11 @@ export function matchAskQuery(
   const normalized = normalizeSpeech(trimmed);
   // His §3: «علي» after «كم» is the pronoun of obligation, never the customer who happens to be called علي. The layer
   // reads the sentence first, and the book's match only stands when the layer agrees a person is named.
-  const reading = detectQueryDirection(trimmed, { knownParties: parties.map((candidate) => candidate.name) });
+  let reading = detectQueryDirection(trimmed, { knownParties: parties.map((candidate) => candidate.name) });
+  if (reading.direction === 'NET') {
+    const mlDir = resolveQueryDirectionSync(trimmed);
+    if (mlDir !== 'NET') reading = { ...reading, direction: mlDir };
+  }
   const matched = partyInQuestion(trimmed, parties);
   // «كم عاد علي لحسن»: the book has a customer called علي, and the sentence uses the word as «on me» and names حسن after
   // the «ل». The reader's party is the one the grammar found, so it wins over a lookalike name the book also holds.

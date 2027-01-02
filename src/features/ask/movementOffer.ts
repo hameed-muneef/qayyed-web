@@ -43,7 +43,7 @@ export function movementOfferFor(
     if (undecidedMoney === null) return null;
     const undecidedParty = parsed.partyName.trim();
     return {
-      line: 'حركة على «' + undecidedParty + '» — ' + undecidedMoney + ' · اختر نوعها في الخانة',
+      line: '«' + undecidedParty + '» · ' + undecidedMoney,
       unknownParty: input.knownParties.some(
         (name) =>
           name.trim() === undecidedParty || name.includes(undecidedParty) || undecidedParty.includes(name),

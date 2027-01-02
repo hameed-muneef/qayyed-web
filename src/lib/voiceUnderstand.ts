@@ -1,3 +1,4 @@
+import { predictDirectionSync } from './directionModel';
 /**
  * The understanding half of the hybrid: the dictionary decides first and always, and a model is asked only about the
  * sentences it leaves undecided. Nothing here invents a value - every field the model returns is checked against the
@@ -330,12 +331,45 @@ export async function understandVoiceEntry(text: string, deps: AssistDeps = {}):
     if (!allowed) return null;
     // Never fabricate a movement kind without a numeric amount already grounded in the sentence
     if (base.amountText === null) return null;
+    // When a person is named without an explicit category, leave the kind open so the user chooses (debt / payment / expense).
+    if (base.partyName !== null && base.category === null) return null;
     const ml = classifyVoiceIntent(text);
-    if (ml === null || ml.confidence < 0.65 || ml.margin < 0.2) return null;
+    if (ml !== null && ml.confidence >= 0.65 && ml.margin >= 0.2) {
+      return validateAssist(
+        {
+          kind: ml.kind,
+          debtSide: ml.debtSide,
+          amount: base.amountText,
+          party: base.partyName,
+        },
+        text,
+        base,
+      );
+    }
+
+    const dirPred = predictDirectionSync(text);
+    if (
+      dirPred === null ||
+      dirPred.direction === 'NET' ||
+      dirPred.confidence < 0.8 ||
+      dirPred.margin < 0.35
+    ) {
+      return null;
+    }
+
+    const mapped =
+      dirPred.direction === 'INFLOW'
+        ? { kind: 'INCOME' as const, debtSide: null }
+        : dirPred.direction === 'OUTFLOW'
+          ? { kind: 'EXPENSE' as const, debtSide: null }
+          : dirPred.direction === 'TO_ME'
+            ? { kind: 'DEBT' as const, debtSide: 'RECEIVABLE' as const }
+            : { kind: 'DEBT' as const, debtSide: 'PAYABLE' as const };
+
     return validateAssist(
       {
-        kind: ml.kind,
-        debtSide: ml.debtSide,
+        kind: mapped.kind,
+        debtSide: mapped.debtSide,
         amount: base.amountText,
         party: base.partyName,
       },

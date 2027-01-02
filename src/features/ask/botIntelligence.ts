@@ -1782,7 +1782,7 @@ export function buildFollowupSuggestions(
     case 'overdue':
       return ['مين عليه دين؟', 'كم في الصندوق؟', 'ملخص هذا الشهر'];
     case 'party':
-      return ['وكم له عندي؟', 'مين عليه دين؟', 'كم في الصندوق؟'];
+      return ['كم له عندي؟', 'مين عليه دين؟', 'كم في الصندوق؟'];
     case 'last':
       return ['كم في الصندوق؟', 'كم صرفت اليوم؟', 'كم الدخل اليوم؟'];
     case 'greeting':
